@@ -18,35 +18,35 @@ import SetupTab from "@/components/sales-agent/SetupTab"
 const META: Record<SaNavId, { title: string; subtitle: string }> = {
   autopilot: {
     title: "Autopilot",
-    subtitle: "Find, score, and email while offline",
+    subtitle: "One place to turn finding + emailing on — follow the checklist",
   },
   leads: {
-    title: "Lead finder",
-    subtitle: "Search markets and enrich leads",
+    title: "Lead list",
+    subtitle: "Companies Autopilot (or Find) already saved",
   },
   campaigns: {
     title: "Campaigns",
-    subtitle: "Sequences and pacing",
+    subtitle: "Create a blank template campaign, then assign it in Autopilot",
   },
   templates: {
     title: "Templates",
-    subtitle: "Copy packs for outreach steps",
+    subtitle: "Write the email copy first — campaigns use these",
   },
   sent: {
     title: "Outbox",
     subtitle: "Queued and sent mail",
   },
   unibox: {
-    title: "Unibox",
-    subtitle: "All replies in one place",
+    title: "Replies",
+    subtitle: "Inbound replies in one place",
   },
   analytics: {
     title: "Analytics",
     subtitle: "Pipeline and reply stats",
   },
   setup: {
-    title: "Setup",
-    subtitle: "SMTP, AI keys, schedules",
+    title: "Keys & SMTP",
+    subtitle: "Connect Brevo/Resend and AI keys — only when missing",
   },
 }
 
@@ -79,7 +79,7 @@ export default function AISalesAgentPage() {
           fullscreen={fullscreen}
           onToggleFullscreen={() => setFullscreen((v) => !v)}
         >
-          {active === "autopilot" && <AutopilotTab />}
+          {active === "autopilot" && <AutopilotTab onNavigate={setActive} />}
           {active === "leads" && <LeadDiscoveryTab />}
           {active === "campaigns" && <CampaignsTab />}
           {active === "templates" && <TemplatesTab />}

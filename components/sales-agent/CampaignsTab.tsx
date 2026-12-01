@@ -15,7 +15,7 @@ import {
   btnSecondary,
   inputCls,
 } from "./shared"
-import { Play, Pause, Plus, Pencil, Trash2, Loader2, Settings, Users, CalendarDays, LayoutDashboard, X, RotateCcw } from "lucide-react"
+import { Play, Pause, Plus, Pencil, Trash2, Loader2, Settings, Users, CalendarDays, LayoutDashboard, X, RotateCcw, Bot } from "lucide-react"
 import { SA_COUNTRIES, SA_LANGUAGES, formatAudienceTag, languageLabel } from "@/lib/sales-agent/taxonomy"
 import { parseCampaignSequence } from "@/lib/sales-agent/campaign-sequence"
 
@@ -74,6 +74,9 @@ export default function CampaignsTab() {
   const [filterCountry, setFilterCountry] = useState("")
   const [details, setDetails] = useState<any | null>(null)
   const [detailsLoading, setDetailsLoading] = useState(false)
+  const [autopilotCampaignId, setAutopilotCampaignId] = useState<number | null>(null)
+  const [autopilotContinuous, setAutopilotContinuous] = useState(false)
+  const [autopilotPaused, setAutopilotPaused] = useState(false)
 
   const openDetails = async (c: any) => {
     setDetailsLoading(true)
@@ -92,10 +95,11 @@ export default function CampaignsTab() {
   const loadCore = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const [campaigns, tpls, grp] = await Promise.all([
+      const [campaigns, tpls, grp, cfg] = await Promise.all([
         saGet("/campaigns"),
         saGet("/templates"),
         saGet("/groups"),
+        saGet("/config").catch(() => null),
       ])
       setItems(Array.isArray(campaigns) ? campaigns : [])
       setTemplates(
@@ -104,6 +108,10 @@ export default function CampaignsTab() {
         )
       )
       setGroups(Array.isArray(grp) ? grp : [])
+      const apId = Number(cfg?.config?.autopilotCampaignId || 0)
+      setAutopilotCampaignId(apId > 0 ? apId : null)
+      setAutopilotContinuous(!!cfg?.config?.autopilotContinuous)
+      setAutopilotPaused(!!cfg?.config?.autopilotPaused)
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
     } finally {
@@ -1143,10 +1151,15 @@ export default function CampaignsTab() {
                   (c.emailsSent ?? 0) > 0 &&
                   (allRoundsSent || c.status === "COMPLETED" || c.status === "PAUSED") &&
                   c.status !== "RUNNING"
+                const isAutopilotCampaign = autopilotCampaignId != null && Number(c.id) === autopilotCampaignId
                 return (
                   <div
                     key={c.id}
-                    className="bg-white rounded-xl border border-[#E3E7F0] shadow-sm hover:border-[#D98E04]/35 transition-colors overflow-hidden"
+                    className={`bg-white rounded-xl border shadow-sm transition-colors overflow-hidden ${
+                      isAutopilotCampaign
+                        ? "border-[#0B1B3B]/40 ring-1 ring-[#0B1B3B]/10"
+                        : "border-[#E3E7F0] hover:border-[#D98E04]/35"
+                    }`}
                   >
                     <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-start gap-4">
                       <div className="flex-1 min-w-0 space-y-2">
@@ -1155,6 +1168,16 @@ export default function CampaignsTab() {
                           <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold ${statusCls(c.status)}`}>
                             {c.status}
                           </span>
+                          {isAutopilotCampaign ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full font-semibold bg-[#0B1B3B] text-[#F0C15A]">
+                              <Bot className="w-3 h-3" />
+                              {autopilotPaused
+                                ? "Autopilot (paused)"
+                                : autopilotContinuous
+                                  ? "Autopilot · continuous"
+                                  : "Autopilot campaign"}
+                            </span>
+                          ) : null}
                           {c.language ? (
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#EEF0F5] font-medium">{languageLabel(c.language)}</span>
                           ) : null}
@@ -1168,6 +1191,11 @@ export default function CampaignsTab() {
                           {selectedCount} leads selected · {c.emailsSent ?? c._count?.sentEmails ?? 0} delivered
                           {stepCount ? ` · ${stepCount} round${stepCount === 1 ? "" : "s"}` : ""}
                         </p>
+                        {isAutopilotCampaign && c.status === "DRAFT" && selectedCount === 0 ? (
+                          <p className="text-[11px] text-[#0B1B3B] bg-[#F8F9FC] border border-[#E3E7F0] rounded-lg px-3 py-2">
+                            Draft is OK — Autopilot will attach leads when it finds them. Keep Continuous on under Autopilot → Behaviour (and the worker online).
+                          </p>
+                        ) : null}
                         {c.sequenceProgress?.headline && (
                           <p className="text-[11px] font-medium text-[#0B1B3B] bg-[#F8F9FC] border border-gray-100 rounded-lg px-3 py-2">
                             {c.sequenceProgress.headline}

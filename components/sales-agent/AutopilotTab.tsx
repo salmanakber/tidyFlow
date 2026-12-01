@@ -32,7 +32,8 @@ import {
   Globe2,
 } from "lucide-react"
 
-type Section = "status" | "behaviour" | "schedule" | "queue" | "danger"
+type Section = "setup" | "tonight" | "jobs" | "reset"
+type NavigateTarget = "autopilot" | "leads" | "campaigns" | "templates" | "sent" | "unibox" | "analytics" | "setup"
 
 function parseCsvTags(raw: string): string[] {
   return String(raw || "")
@@ -135,15 +136,18 @@ function TagField({
 }
 
 const SECTIONS = [
-  { id: "status" as const, label: "Status" },
-  { id: "behaviour" as const, label: "Behaviour" },
-  { id: "schedule" as const, label: "Schedule" },
-  { id: "queue" as const, label: "Queue" },
-  { id: "danger" as const, label: "Reset" },
+  { id: "setup" as const, label: "Setup & run" },
+  { id: "tonight" as const, label: "Nightly (optional)" },
+  { id: "jobs" as const, label: "Live jobs" },
+  { id: "reset" as const, label: "Reset" },
 ]
 
-export default function AutopilotTab() {
-  const [section, setSection] = useState<Section>("status")
+export default function AutopilotTab({
+  onNavigate,
+}: {
+  onNavigate?: (id: NavigateTarget) => void
+} = {}) {
+  const [section, setSection] = useState<Section>("setup")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [flushing, setFlushing] = useState(false)
@@ -174,10 +178,6 @@ export default function AutopilotTab() {
     name: "Nightly lead find",
     cronExpression: "0 7 * * *",
     timezone: "UTC",
-    keywords: "cleaning company, commercial cleaning",
-    countries: "United Kingdom",
-    cities: "London",
-    method: "search_engine" as "search_engine" | "google_places",
   })
   const [scheduling, setScheduling] = useState(false)
   const [stopping, setStopping] = useState(false)
@@ -240,14 +240,46 @@ export default function AutopilotTab() {
         countries,
         cities: parseCsvTags(form.autopilotCities),
         notes:
-          "Autopilot continuous find — return both search keywords AND target cities for these countries (cleaning / facilities).",
+          "Cover EVERY listed country equally with cities. Return keywords + citiesByCountry for all countries.",
       })
       const suggestedKeywords = Array.isArray(data?.keywords)
-        ? data.keywords.map(String).map((k: string) => k.trim()).filter(Boolean).slice(0, 14)
+        ? data.keywords.map(String).map((k: string) => k.trim()).filter(Boolean).slice(0, 16)
         : []
-      const suggestedCities = Array.isArray(data?.cities)
-        ? data.cities.map(String).map((c: string) => c.trim()).filter(Boolean).slice(0, 12)
-        : []
+
+      // Prefer balanced citiesByCountry (covers all countries) over a flat list that may skew to #1
+      let suggestedCities: string[] = []
+      const byCountry = data?.citiesByCountry
+      if (byCountry && typeof byCountry === "object") {
+        const maxPer = Math.max(4, Math.min(8, Math.ceil(24 / countries.length)))
+        const buckets = countries.map((c) => {
+          const list = Array.isArray(byCountry[c])
+            ? byCountry[c]
+            : Array.isArray(
+                  byCountry[
+                    Object.keys(byCountry).find(
+                      (k) => k.toLowerCase() === c.toLowerCase()
+                    ) || ""
+                  ]
+                )
+              ? byCountry[
+                  Object.keys(byCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ""
+                ]
+              : []
+          return (list as string[]).map(String).map((x) => x.trim()).filter(Boolean).slice(0, maxPer)
+        })
+        const maxLen = Math.max(...buckets.map((b) => b.length), 0)
+        for (let i = 0; i < maxLen; i++) {
+          for (const bucket of buckets) {
+            if (bucket[i] && !suggestedCities.includes(bucket[i])) suggestedCities.push(bucket[i])
+          }
+        }
+      }
+      if (!suggestedCities.length && Array.isArray(data?.cities)) {
+        suggestedCities = data.cities.map(String).map((c: string) => c.trim()).filter(Boolean)
+      }
+      // Cap after interleave so we don't drop country #2
+      suggestedCities = suggestedCities.slice(0, Math.max(12, countries.length * 6))
+
       if (!suggestedKeywords.length && !suggestedCities.length) {
         setMessage({ type: "error", text: "AI returned nothing — try again" })
         return
@@ -263,11 +295,20 @@ export default function AutopilotTab() {
         autopilotKeywords: joinTags(nextKeywords),
         autopilotCities: joinTags(nextCities),
       }))
+      const perCountryNote =
+        byCountry && typeof byCountry === "object"
+          ? countries
+              .map((c) => {
+                const list = byCountry[c] || byCountry[Object.keys(byCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ""] || []
+                return `${c}: ${Array.isArray(list) ? list.length : 0}`
+              })
+              .join(" · ")
+          : ""
       setMessage({
         type: "success",
-        text: `AI added ${suggestedKeywords.length} keyword(s) and ${suggestedCities.length} cit${
-          suggestedCities.length === 1 ? "y" : "ies"
-        } for ${countries.join(", ")}`,
+        text: `AI added ${suggestedKeywords.length} keyword(s) and ${suggestedCities.length} cities${
+          perCountryNote ? ` (${perCountryNote})` : ` for ${countries.join(", ")}`
+        }`,
       })
     } catch (e: any) {
       setMessage({ type: "error", text: e.message || "Could not run AI suggest" })
@@ -317,7 +358,7 @@ export default function AutopilotTab() {
       })
       setForm((f) => ({ ...f, autopilotPaused: true }))
       await load()
-      setSection("queue")
+      setSection("jobs")
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
     } finally {
@@ -360,29 +401,49 @@ export default function AutopilotTab() {
   }
 
   const createNightlySchedule = async () => {
+    const keywords = parseCsvTags(form.autopilotKeywords)
+    const countries = parseCsvTags(form.autopilotCountries)
+    const cities = parseCsvTags(form.autopilotCities)
+    if (!countries.length || !keywords.length) {
+      setMessage({
+        type: "error",
+        text: "Set countries + keywords under Setup & run first, then come back here",
+      })
+      setSection("setup")
+      return
+    }
+    if (!form.autopilotCampaignId) {
+      setMessage({
+        type: "error",
+        text: "Pick an Autopilot campaign under Setup & run first",
+      })
+      setSection("setup")
+      return
+    }
     setScheduling(true)
     try {
-      const keywords = schedule.keywords.split(",").map((s) => s.trim()).filter(Boolean)
-      const countries = schedule.countries.split(",").map((s) => s.trim()).filter(Boolean)
-      const cities = schedule.cities.split(",").map((s) => s.trim()).filter(Boolean)
       await saPost("/scheduler", {
-        name: schedule.name,
+        name: schedule.name || "Nightly lead find",
         jobType: "lead_discovery",
         cronExpression: schedule.cronExpression,
         timezone: schedule.timezone || "UTC",
         enabled: true,
         config: {
-          method: schedule.method,
-          methods: [schedule.method],
+          method: form.autopilotMethod,
+          methods: [form.autopilotMethod],
           keywords,
           countries,
           cities,
-          maxResults: 15,
+          maxResults: form.autopilotMaxResults || 12,
           campaignId: form.autopilotCampaignId || undefined,
+          groupLabel: `Scheduled · ${schedule.name || "Nightly"}`,
         },
       })
-      setMessage({ type: "success", text: "Offline schedule enabled on the worker" })
-      setSection("status")
+      setMessage({
+        type: "success",
+        text: "Nightly find enabled — runs on your automation worker using Behaviour keywords/countries",
+      })
+      setSection("setup")
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
     } finally {
@@ -404,7 +465,7 @@ export default function AutopilotTab() {
       })
       setWipeConfirm("")
       await load()
-      setSection("status")
+      setSection("setup")
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
     } finally {
@@ -415,6 +476,50 @@ export default function AutopilotTab() {
   if (loading) return <SaSkeleton rows={5} />
 
   const stuck = (health.pendingEmails || 0) > 0
+  const hasCampaign = !!form.autopilotCampaignId
+  const hasCountries = parseCsvTags(form.autopilotCountries).length > 0
+  const hasKeywords = parseCsvTags(form.autopilotKeywords).length > 0
+  const continuousOn = !!form.autopilotContinuous && !form.autopilotPaused
+  const checklist = [
+    {
+      ok: hasCampaign,
+      title: "Campaign selected",
+      detail: hasCampaign
+        ? campaigns.find((c: any) => String(c.id) === String(form.autopilotCampaignId))?.name ||
+          `Campaign #${form.autopilotCampaignId}`
+        : "Create a blank campaign (template only), then pick it below",
+      action: !hasCampaign
+        ? { label: "Open Campaigns", run: () => onNavigate?.("campaigns") }
+        : undefined,
+    },
+    {
+      ok: continuousOn,
+      title: "Continuous find is on",
+      detail: form.autopilotPaused
+        ? "Paused — click Resume"
+        : form.autopilotContinuous
+          ? "Will find → email → find again"
+          : "Turn on Continuous below, then Save",
+    },
+    {
+      ok: hasCountries && hasKeywords,
+      title: "Countries + keywords ready",
+      detail:
+        hasCountries && hasKeywords
+          ? `${parseCsvTags(form.autopilotCountries).join(", ")} · ${parseCsvTags(form.autopilotKeywords).length} keywords`
+          : "Add countries, then AI: keywords + cities",
+    },
+    {
+      ok: !!health.redis,
+      title: "Worker online",
+      detail: health.redis ? "Redis / automation worker connected" : "Start the automation worker or fix Redis",
+      action: !health.aiReady
+        ? { label: "Keys & SMTP", run: () => onNavigate?.("setup") }
+        : undefined,
+    },
+  ]
+  const readyCount = checklist.filter((c) => c.ok).length
+  const nextStep = checklist.find((c) => !c.ok)
 
   return (
     <div className="space-y-4">
@@ -425,82 +530,90 @@ export default function AutopilotTab() {
         active={section}
         onSelect={(id) => setSection(id as Section)}
       >
-        {section === "status" && (
+        {section === "setup" && (
           <div className="space-y-4">
-            <SaPanel
-              title="Agent health"
-              subtitle={
-                form.autopilotPaused
-                  ? "Autopilot paused — resume when ready"
-                  : form.autopilotContinuous
-                    ? "Continuous: email current list → find more → email again"
-                    : "One-shot mode — enable continuous under Behaviour"
-              }
-              actions={
+            <div className="overflow-hidden rounded-2xl border border-[#E3E7F0] bg-white shadow-sm">
+              <div className="flex flex-col gap-3 border-b border-[#EEF0F5] bg-[#0B1B3B] px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold">Do these {checklist.length} things — then leave it running</p>
+                  <p className="mt-0.5 text-[11px] text-white/70">
+                    {readyCount}/{checklist.length} ready
+                    {nextStep ? ` · Next: ${nextStep.title}` : " · You’re good — Save if you changed anything"}
+                  </p>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={stopEverything}
-                    disabled={stopping}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
-                  >
-                    {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                    Stop queue
-                  </button>
                   {form.autopilotPaused ? (
                     <button
                       type="button"
                       onClick={resumeContinuous}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
                     >
                       <Play className="h-3.5 w-3.5" /> Resume
                     </button>
                   ) : null}
                   <button
                     type="button"
-                    onClick={flushStuck}
-                    disabled={flushing}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#16294F] disabled:opacity-60"
+                    onClick={stopEverything}
+                    disabled={stopping}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-60"
                   >
-                    {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5 text-[#F0C15A]" />}
-                    Flush stuck
+                    {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    Stop
                   </button>
                 </div>
-              }
-            >
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <StatCard label="Queued" value={health.pendingEmails ?? 0} sub={stuck ? "Needs flush" : "Clear"} />
+              </div>
+              <ul className="divide-y divide-[#EEF0F5]">
+                {checklist.map((item, idx) => (
+                  <li key={item.title} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                        item.ok ? "bg-emerald-100 text-emerald-700" : "bg-[#F3F5F9] text-[#8890A0]"
+                      }`}
+                    >
+                      {item.ok ? <CheckCircle2 className="h-4 w-4" /> : idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#0B1B3B]">{item.title}</p>
+                      <p className="text-[11px] text-[#6B7388]">{item.detail}</p>
+                    </div>
+                    {item.action ? (
+                      <button
+                        type="button"
+                        onClick={item.action.run}
+                        className="rounded-lg border border-[#E3E7F0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0B1B3B] hover:bg-[#F8F9FC]"
+                      >
+                        {item.action.label}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <div className="grid grid-cols-2 gap-2 border-t border-[#EEF0F5] bg-[#F8F9FC] p-3 sm:grid-cols-4">
+                <StatCard label="Queued" value={health.pendingEmails ?? 0} sub={stuck ? "Flush?" : "OK"} />
                 <StatCard label="Failed" value={health.failedEmails ?? 0} />
                 <StatCard label="Worker" value={health.redis ? "Online" : "Offline"} />
                 <StatCard label="AI keys" value={health.aiReady ? "Ready" : "Missing"} />
               </div>
-              {stuck && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+              {stuck ? (
+                <div className="flex items-start gap-2 border-t border-amber-100 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p>
-                    Outbox has queued mail. Flush now, or wait for the 2‑minute sweeper once Redis/worker is up.
-                  </p>
-                </div>
-              )}
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                {[
-                  { icon: Search, t: "1. Find", d: "Web / Places discovery while offline" },
-                  { icon: Sparkles, t: "2. Score", d: "AI analyze + email harvest" },
-                  { icon: Mail, t: "3. Send", d: "Sequence into your campaign" },
-                ].map((x) => (
-                  <div key={x.t} className="rounded-xl border border-[#EEF0F5] bg-[#F8F9FC] p-3">
-                    <x.icon className="mb-2 h-4 w-4 text-[#D98E04]" />
-                    <p className="text-xs font-bold text-[#0B1B3B]">{x.t}</p>
-                    <p className="mt-0.5 text-[11px] text-[#6B7388]">{x.d}</p>
+                  <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                    <p>Outbox has queued mail waiting.</p>
+                    <button
+                      type="button"
+                      onClick={flushStuck}
+                      disabled={flushing}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#0B1B3B] px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-60"
+                    >
+                      {flushing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Zap className="h-3 w-3 text-[#F0C15A]" />}
+                      Flush stuck
+                    </button>
                   </div>
-                ))}
-              </div>
-            </SaPanel>
-          </div>
-        )}
+                </div>
+              ) : null}
+            </div>
 
-        {section === "behaviour" && (
-          <SaPanel title="When a search finishes" subtitle="Toggle what the agent does without you">
+          <SaPanel title="Configure Autopilot" subtitle="Pick campaign · turn Continuous on · set where to find · Save">
             <div className="space-y-2.5">
               {(
                 [
@@ -535,9 +648,18 @@ export default function AutopilotTab() {
             </div>
 
             <div className="mt-4">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-[#8890A0]">
-                Autopilot campaign
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-[#8890A0]">
+                  Autopilot campaign
+                </label>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#D98E04] hover:underline"
+                  onClick={() => onNavigate?.("campaigns")}
+                >
+                  Create campaign →
+                </button>
+              </div>
               <select
                 className={`${inputCls} mt-1.5`}
                 value={form.autopilotCampaignId || ""}
@@ -550,6 +672,9 @@ export default function AutopilotTab() {
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-[11px] text-[#6B7388]">
+                Draft with 0 leads is fine — Autopilot fills leads later.
+              </p>
             </div>
 
             <div className="mt-5 space-y-3">
@@ -589,13 +714,18 @@ export default function AutopilotTab() {
                 </span>
               </button>
 
-              {form.autopilotContinuous && (
-                <div className="overflow-hidden rounded-2xl border border-[#E3E7F0] bg-white shadow-sm">
+              <div
+                className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+                  form.autopilotContinuous ? "border-[#E3E7F0]" : "border-dashed border-[#D8DCE6] opacity-90"
+                }`}
+              >
                   <div className="flex flex-col gap-3 border-b border-[#EEF0F5] bg-gradient-to-r from-[#F8F9FC] to-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0B1B3B]">Find profile</p>
+                      <p className="text-sm font-semibold text-[#0B1B3B]">Where to find leads</p>
                       <p className="text-[11px] text-[#6B7388]">
-                        Countries first, then AI fills keywords + cities — or edit chips manually
+                        {form.autopilotContinuous
+                          ? "Countries first → AI keywords + cities → Save"
+                          : "Turn Continuous on above, then set countries here"}
                       </p>
                     </div>
                     <button
@@ -705,8 +835,7 @@ export default function AutopilotTab() {
                       then tweak chips. Press Enter after typing to add a tag.
                     </p>
                   </div>
-                </div>
-              )}
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
@@ -717,79 +846,108 @@ export default function AutopilotTab() {
                 className="inline-flex items-center gap-2 rounded-xl bg-[#D98E04] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#c47f03] disabled:opacity-60"
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                Save rules
+                Save & keep running
               </button>
               <button type="button" className={btnSecondary} onClick={() => load()}>
                 <RefreshCw className="h-3.5 w-3.5" /> Refresh
               </button>
+              <button
+                type="button"
+                className={btnSecondary}
+                onClick={() => onNavigate?.("leads")}
+              >
+                View Lead list →
+              </button>
             </div>
           </SaPanel>
+          </div>
         )}
 
-        {section === "schedule" && (
+        {section === "tonight" && (
           <SaPanel
-            title="Find leads while you sleep"
-            subtitle="Cron on your worker — DuckDuckGo or Places, no Apollo/Hunter"
+            title="Nightly find (optional)"
+            subtitle="Only the clock lives here — keywords & countries come from Setup & run"
             actions={<Clock3 className="h-4 w-4 text-[#D98E04]" />}
           >
-            <div className="grid gap-3 md:grid-cols-2">
-              {(
-                [
-                  ["name", "Schedule name", schedule.name],
-                  ["cronExpression", "Cron (UTC)", schedule.cronExpression],
-                  ["keywords", "Keywords", schedule.keywords],
-                  ["countries", "Countries", schedule.countries],
-                  ["cities", "Cities", schedule.cities],
-                ] as const
-              ).map(([key, label, val]) => (
-                <div key={key}>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#8890A0]">{label}</label>
-                  <input
-                    className={`${inputCls} mt-1`}
-                    value={val}
-                    onChange={(e) => setSchedule((s) => ({ ...s, [key]: e.target.value }))}
-                  />
+            <div className="mb-4 rounded-xl border border-[#E3E7F0] bg-[#F8F9FC] p-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[#0B1B3B]">Using Setup find profile</p>
+                  <p className="mt-1 text-[11px] text-[#6B7388]">
+                    {parseCsvTags(form.autopilotCountries).length
+                      ? parseCsvTags(form.autopilotCountries).join(", ")
+                      : "No countries yet"}
+                    {" · "}
+                    {parseCsvTags(form.autopilotKeywords).length} keyword(s)
+                    {" · "}
+                    {parseCsvTags(form.autopilotCities).length} cit
+                    {parseCsvTags(form.autopilotCities).length === 1 ? "y" : "ies"}
+                    {" · "}
+                    {form.autopilotMethod === "google_places" ? "Google Places" : "Web search"}
+                  </p>
                 </div>
-              ))}
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#8890A0]">Source</label>
-                <select
-                  className={`${inputCls} mt-1`}
-                  value={schedule.method}
-                  onChange={(e) =>
-                    setSchedule((s) => ({
-                      ...s,
-                      method: e.target.value as "search_engine" | "google_places",
-                    }))
-                  }
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#D98E04] hover:underline"
+                  onClick={() => setSection("setup")}
                 >
-                  <option value="search_engine">Web search (free)</option>
-                  <option value="google_places">Google Places</option>
-                </select>
+                  Edit in Setup →
+                </button>
               </div>
             </div>
+
+            <div className="rounded-xl border border-amber-100 bg-amber-50/80 px-3.5 py-3 text-[11px] leading-relaxed text-amber-950">
+              <strong className="font-semibold">Cron + worker:</strong> use a Cron expression (UTC is fine).
+              It is registered on your <strong>automation worker</strong> (BullMQ). Cron alone does nothing —
+              keep the worker process running. Example <code className="rounded bg-white/80 px-1">0 7 * * *</code>{" "}
+              = every day 07:00 UTC.
+            </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="text-[11px] font-semibold tracking-wide text-[#0B1B3B]">Schedule name</label>
+                <input
+                  className={`${inputCls} mt-1.5`}
+                  value={schedule.name}
+                  onChange={(e) => setSchedule((s) => ({ ...s, name: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold tracking-wide text-[#0B1B3B]">
+                  Cron (UTC)
+                </label>
+                <input
+                  className={`${inputCls} mt-1.5 font-mono text-sm`}
+                  value={schedule.cronExpression}
+                  onChange={(e) => setSchedule((s) => ({ ...s, cronExpression: e.target.value }))}
+                  placeholder="0 7 * * *"
+                />
+                <p className="mt-1 text-[10px] text-[#8890A0]">min hour day month weekday</p>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={createNightlySchedule}
               disabled={scheduling}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#0B1B3B] bg-white px-4 py-2.5 text-sm font-semibold text-[#0B1B3B] hover:bg-[#F6F7FB] disabled:opacity-60"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0B1B3B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#16294F] disabled:opacity-60"
             >
-              {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
-              Enable offline lead find
+              {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock3 className="h-4 w-4 text-[#F0C15A]" />}
+              Enable nightly find on worker
             </button>
           </SaPanel>
         )}
 
-        {section === "queue" && (
+        {section === "jobs" && (
           <div className="space-y-3">
             <p className="text-xs text-[#6B7388]">
-              Live BullMQ jobs for find / analyze / send — no endless page scroll.
+              Live find / analyze / send jobs. Most days you only need Setup & run.
             </p>
             <QueuePanel />
           </div>
         )}
 
-        {section === "danger" && (
+        {section === "reset" && (
           <SaPanel title="Clean slate" subtitle="Remove all leads, campaigns, emails, replies, schedules & logs. SMTP/AI keys kept.">
             <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-4">
               <div className="flex items-start gap-2 text-sm text-rose-900">
