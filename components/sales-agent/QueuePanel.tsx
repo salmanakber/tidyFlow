@@ -281,10 +281,9 @@ export default function QueuePanel({
 
       {group && (group.createdCount ?? 0) === 0 && (group.completedChunks ?? 0) > 5 && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950">
-          <strong>{group.completedChunks} searches finished but 0 companies saved.</strong> That usually
-          means search timed out, API/key issues, or everything was filtered. The Leads tab stays empty until
-          a search actually creates companies. Hit <strong>Stop queue</strong>, then run a smaller Find
-          (1 keyword · 1 country · 1–2 cities).
+          <strong>{group.completedChunks} searches finished but 0 companies saved.</strong> Often the
+          worker timed out or search was blocked. Autopilot will retry in the background — or Stop and
+          check Source is <strong>Web search</strong> (DuckDuckGo).
         </p>
       )}
 

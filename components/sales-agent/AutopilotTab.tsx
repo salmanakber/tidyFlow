@@ -899,7 +899,7 @@ export default function AutopilotTab({
                                 }))
                               }
                             >
-                              <option value="search_engine">Web search</option>
+                              <option value="search_engine">Web search (DuckDuckGo)</option>
                               <option value="google_places">Google Places</option>
                             </select>
                           </div>

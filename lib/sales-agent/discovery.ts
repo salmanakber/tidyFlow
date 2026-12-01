@@ -809,7 +809,11 @@ async function fetchSearchHtml(query: string): Promise<string> {
   throw new Error(`Search engine request failed (${lastErr})`);
 }
 
-/** Search-engine discovery via DuckDuckGo HTML (no API key). */
+/**
+ * Search-engine discovery via DuckDuckGo HTML (+ Bing fallback).
+ * Flow matches Manual Find that worked: harvest many company sites → save them →
+ * email is optional at discover time (analyze / advanced filter later).
+ */
 export async function discoverViaSearchEngine(input: {
   keyword: string;
   country?: string;
@@ -822,8 +826,14 @@ export async function discoverViaSearchEngine(input: {
   /** Prefer Maps / business-profile URLs; falls back to websites if none found. */
   profileOnly?: boolean;
   chunkIndex?: number;
+  /**
+   * Autopilot / continuous: fewer queries, skip AI hit-filter, save websites first,
+   * light email harvest after save. Avoids 0-company soft-fails.
+   */
+  lean?: boolean;
 }): Promise<{ created: number; skipped: number; leads: any[]; filteredOut?: number }> {
   const config = await getDiscoveryConfig();
+  const lean = !!input.lean;
   const maxResults = resolveMaxResults('search_engine', input.maxResults, config.maxResults);
   const wantProfiles = !!input.profileOnly;
   const locationParts = [input.city, input.state, input.country].filter(Boolean);
@@ -839,18 +849,21 @@ export async function discoverViaSearchEngine(input: {
   };
   const searchQueries = wantProfiles
     ? [buildSearchQueries({ ...queryInput, chunkIndex: input.chunkIndex })[0]]
-    : buildAllSearchQueries(queryInput).slice(0, 4);
+    : lean
+      ? buildAllSearchQueries(queryInput).slice(0, 2)
+      : buildAllSearchQueries(queryInput).slice(0, 4);
   const started = Date.now();
   const fingerprints = await loadLeadFingerprints({ country: input.country });
 
   await saLog({
     category: 'search',
     action: 'search_start',
-    message: `Search engine discovery (${wantProfiles ? 'profiles-first' : 'websites'}): ${searchQueries[0]}`,
+    message: `Search engine discovery (${wantProfiles ? 'profiles-first' : lean ? 'lean websites' : 'websites'}): ${searchQueries[0]}`,
     details: {
       country: input.country,
       city: input.city,
       profileOnly: wantProfiles,
+      lean,
       queryCount: searchQueries.length,
       maxResults,
     },
@@ -868,7 +881,7 @@ export async function discoverViaSearchEngine(input: {
           if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
         }
         if (config.searchDelayMs > 0) {
-          await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, 800)));
+          await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, lean ? 400 : 800)));
         }
       } catch {
         /* try next query variant */
@@ -924,7 +937,6 @@ export async function discoverViaSearchEngine(input: {
     }
   }
 
-  // Website search: AI + blocklist to drop directories (no Google Places API)
   if (!rawHits.length) {
     throw new Error(
       `No search hits for “${fullKeyword}” — engine blocked/empty. Try Google Places (API key) or different keywords.`
@@ -934,14 +946,30 @@ export async function discoverViaSearchEngine(input: {
   let hits = rawHits;
   let filterStats = { aiFiltered: 0, staticFiltered: 0 };
   if (!wantProfiles) {
-    const filtered = await filterSearchHitsForRealBusinesses(rawHits, fullKeyword, {
-      userId: input.userId,
-    });
-    hits = filtered.kept;
-    filterStats = {
-      aiFiltered: filtered.aiFiltered,
-      staticFiltered: filtered.staticFiltered,
-    };
+    if (lean) {
+      // Directory blocklist only — same idea as “get lots of leads then filter emails later”
+      const kept: typeof rawHits = [];
+      let staticDropped = 0;
+      for (const hit of rawHits) {
+        const host = normalizeWebsite(hit.url);
+        if (!host || isDirectoryHost(host) || isGoogleMapsUrl(hit.url)) {
+          staticDropped++;
+          continue;
+        }
+        kept.push(hit);
+      }
+      hits = kept.length ? kept : rawHits.filter((h) => !isGoogleMapsUrl(h.url)).slice(0, maxResults);
+      filterStats = { aiFiltered: 0, staticFiltered: staticDropped };
+    } else {
+      const filtered = await filterSearchHitsForRealBusinesses(rawHits, fullKeyword, {
+        userId: input.userId,
+      });
+      hits = filtered.kept;
+      filterStats = {
+        aiFiltered: filtered.aiFiltered,
+        staticFiltered: filtered.staticFiltered,
+      };
+    }
   }
 
   type Candidate = {
@@ -1008,8 +1036,9 @@ export async function discoverViaSearchEngine(input: {
   let created = 0;
   let skipped = 0;
   let harvests = 0;
-  const MAX_HARVESTS = 8;
-  const CHUNK_BUDGET_MS = 3.5 * 60 * 1000;
+  // Save first; light harvest after. Don't burn the chunk on crawls.
+  const MAX_HARVESTS = lean ? 4 : 8;
+  const CHUNK_BUDGET_MS = lean ? 2.5 * 60 * 1000 : 3.5 * 60 * 1000;
   const leads: any[] = [];
 
   for (const cand of candidates) {
@@ -1038,7 +1067,7 @@ export async function discoverViaSearchEngine(input: {
         : normalizeWebsite(cand.url)
       : cand.host;
 
-    // Save company first (snippet email) — harvest must not block saving until chunk timeout → 0 leads
+    // 1) Save company immediately (website = lead). Email optional — filter later.
     let email: string | null = null;
     let phone: string | null = null;
     let displayName = name;
@@ -1046,29 +1075,6 @@ export async function discoverViaSearchEngine(input: {
       if (!(await isRegisteredPlatformEmail(cand.snippetEmail))) {
         const snippetDup = await isDuplicateLead(fingerprints, { email: cand.snippetEmail });
         if (!snippetDup) email = cand.snippetEmail;
-      }
-    }
-
-    if (website && harvests < MAX_HARVESTS && Date.now() - started < CHUNK_BUDGET_MS - 15_000) {
-      harvests++;
-      const resolved = await resolveDiscoveryEmail({
-        website,
-        fingerprints,
-        websiteNormalized,
-        placeId: cand.placeId,
-        timeoutMs: 10_000,
-      });
-      if (resolved.skip && !email) {
-        // Only skip creating when harvest proves registered/dup and we have no other email path
-        skipped++;
-        continue;
-      }
-      if (!resolved.skip) {
-        if (resolved.email) email = resolved.email;
-        if (resolved.phone) phone = resolved.phone;
-        if (resolved.title && (name === cand.host || name === 'Unknown')) {
-          displayName = resolved.title.slice(0, 120);
-        }
       }
     }
 
@@ -1083,7 +1089,6 @@ export async function discoverViaSearchEngine(input: {
         state: input.state || null,
         country: input.country || null,
         googlePlaceId: cand.placeId || null,
-        // Prisma enum has no GOOGLE_MAPS_SEARCH — Maps profile hits use SEARCH_ENGINE
         source: 'SEARCH_ENGINE',
         discoveryKeyword: `${fullKeyword}${wantProfiles ? ' [search]' : ''}`,
         campaignId: input.campaignId || null,
@@ -1104,13 +1109,57 @@ export async function discoverViaSearchEngine(input: {
     });
     created++;
     leads.push(lead);
-    // Attach immediately so Stop mid-chunk still keeps the company in the lead group
     if (input.discoveryGroupId) {
       await addLeadsToDiscoveryGroup(input.discoveryGroupId, [lead.id]).catch(() => undefined);
     }
 
+    // 2) Optional light harvest — UPDATE only; never delete the company if email is bad/dup
+    if (
+      website &&
+      !email &&
+      harvests < MAX_HARVESTS &&
+      Date.now() - started < CHUNK_BUDGET_MS - 12_000
+    ) {
+      harvests++;
+      const resolved = await resolveDiscoveryEmail({
+        website,
+        fingerprints,
+        websiteNormalized,
+        placeId: cand.placeId,
+        timeoutMs: lean ? 6_000 : 10_000,
+      });
+      if (!resolved.skip && (resolved.email || resolved.phone || resolved.title)) {
+        const nextEmail = resolved.email || email;
+        const nextPhone = resolved.phone || phone;
+        if (resolved.title && (name === cand.host || name === 'Unknown')) {
+          displayName = resolved.title.slice(0, 120);
+        }
+        try {
+          const updated = await (prisma as any).saLeadCompany.update({
+            where: { id: lead.id },
+            data: {
+              name: displayName,
+              email: nextEmail,
+              phone: nextPhone,
+              hasEmail: !!nextEmail,
+              hasPhone: !!nextPhone,
+              crawlStatus: nextEmail ? 'email_at_discovery' : 'pending_crawl',
+              lastCrawledAt: nextEmail ? new Date() : null,
+            },
+          });
+          if (nextEmail) {
+            registerNewLead(fingerprints, { email: nextEmail });
+            email = nextEmail;
+          }
+          leads[leads.length - 1] = updated;
+        } catch {
+          /* keep unsaved-email company */
+        }
+      }
+    }
+
     if (config.searchDelayMs > 0) {
-      await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, 500)));
+      await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, lean ? 200 : 500)));
     }
   }
 
@@ -1127,7 +1176,15 @@ export async function discoverViaSearchEngine(input: {
     message: `Search created ${created}, skipped ${skipped}, filtered ${filteredOut} (${searchQueries.join(' | ')})`,
     durationMs: Date.now() - started,
     userId: input.userId,
-    details: { wantProfiles, filteredOut, filterStats, candidates: candidates.length, hits: hits.length },
+    details: {
+      wantProfiles,
+      lean,
+      filteredOut,
+      filterStats,
+      candidates: candidates.length,
+      hits: hits.length,
+      rawHits: rawHits.length,
+    },
   });
 
   await recordDiscoveryChunkResult(input.discoveryGroupId, { created, skipped, leads });

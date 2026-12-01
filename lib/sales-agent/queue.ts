@@ -134,6 +134,7 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
           discoveryGroupId: group.id,
           filters: payload.filters,
           profileOnly: method === 'search_engine' ? profileOnly : undefined,
+          lean: payload.lean === true,
           chunkIndex,
         };
         chunkIndex++;
@@ -142,8 +143,8 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
             jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             // Long crawls — don't thrash retries (chunk progress is counted once)
             attempts: 1,
-            // Shorter than worker default 15m so hung finds stall and can be cleared
-            lockDuration: 2 * 60 * 1000,
+            // Must cover full DuckDuckGo chunk (~4m); too short stalls → soft-fail 0 companies
+            lockDuration: 5 * 60 * 1000,
             removeOnComplete: 100,
             removeOnFail: 50,
           });
@@ -448,7 +449,8 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
     case 'sa-discover-places':
     case 'sa-discover-search': {
       const groupId = job.data?.discoveryGroupId;
-      const DISCOVER_TIMEOUT_MS = 90 * 1000;
+      // Must exceed DuckDuckGo queries + harvest; 90s was soft-failing every chunk → 0 companies
+      const DISCOVER_TIMEOUT_MS = 4 * 60 * 1000;
       try {
         const run =
           job.name === 'sa-discover-search'

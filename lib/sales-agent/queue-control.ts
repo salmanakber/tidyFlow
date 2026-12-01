@@ -334,9 +334,10 @@ export async function autoHealFindPipeline(): Promise<{
   const findWaiting = waiting.filter((j) => match(j.name));
   const findDelayed = delayed.filter((j) => match(j.name));
   const findActive = active.filter((j) => match(j.name));
+  // Discover chunks can run ~4m — don't treat normal crawls as hung
   const hungActive = findActive.filter((j) => {
     const started = j.processedOn || j.timestamp || 0;
-    return started > 0 && Date.now() - started > 2 * 60 * 1000;
+    return started > 0 && Date.now() - started > 5 * 60 * 1000;
   });
   const backlog = findWaiting.length + findDelayed.length + findActive.length;
 

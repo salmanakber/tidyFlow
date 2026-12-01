@@ -181,7 +181,7 @@ async function countDiscoverJobsImmediate(): Promise<{
     const d = delayed.filter(isFind);
     const hungActive = a.filter((j) => {
       const started = j.processedOn || j.timestamp || 0;
-      return started > 0 && Date.now() - started > 2 * 60 * 1000;
+      return started > 0 && Date.now() - started > 5 * 60 * 1000;
     }).length;
     return {
       total: w.length + a.length + d.length,
@@ -412,6 +412,8 @@ export async function runAutopilotContinuousTick(): Promise<{
     maxResults: profile.maxResults,
     groupLabel: `Autopilot · ${new Date().toISOString().slice(0, 16)}`,
     campaignId,
+    // DuckDuckGo → save company sites first; email harvest optional (like Manual Find)
+    lean: method === 'search_engine',
   });
 
   await saLog({
@@ -474,6 +476,7 @@ export async function runAutopilotFindNowInline(): Promise<{
       maxResults: Math.min(12, profile.maxResults || 12),
       campaignId: campaignId || undefined,
       discoveryGroupId: group.id,
+      lean: true,
     });
 
     if (campaignId && (result.created || 0) > 0) {

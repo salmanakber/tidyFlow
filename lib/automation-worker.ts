@@ -286,8 +286,8 @@ export function initializeAutomationWorker() {
   automationWorkerInstance = new Worker('tidyflow-automation', processAutomationJob, {
     connection: getRedisConnectionOptions(),
     concurrency: 3,
-    // Was 15m — hung sa-discover stayed "active", Unstick removed 0, UI stuck at 93%
-    lockDuration: 3 * 60 * 1000,
+    // Must cover DuckDuckGo discover (~4m). Too short → stall mid-chunk → 0 companies saved.
+    lockDuration: 5 * 60 * 1000,
     stalledInterval: 30 * 1000,
     maxStalledCount: 1,
   });
