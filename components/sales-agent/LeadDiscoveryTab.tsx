@@ -14,8 +14,7 @@ import {
   inputCls,
   ProgressBar,
 } from "./shared"
-import { Search, Sparkles, RefreshCw, X, Plus, Info, Trash2, FolderPlus, FolderInput, MapPin, Globe, Eye, Phone, Filter, Mail, Pencil, Check } from "lucide-react"
-import QueuePanel from "./QueuePanel"
+import { Search, Sparkles, RefreshCw, X, Plus, Trash2, FolderPlus, FolderInput, MapPin, Globe, Eye, Phone, Filter, Mail, Pencil, Check } from "lucide-react"
 import { SaSubTabs } from "./SalesAgentShell"
 
 function parseTags(text: string): string[] {
@@ -287,25 +286,6 @@ export default function LeadDiscoveryTab() {
     },
     [refreshAll]
   )
-
-  const handleQueueIdle = useCallback(() => {
-    // Stop queue / drained Redis — clear stuck Find progress (314/5217 with empty Leads)
-    if (discovering) {
-      setDiscovering(false)
-      setTrackingGroupId(null)
-      setActiveGroupProgress(null)
-      setMessage({
-        type: "success",
-        text: "Queue stopped. Search progress ≠ companies saved — Leads stays empty until a Find actually creates companies. Try 1 keyword and 1–2 cities.",
-      })
-    }
-    if (analyzing) {
-      setAnalyzing(false)
-      setAnalyzeBatchIds([])
-      setAnalyzeProgress(null)
-    }
-    refreshAll()
-  }, [refreshAll, discovering, analyzing])
 
   // Live refresh while find/analyze runs (do not wait for queue "idle" — delayed emails keep Redis busy forever)
   useEffect(() => {
@@ -792,30 +772,14 @@ export default function LeadDiscoveryTab() {
       <SaSubTabs
         sections={[
           { id: "find", label: "Find" },
-          { id: "queue", label: "Queue" },
           { id: "groups", label: "Groups" },
           { id: "results", label: "Leads" },
         ]}
-        active={leadSection}
+        active={leadSection === "queue" ? "find" : leadSection}
         onSelect={(id) => setLeadSection(id as typeof leadSection)}
       >
       {leadSection === "find" && (
       <div className="space-y-4">
-      {/* Info Banner Container */}
-      <div className="rounded-2xl border border-[#E8ECF3] bg-gradient-to-br from-[#F8F9FC] via-white to-[#FEF8EF] p-5 flex gap-4 shadow-sm">
-        <div className="p-2.5 rounded-xl bg-[#FEF3C7] text-[#D97706] h-fit ring-1 ring-[#FDE68A]/60">
-          <Info className="w-4 h-4 shrink-0" />
-        </div>
-        <div className="text-xs text-[#0D1E36] space-y-1">
-          <p className="font-bold uppercase tracking-wider text-[10px]">What does Analyze do?</p>
-          <p className="text-slate-500 leading-relaxed font-medium text-xs">
-            Analyze visits each company website, extracts contact emails/phones, and uses AI to score whether
-            they need TidyFlow (ops software gaps). Use it before campaigns so you email leads that have a real
-            address and a useful score — not required just to send if email is already known.
-          </p>
-        </div>
-      </div>
-
       {/* Lead Discovery Engine */}
       <div className="relative overflow-hidden bg-white rounded-2xl border border-gray-200 shadow-sm">
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#0D1E36] via-[#D97706] to-[#0D1E36]" />
@@ -1162,16 +1126,6 @@ export default function LeadDiscoveryTab() {
       </div>
 
       </div>
-      )}
-
-      {leadSection === "queue" && (
-      <QueuePanel
-        onQueueBecameIdle={handleQueueIdle}
-        onQueueUpdate={() => {
-          loadGroups()
-          if (discovering || analyzing) loadLeads({ silent: true })
-        }}
-      />
       )}
 
       {leadSection === "groups" && (

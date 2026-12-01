@@ -52,6 +52,7 @@ const emptyForm = {
 function statusCls(status: string) {
   if (status === "RUNNING") return "bg-[#E1F5E9] text-[#166534] ring-1 ring-[#166534]/10"
   if (status === "PAUSED") return "bg-[#FCEACB] text-[#8A5A00] ring-1 ring-[#8A5A00]/10"
+  if (status === "PUBLISHED") return "bg-[#E8EEF8] text-[#0B1B3B] ring-1 ring-[#0B1B3B]/10"
   return "bg-[#EEF0F5] text-[#5B6478] ring-1 ring-[#5B6478]/10"
 }
 
@@ -838,9 +839,6 @@ export default function CampaignsTab() {
                     <h5 className="text-xs font-semibold text-[#0B1B3B]">Selected Recipients</h5>
                     <p className="text-[11px] text-[#8890A0]">
                       <strong className="text-[#0B1B3B]">{form.selectedLeadIds.length}</strong> selected
-                      {form.selectedLeadIds.length === 0
-                        ? " — optional; leave empty for Autopilot to fill"
-                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1171,11 +1169,7 @@ export default function CampaignsTab() {
                           {isAutopilotCampaign ? (
                             <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full font-semibold bg-[#0B1B3B] text-[#F0C15A]">
                               <Bot className="w-3 h-3" />
-                              {autopilotPaused
-                                ? "Autopilot (paused)"
-                                : autopilotContinuous
-                                  ? "Autopilot · continuous"
-                                  : "Autopilot campaign"}
+                              {autopilotPaused ? "Autopilot · paused" : "Autopilot"}
                             </span>
                           ) : null}
                           {c.language ? (
@@ -1191,11 +1185,6 @@ export default function CampaignsTab() {
                           {selectedCount} leads selected · {c.emailsSent ?? c._count?.sentEmails ?? 0} delivered
                           {stepCount ? ` · ${stepCount} round${stepCount === 1 ? "" : "s"}` : ""}
                         </p>
-                        {isAutopilotCampaign && c.status === "DRAFT" && selectedCount === 0 ? (
-                          <p className="text-[11px] text-[#0B1B3B] bg-[#F8F9FC] border border-[#E3E7F0] rounded-lg px-3 py-2">
-                            Draft is OK — Autopilot will attach leads when it finds them. Keep Continuous on under Autopilot → Behaviour (and the worker online).
-                          </p>
-                        ) : null}
                         {c.sequenceProgress?.headline && (
                           <p className="text-[11px] font-medium text-[#0B1B3B] bg-[#F8F9FC] border border-gray-100 rounded-lg px-3 py-2">
                             {c.sequenceProgress.headline}

@@ -16,38 +16,14 @@ import RepliesTab from "@/components/sales-agent/RepliesTab"
 import SetupTab from "@/components/sales-agent/SetupTab"
 
 const META: Record<SaNavId, { title: string; subtitle: string }> = {
-  autopilot: {
-    title: "Autopilot",
-    subtitle: "One place to turn finding + emailing on — follow the checklist",
-  },
-  leads: {
-    title: "Lead list",
-    subtitle: "Companies Autopilot (or Find) already saved",
-  },
-  campaigns: {
-    title: "Campaigns",
-    subtitle: "Create a blank template campaign, then assign it in Autopilot",
-  },
-  templates: {
-    title: "Templates",
-    subtitle: "Write the email copy first — campaigns use these",
-  },
-  sent: {
-    title: "Outbox",
-    subtitle: "Queued and sent mail",
-  },
-  unibox: {
-    title: "Replies",
-    subtitle: "Inbound replies in one place",
-  },
-  analytics: {
-    title: "Analytics",
-    subtitle: "Pipeline and reply stats",
-  },
-  setup: {
-    title: "Keys & SMTP",
-    subtitle: "Connect Brevo/Resend and AI keys — only when missing",
-  },
+  autopilot: { title: "Autopilot", subtitle: "Automatic find + email" },
+  leads: { title: "Manual Find", subtitle: "Search and save companies yourself" },
+  campaigns: { title: "Campaigns", subtitle: "Sequences" },
+  templates: { title: "Templates", subtitle: "Email copy" },
+  sent: { title: "Outbox", subtitle: "Queued and sent" },
+  unibox: { title: "Replies", subtitle: "Inbound mail" },
+  analytics: { title: "Analytics", subtitle: "Stats" },
+  setup: { title: "Setup", subtitle: "SMTP & AI keys" },
 }
 
 export default function AISalesAgentPage() {

@@ -93,6 +93,33 @@ export async function PUT(request: NextRequest) {
   }
 
   await upsertSettings(entries, gate.userId);
+
+  // Campaign assigned to Autopilot leaves Draft → RUNNING
+  if (body.autopilotCampaignId !== undefined && body.autopilotCampaignId !== null && body.autopilotCampaignId !== '') {
+    const campaignId = Number(body.autopilotCampaignId);
+    if (campaignId > 0) {
+      try {
+        const { default: prisma } = await import('@/lib/prisma');
+        const existing = await (prisma as any).saCampaign.findUnique({
+          where: { id: campaignId },
+          select: { id: true, startedAt: true },
+        });
+        if (existing) {
+          await (prisma as any).saCampaign.update({
+            where: { id: campaignId },
+            data: {
+              status: 'RUNNING',
+              startedAt: existing.startedAt || new Date(),
+              lastError: null,
+            },
+          });
+        }
+      } catch {
+        /* ignore if campaign missing / invalid status */
+      }
+    }
+  }
+
   await saLog({
     category: 'user',
     action: 'ai_config_updated',

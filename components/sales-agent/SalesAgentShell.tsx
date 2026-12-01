@@ -25,15 +25,17 @@ export type SaNavId =
   | "analytics"
   | "setup"
 
-const NAV: { id: SaNavId; label: string; hint?: string; icon: LucideIcon }[] = [
-  { id: "autopilot", label: "Autopilot", hint: "Start here", icon: Bot },
-  { id: "templates", label: "Templates", hint: "Email copy", icon: FileText },
-  { id: "campaigns", label: "Campaigns", hint: "Assign to Autopilot", icon: Megaphone },
-  { id: "leads", label: "Lead list", hint: "See companies", icon: Search },
-  { id: "sent", label: "Outbox", hint: "Sent mail", icon: Mail },
-  { id: "unibox", label: "Replies", hint: "Inbox", icon: Inbox },
-  { id: "analytics", label: "Analytics", icon: BarChart3 },
-  { id: "setup", label: "Keys & SMTP", hint: "Connect", icon: Settings2 },
+type NavItem = { id: SaNavId; label: string; icon: LucideIcon; group?: "auto" | "manual" | "more" }
+
+const NAV: NavItem[] = [
+  { id: "autopilot", label: "Autopilot", icon: Bot, group: "auto" },
+  { id: "campaigns", label: "Campaigns", icon: Megaphone, group: "auto" },
+  { id: "templates", label: "Templates", icon: FileText, group: "auto" },
+  { id: "leads", label: "Manual Find", icon: Search, group: "manual" },
+  { id: "sent", label: "Outbox", icon: Mail, group: "more" },
+  { id: "unibox", label: "Replies", icon: Inbox, group: "more" },
+  { id: "analytics", label: "Analytics", icon: BarChart3, group: "more" },
+  { id: "setup", label: "Setup", icon: Settings2, group: "more" },
 ]
 
 export function SalesAgentShell({
@@ -55,13 +57,36 @@ export function SalesAgentShell({
   fullscreen?: boolean
   onToggleFullscreen?: () => void
 }) {
+  const renderBtn = (item: NavItem) => {
+    const Icon = item.icon
+    const on = active === item.id
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => onNavigate(item.id)}
+        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition ${
+          on
+            ? "bg-[#0B1B3B] text-white shadow-sm"
+            : "text-[#5B6478] hover:bg-[#F3F5F9] hover:text-[#0B1B3B]"
+        }`}
+      >
+        <Icon className={`h-3.5 w-3.5 ${on ? "text-[#F0C15A]" : ""}`} />
+        {item.label}
+      </button>
+    )
+  }
+
+  const auto = NAV.filter((n) => n.group === "auto")
+  const manual = NAV.filter((n) => n.group === "manual")
+  const more = NAV.filter((n) => n.group === "more")
+
   return (
     <div
       className={`sa-shell flex min-h-0 flex-col bg-[#F4F5F8] ${
         fullscreen ? "h-full min-h-0" : "min-h-[calc(100vh-5rem)]"
       }`}
     >
-      {/* Compact header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E3E7F0] bg-white px-2 py-2 sm:px-3">
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#D98E04]">
@@ -79,7 +104,7 @@ export function SalesAgentShell({
               type="button"
               onClick={onToggleFullscreen}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DCE6] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0B1B3B] hover:border-[#D98E04] hover:text-[#D98E04]"
-              title={fullscreen ? "Exit fullscreen" : "Fullscreen (hide admin sidebar)"}
+              title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
             >
               {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
               {fullscreen ? "Exit" : "Fullscreen"}
@@ -88,48 +113,27 @@ export function SalesAgentShell({
         </div>
       </div>
 
-      {/* Primary top navbar tabs */}
       <div className="border-b border-[#E3E7F0] bg-white px-1.5 sm:px-2">
-        <nav className="flex gap-0.5 overflow-x-auto py-1.5" aria-label="AI Sales Agent">
-          {NAV.map((item) => {
-            const Icon = item.icon
-            const on = active === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                title={item.hint}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition ${
-                  on
-                    ? "bg-[#0B1B3B] text-white shadow-sm"
-                    : "text-[#5B6478] hover:bg-[#F3F5F9] hover:text-[#0B1B3B]"
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 ${on ? "text-[#F0C15A]" : ""}`} />
-                <span className="flex flex-col items-start leading-tight">
-                  <span>{item.label}</span>
-                  {item.hint && !on ? (
-                    <span className="hidden text-[9px] font-medium text-[#A6ADBD] sm:block">{item.hint}</span>
-                  ) : null}
-                </span>
-              </button>
-            )
-          })}
+        <nav className="flex items-center gap-1 overflow-x-auto py-1.5" aria-label="AI Sales Agent">
+          <span className="mr-0.5 hidden shrink-0 px-1 text-[9px] font-bold uppercase tracking-wider text-[#A6ADBD] sm:inline">
+            Auto
+          </span>
+          {auto.map(renderBtn)}
+          <span className="mx-1 hidden h-5 w-px shrink-0 bg-[#E3E7F0] sm:block" aria-hidden />
+          <span className="mr-0.5 hidden shrink-0 px-1 text-[9px] font-bold uppercase tracking-wider text-[#A6ADBD] sm:inline">
+            Manual
+          </span>
+          {manual.map(renderBtn)}
+          <span className="mx-1 hidden h-5 w-px shrink-0 bg-[#E3E7F0] sm:block" aria-hidden />
+          {more.map(renderBtn)}
         </nav>
-        <p className="hidden border-t border-[#F0F2F6] px-1 pb-1.5 pt-1 text-[11px] text-[#6B7388] sm:block">
-          <span className="font-semibold text-[#0B1B3B]">Easy path:</span> Templates → Campaigns (blank OK) →
-          Autopilot (turn Continuous on + Save) → Lead list to review companies. Keys & SMTP only if send/AI fail.
-        </p>
       </div>
 
-      {/* Content — tight padding, full width */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-3 sm:py-3">{children}</div>
     </div>
   )
 }
 
-/** Horizontal sub-tabs (replaces confusing left sub-sidebar) */
 export function SaSubTabs({
   sections,
   active,
@@ -169,5 +173,4 @@ export function SaSubTabs({
   )
 }
 
-/** @deprecated use SaSubTabs — kept so old imports keep working */
 export const SaSectionSidebar = SaSubTabs
