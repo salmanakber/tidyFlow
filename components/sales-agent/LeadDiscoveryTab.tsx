@@ -1646,7 +1646,6 @@ export default function LeadDiscoveryTab() {
                   : "Try clearing filters (Email sent = All) or pick another group."
               }
             />
-          )
           ) : (
             <>
               <div className="border border-[#E3E7F0] rounded-xl overflow-hidden">
