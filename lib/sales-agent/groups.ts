@@ -228,9 +228,18 @@ export async function addLeadToHighPriorityGroup(companyId: number) {
 
 export async function recordDiscoveryChunkResult(
   groupId: number | undefined | null,
-  result: { created?: number; skipped?: number; leads?: { id: number }[] }
+  result: { created?: number; skipped?: number; leads?: { id: number }[]; failed?: boolean }
 ) {
   if (!groupId) return;
+
+  const existing = await (prisma as any).saDiscoveryGroup.findUnique({
+    where: { id: groupId },
+    select: { id: true, status: true },
+  });
+  // Don't keep pumping progress after admin Stop — avoids ghost 314/5217 with 0 leads
+  if (!existing || existing.status === 'STOPPED' || existing.status === 'CANCELED') {
+    return;
+  }
 
   const leadIds = (result.leads || []).map((l) => l.id).filter(Boolean);
   if (leadIds.length) await addLeadsToDiscoveryGroup(groupId, leadIds);
@@ -240,7 +249,8 @@ export async function recordDiscoveryChunkResult(
     data: {
       completedChunks: { increment: 1 },
       createdCount: { increment: result.created || 0 },
-      skippedCount: { increment: result.skipped || 0 },
+      // Soft-fail / timeout chunks count as skipped so UI can show "0 new"
+      skippedCount: { increment: (result.skipped || 0) + (result.failed ? 1 : 0) },
       status: 'RUNNING',
     },
   });

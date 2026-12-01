@@ -135,7 +135,8 @@ export default function LeadDiscoveryTab() {
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<number[]>([])
   const [search, setSearch] = useState("")
-  const [emailSentFilter, setEmailSentFilter] = useState<"" | "true" | "false">("false")
+  // Default "all" — "not emailed" was hiding empty results after a failed find
+  const [emailSentFilter, setEmailSentFilter] = useState<"" | "true" | "false">("")
   const [emailFoundFilter, setEmailFoundFilter] = useState<"" | "true" | "false">("")
   const [phoneFoundFilter, setPhoneFoundFilter] = useState<"" | "true" | "false">("")
   const [minScoreFilter, setMinScoreFilter] = useState<"" | "30" | "50" | "60" | "80">("")
@@ -167,10 +168,12 @@ export default function LeadDiscoveryTab() {
     try {
       const data = await saGet("/groups")
       setGroups(Array.isArray(data) ? data : [])
-      const running = (Array.isArray(data) ? data : []).find(
+      const list = Array.isArray(data) ? data : []
+      const running = list.find(
         (g: any) => g.status === "RUNNING" || g.status === "QUEUED"
       )
       setActiveGroupProgress(running || null)
+      if (!running) setTrackingGroupId(null)
     } catch {
       /* ignore */
     }
@@ -267,6 +270,7 @@ export default function LeadDiscoveryTab() {
     async (note?: string) => {
       setDiscovering(false)
       setTrackingGroupId(null)
+      setActiveGroupProgress(null)
       setMessage({ type: "success", text: note || "Find leads finished — list updated." })
       await refreshAll()
     },
@@ -285,10 +289,22 @@ export default function LeadDiscoveryTab() {
   )
 
   const handleQueueIdle = useCallback(() => {
-    // Soft signal only — discovery/analyze completion is driven by group + analyze_status polls
-    if (!discovering && !analyzing) {
-      refreshAll()
+    // Stop queue / drained Redis — clear stuck Find progress (314/5217 with empty Leads)
+    if (discovering) {
+      setDiscovering(false)
+      setTrackingGroupId(null)
+      setActiveGroupProgress(null)
+      setMessage({
+        type: "success",
+        text: "Queue stopped. Search progress ≠ companies saved — Leads stays empty until a Find actually creates companies. Try 1 keyword and 1–2 cities.",
+      })
     }
+    if (analyzing) {
+      setAnalyzing(false)
+      setAnalyzeBatchIds([])
+      setAnalyzeProgress(null)
+    }
+    refreshAll()
   }, [refreshAll, discovering, analyzing])
 
   // Live refresh while find/analyze runs (do not wait for queue "idle" — delayed emails keep Redis busy forever)
@@ -309,6 +325,15 @@ export default function LeadDiscoveryTab() {
           const list = Array.isArray(data) ? data : []
           const g = list.find((x: any) => x.id === trackingGroupId) || null
           if (g) {
+            if (g.status === "STOPPED" || g.status === "CANCELED") {
+              setActiveGroupProgress(null)
+              await finishDiscovery(
+                (g.createdCount ?? 0) === 0
+                  ? `Queue stopped — 0 companies saved (${g.completedChunks || 0} searches finished empty). Progress was not a lead count. Run a smaller Find (1 keyword · 1–2 cities).`
+                  : `Queue stopped — ${g.createdCount} companies saved from this run.`
+              )
+              return
+            }
             setActiveGroupProgress(g)
             if (g.status === "COMPLETED" || (g.totalChunks > 0 && g.completedChunks >= g.totalChunks)) {
               await finishDiscovery(
@@ -316,6 +341,13 @@ export default function LeadDiscoveryTab() {
               )
               return
             }
+          } else {
+            // Group deleted as empty ghost after Stop — clear stuck "314/5217" UI
+            setActiveGroupProgress(null)
+            await finishDiscovery(
+              "Queue stopped — no companies in the database for that search. Run a smaller Find to save real leads."
+            )
+            return
           }
           const queue = await saGet("/jobs").catch(() => null)
           const c = queue?.counts || {}
@@ -1052,20 +1084,30 @@ export default function LeadDiscoveryTab() {
           />
         )}
         {discovering && (
-          <ProgressBar
-            label={
-              activeGroupProgress
-                ? `Finding leads — ${activeGroupProgress.completedChunks}/${activeGroupProgress.totalChunks} searches · ${activeGroupProgress.createdCount ?? 0} new (${activeGroupProgress.label})`
-                : "Finding leads — starting searches…"
-            }
-            pct={
-              activeGroupProgress?.totalChunks > 0
-                ? Math.max(4, activeGroupProgress.progressPct || 0)
-                : undefined
-            }
-            indeterminate={!activeGroupProgress || !(activeGroupProgress.totalChunks > 0)}
-            tone="amber"
-          />
+          <div className="space-y-1.5">
+            <ProgressBar
+              label={
+                activeGroupProgress
+                  ? `${activeGroupProgress.label || "Find"} — ${activeGroupProgress.completedChunks}/${activeGroupProgress.totalChunks} searches done · ${activeGroupProgress.createdCount ?? 0} companies saved`
+                  : "Finding leads — starting searches…"
+              }
+              pct={
+                activeGroupProgress?.totalChunks > 0
+                  ? Math.max(4, activeGroupProgress.progressPct || 0)
+                  : undefined
+              }
+              indeterminate={!activeGroupProgress || !(activeGroupProgress.totalChunks > 0)}
+              tone="amber"
+            />
+            {activeGroupProgress &&
+              (activeGroupProgress.createdCount ?? 0) === 0 &&
+              (activeGroupProgress.completedChunks ?? 0) > 0 && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                  Searches are finishing but <strong>0 companies saved</strong> so far (timeouts, blocked
+                  search, or duplicates). Progress ≠ leads in the list. Prefer 1–3 keywords and 1–2 cities.
+                </p>
+              )}
+          </div>
         )}
         {analyzing && (
           <ProgressBar
@@ -1596,7 +1638,15 @@ export default function LeadDiscoveryTab() {
           {loading ? (
             <LoadingBlock />
           ) : leads.length === 0 ? (
-            <EmptyState title="No leads match these filters" description="Try clearing filters or run Find Leads to discover more companies." />
+            <EmptyState
+              title={total === 0 ? "No companies in the database yet" : "No leads match these filters"}
+              description={
+                total === 0
+                  ? "Search progress can move without saving companies (timeouts / blocked search). Stop the queue, then Find with 1 keyword and 1–2 cities. Check Setup → Places key if using Google Business."
+                  : "Try clearing filters (Email sent = All) or pick another group."
+              }
+            />
+          )
           ) : (
             <>
               <div className="border border-[#E3E7F0] rounded-xl overflow-hidden">

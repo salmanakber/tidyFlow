@@ -26,6 +26,7 @@ export async function stopSalesAgentQueue(opts?: {
   removedDelayed: number;
   removedActive: number;
   groupsStopped: number;
+  ghostsRemoved: number;
   autopilotPaused: boolean;
 }> {
   await upsertSetting('autopilot_paused', 'true', 'behaviour', {
@@ -36,10 +37,11 @@ export async function stopSalesAgentQueue(opts?: {
   let removedDelayed = 0;
   let removedActive = 0;
 
+  // Drain a large window — big finds enqueue thousands of sa-discover chunks
   const [waiting, delayed, active] = await Promise.all([
-    automationQueue.getJobs(['waiting'], 0, 2000),
-    automationQueue.getJobs(['delayed'], 0, 2000),
-    automationQueue.getJobs(['active'], 0, 200),
+    automationQueue.getJobs(['waiting'], 0, 8000),
+    automationQueue.getJobs(['delayed'], 0, 8000),
+    automationQueue.getJobs(['active'], 0, 500),
   ]);
 
   for (const job of waiting) {
@@ -86,16 +88,37 @@ export async function stopSalesAgentQueue(opts?: {
     data: { status: 'STOPPED' },
   });
 
+  // Drop empty ghost groups (progress only, zero companies) so UI doesn't show 314/5217 with no leads
+  const emptyGhosts = await (prisma as any).saDiscoveryGroup.findMany({
+    where: {
+      status: { in: ['STOPPED', 'COMPLETED', 'QUEUED', 'RUNNING'] },
+      createdCount: 0,
+    },
+    select: { id: true, _count: { select: { members: true } } },
+    take: 50,
+  });
+  let ghostsRemoved = 0;
+  for (const g of emptyGhosts) {
+    if ((g._count?.members || 0) > 0) continue;
+    try {
+      await (prisma as any).saDiscoveryGroup.delete({ where: { id: g.id } });
+      ghostsRemoved++;
+    } catch {
+      /* ignore */
+    }
+  }
+
   await saLog({
     category: 'job',
     action: 'queue_stopped',
-    message: `Sales-agent queue stopped (waiting=${removedWaiting} delayed=${removedDelayed} active=${removedActive} groups=${groups.count})`,
+    message: `Sales-agent queue stopped (waiting=${removedWaiting} delayed=${removedDelayed} active=${removedActive} groups=${groups.count} emptyGhosts=${ghostsRemoved})`,
     userId: opts?.userId,
     details: {
       removedWaiting,
       removedDelayed,
       removedActive,
       groupsStopped: groups.count,
+      ghostsRemoved,
       stopEmails: !!opts?.stopEmails,
     },
   });
@@ -105,6 +128,7 @@ export async function stopSalesAgentQueue(opts?: {
     removedDelayed,
     removedActive,
     groupsStopped: groups.count,
+    ghostsRemoved,
     autopilotPaused: true,
   };
 }

@@ -110,10 +110,34 @@ export default function QueuePanel({
     try {
       const r = await saPost("/jobs", { action: "stop_queue", stopEmails: false })
       setHint(
-        `Queue stopped — removed ${r.removedWaiting || 0} waiting, ${r.removedDelayed || 0} delayed, ${r.removedActive || 0} active · ${r.groupsStopped || 0} groups stopped · Autopilot paused`
+        `Queue stopped — removed ${r.removedWaiting || 0} waiting, ${r.removedDelayed || 0} delayed, ${r.removedActive || 0} active · ${r.groupsStopped || 0} groups stopped${
+          r.ghostsRemoved ? ` · ${r.ghostsRemoved} empty ghost group(s) removed` : ""
+        } · Autopilot paused. Progress numbers were searches finished, not leads in the list.`
       )
-      await load()
+      // Clear local progress immediately so "314/5217" does not linger after Stop
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              groupProgress: [],
+              progressPct: 100,
+              counts: {
+                ...(prev.counts || {}),
+                waiting: 0,
+                active: 0,
+                discoverWaiting: 0,
+                discoverActive: 0,
+                progressPct: 100,
+              },
+              waiting: [],
+              active: [],
+            }
+          : prev
+      )
+      setShowProgress(false)
+      wasBusy.current = false
       onIdleRef.current?.()
+      await load()
     } catch (e: any) {
       setHint(e.message || "Could not stop queue")
     } finally {
@@ -129,11 +153,14 @@ export default function QueuePanel({
   const failed = c.failed || 0
   const analyzeBusy = (c.analyzeActive || 0) + (c.analyzeWaiting || 0)
   const discoverBusy = (c.discoverActive || 0) + (c.discoverWaiting || 0)
-  const group = data?.groupProgress?.[0]
+  const groupRaw = data?.groupProgress?.[0]
+  // Never show STOPPED ghost progress (e.g. 314/5217 with 0 companies)
+  const group =
+    groupRaw && groupRaw.status !== "STOPPED" && groupRaw.status !== "CANCELED" ? groupRaw : null
   const pct =
-    typeof data?.progressPct === "number"
+    typeof data?.progressPct === "number" && group
       ? data.progressPct
-      : typeof c.progressPct === "number"
+      : typeof c.progressPct === "number" && busy > 0
         ? c.progressPct
         : busy > 0
           ? 8
@@ -236,7 +263,7 @@ export default function QueuePanel({
         <ProgressBar
           label={
             group
-              ? `${group.label || "Lead search"} — ${group.completedChunks}/${group.totalChunks} · ${group.createdCount ?? 0} new${
+              ? `${group.label || "Lead search"} — ${group.completedChunks}/${group.totalChunks} searches · ${group.createdCount ?? 0} companies saved${
                   busy > 0 ? ` · ${busy} job(s) running` : ""
                 }`
               : busy > 0
@@ -248,6 +275,15 @@ export default function QueuePanel({
           pct={busy > 0 || group ? Math.max(pct, group ? 2 : 8) : 100}
           tone={stuckCount > 0 ? "amber" : busy > 0 || group ? "navy" : "green"}
         />
+      )}
+
+      {group && (group.createdCount ?? 0) === 0 && (group.completedChunks ?? 0) > 5 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-950">
+          <strong>{group.completedChunks} searches finished but 0 companies saved.</strong> That usually
+          means search timed out, API/key issues, or everything was filtered. The Leads tab stays empty until
+          a search actually creates companies. Hit <strong>Stop queue</strong>, then run a smaller Find
+          (1 keyword · 1 country · 1–2 cities).
+        </p>
       )}
 
       {busy > 0 && (

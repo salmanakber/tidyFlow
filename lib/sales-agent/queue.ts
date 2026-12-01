@@ -470,13 +470,14 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
             created: 0,
             skipped: 0,
             leads: [],
+            failed: true,
           });
         }
         await saLog({
           level: 'warn',
           category: 'job',
           action: 'discover_chunk_soft_fail',
-          message: err?.message || 'Discovery chunk failed',
+          message: err?.message || 'Discovery chunk failed — no leads created for this search',
           details: { groupId, name: job.name, data: job.data },
           success: false,
         });

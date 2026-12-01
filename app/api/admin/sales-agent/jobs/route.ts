@@ -164,7 +164,7 @@ export async function GET(request: NextRequest) {
       recentLogs,
       howItWorks: {
         discovery:
-          'Progress = finished searches ÷ planned searches for the active lead group (not Bull history).',
+          'Progress = searches finished ÷ planned (not companies in Leads). Empty list means 0 saved — use Stop, then a smaller Find.',
         emails:
           'Timestamps update while a chunk crawls sites — that can take a few minutes per search.',
       },
