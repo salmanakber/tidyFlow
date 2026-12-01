@@ -52,10 +52,37 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
   const cities = ((payload.cities as string[]) || []).filter(Boolean);
   const countryList = countries.length ? countries : [undefined];
   const cityList = cities.length ? cities : [undefined];
-  const totalChunks = Math.max(
+  // Hard safety: never enqueue thousands of chunks (UI freezes / queue floods)
+  const MAX_CHUNKS = 48;
+  let safeKeywords = keywords;
+  let safeCountries = countryList;
+  let safeCities = cityList;
+  let totalChunks = Math.max(
     1,
-    keywords.length * countryList.length * cityList.length * methods.length
+    safeKeywords.length * safeCountries.length * safeCities.length * methods.length
   );
+  if (totalChunks > MAX_CHUNKS) {
+    // Prefer fewer cities, then keywords
+    while (safeCities.length > 1 && totalChunks > MAX_CHUNKS) {
+      safeCities = safeCities.slice(0, Math.ceil(safeCities.length / 2));
+      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
+    }
+    while (safeKeywords.length > 1 && totalChunks > MAX_CHUNKS) {
+      safeKeywords = safeKeywords.slice(0, Math.ceil(safeKeywords.length / 2));
+      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
+    }
+    while (safeCountries.length > 1 && totalChunks > MAX_CHUNKS) {
+      safeCountries = safeCountries.slice(0, Math.ceil(safeCountries.length / 2));
+      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
+    }
+    totalChunks = Math.min(
+      MAX_CHUNKS,
+      Math.max(1, safeKeywords.length * safeCountries.length * safeCities.length * methods.length)
+    );
+    console.warn(
+      `[SalesAgent] Discovery capped to ~${totalChunks} chunks (was ${keywords.length * countryList.length * cityList.length * methods.length})`
+    );
+  }
 
   const { createDiscoveryGroup } = await import('./groups');
   const groupMethod =
@@ -91,10 +118,11 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
   let ranInline = 0;
   let chunkIndex = 0;
 
-  for (const keyword of keywords) {
-    for (const country of countryList) {
-      for (const city of cityList) {
+  for (const keyword of safeKeywords) {
+    for (const country of safeCountries) {
+      for (const city of safeCities) {
         for (const method of methods) {
+          if (chunkIndex >= MAX_CHUNKS) break;
           const chunk = {
             keyword,
             country,
@@ -126,6 +154,14 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
         }
       }
     }
+  }
+
+  // If we capped mid-loop, shrink totalChunks so progress can reach 100%
+  if (chunkIndex < totalChunks) {
+    await (prisma as any).saDiscoveryGroup.update({
+      where: { id: group.id },
+      data: { totalChunks: Math.max(chunkIndex, enqueued + ranInline) },
+    });
   }
 
   if (enqueued > 0) {
@@ -493,6 +529,10 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
     }
     case 'sa-sweep-due-emails':
       return sweepDueQueuedEmails();
+    case 'sa-autopilot-tick': {
+      const { runAutopilotContinuousTick } = await import('./autopilot');
+      return runAutopilotContinuousTick();
+    }
     case 'sa-run-scheduler-job': {
       const schedulerJob = await (prisma as any).saSchedulerJob.findUnique({
         where: { id: job.data.jobId },

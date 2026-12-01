@@ -17,3 +17,4 @@ export * from './connection-test';
 export * from './campaign-queue';
 export * from './autopilot';
 export * from './reset';
+export * from './queue-control';

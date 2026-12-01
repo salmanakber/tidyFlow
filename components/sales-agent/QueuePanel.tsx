@@ -11,6 +11,7 @@ import {
   Clock,
   Loader2,
   AlertTriangle,
+  Square,
 } from "lucide-react"
 
 type QueueData = {
@@ -41,6 +42,7 @@ export default function QueuePanel({
   const [loading, setLoading] = useState(true)
   const [showProgress, setShowProgress] = useState(false)
   const [unsticking, setUnsticking] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const wasBusy = useRef(false)
   const onUpdateRef = useRef(onQueueUpdate)
@@ -92,6 +94,30 @@ export default function QueuePanel({
       setHint(e.message || "Could not unstick")
     } finally {
       setUnsticking(false)
+    }
+  }
+
+  const stopQueue = async () => {
+    if (
+      !window.confirm(
+        "Stop the find/analyze queue now?\n\n• Removes waiting search jobs\n• Marks running groups as STOPPED\n• Pauses continuous Autopilot\n\nActive jobs already mid-crawl may need a worker restart to fully clear."
+      )
+    ) {
+      return
+    }
+    setStopping(true)
+    setHint(null)
+    try {
+      const r = await saPost("/jobs", { action: "stop_queue", stopEmails: false })
+      setHint(
+        `Queue stopped — removed ${r.removedWaiting || 0} waiting, ${r.removedDelayed || 0} delayed, ${r.removedActive || 0} active · ${r.groupsStopped || 0} groups stopped · Autopilot paused`
+      )
+      await load()
+      onIdleRef.current?.()
+    } catch (e: any) {
+      setHint(e.message || "Could not stop queue")
+    } finally {
+      setStopping(false)
     }
   }
 
@@ -164,6 +190,18 @@ export default function QueuePanel({
             <span className="inline-flex items-center gap-1 rounded-full border border-[#FEF3C7] bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#B45309]">
               <Activity className="h-3 w-3" /> {busy} working
             </span>
+          )}
+
+          {(busy > 0 || (group && group.status !== "COMPLETED" && group.status !== "STOPPED")) && (
+            <button
+              type="button"
+              onClick={stopQueue}
+              disabled={stopping}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0B1B3B] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-rose-800 disabled:opacity-60"
+            >
+              {stopping ? <Loader2 className="h-3 w-3 animate-spin" /> : <Square className="h-3 w-3 fill-current" />}
+              Stop queue
+            </button>
           )}
 
           {stuckCount > 0 && (

@@ -265,6 +265,7 @@ async function processAutomationJob(job: Job) {
     case 'sa-retry-email':
     case 'sa-sync-replies':
     case 'sa-sweep-due-emails':
+    case 'sa-autopilot-tick':
     case 'sa-run-scheduler-job': {
       const { processSalesAgentAutomationJob } = await import('./sales-agent/queue');
       return processSalesAgentAutomationJob(job);
@@ -333,6 +334,12 @@ export function initializeAutomationWorker() {
     )
     .catch((err) => {
       console.warn('[Automation Worker] sales-agent schedulers failed:', err);
+    });
+
+  import('./sales-agent/autopilot')
+    .then(({ ensureAutopilotTicker }) => ensureAutopilotTicker())
+    .catch((err) => {
+      console.warn('[Automation Worker] autopilot ticker failed:', err);
     });
 
   console.log(

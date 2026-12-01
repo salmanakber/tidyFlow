@@ -3,6 +3,8 @@ import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/aut
 import { automationQueue } from '@/lib/automation-queue';
 import prisma from '@/lib/prisma';
 import { reconcileStuckDiscoveryGroups } from '@/lib/sales-agent/groups';
+import { stopSalesAgentQueue, resumeAutopilot } from '@/lib/sales-agent/queue-control';
+import { runAutopilotContinuousTick } from '@/lib/sales-agent/autopilot';
 
 const SA_PREFIXES = [
   'sa-discover',
@@ -11,6 +13,7 @@ const SA_PREFIXES = [
   'sa-retry',
   'sa-sync',
   'sa-sweep',
+  'sa-autopilot',
   'sa-run',
   'sa-scheduler',
   'sa-cron',
@@ -239,6 +242,25 @@ export async function POST(request: NextRequest) {
     }
     await reconcileStuckDiscoveryGroups().catch(() => undefined);
     return jsonOk({ moved });
+  }
+
+  /** Emergency stop — drain find/analyze queue + pause continuous autopilot */
+  if (body.action === 'stop_queue') {
+    const result = await stopSalesAgentQueue({
+      stopEmails: !!body.stopEmails,
+      userId: gate.userId,
+    });
+    return jsonOk(result);
+  }
+
+  if (body.action === 'resume_autopilot') {
+    const result = await resumeAutopilot(gate.userId);
+    return jsonOk(result);
+  }
+
+  if (body.action === 'run_autopilot_tick') {
+    const result = await runAutopilotContinuousTick();
+    return jsonOk(result);
   }
 
   return jsonError('Unknown action');

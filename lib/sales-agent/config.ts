@@ -124,6 +124,13 @@ export interface SalesAgentAIConfig {
   autoEmailGeneration: boolean;
   autoFollowUp: boolean;
   autopilotCampaignId: number | null;
+  autopilotContinuous: boolean;
+  autopilotPaused: boolean;
+  autopilotKeywords: string;
+  autopilotCountries: string;
+  autopilotCities: string;
+  autopilotMethod: string;
+  autopilotMaxResults: number;
   aiRetryCount: number;
   aiTimeoutMs: number;
   dailyAiLimit: number;
@@ -149,6 +156,14 @@ export async function getSalesAgentAIConfig(): Promise<SalesAgentAIConfig> {
     autoEmailGeneration: (behaviour.auto_email_generation || 'false') === 'true',
     autoFollowUp: (behaviour.auto_follow_up || 'false') === 'true',
     autopilotCampaignId: Number(campaignRaw) > 0 ? Number(campaignRaw) : null,
+    autopilotContinuous: (behaviour.autopilot_continuous || 'false') === 'true',
+    autopilotPaused: (behaviour.autopilot_paused || 'false') === 'true',
+    autopilotKeywords:
+      behaviour.autopilot_keywords || 'cleaning company, commercial cleaning',
+    autopilotCountries: behaviour.autopilot_countries || 'United Kingdom',
+    autopilotCities: behaviour.autopilot_cities || '',
+    autopilotMethod: behaviour.autopilot_method || 'search_engine',
+    autopilotMaxResults: parseInt(behaviour.autopilot_max_results || '12', 10),
     aiRetryCount: parseInt(behaviour.ai_retry_count || '2', 10),
     aiTimeoutMs: parseInt(behaviour.ai_timeout_ms || '45000', 10),
     dailyAiLimit: parseInt(limits.daily_ai_limit || '500', 10),

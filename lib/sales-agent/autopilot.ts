@@ -1,14 +1,20 @@
 /**
- * Offline autopilot: after a discovery group finishes, optionally
- * analyze leads and queue emails into the configured campaign —
- * no third-party sales tools required.
+ * Offline autopilot: after a discovery group finishes, analyze + email.
+ * Continuous mode: when the current email queue for the campaign is drained,
+ * find a fresh small batch of leads and queue them again.
  */
 import prisma from '@/lib/prisma';
-import { getSalesAgentAIConfig, getSetting } from './config';
-import { enqueueBulkAnalyze } from './queue';
+import {
+  getSalesAgentAIConfig,
+  getSetting,
+  getSettingsByCategory,
+  upsertSetting,
+} from './config';
+import { enqueueBulkAnalyze, enqueueMultiDiscovery } from './queue';
 import { appendGroupLeadsToCampaignSelected } from './groups';
 import { queueCampaignEmails } from './campaign-queue';
 import { saLog } from './logger';
+import { automationQueue } from '@/lib/automation-queue';
 
 export async function getAutopilotCampaignId(): Promise<number | null> {
   const cfg = await getSalesAgentAIConfig();
@@ -18,12 +24,47 @@ export async function getAutopilotCampaignId(): Promise<number | null> {
   return id > 0 ? id : null;
 }
 
+export async function isAutopilotPaused(): Promise<boolean> {
+  const v = await getSetting('autopilot_paused');
+  return v === 'true';
+}
+
+export async function getAutopilotFindProfile(): Promise<{
+  continuous: boolean;
+  keywords: string[];
+  countries: string[];
+  cities: string[];
+  method: 'search_engine' | 'google_places';
+  maxResults: number;
+}> {
+  const behaviour = await getSettingsByCategory('behaviour');
+  const parseList = (raw: string) =>
+    String(raw || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  return {
+    continuous: (behaviour.autopilot_continuous || 'false') === 'true',
+    keywords: parseList(behaviour.autopilot_keywords || 'cleaning company, commercial cleaning'),
+    countries: parseList(behaviour.autopilot_countries || 'United Kingdom'),
+    cities: parseList(behaviour.autopilot_cities || ''),
+    method:
+      behaviour.autopilot_method === 'google_places' ? 'google_places' : 'search_engine',
+    maxResults: Math.min(20, Math.max(5, parseInt(behaviour.autopilot_max_results || '12', 10))),
+  };
+}
+
 export async function runAutopilotForCompletedGroup(groupId: number): Promise<{
   analyzed: number;
   emailed: boolean;
   campaignId: number | null;
   queueSummary?: unknown;
 }> {
+  if (await isAutopilotPaused()) {
+    return { analyzed: 0, emailed: false, campaignId: null };
+  }
+
   const ai = await getSalesAgentAIConfig();
   const result: {
     analyzed: number;
@@ -105,4 +146,228 @@ export async function runAutopilotForCompletedGroup(groupId: number): Promise<{
   });
 
   return result;
+}
+
+async function countDiscoverJobsImmediate(): Promise<number> {
+  try {
+    const [waiting, active] = await Promise.all([
+      automationQueue.getJobs(['waiting'], 0, 300),
+      automationQueue.getJobs(['active'], 0, 50),
+    ]);
+    return [...waiting, ...active].filter((j) =>
+      String(j.name || '').startsWith('sa-discover')
+    ).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Continuous loop tick:
+ * 1) Queue any email-ready leads still missing from the campaign
+ * 2) When outbound queue is quiet and no find jobs running → start a small new find
+ */
+export async function runAutopilotContinuousTick(): Promise<{
+  skipped?: string;
+  queuedEmails?: unknown;
+  startedFind?: boolean;
+  discoveryGroupId?: number;
+}> {
+  if (await isAutopilotPaused()) {
+    return { skipped: 'paused' };
+  }
+
+  const ai = await getSalesAgentAIConfig();
+  const profile = await getAutopilotFindProfile();
+  if (!profile.continuous) {
+    return { skipped: 'continuous_off' };
+  }
+  if (!ai.autoEmailGeneration && !ai.autoAnalyze) {
+    return { skipped: 'no_auto_flags' };
+  }
+
+  const campaignId = await getAutopilotCampaignId();
+  if (!campaignId) {
+    return { skipped: 'no_campaign' };
+  }
+
+  // 1) Push any unused email-ready leads into the campaign outbox
+  let queuedEmails: unknown = null;
+  if (ai.autoEmailGeneration) {
+    const ready = await (prisma as any).saLeadCompany.findMany({
+      where: {
+        email: { not: null },
+        OR: [{ campaignId: null }, { campaignId }],
+        emailSentCount: 0,
+      },
+      select: { id: true },
+      take: 200,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (ready.length) {
+      const campaign = await (prisma as any).saCampaign.findUnique({
+        where: { id: campaignId },
+        select: { discoveryConfig: true },
+      });
+      let cfg: any = {};
+      try {
+        cfg =
+          typeof campaign?.discoveryConfig === 'string'
+            ? JSON.parse(campaign.discoveryConfig || '{}')
+            : campaign?.discoveryConfig || {};
+      } catch {
+        cfg = {};
+      }
+      const existing = Array.isArray(cfg.selectedLeadIds)
+        ? cfg.selectedLeadIds.map(Number).filter(Boolean)
+        : [];
+      const merged = Array.from(new Set([...existing, ...ready.map((r: any) => r.id)]));
+      await (prisma as any).saCampaign.update({
+        where: { id: campaignId },
+        data: {
+          discoveryConfig: JSON.stringify({
+            ...cfg,
+            audience: 'selected_leads',
+            skipDiscovery: true,
+            selectedLeadIds: merged,
+          }),
+          status: 'RUNNING',
+        },
+      });
+      queuedEmails = await queueCampaignEmails(campaignId, 0, { onlyMissing: true });
+    }
+  }
+
+  const pendingOutbox = await (prisma as any).saSentEmail.count({
+    where: {
+      campaignId,
+      deliveryStatus: { in: ['QUEUED', 'PENDING', 'RETRYING'] },
+    },
+  });
+
+  const discoverBusy = await countDiscoverJobsImmediate();
+  const runningGroups = await (prisma as any).saDiscoveryGroup.count({
+    where: { status: { in: ['RUNNING', 'QUEUED'] } },
+  });
+
+  // 2) When current list is largely emailed (quiet outbox) → find fresh leads
+  if (pendingOutbox > 15 || discoverBusy > 0 || runningGroups > 0) {
+    await saLog({
+      category: 'job',
+      action: 'autopilot_tick_wait',
+      message: `Continuous wait — outbox=${pendingOutbox} discoverJobs=${discoverBusy} groups=${runningGroups}`,
+      details: { pendingOutbox, discoverBusy, runningGroups, queuedEmails },
+    });
+    return { skipped: 'busy', queuedEmails };
+  }
+
+  if (!profile.keywords.length) {
+    return { skipped: 'no_keywords', queuedEmails };
+  }
+
+  // Keep batches small — never 5000+ chunks
+  const keywords = profile.keywords.slice(0, 3);
+  const countries = profile.countries.slice(0, 2);
+  const cities = profile.cities.slice(0, 3);
+
+  const queued = await enqueueMultiDiscovery({
+    methods: [profile.method],
+    method: profile.method,
+    keywords,
+    countries,
+    cities: cities.length ? cities : undefined,
+    maxResults: profile.maxResults,
+    groupLabel: `Autopilot · ${new Date().toISOString().slice(0, 16)}`,
+    campaignId,
+  });
+
+  await saLog({
+    category: 'job',
+    action: 'autopilot_tick_find',
+    message: `Continuous find started — ${keywords.join(', ')}`,
+    details: { queued, keywords, countries, cities, campaignId },
+  });
+
+  return {
+    startedFind: true,
+    discoveryGroupId: queued?.discoveryGroupId,
+    queuedEmails,
+  };
+}
+
+export async function ensureAutopilotTicker() {
+  try {
+    await automationQueue.add(
+      'sa-autopilot-tick',
+      {},
+      {
+        jobId: 'sa-autopilot-tick-repeat',
+        repeat: { every: 10 * 60 * 1000 },
+      }
+    );
+    return true;
+  } catch (error: any) {
+    if (error?.code === 'ECONNREFUSED' || error?.message?.includes('ECONNREFUSED')) {
+      console.warn('[SalesAgent] Redis unavailable — autopilot ticker not registered');
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Persist continuous find profile from Autopilot UI */
+export async function saveAutopilotFindProfile(
+  input: {
+    continuous?: boolean;
+    keywords?: string;
+    countries?: string;
+    cities?: string;
+    method?: string;
+    maxResults?: number | string;
+    paused?: boolean;
+  },
+  userId?: number
+) {
+  const entries: Array<{ key: string; value: string; category: 'behaviour' }> = [];
+  if (input.continuous !== undefined) {
+    entries.push({
+      key: 'autopilot_continuous',
+      value: String(!!input.continuous),
+      category: 'behaviour',
+    });
+  }
+  if (input.keywords !== undefined) {
+    entries.push({ key: 'autopilot_keywords', value: String(input.keywords), category: 'behaviour' });
+  }
+  if (input.countries !== undefined) {
+    entries.push({
+      key: 'autopilot_countries',
+      value: String(input.countries),
+      category: 'behaviour',
+    });
+  }
+  if (input.cities !== undefined) {
+    entries.push({ key: 'autopilot_cities', value: String(input.cities), category: 'behaviour' });
+  }
+  if (input.method !== undefined) {
+    entries.push({ key: 'autopilot_method', value: String(input.method), category: 'behaviour' });
+  }
+  if (input.maxResults !== undefined) {
+    entries.push({
+      key: 'autopilot_max_results',
+      value: String(input.maxResults),
+      category: 'behaviour',
+    });
+  }
+  if (input.paused !== undefined) {
+    entries.push({
+      key: 'autopilot_paused',
+      value: String(!!input.paused),
+      category: 'behaviour',
+    });
+  }
+  for (const e of entries) {
+    await upsertSetting(e.key, e.value, e.category, { updatedById: userId });
+  }
 }

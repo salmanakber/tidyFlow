@@ -53,6 +53,13 @@ export default function AutopilotTab() {
     autoEmailGeneration: false,
     autoFollowUp: false,
     autopilotCampaignId: "" as string | number,
+    autopilotContinuous: false,
+    autopilotPaused: false,
+    autopilotKeywords: "cleaning company, commercial cleaning",
+    autopilotCountries: "United Kingdom",
+    autopilotCities: "",
+    autopilotMethod: "search_engine" as "search_engine" | "google_places",
+    autopilotMaxResults: 12,
   })
   const [health, setHealth] = useState<{
     redis?: boolean
@@ -70,6 +77,7 @@ export default function AutopilotTab() {
     method: "search_engine" as "search_engine" | "google_places",
   })
   const [scheduling, setScheduling] = useState(false)
+  const [stopping, setStopping] = useState(false)
 
   const load = useCallback(async () => {
     const [cfg, camps, jobs] = await Promise.all([
@@ -83,6 +91,14 @@ export default function AutopilotTab() {
       autoEmailGeneration: !!cfg.config.autoEmailGeneration,
       autoFollowUp: !!cfg.config.autoFollowUp,
       autopilotCampaignId: cfg.config.autopilotCampaignId || "",
+      autopilotContinuous: !!cfg.config.autopilotContinuous,
+      autopilotPaused: !!cfg.config.autopilotPaused,
+      autopilotKeywords: cfg.config.autopilotKeywords || "cleaning company, commercial cleaning",
+      autopilotCountries: cfg.config.autopilotCountries || "United Kingdom",
+      autopilotCities: cfg.config.autopilotCities || "",
+      autopilotMethod:
+        cfg.config.autopilotMethod === "google_places" ? "google_places" : "search_engine",
+      autopilotMaxResults: Number(cfg.config.autopilotMaxResults) || 12,
     })
 
     setCampaigns(Array.isArray(camps) ? camps : camps?.items || [])
@@ -114,13 +130,62 @@ export default function AutopilotTab() {
         autoEmailGeneration: form.autoEmailGeneration,
         autoFollowUp: form.autoFollowUp,
         autopilotCampaignId: form.autopilotCampaignId || "",
+        autopilotContinuous: form.autopilotContinuous,
+        autopilotPaused: form.autopilotPaused,
+        autopilotKeywords: form.autopilotKeywords,
+        autopilotCountries: form.autopilotCountries,
+        autopilotCities: form.autopilotCities,
+        autopilotMethod: form.autopilotMethod,
+        autopilotMaxResults: form.autopilotMaxResults,
       })
-      setMessage({ type: "success", text: "Autopilot rules saved" })
+      setMessage({
+        type: "success",
+        text: form.autopilotContinuous
+          ? "Saved — continuous mode will find → email → find again when the outbox is quiet"
+          : "Autopilot rules saved",
+      })
       await load()
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const stopEverything = async () => {
+    if (!window.confirm("Stop find queue and pause Autopilot?")) return
+    setStopping(true)
+    try {
+      const r = await saPost("/jobs", { action: "stop_queue" })
+      setMessage({
+        type: "success",
+        text: `Stopped — ${r.removedWaiting || 0} waiting jobs cleared, ${r.groupsStopped || 0} groups stopped`,
+      })
+      setForm((f) => ({ ...f, autopilotPaused: true }))
+      await load()
+      setSection("queue")
+    } catch (e: any) {
+      setMessage({ type: "error", text: e.message })
+    } finally {
+      setStopping(false)
+    }
+  }
+
+  const resumeContinuous = async () => {
+    try {
+      await saPost("/jobs", { action: "resume_autopilot" })
+      await saPut("/config", { autopilotPaused: false, autopilotContinuous: true })
+      setForm((f) => ({ ...f, autopilotPaused: false, autopilotContinuous: true }))
+      const tick = await saPost("/jobs", { action: "run_autopilot_tick" })
+      setMessage({
+        type: "success",
+        text: tick.startedFind
+          ? "Resumed — started a fresh small find batch"
+          : `Resumed — ${tick.skipped || "waiting for quiet outbox"}`,
+      })
+      await load()
+    } catch (e: any) {
+      setMessage({ type: "error", text: e.message })
     }
   }
 
@@ -210,17 +275,43 @@ export default function AutopilotTab() {
           <div className="space-y-4">
             <SaPanel
               title="Agent health"
-              subtitle="Market-style command view — Instantly / Apollo style"
+              subtitle={
+                form.autopilotPaused
+                  ? "Autopilot paused — resume when ready"
+                  : form.autopilotContinuous
+                    ? "Continuous: email current list → find more → email again"
+                    : "One-shot mode — enable continuous under Behaviour"
+              }
               actions={
-                <button
-                  type="button"
-                  onClick={flushStuck}
-                  disabled={flushing}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0B1B3B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16294F] disabled:opacity-60"
-                >
-                  {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5 text-[#F0C15A]" />}
-                  Flush stuck
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={stopEverything}
+                    disabled={stopping}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                  >
+                    {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    Stop queue
+                  </button>
+                  {form.autopilotPaused ? (
+                    <button
+                      type="button"
+                      onClick={resumeContinuous}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Resume
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={flushStuck}
+                    disabled={flushing}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#16294F] disabled:opacity-60"
+                  >
+                    {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5 text-[#F0C15A]" />}
+                    Flush stuck
+                  </button>
+                </div>
               }
             >
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -305,6 +396,80 @@ export default function AutopilotTab() {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-[#E8EBF2] bg-[#F8F9FC] p-3 space-y-3">
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((f) => ({ ...f, autopilotContinuous: !f.autopilotContinuous }))
+                }
+                className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left ${
+                  form.autopilotContinuous
+                    ? "border-[#0B1B3B] bg-white"
+                    : "border-transparent bg-transparent"
+                }`}
+              >
+                <Bot className={`mt-0.5 h-4 w-4 ${form.autopilotContinuous ? "text-[#D98E04]" : "text-slate-400"}`} />
+                <span>
+                  <span className="block text-sm font-semibold text-[#0B1B3B]">
+                    Continuous find → email loop
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-[#6B7388]">
+                    When the current list is mostly emailed, Autopilot finds a small new batch and queues
+                    them into the same campaign. Uses small chunks (never thousands).
+                  </span>
+                </span>
+                {form.autopilotContinuous ? (
+                  <CheckCircle2 className="ml-auto h-4 w-4 shrink-0 text-emerald-600" />
+                ) : null}
+              </button>
+
+              {form.autopilotContinuous && (
+                <div className="grid gap-2 md:grid-cols-2">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Keywords</label>
+                    <input
+                      className={`${inputCls} mt-1`}
+                      value={form.autopilotKeywords}
+                      onChange={(e) => setForm((f) => ({ ...f, autopilotKeywords: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Countries</label>
+                    <input
+                      className={`${inputCls} mt-1`}
+                      value={form.autopilotCountries}
+                      onChange={(e) => setForm((f) => ({ ...f, autopilotCountries: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Cities (optional)</label>
+                    <input
+                      className={`${inputCls} mt-1`}
+                      value={form.autopilotCities}
+                      onChange={(e) => setForm((f) => ({ ...f, autopilotCities: e.target.value }))}
+                      placeholder="Leave empty for country-wide"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Source</label>
+                    <select
+                      className={`${inputCls} mt-1`}
+                      value={form.autopilotMethod}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          autopilotMethod: e.target.value as "search_engine" | "google_places",
+                        }))
+                      }
+                    >
+                      <option value="search_engine">Web search (free)</option>
+                      <option value="google_places">Google Places</option>
+                    </select>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
