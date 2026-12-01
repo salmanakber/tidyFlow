@@ -188,7 +188,7 @@ export default function QueuePanel({
             </h3>
             <p className="text-[11px] text-gray-400">
               {group
-                ? `Group progress ${group.completedChunks}/${group.totalChunks} searches`
+                ? `${group.createdCount ?? 0} companies · ${group.completedChunks}/${group.totalChunks} searches`
                 : "Find · analyze · send jobs"}
             </p>
           </div>
@@ -263,8 +263,8 @@ export default function QueuePanel({
         <ProgressBar
           label={
             group
-              ? `${group.label || "Lead search"} — ${group.completedChunks}/${group.totalChunks} searches · ${group.createdCount ?? 0} companies saved${
-                  busy > 0 ? ` · ${busy} job(s) running` : ""
+              ? `${group.label || "Lead search"} — ${group.createdCount ?? 0} companies saved · ${group.completedChunks}/${group.totalChunks} searches${
+                  busy > 0 ? ` · ${busy} job(s)` : ""
                 }`
               : busy > 0
                 ? `Working — ${busy} job(s)${discoverBusy ? ` · ${discoverBusy} find` : ""}${

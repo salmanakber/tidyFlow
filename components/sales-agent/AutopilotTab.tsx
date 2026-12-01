@@ -6,6 +6,7 @@ import {
   saPut,
   saPost,
   MessageBanner,
+  ProgressBar,
   inputCls,
   btnSecondary,
   SaPanel,
@@ -179,24 +180,17 @@ export default function AutopilotTab({
   const [scheduling, setScheduling] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [suggestingKeywords, setSuggestingKeywords] = useState(false)
-  const [runStats, setRunStats] = useState<{
-    campaignName: string
-    campaignStatus: string
-    leadsFound: number
-    emailsSent: number
-    emailsQueued: number
-    discoverBusy: number
-    groupRunning: boolean
-  } | null>(null)
+  const [live, setLive] = useState<any | null>(null)
 
   const load = useCallback(async () => {
-    const [cfg, camps, jobs] = await Promise.all([
+    const [cfg, camps, jobs, status] = await Promise.all([
       saGet("/config"),
       saGet("/campaigns").catch(() => []),
       saGet("/jobs").catch(() => null),
+      saGet("/autopilot").catch(() => null),
     ])
 
-    const nextForm = {
+    setForm({
       autoAnalyze: !!cfg.config.autoAnalyze,
       autoEmailGeneration: !!cfg.config.autoEmailGeneration,
       autoFollowUp: !!cfg.config.autoFollowUp,
@@ -207,68 +201,19 @@ export default function AutopilotTab({
       autopilotCountries: cfg.config.autopilotCountries || "United Kingdom",
       autopilotCities: cfg.config.autopilotCities || "",
       autopilotMethod:
-        (cfg.config.autopilotMethod === "google_places" ? "google_places" : "search_engine") as
-          | "search_engine"
-          | "google_places",
+        cfg.config.autopilotMethod === "google_places" ? "google_places" : "search_engine",
       autopilotMaxResults: Number(cfg.config.autopilotMaxResults) || 12,
-    }
-    setForm(nextForm)
+    })
 
-    const campList = Array.isArray(camps) ? camps : camps?.items || []
-    setCampaigns(campList)
-
-    const [pending, failed] = await Promise.all([
-      saGet("/sent-emails", { status: "QUEUED", pageSize: 1 }).catch(() => null),
-      saGet("/sent-emails", { status: "FAILED", pageSize: 1 }).catch(() => null),
-    ])
+    setCampaigns(Array.isArray(camps) ? camps : camps?.items || [])
+    setLive(status)
 
     setHealth({
       redis: !!jobs?.redis,
-      pendingEmails: pending?.total ?? 0,
-      failedEmails: failed?.total ?? 0,
+      pendingEmails: status?.emailsQueued ?? 0,
+      failedEmails: status?.emailsFailed ?? 0,
       aiReady: !!(cfg.config?.hasGroqKey || cfg.config?.hasGeminiKey),
     })
-
-    const campId = Number(nextForm.autopilotCampaignId || 0)
-    if (campId > 0) {
-      const camp = campList.find((c: any) => Number(c.id) === campId)
-      let leadsFound = 0
-      let emailsSent = Number(camp?.emailsSent || camp?._count?.sentEmails || 0)
-      let emailsQueued = 0
-      try {
-        const full = await saGet(`/campaigns/${campId}`)
-        leadsFound = Number(full?.selectedLeadCount || full?._count?.leads || 0)
-        emailsSent = Number(full?.emailsSent || full?.dashboard?.byStatus?.SENT || emailsSent)
-        const by = full?.dashboard?.byStatus || {}
-        emailsQueued = Number(by.QUEUED || 0) + Number(by.PENDING || 0) + Number(by.RETRYING || 0)
-        if (full?.name) {
-          /* prefer full */
-        }
-        setRunStats({
-          campaignName: full?.name || camp?.name || `Campaign #${campId}`,
-          campaignStatus: full?.status || camp?.status || "—",
-          leadsFound,
-          emailsSent,
-          emailsQueued,
-          discoverBusy:
-            Number(jobs?.counts?.discoverActive || 0) + Number(jobs?.counts?.discoverWaiting || 0),
-          groupRunning: Array.isArray(jobs?.groupProgress) && jobs.groupProgress.length > 0,
-        })
-      } catch {
-        setRunStats({
-          campaignName: camp?.name || `Campaign #${campId}`,
-          campaignStatus: camp?.status || "—",
-          leadsFound: 0,
-          emailsSent,
-          emailsQueued: Number(pending?.total || 0),
-          discoverBusy:
-            Number(jobs?.counts?.discoverActive || 0) + Number(jobs?.counts?.discoverWaiting || 0),
-          groupRunning: Array.isArray(jobs?.groupProgress) && jobs.groupProgress.length > 0,
-        })
-      }
-    } else {
-      setRunStats(null)
-    }
   }, [])
 
   useEffect(() => {
@@ -277,14 +222,23 @@ export default function AutopilotTab({
       .finally(() => setLoading(false))
   }, [load])
 
-  // Poll live Autopilot run stats
+  // Poll live Autopilot status every 4s while campaign assigned
   useEffect(() => {
-    if (!form.autopilotCampaignId || form.autopilotPaused) return
+    if (!form.autopilotCampaignId) return
     const t = setInterval(() => {
-      load().catch(() => undefined)
-    }, 5000)
+      saGet("/autopilot")
+        .then((status) => {
+          setLive(status)
+          setHealth((h) => ({
+            ...h,
+            pendingEmails: status?.emailsQueued ?? h.pendingEmails,
+            failedEmails: status?.emailsFailed ?? h.failedEmails,
+          }))
+        })
+        .catch(() => undefined)
+    }, 4000)
     return () => clearInterval(t)
-  }, [form.autopilotCampaignId, form.autopilotPaused, form.autopilotContinuous, load])
+  }, [form.autopilotCampaignId])
 
   const suggestAutopilotKeywords = async () => {
     const countries = parseCsvTags(form.autopilotCountries)
@@ -535,7 +489,7 @@ export default function AutopilotTab({
 
   if (loading) return <SaSkeleton rows={5} />
 
-  const stuck = (health.pendingEmails || 0) > 0
+  const stuck = (live?.emailsQueued || health.pendingEmails || 0) > 0
   const pilotRunning =
     !!form.autopilotCampaignId &&
     !!form.autopilotContinuous &&
@@ -543,10 +497,24 @@ export default function AutopilotTab({
     !!health.redis
   const stillWorking =
     pilotRunning &&
-    ((runStats?.discoverBusy || 0) > 0 ||
-      (runStats?.emailsQueued || 0) > 0 ||
-      !!runStats?.groupRunning ||
-      (health.pendingEmails || 0) > 0)
+    ((live?.discoverBusy || 0) > 0 ||
+      (live?.analyzeBusy || 0) > 0 ||
+      (live?.emailsQueued || 0) > 0 ||
+      !!live?.find ||
+      (live?.stuckActive || 0) > 0)
+  const find = live?.find
+  const recentLeads: any[] = Array.isArray(live?.recentLeads) ? live.recentLeads : []
+
+  const unstickJobs = async () => {
+    try {
+      const r = await saPost("/jobs", { action: "fail_stuck_active" })
+      await saPost("/jobs", { action: "reconcile_groups" })
+      setMessage({ type: "success", text: `Unstuck ${r.moved || 0} job(s)` })
+      await load()
+    } catch (e: any) {
+      setMessage({ type: "error", text: e.message })
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -561,16 +529,18 @@ export default function AutopilotTab({
           <div className="space-y-4">
             {form.autopilotCampaignId ? (
               <div className="overflow-hidden rounded-2xl border border-[#E3E7F0] bg-white shadow-sm">
-                <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between bg-[#0B1B3B] text-white">
+                <div className="flex flex-col gap-3 bg-[#0B1B3B] px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                           form.autopilotPaused
                             ? "bg-amber-400/20 text-amber-200"
-                            : pilotRunning
+                            : stillWorking
                               ? "bg-emerald-400/20 text-emerald-200"
-                              : "bg-white/10 text-white/70"
+                              : pilotRunning
+                                ? "bg-emerald-400/20 text-emerald-200"
+                                : "bg-white/10 text-white/70"
                         }`}
                       >
                         <span
@@ -579,9 +549,7 @@ export default function AutopilotTab({
                               ? "animate-pulse bg-emerald-300"
                               : form.autopilotPaused
                                 ? "bg-amber-300"
-                                : pilotRunning
-                                  ? "bg-emerald-300"
-                                  : "bg-white/40"
+                                : "bg-white/40"
                           }`}
                         />
                         {form.autopilotPaused
@@ -593,12 +561,14 @@ export default function AutopilotTab({
                               : "Idle"}
                       </span>
                       <p className="truncate text-sm font-semibold">
-                        {runStats?.campaignName || "Autopilot campaign"}
+                        {live?.campaign?.name || "Autopilot campaign"}
                       </p>
                     </div>
                     <p className="mt-1 text-[11px] text-white/60">
-                      Campaign {runStats?.campaignStatus || "—"}
-                      {stillWorking ? " · still finding / sending" : ""}
+                      {live?.campaign?.status || "—"}
+                      {find
+                        ? ` · Find: ${find.companiesSaved} saved (${find.completedChunks}/${find.totalChunks} searches)`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -620,6 +590,15 @@ export default function AutopilotTab({
                       {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                       Stop
                     </button>
+                    {(live?.stuckActive || 0) > 0 ? (
+                      <button
+                        type="button"
+                        onClick={unstickJobs}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Unstick ({live.stuckActive})
+                      </button>
+                    ) : null}
                     {stuck ? (
                       <button
                         type="button"
@@ -633,20 +612,82 @@ export default function AutopilotTab({
                     ) : null}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-px bg-[#EEF0F5] sm:grid-cols-4">
+
+                <div className="grid grid-cols-2 gap-px bg-[#EEF0F5] sm:grid-cols-5">
                   {[
-                    ["Leads found", runStats?.leadsFound ?? 0],
-                    ["Emails sent", runStats?.emailsSent ?? 0],
-                    ["In outbox", runStats?.emailsQueued ?? health.pendingEmails ?? 0],
-                    ["Find jobs", runStats?.discoverBusy ?? 0],
+                    ["Leads found", live?.leadsFound ?? 0],
+                    ["Emails sent", live?.emailsSent ?? 0],
+                    ["Queued", live?.emailsQueued ?? 0],
+                    ["Failed", live?.emailsFailed ?? 0],
+                    ["Find jobs", live?.discoverBusy ?? 0],
                   ].map(([label, value]) => (
-                    <div key={String(label)} className="bg-white px-4 py-3">
+                    <div key={String(label)} className="bg-white px-3 py-3 sm:px-4">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-[#8890A0]">
                         {label}
                       </p>
                       <p className="mt-0.5 text-xl font-semibold tabular-nums text-[#0B1B3B]">{value}</p>
                     </div>
                   ))}
+                </div>
+
+                {find ? (
+                  <div className="space-y-2 border-t border-[#EEF0F5] px-4 py-3">
+                    <ProgressBar
+                      label={`${find.label || "Find"} — ${find.companiesSaved} companies saved · ${find.completedChunks}/${find.totalChunks} searches`}
+                      pct={Math.max(2, find.pct || 0)}
+                      tone={(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 3 ? "amber" : "navy"}
+                    />
+                    {(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 0 ? (
+                      <p className="text-[11px] text-amber-800">
+                        Searches moving ({find.pct || 0}%) but 0 companies saved yet — progress ≠ emails sent.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="border-t border-[#EEF0F5]">
+                  <div className="flex items-center justify-between px-4 py-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#8890A0]">
+                      Found by Autopilot
+                    </p>
+                    <button
+                      type="button"
+                      className="text-[11px] font-semibold text-[#D98E04] hover:underline"
+                      onClick={() => load()}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  {recentLeads.length === 0 ? (
+                    <p className="px-4 pb-4 text-sm text-[#8890A0]">No companies linked yet.</p>
+                  ) : (
+                    <div className="max-h-64 overflow-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-[#F8F9FC] text-[10px] uppercase tracking-wider text-[#8890A0]">
+                          <tr>
+                            <th className="px-4 py-2 font-semibold">Company</th>
+                            <th className="px-2 py-2 font-semibold">Email</th>
+                            <th className="px-2 py-2 font-semibold">Place</th>
+                            <th className="px-4 py-2 font-semibold text-right">Sent</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EEF0F5]">
+                          {recentLeads.map((l) => (
+                            <tr key={l.id} className="hover:bg-[#F8F9FC]">
+                              <td className="px-4 py-2 font-medium text-[#0B1B3B]">{l.name}</td>
+                              <td className="px-2 py-2 text-[#5B6478]">{l.email || "—"}</td>
+                              <td className="px-2 py-2 text-[#5B6478]">
+                                {[l.city, l.country].filter(Boolean).join(", ") || "—"}
+                              </td>
+                              <td className="px-4 py-2 text-right tabular-nums text-[#0B1B3B]">
+                                {l.emailSentCount || 0}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (

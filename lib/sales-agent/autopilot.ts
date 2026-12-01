@@ -371,3 +371,199 @@ export async function saveAutopilotFindProfile(
     await upsertSetting(e.key, e.value, e.category, { updatedById: userId });
   }
 }
+
+/** Live Autopilot dashboard: leads found, emails sent, who, find progress */
+export async function getAutopilotLiveStatus() {
+  const paused = await isAutopilotPaused();
+  const profile = await getAutopilotFindProfile();
+  const campaignId = await getAutopilotCampaignId();
+  const ai = await getSalesAgentAIConfig();
+
+  let discoverBusy = 0;
+  let analyzeBusy = 0;
+  let stuckActive = 0;
+  try {
+    discoverBusy = await countDiscoverJobsImmediate();
+    const [waiting, active] = await Promise.all([
+      automationQueue.getJobs(['waiting'], 0, 200),
+      automationQueue.getJobs(['active'], 0, 50),
+    ]);
+    const isSa = (name?: string | null) => String(name || '').startsWith('sa-');
+    analyzeBusy =
+      waiting.filter((j) => String(j.name || '').startsWith('sa-analyze')).length +
+      active.filter((j) => String(j.name || '').startsWith('sa-analyze')).length;
+    stuckActive = active.filter((j) => {
+      if (!isSa(j.name)) return false;
+      const age = j.processedOn ? Date.now() - j.processedOn : 0;
+      return age > 5 * 60 * 1000;
+    }).length;
+  } catch {
+    /* redis down */
+  }
+
+  const activeGroup = await (prisma as any).saDiscoveryGroup.findFirst({
+    where: { status: { in: ['RUNNING', 'QUEUED'] } },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      id: true,
+      label: true,
+      status: true,
+      completedChunks: true,
+      totalChunks: true,
+      createdCount: true,
+      skippedCount: true,
+    },
+  });
+
+  if (!campaignId) {
+    return {
+      paused,
+      continuous: profile.continuous,
+      campaignId: null,
+      campaign: null,
+      leadsFound: 0,
+      emailsSent: 0,
+      emailsQueued: 0,
+      emailsFailed: 0,
+      discoverBusy,
+      analyzeBusy,
+      stuckActive,
+      find: activeGroup
+        ? {
+            label: activeGroup.label,
+            status: activeGroup.status,
+            completedChunks: activeGroup.completedChunks || 0,
+            totalChunks: activeGroup.totalChunks || 0,
+            companiesSaved: activeGroup.createdCount || 0,
+            skipped: activeGroup.skippedCount || 0,
+            pct:
+              activeGroup.totalChunks > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      ((activeGroup.completedChunks || 0) / activeGroup.totalChunks) * 100
+                    )
+                  )
+                : 0,
+          }
+        : null,
+      recentLeads: [],
+      workerOnline: discoverBusy >= 0,
+      autoAnalyze: ai.autoAnalyze,
+      autoEmail: ai.autoEmailGeneration,
+    };
+  }
+
+  const campaign = await (prisma as any).saCampaign.findUnique({
+    where: { id: campaignId },
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      emailsSent: true,
+      discoveryConfig: true,
+      _count: { select: { leads: true, sentEmails: true } },
+    },
+  });
+
+  let selectedIds: number[] = [];
+  try {
+    const cfg =
+      typeof campaign?.discoveryConfig === 'string'
+        ? JSON.parse(campaign.discoveryConfig || '{}')
+        : campaign?.discoveryConfig || {};
+    selectedIds = Array.isArray(cfg.selectedLeadIds)
+      ? cfg.selectedLeadIds.map(Number).filter(Boolean)
+      : [];
+  } catch {
+    selectedIds = [];
+  }
+
+  const [leadsFound, emailsSent, emailsQueued, emailsFailed, recentLeads] = await Promise.all([
+    (prisma as any).saLeadCompany.count({
+      where: {
+        OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
+      },
+    }),
+    (prisma as any).saSentEmail.count({
+      where: {
+        campaignId,
+        deliveryStatus: { in: ['SENT', 'DELIVERED', 'OPENED'] },
+      },
+    }),
+    (prisma as any).saSentEmail.count({
+      where: {
+        campaignId,
+        deliveryStatus: { in: ['QUEUED', 'PENDING', 'RETRYING'] },
+      },
+    }),
+    (prisma as any).saSentEmail.count({
+      where: {
+        campaignId,
+        deliveryStatus: { in: ['FAILED', 'BOUNCED'] },
+      },
+    }),
+    (prisma as any).saLeadCompany.findMany({
+      where: {
+        OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        city: true,
+        country: true,
+        status: true,
+        emailSentCount: true,
+        createdAt: true,
+        discoveryKeyword: true,
+      },
+    }),
+  ]);
+
+  const find = activeGroup
+    ? {
+        label: activeGroup.label,
+        status: activeGroup.status,
+        completedChunks: activeGroup.completedChunks || 0,
+        totalChunks: activeGroup.totalChunks || 0,
+        companiesSaved: activeGroup.createdCount || 0,
+        skipped: activeGroup.skippedCount || 0,
+        pct:
+          activeGroup.totalChunks > 0
+            ? Math.min(
+                100,
+                Math.round(((activeGroup.completedChunks || 0) / activeGroup.totalChunks) * 100)
+              )
+            : 0,
+      }
+    : null;
+
+  return {
+    paused,
+    continuous: profile.continuous,
+    campaignId,
+    campaign: campaign
+      ? {
+          id: campaign.id,
+          name: campaign.name,
+          status: campaign.status,
+          emailsSentCounter: campaign.emailsSent || 0,
+        }
+      : null,
+    leadsFound,
+    emailsSent: Math.max(emailsSent, Number(campaign?.emailsSent) || 0),
+    emailsQueued,
+    emailsFailed,
+    discoverBusy,
+    analyzeBusy,
+    stuckActive,
+    find,
+    recentLeads,
+    workerOnline: true,
+    autoAnalyze: ai.autoAnalyze,
+    autoEmail: ai.autoEmailGeneration,
+  };
+}
