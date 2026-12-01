@@ -1,5 +1,6 @@
 import { salesAgentChat, parseJsonLoose } from './ai-provider';
 import { saLog } from './logger';
+import { cityBelongsToCountry } from './location-pairs';
 
 export interface KeywordSuggestions {
   keywords: string[];
@@ -76,16 +77,14 @@ function balanceCitiesAcrossCountries(
     perCountry[country] = Array.from(new Set(cleaned)).slice(0, want);
   }
 
-  // If the model only returned a flat list (often skewed to country #1), round-robin assign leftovers
+  // Assign leftover flat cities only to a country they belong to (never Manchester → United States)
   const leftovers = aiCities.map((c) => String(c).trim()).filter(Boolean);
-  if (leftovers.length && countries.some((c) => perCountry[c].length < want)) {
-    let i = 0;
-    for (const city of leftovers) {
-      const country = countries[i % countries.length];
-      if (!perCountry[country].includes(city) && perCountry[country].length < want) {
-        perCountry[country].push(city);
-      }
-      i++;
+  for (const city of leftovers) {
+    for (const country of countries) {
+      if (perCountry[country].length >= want) continue;
+      if (!cityBelongsToCountry(city, country)) continue;
+      if (!perCountry[country].includes(city)) perCountry[country].push(city);
+      break;
     }
   }
 

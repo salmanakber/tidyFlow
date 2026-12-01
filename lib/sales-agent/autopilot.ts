@@ -34,6 +34,7 @@ export async function getAutopilotFindProfile(): Promise<{
   keywords: string[];
   countries: string[];
   cities: string[];
+  citiesByCountry: Record<string, string[]> | null;
   method: 'search_engine' | 'google_places';
   maxResults: number;
 }> {
@@ -44,11 +45,23 @@ export async function getAutopilotFindProfile(): Promise<{
       .map((s) => s.trim())
       .filter(Boolean);
 
+  let citiesByCountry: Record<string, string[]> | null = null;
+  try {
+    const raw = behaviour.autopilot_cities_by_country;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') citiesByCountry = parsed;
+    }
+  } catch {
+    citiesByCountry = null;
+  }
+
   return {
     continuous: (behaviour.autopilot_continuous || 'false') === 'true',
     keywords: parseList(behaviour.autopilot_keywords || 'cleaning company, commercial cleaning'),
     countries: parseList(behaviour.autopilot_countries || 'United Kingdom'),
     cities: parseList(behaviour.autopilot_cities || ''),
+    citiesByCountry,
     method:
       behaviour.autopilot_method === 'google_places' ? 'google_places' : 'search_engine',
     maxResults: Math.min(20, Math.max(5, parseInt(behaviour.autopilot_max_results || '12', 10))),
@@ -269,7 +282,17 @@ export async function runAutopilotContinuousTick(): Promise<{
   // Keep batches small — never 5000+ chunks
   const keywords = profile.keywords.slice(0, 3);
   const countries = profile.countries.slice(0, 2);
-  const cities = profile.cities.slice(0, 3);
+  // Prefer country-bound cities — never Manchester × United States
+  let citiesByCountry = profile.citiesByCountry;
+  if (citiesByCountry) {
+    const clipped: Record<string, string[]> = {};
+    for (const c of countries) {
+      const list = citiesByCountry[c] || citiesByCountry[Object.keys(citiesByCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ''];
+      if (Array.isArray(list) && list.length) clipped[c] = list.slice(0, 3);
+    }
+    citiesByCountry = Object.keys(clipped).length ? clipped : null;
+  }
+  const cities = profile.cities.slice(0, 6);
 
   // Places without a key always soft-fails → 0 companies; fall back to web search
   let method = profile.method;
@@ -292,6 +315,7 @@ export async function runAutopilotContinuousTick(): Promise<{
     keywords,
     countries,
     cities: cities.length ? cities : undefined,
+    citiesByCountry: citiesByCountry || undefined,
     maxResults: profile.maxResults,
     groupLabel: `Autopilot · ${new Date().toISOString().slice(0, 16)}`,
     campaignId,
@@ -338,6 +362,7 @@ export async function saveAutopilotFindProfile(
     keywords?: string;
     countries?: string;
     cities?: string;
+    citiesByCountry?: Record<string, string[]> | string | null;
     method?: string;
     maxResults?: number | string;
     paused?: boolean;
@@ -364,6 +389,16 @@ export async function saveAutopilotFindProfile(
   }
   if (input.cities !== undefined) {
     entries.push({ key: 'autopilot_cities', value: String(input.cities), category: 'behaviour' });
+  }
+  if (input.citiesByCountry !== undefined) {
+    entries.push({
+      key: 'autopilot_cities_by_country',
+      value:
+        typeof input.citiesByCountry === 'string'
+          ? input.citiesByCountry
+          : JSON.stringify(input.citiesByCountry || {}),
+      category: 'behaviour',
+    });
   }
   if (input.method !== undefined) {
     entries.push({ key: 'autopilot_method', value: String(input.method), category: 'behaviour' });

@@ -4,6 +4,7 @@ import { analyzeLeadCompany } from './analyzer';
 import { deliverSalesEmail, retryFailedEmail } from './email';
 import prisma from '@/lib/prisma';
 import { saLog } from './logger';
+import { buildLocationCombos } from './location-pairs';
 
 function isRedisUnavailable(error: unknown) {
   const err = error as { code?: string; message?: string };
@@ -50,37 +51,38 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
   const keywords = (payload.keywords as string[]) || [];
   const countries = ((payload.countries as string[]) || []).filter(Boolean);
   const cities = ((payload.cities as string[]) || []).filter(Boolean);
-  const countryList = countries.length ? countries : [undefined];
-  const cityList = cities.length ? cities : [undefined];
+  let citiesByCountry =
+    payload.citiesByCountry && typeof payload.citiesByCountry === 'object'
+      ? (payload.citiesByCountry as Record<string, string[]>)
+      : null;
+  if (typeof payload.citiesByCountry === 'string') {
+    try {
+      citiesByCountry = JSON.parse(payload.citiesByCountry as string);
+    } catch {
+      citiesByCountry = null;
+    }
+  }
+
   // Hard safety: never enqueue thousands of chunks (UI freezes / queue floods)
   const MAX_CHUNKS = 48;
-  let safeKeywords = keywords;
-  let safeCountries = countryList;
-  let safeCities = cityList;
-  let totalChunks = Math.max(
-    1,
-    safeKeywords.length * safeCountries.length * safeCities.length * methods.length
-  );
+  let safeKeywords = keywords.slice();
+  let locationCombos = buildLocationCombos({ countries, cities, citiesByCountry });
+  if (!locationCombos.length) locationCombos = [{ country: countries[0], city: undefined }];
+
+  let totalChunks = Math.max(1, safeKeywords.length * locationCombos.length * methods.length);
   if (totalChunks > MAX_CHUNKS) {
-    // Prefer fewer cities, then keywords
-    while (safeCities.length > 1 && totalChunks > MAX_CHUNKS) {
-      safeCities = safeCities.slice(0, Math.ceil(safeCities.length / 2));
-      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
+    while (locationCombos.length > 1 && safeKeywords.length * locationCombos.length * methods.length > MAX_CHUNKS) {
+      locationCombos = locationCombos.slice(0, Math.ceil(locationCombos.length / 2));
     }
-    while (safeKeywords.length > 1 && totalChunks > MAX_CHUNKS) {
+    while (safeKeywords.length > 1 && safeKeywords.length * locationCombos.length * methods.length > MAX_CHUNKS) {
       safeKeywords = safeKeywords.slice(0, Math.ceil(safeKeywords.length / 2));
-      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
-    }
-    while (safeCountries.length > 1 && totalChunks > MAX_CHUNKS) {
-      safeCountries = safeCountries.slice(0, Math.ceil(safeCountries.length / 2));
-      totalChunks = safeKeywords.length * safeCountries.length * safeCities.length * methods.length;
     }
     totalChunks = Math.min(
       MAX_CHUNKS,
-      Math.max(1, safeKeywords.length * safeCountries.length * safeCities.length * methods.length)
+      Math.max(1, safeKeywords.length * locationCombos.length * methods.length)
     );
     console.warn(
-      `[SalesAgent] Discovery capped to ~${totalChunks} chunks (was ${keywords.length * countryList.length * cityList.length * methods.length})`
+      `[SalesAgent] Discovery capped to ~${totalChunks} location-safe chunks`
     );
   }
 
@@ -113,44 +115,42 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
     });
   }
 
-  // Chunked queue: one Redis job per keyword × country × city × method
+  // Chunked queue: one Redis job per keyword × valid (country, city) pair × method
   let enqueued = 0;
   let ranInline = 0;
   let chunkIndex = 0;
 
   for (const keyword of safeKeywords) {
-    for (const country of safeCountries) {
-      for (const city of safeCities) {
-        for (const method of methods) {
-          if (chunkIndex >= MAX_CHUNKS) break;
-          const chunk = {
-            keyword,
-            country,
-            city,
-            maxResults: payload.maxResults,
-            campaignId: payload.campaignId,
-            userId: payload.userId,
-            discoveryGroupId: group.id,
-            filters: payload.filters,
-            profileOnly: method === 'search_engine' ? profileOnly : undefined,
-            chunkIndex,
-          };
-          chunkIndex++;
-          const jobName = method === 'search_engine' ? 'sa-discover-search' : 'sa-discover-places';
-          const queued = await addJob(jobName, chunk as any, {
-            jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            // Long crawls — don't thrash retries (chunk progress is counted once)
-            attempts: 1,
-            removeOnComplete: 100,
-            removeOnFail: 50,
-          });
-          if (queued) {
-            enqueued++;
-          } else {
-            if (method === 'search_engine') await discoverViaSearchEngine(chunk as any);
-            else await discoverViaGooglePlaces(chunk as any);
-            ranInline++;
-          }
+    for (const loc of locationCombos) {
+      for (const method of methods) {
+        if (chunkIndex >= MAX_CHUNKS) break;
+        const chunk = {
+          keyword,
+          country: loc.country,
+          city: loc.city,
+          maxResults: payload.maxResults,
+          campaignId: payload.campaignId,
+          userId: payload.userId,
+          discoveryGroupId: group.id,
+          filters: payload.filters,
+          profileOnly: method === 'search_engine' ? profileOnly : undefined,
+          chunkIndex,
+        };
+        chunkIndex++;
+        const jobName = method === 'search_engine' ? 'sa-discover-search' : 'sa-discover-places';
+        const queued = await addJob(jobName, chunk as any, {
+          jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          // Long crawls — don't thrash retries (chunk progress is counted once)
+          attempts: 1,
+          removeOnComplete: 100,
+          removeOnFail: 50,
+        });
+        if (queued) {
+          enqueued++;
+        } else {
+          if (method === 'search_engine') await discoverViaSearchEngine(chunk as any);
+          else await discoverViaGooglePlaces(chunk as any);
+          ranInline++;
         }
       }
     }

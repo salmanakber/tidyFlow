@@ -163,6 +163,7 @@ export default function AutopilotTab({
     autopilotKeywords: "cleaning company, commercial cleaning",
     autopilotCountries: "United Kingdom",
     autopilotCities: "",
+    autopilotCitiesByCountry: {} as Record<string, string[]>,
     autopilotMethod: "search_engine" as "search_engine" | "google_places",
     autopilotMaxResults: 12,
   })
@@ -200,6 +201,16 @@ export default function AutopilotTab({
       autopilotKeywords: cfg.config.autopilotKeywords || "cleaning company, commercial cleaning",
       autopilotCountries: cfg.config.autopilotCountries || "United Kingdom",
       autopilotCities: cfg.config.autopilotCities || "",
+      autopilotCitiesByCountry: (() => {
+        try {
+          const raw = cfg.config.autopilotCitiesByCountry
+          if (!raw) return {}
+          const parsed = typeof raw === "string" ? JSON.parse(raw) : raw
+          return parsed && typeof parsed === "object" ? parsed : {}
+        } catch {
+          return {}
+        }
+      })(),
       autopilotMethod:
         cfg.config.autopilotMethod === "google_places" ? "google_places" : "search_engine",
       autopilotMaxResults: Number(cfg.config.autopilotMaxResults) || 12,
@@ -304,25 +315,31 @@ export default function AutopilotTab({
       const nextCities = Array.from(
         new Set([...parseCsvTags(form.autopilotCities), ...suggestedCities])
       )
+      const nextByCountry: Record<string, string[]> = { ...form.autopilotCitiesByCountry }
+      if (byCountry && typeof byCountry === "object") {
+        for (const c of countries) {
+          const list = Array.isArray(byCountry[c])
+            ? byCountry[c]
+            : byCountry[Object.keys(byCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ""]
+          if (Array.isArray(list) && list.length) {
+            nextByCountry[c] = Array.from(
+              new Set([...(nextByCountry[c] || []), ...list.map(String).map((x) => x.trim()).filter(Boolean)])
+            ).slice(0, 8)
+          }
+        }
+      }
       setForm((f) => ({
         ...f,
         autopilotKeywords: joinTags(nextKeywords),
         autopilotCities: joinTags(nextCities),
+        autopilotCitiesByCountry: nextByCountry,
       }))
-      const perCountryNote =
-        byCountry && typeof byCountry === "object"
-          ? countries
-              .map((c) => {
-                const list = byCountry[c] || byCountry[Object.keys(byCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ""] || []
-                return `${c}: ${Array.isArray(list) ? list.length : 0}`
-              })
-              .join(" · ")
-          : ""
+      const perCountryNote = countries
+        .map((c) => `${c}: ${(nextByCountry[c] || []).length}`)
+        .join(" · ")
       setMessage({
         type: "success",
-        text: `AI added ${suggestedKeywords.length} keyword(s) and ${suggestedCities.length} cities${
-          perCountryNote ? ` (${perCountryNote})` : ` for ${countries.join(", ")}`
-        }`,
+        text: `AI added ${suggestedKeywords.length} keyword(s) · ${perCountryNote}`,
       })
     } catch (e: any) {
       setMessage({ type: "error", text: e.message || "Could not run AI suggest" })
@@ -344,6 +361,7 @@ export default function AutopilotTab({
         autopilotKeywords: form.autopilotKeywords,
         autopilotCountries: form.autopilotCountries,
         autopilotCities: form.autopilotCities,
+        autopilotCitiesByCountry: JSON.stringify(form.autopilotCitiesByCountry || {}),
         autopilotMethod: form.autopilotMethod,
         autopilotMaxResults: form.autopilotMaxResults,
       })
@@ -640,8 +658,7 @@ export default function AutopilotTab({
                     {(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 0 ? (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
                         <p>
-                          Searches {find.pct || 0}% done · <strong>0 companies saved</strong>. Chunks are
-                          finishing empty (blocked search, Places key, or timeouts) — not sending mail yet.
+                          Searches {find.pct || 0}% · <strong>0 companies saved</strong>.
                         </p>
                         {(live?.lastErrors || []).length > 0 ? (
                           <p className="font-mono text-[10px] text-amber-900/80">
@@ -649,8 +666,9 @@ export default function AutopilotTab({
                           </p>
                         ) : null}
                         <p>
-                          Stop → set Source to <strong>Web search</strong> (or add Places key) → fewer
-                          cities → Save → Resume. Restart the worker after deploy.
+                          Often a bad city/country mix (e.g. Manchester + United States). Stop → clear
+                          cities or re-run <strong>AI: keywords + cities</strong> → Save → Resume.
+                          Restart worker after deploy.
                         </p>
                       </div>
                     ) : null}

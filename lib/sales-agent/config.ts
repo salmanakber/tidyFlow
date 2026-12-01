@@ -129,6 +129,7 @@ export interface SalesAgentAIConfig {
   autopilotKeywords: string;
   autopilotCountries: string;
   autopilotCities: string;
+  autopilotCitiesByCountry: string;
   autopilotMethod: string;
   autopilotMaxResults: number;
   aiRetryCount: number;
@@ -162,6 +163,7 @@ export async function getSalesAgentAIConfig(): Promise<SalesAgentAIConfig> {
       behaviour.autopilot_keywords || 'cleaning company, commercial cleaning',
     autopilotCountries: behaviour.autopilot_countries || 'United Kingdom',
     autopilotCities: behaviour.autopilot_cities || '',
+    autopilotCitiesByCountry: behaviour.autopilot_cities_by_country || '',
     autopilotMethod: behaviour.autopilot_method || 'search_engine',
     autopilotMaxResults: parseInt(behaviour.autopilot_max_results || '12', 10),
     aiRetryCount: parseInt(behaviour.ai_retry_count || '2', 10),

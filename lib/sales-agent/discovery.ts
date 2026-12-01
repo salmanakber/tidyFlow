@@ -858,22 +858,47 @@ export async function discoverViaSearchEngine(input: {
   });
 
   const rawHitMap = new Map<string, { url: string; title?: string; snippet?: string }>();
-  for (const searchQuery of searchQueries) {
-    if (rawHitMap.size >= maxResults * 3) break;
-    try {
-      const html = await fetchSearchHtml(searchQuery);
-      for (const hit of extractSearchResultUrls(html, maxResults)) {
-        const key = hit.url.split('?')[0].toLowerCase();
-        if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
+  const runQueries = async (queries: string[]) => {
+    for (const searchQuery of queries) {
+      if (rawHitMap.size >= maxResults * 3) break;
+      try {
+        const html = await fetchSearchHtml(searchQuery);
+        for (const hit of extractSearchResultUrls(html, maxResults)) {
+          const key = hit.url.split('?')[0].toLowerCase();
+          if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
+        }
+        if (config.searchDelayMs > 0) {
+          await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, 800)));
+        }
+      } catch {
+        /* try next query variant */
       }
-      if (config.searchDelayMs > 0) {
-        await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, 800)));
-      }
-    } catch {
-      /* try next query variant */
+    }
+  };
+
+  await runQueries(searchQueries);
+  let rawHits = Array.from(rawHitMap.values());
+
+  // Retry simpler queries when city+country produced zero hits (bad pairing or blocked)
+  if (!rawHits.length) {
+    const fallbacks = [
+      input.city && input.country ? `${input.keyword} ${input.city}` : null,
+      input.country ? `${input.keyword} ${input.country}` : null,
+      input.city ? `${input.keyword} ${input.city}` : null,
+      input.keyword,
+    ].filter(Boolean) as string[];
+    await runQueries(fallbacks);
+    rawHits = Array.from(rawHitMap.values());
+    if (rawHits.length) {
+      await saLog({
+        category: 'search',
+        action: 'search_fallback_simpler_query',
+        message: `Primary empty — recovered ${rawHits.length} hits with simpler query`,
+        userId: input.userId,
+        details: { fullKeyword, fallbacks },
+      });
     }
   }
-  let rawHits = Array.from(rawHitMap.values());
 
   if (wantProfiles && rawHits.filter((h) => isGoogleMapsUrl(h.url)).length < 2) {
     const websiteQuery = buildSearchQueries({
@@ -1143,12 +1168,17 @@ export async function discoverMultiLocation(input: {
 
   if (!keywords.length) throw new Error('At least one keyword is required');
 
-  const countryList = countries.length ? countries : [undefined];
-  const cityList = cities.length ? cities : [undefined];
+  const { buildLocationCombos } = await import('./location-pairs');
+  const locationCombos = buildLocationCombos({
+    countries,
+    cities,
+    citiesByCountry: (input as any).citiesByCountry || null,
+  });
+  const combos = locationCombos.length ? locationCombos : [{ country: countries[0], city: undefined }];
 
   let groupId = input.discoveryGroupId ? Number(input.discoveryGroupId) : undefined;
   const chunksPerCombo = methods.length;
-  const totalChunks = keywords.length * countryList.length * cityList.length * chunksPerCombo;
+  const totalChunks = keywords.length * combos.length * chunksPerCombo;
   const groupMethod =
     methods.length > 1 ? 'MIXED' : methods[0] === 'search_engine' ? 'search_engine' : 'google_places';
 
@@ -1184,52 +1214,52 @@ export async function discoverMultiLocation(input: {
   let chunkIndex = 0;
 
   for (const keyword of keywords) {
-    for (const country of countryList) {
-      for (const city of cityList) {
-        for (const method of methods) {
-          runs++;
-          try {
-            const result =
-              method === 'search_engine'
-                ? await discoverViaSearchEngine({
-                    keyword,
-                    country,
-                    city,
-                    maxResults: input.maxResults,
-                    campaignId: input.campaignId,
-                    userId: input.userId,
-                    discoveryGroupId: groupId,
-                    profileOnly,
-                    chunkIndex,
-                  })
-                : await discoverViaGooglePlaces({
-                    keyword,
-                    country,
-                    city,
-                    maxResults: input.maxResults,
-                    campaignId: input.campaignId,
-                    userId: input.userId,
-                    discoveryGroupId: groupId,
-                    filters: input.filters,
-                  });
-            chunkIndex++;
-            created += result.created;
-            skipped += result.skipped;
-            details.push({ keyword, country, city, method, profileOnly, ...result, leads: undefined });
-          } catch (err: any) {
-            chunkIndex++;
-            details.push({ keyword, country, city, method, error: err.message });
-            await recordDiscoveryChunkResult(groupId, { created: 0, skipped: 0, leads: [] });
-            await saLog({
-              level: 'warn',
-              category: method === 'search_engine' ? 'search' : 'google_places',
-              action: 'multi_discovery_part_failed',
-              message: err.message,
-              details: { keyword, country, city, method },
-              success: false,
-              userId: input.userId,
-            });
-          }
+    for (const loc of combos) {
+      const country = loc.country;
+      const city = loc.city;
+      for (const method of methods) {
+        runs++;
+        try {
+          const result =
+            method === 'search_engine'
+              ? await discoverViaSearchEngine({
+                  keyword,
+                  country,
+                  city,
+                  maxResults: input.maxResults,
+                  campaignId: input.campaignId,
+                  userId: input.userId,
+                  discoveryGroupId: groupId,
+                  profileOnly,
+                  chunkIndex,
+                })
+              : await discoverViaGooglePlaces({
+                  keyword,
+                  country,
+                  city,
+                  maxResults: input.maxResults,
+                  campaignId: input.campaignId,
+                  userId: input.userId,
+                  discoveryGroupId: groupId,
+                  filters: input.filters,
+                });
+          chunkIndex++;
+          created += result.created;
+          skipped += result.skipped;
+          details.push({ keyword, country, city, method, profileOnly, ...result, leads: undefined });
+        } catch (err: any) {
+          chunkIndex++;
+          details.push({ keyword, country, city, method, error: err.message });
+          await recordDiscoveryChunkResult(groupId, { created: 0, skipped: 0, leads: [] });
+          await saLog({
+            level: 'warn',
+            category: method === 'search_engine' ? 'search' : 'google_places',
+            action: 'multi_discovery_part_failed',
+            message: err.message,
+            details: { keyword, country, city, method },
+            success: false,
+            userId: input.userId,
+          });
         }
       }
     }

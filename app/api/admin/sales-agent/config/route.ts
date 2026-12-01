@@ -74,6 +74,7 @@ export async function PUT(request: NextRequest) {
     ['autopilotKeywords', 'autopilot_keywords', 'behaviour'],
     ['autopilotCountries', 'autopilot_countries', 'behaviour'],
     ['autopilotCities', 'autopilot_cities', 'behaviour'],
+    ['autopilotCitiesByCountry', 'autopilot_cities_by_country', 'behaviour'],
     ['autopilotMethod', 'autopilot_method', 'behaviour'],
     ['autopilotMaxResults', 'autopilot_max_results', 'behaviour'],
     ['aiRetryCount', 'ai_retry_count', 'behaviour'],
