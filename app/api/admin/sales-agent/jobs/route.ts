@@ -9,8 +9,10 @@ const SA_PREFIXES = [
   'sa-send',
   'sa-retry',
   'sa-sync',
+  'sa-sweep',
   'sa-run',
   'sa-scheduler',
+  'sa-cron',
 ];
 
 function isSalesAgentJob(name?: string | null) {

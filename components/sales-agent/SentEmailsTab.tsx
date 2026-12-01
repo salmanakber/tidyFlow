@@ -41,6 +41,7 @@ export default function SentEmailsTab() {
   const [retrying, setRetrying] = useState<number | null>(null)
   const [selected, setSelected] = useState<number[]>([])
   const [deleting, setDeleting] = useState(false)
+  const [flushing, setFlushing] = useState(false)
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -180,6 +181,29 @@ export default function SentEmailsTab() {
             <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
             Live updating
           </span>
+          <button
+            type="button"
+            disabled={flushing}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1E36] px-3 py-2 text-xs font-semibold text-white hover:bg-[#16294F] disabled:opacity-60"
+            onClick={async () => {
+              setFlushing(true)
+              try {
+                const r = await saPost("/sent-emails", { action: "flush_stuck", limit: 80 })
+                setMessage({
+                  type: "success",
+                  text: `Flushed ${r.swept || 0} due email(s)${r.errors ? ` · ${r.errors} error(s)` : ""}`,
+                })
+                await load(true)
+              } catch (e: any) {
+                setMessage({ type: "error", text: e.message })
+              } finally {
+                setFlushing(false)
+              }
+            }}
+          >
+            {flushing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+            Flush stuck
+          </button>
           <button 
             type="button" 
             className={`${btnSecondary} inline-flex items-center gap-1.5 text-xs text-[#0D1E36] hover:bg-slate-50`} 

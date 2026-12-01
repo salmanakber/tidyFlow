@@ -14,3 +14,5 @@ export * from './suggest-keywords';
 export * from './reply-sync';
 export * from './groups';
 export * from './connection-test';
+export * from './campaign-queue';
+export * from './autopilot';

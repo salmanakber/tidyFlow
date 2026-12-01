@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/auth';
-import { enqueueSchedulerJob } from '@/lib/sales-agent/queue';
+import { enqueueSchedulerJob, syncSaCronJob } from '@/lib/sales-agent/queue';
 import { saLog } from '@/lib/sales-agent/logger';
 
 export async function GET(request: NextRequest) {
@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
   if (body.action === 'delete' && body.id) {
     const id = Number(body.id);
     await (prisma as any).saSchedulerJob.delete({ where: { id } });
+    await syncSaCronJob(id).catch(() => undefined);
     return jsonOk({ deleted: true, id });
   }
 
@@ -63,6 +64,9 @@ export async function POST(request: NextRequest) {
     const delay = new Date(job.runAt).getTime() - Date.now();
     await enqueueSchedulerJob(job.id, delay);
   }
+  if (job.cronExpression && job.enabled) {
+    await syncSaCronJob(job.id).catch(() => undefined);
+  }
 
   return jsonOk(job, 201);
 }
@@ -86,6 +90,7 @@ export async function PATCH(request: NextRequest) {
     where: { id: Number(body.id) },
     data,
   });
+  await syncSaCronJob(Number(body.id)).catch(() => undefined);
   return jsonOk(job);
 }
 
@@ -100,5 +105,6 @@ export async function DELETE(request: NextRequest) {
   if (!existing) return jsonError('Job not found', 404);
 
   await (prisma as any).saSchedulerJob.delete({ where: { id } });
+  await syncSaCronJob(id).catch(() => undefined);
   return jsonOk({ deleted: true, id });
 }

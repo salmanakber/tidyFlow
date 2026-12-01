@@ -96,8 +96,8 @@ export default function QueuePanel({
             <ListOrdered className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0D1E36]">Background Job Telemetry</h3>
-            <p className="text-[11px] text-gray-400">Monitor background queues and outbound crawlers in real-time</p>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0D1E36]">Email & find queue</h3>
+            <p className="text-[11px] text-gray-400">Live jobs for lead search, analyze, and outbound email</p>
           </div>
         </div>
         

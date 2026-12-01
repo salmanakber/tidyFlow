@@ -196,10 +196,16 @@ export async function enqueueBulkAnalyze(companyIds: number[]) {
 }
 
 export async function enqueueSendEmail(sentEmailId: number, delayMs = 0) {
+  // Unique jobId so retries / re-queues are not blocked by a completed/delayed twin
   const queued = await addJob(
     'sa-send-email',
     { sentEmailId },
-    { jobId: `sa-send-email-${sentEmailId}`, delay: Math.max(0, delayMs) }
+    {
+      jobId: `sa-send-email-${sentEmailId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      delay: Math.max(0, delayMs),
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 10_000 },
+    }
   );
   if (!queued) {
     // Redis down: never fire multi-minute delays immediately — leave QUEUED for sweeper
@@ -292,12 +298,13 @@ export async function sweepDueQueuedEmails(limit = 40): Promise<{ swept: number;
 
 export async function ensureCampaignEmailSweeper() {
   try {
+    // Every 2 minutes — recovers QUEUED rows if Bull delay jobs were lost
     await automationQueue.add(
       'sa-sweep-due-emails',
       {},
       {
         jobId: 'sa-sweep-due-emails-repeat',
-        repeat: { every: 5 * 60 * 1000 },
+        repeat: { every: 2 * 60 * 1000 },
       }
     );
     return true;
@@ -306,6 +313,82 @@ export async function ensureCampaignEmailSweeper() {
       console.warn('[SalesAgent] Redis unavailable — email sweeper not registered');
       return false;
     }
+    throw error;
+  }
+}
+
+/** Register enabled SaSchedulerJob cron expressions as BullMQ repeatables. */
+export async function ensureSaCronSchedulers() {
+  try {
+    const jobs = await (prisma as any).saSchedulerJob.findMany({
+      where: { enabled: true, cronExpression: { not: null } },
+      select: { id: true, cronExpression: true, timezone: true, name: true },
+    });
+
+    // Drop previous SA cron repeatables so edits/disables stick
+    const repeatable = await automationQueue.getRepeatableJobs();
+    for (const r of repeatable) {
+      if (String(r.id || r.name || '').startsWith('sa-cron-') || String(r.key || '').includes('sa-run-scheduler-job')) {
+        // Only remove our cron-keyed jobs (not one-shot)
+        if (String(r.id || '').startsWith('sa-cron-')) {
+          await automationQueue.removeRepeatableByKey(r.key);
+        }
+      }
+    }
+
+    for (const job of jobs) {
+      const pattern = String(job.cronExpression || '').trim();
+      if (!pattern) continue;
+      await automationQueue.add(
+        'sa-run-scheduler-job',
+        { jobId: job.id },
+        {
+          jobId: `sa-cron-${job.id}`,
+          repeat: {
+            pattern,
+            tz: job.timezone || 'UTC',
+          },
+        }
+      );
+    }
+    return { registered: jobs.length };
+  } catch (error) {
+    if (isRedisUnavailable(error)) {
+      console.warn('[SalesAgent] Redis unavailable — cron schedulers not registered');
+      return { registered: 0 };
+    }
+    throw error;
+  }
+}
+
+/** Re-sync a single scheduler job's cron after create/update/delete. */
+export async function syncSaCronJob(jobId: number) {
+  try {
+    const repeatable = await automationQueue.getRepeatableJobs();
+    for (const r of repeatable) {
+      if (String(r.id || '') === `sa-cron-${jobId}`) {
+        await automationQueue.removeRepeatableByKey(r.key);
+      }
+    }
+    const job = await (prisma as any).saSchedulerJob.findUnique({
+      where: { id: jobId },
+      select: { id: true, enabled: true, cronExpression: true, timezone: true },
+    });
+    if (!job?.enabled || !job.cronExpression) return { registered: false };
+    await automationQueue.add(
+      'sa-run-scheduler-job',
+      { jobId: job.id },
+      {
+        jobId: `sa-cron-${job.id}`,
+        repeat: {
+          pattern: String(job.cronExpression).trim(),
+          tz: job.timezone || 'UTC',
+        },
+      }
+    );
+    return { registered: true };
+  } catch (error) {
+    if (isRedisUnavailable(error)) return { registered: false };
     throw error;
   }
 }
@@ -390,13 +473,22 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
         const config = schedulerJob.config ? JSON.parse(schedulerJob.config) : {};
         let result: unknown = null;
         if (schedulerJob.jobType === 'lead_discovery') {
-          result = await discoverMultiLocation({
-            method: config.method || 'google_places',
+          // Queue chunked discovery so the worker stays responsive while admin is offline
+          const methods =
+            Array.isArray(config.methods) && config.methods.length
+              ? config.methods
+              : [config.method || 'google_places'];
+          result = await enqueueMultiDiscovery({
+            methods,
+            method: methods[0],
             keywords: config.keywords || (config.keyword ? [config.keyword] : ['cleaning company']),
             countries: config.countries || (config.country ? [config.country] : []),
             cities: config.cities || (config.city ? [config.city] : []),
             maxResults: config.maxResults,
             userId: config.userId,
+            campaignId: config.campaignId,
+            groupLabel: config.groupLabel || `Scheduled · ${schedulerJob.name}`,
+            profileOnly: !!config.profileOnly,
           });
         } else if (schedulerJob.jobType === 'website_analysis') {
           const leads = await (prisma as any).saLeadCompany.findMany({

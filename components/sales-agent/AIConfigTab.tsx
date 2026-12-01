@@ -301,7 +301,13 @@ export default function AIConfigTab() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3">
-            {(["autoAnalyze", "autoEmailGeneration", "autoFollowUp"] as const).map((key) => (
+            {(
+              [
+                ["autoAnalyze", "Auto-analyze leads after find"],
+                ["autoEmailGeneration", "Auto-queue emails (needs Autopilot campaign)"],
+                ["autoFollowUp", "Keep follow-up sequence running"],
+              ] as const
+            ).map(([key, label]) => (
               <label
                 key={key}
                 className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 bg-[#F8F9FC] hover:bg-[#EEF0F5] transition-colors duration-150 cursor-pointer text-xs font-semibold text-[#0D1E36] select-none"
@@ -312,10 +318,13 @@ export default function AIConfigTab() {
                   checked={!!form[key]}
                   onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
                 />
-                <span>{key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())}</span>
+                <span>{label}</span>
               </label>
             ))}
           </div>
+          <p className="text-[11px] text-slate-500">
+            Prefer the Autopilot tab to pick the campaign and overnight schedule.
+          </p>
         </section>
 
         <div className="pt-4 border-t border-gray-100">

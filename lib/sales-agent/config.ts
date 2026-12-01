@@ -123,6 +123,7 @@ export interface SalesAgentAIConfig {
   autoAnalyze: boolean;
   autoEmailGeneration: boolean;
   autoFollowUp: boolean;
+  autopilotCampaignId: number | null;
   aiRetryCount: number;
   aiTimeoutMs: number;
   dailyAiLimit: number;
@@ -132,6 +133,7 @@ export async function getSalesAgentAIConfig(): Promise<SalesAgentAIConfig> {
   const ai = await getSettingsByCategory('ai');
   const behaviour = await getSettingsByCategory('behaviour');
   const limits = await getSettingsByCategory('limits');
+  const campaignRaw = behaviour.autopilot_campaign_id || '';
 
   return {
     groqApiKey: ai.groq_api_key || process.env.GROQ_API_KEY || '',
@@ -146,6 +148,7 @@ export async function getSalesAgentAIConfig(): Promise<SalesAgentAIConfig> {
     autoAnalyze: (behaviour.auto_analyze || 'true') === 'true',
     autoEmailGeneration: (behaviour.auto_email_generation || 'false') === 'true',
     autoFollowUp: (behaviour.auto_follow_up || 'false') === 'true',
+    autopilotCampaignId: Number(campaignRaw) > 0 ? Number(campaignRaw) : null,
     aiRetryCount: parseInt(behaviour.ai_retry_count || '2', 10),
     aiTimeoutMs: parseInt(behaviour.ai_timeout_ms || '45000', 10),
     dailyAiLimit: parseInt(limits.daily_ai_limit || '500', 10),

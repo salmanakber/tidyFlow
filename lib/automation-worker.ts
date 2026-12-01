@@ -264,6 +264,7 @@ async function processAutomationJob(job: Job) {
     case 'sa-send-email':
     case 'sa-retry-email':
     case 'sa-sync-replies':
+    case 'sa-sweep-due-emails':
     case 'sa-run-scheduler-job': {
       const { processSalesAgentAutomationJob } = await import('./sales-agent/queue');
       return processSalesAgentAutomationJob(job);
@@ -320,8 +321,12 @@ export function initializeAutomationWorker() {
   });
 
   import('./sales-agent/queue')
-    .then(({ ensureReplySyncScheduler, ensureCampaignEmailSweeper }) =>
-      Promise.all([ensureReplySyncScheduler(), ensureCampaignEmailSweeper()])
+    .then(({ ensureReplySyncScheduler, ensureCampaignEmailSweeper, ensureSaCronSchedulers }) =>
+      Promise.all([
+        ensureReplySyncScheduler(),
+        ensureCampaignEmailSweeper(),
+        ensureSaCronSchedulers(),
+      ])
     )
     .catch((err) => {
       console.warn('[Automation Worker] sales-agent schedulers failed:', err);

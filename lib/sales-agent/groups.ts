@@ -250,6 +250,15 @@ export async function recordDiscoveryChunkResult(
       where: { id: groupId },
       data: { status: 'COMPLETED' },
     });
+    // Fire-and-forget offline autopilot (analyze + email) when group finishes
+    try {
+      const { runAutopilotForCompletedGroup } = await import('./autopilot');
+      void runAutopilotForCompletedGroup(groupId).catch((err) => {
+        console.warn('[SalesAgent] autopilot failed for group', groupId, err);
+      });
+    } catch (err) {
+      console.warn('[SalesAgent] autopilot import failed', err);
+    }
   }
 }
 

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/auth';
-import { enqueueRetryEmail, enqueueSendEmail } from '@/lib/sales-agent/queue';
+import {
+  enqueueRetryEmail,
+  enqueueSendEmail,
+  sweepDueQueuedEmails,
+} from '@/lib/sales-agent/queue';
 import { buildTemplateVars, renderTemplate, sendSalesEmail } from '@/lib/sales-agent/email';
 
 export async function GET(request: NextRequest) {
@@ -60,6 +64,26 @@ export async function POST(request: NextRequest) {
   if (body.action === 'retry' && body.id) {
     await enqueueRetryEmail(Number(body.id));
     return jsonOk({ queued: true });
+  }
+
+  /** Unstick QUEUED/PENDING emails whose Bull delay job was lost */
+  if (body.action === 'flush_stuck' || body.action === 'sweep_due') {
+    const limit = Math.min(100, Math.max(1, Number(body.limit) || 50));
+    const result = await sweepDueQueuedEmails(limit);
+    return jsonOk(result);
+  }
+
+  if (body.action === 'retry_all_failed') {
+    const failed = await (prisma as any).saSentEmail.findMany({
+      where: { deliveryStatus: { in: ['FAILED', 'RETRYING'] } },
+      orderBy: { id: 'asc' },
+      take: Math.min(50, Number(body.limit) || 25),
+      select: { id: true },
+    });
+    for (const row of failed) {
+      await enqueueRetryEmail(row.id);
+    }
+    return jsonOk({ queued: failed.length });
   }
 
   if (body.action === 'bulk_delete' && Array.isArray(body.ids)) {

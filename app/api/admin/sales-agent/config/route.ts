@@ -68,6 +68,7 @@ export async function PUT(request: NextRequest) {
     ['autoAnalyze', 'auto_analyze', 'behaviour'],
     ['autoEmailGeneration', 'auto_email_generation', 'behaviour'],
     ['autoFollowUp', 'auto_follow_up', 'behaviour'],
+    ['autopilotCampaignId', 'autopilot_campaign_id', 'behaviour'],
     ['aiRetryCount', 'ai_retry_count', 'behaviour'],
     ['aiTimeoutMs', 'ai_timeout_ms', 'behaviour'],
     ['dailyAiLimit', 'daily_ai_limit', 'limits'],
