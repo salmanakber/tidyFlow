@@ -638,9 +638,21 @@ export default function AutopilotTab({
                       tone={(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 3 ? "amber" : "navy"}
                     />
                     {(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 0 ? (
-                      <p className="text-[11px] text-amber-800">
-                        Searches moving ({find.pct || 0}%) but 0 companies saved yet — progress ≠ emails sent.
-                      </p>
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
+                        <p>
+                          Searches {find.pct || 0}% done · <strong>0 companies saved</strong>. Chunks are
+                          finishing empty (blocked search, Places key, or timeouts) — not sending mail yet.
+                        </p>
+                        {(live?.lastErrors || []).length > 0 ? (
+                          <p className="font-mono text-[10px] text-amber-900/80">
+                            {live.lastErrors[0]}
+                          </p>
+                        ) : null}
+                        <p>
+                          Stop → set Source to <strong>Web search</strong> (or add Places key) → fewer
+                          cities → Save → Resume. Restart the worker after deploy.
+                        </p>
+                      </div>
                     ) : null}
                   </div>
                 ) : null}

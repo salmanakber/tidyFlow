@@ -271,9 +271,24 @@ export async function runAutopilotContinuousTick(): Promise<{
   const countries = profile.countries.slice(0, 2);
   const cities = profile.cities.slice(0, 3);
 
+  // Places without a key always soft-fails → 0 companies; fall back to web search
+  let method = profile.method;
+  if (method === 'google_places') {
+    const disc = await import('./config').then((m) => m.getDiscoveryConfig());
+    if (!disc.googlePlacesApiKey) {
+      method = 'search_engine';
+      await saLog({
+        level: 'warn',
+        category: 'job',
+        action: 'autopilot_places_fallback_search',
+        message: 'No Places API key — Autopilot find using web search instead',
+      });
+    }
+  }
+
   const queued = await enqueueMultiDiscovery({
-    methods: [profile.method],
-    method: profile.method,
+    methods: [method],
+    method,
     keywords,
     countries,
     cities: cities.length ? cities : undefined,
@@ -479,49 +494,58 @@ export async function getAutopilotLiveStatus() {
     selectedIds = [];
   }
 
-  const [leadsFound, emailsSent, emailsQueued, emailsFailed, recentLeads] = await Promise.all([
-    (prisma as any).saLeadCompany.count({
-      where: {
-        OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
-      },
-    }),
-    (prisma as any).saSentEmail.count({
-      where: {
-        campaignId,
-        deliveryStatus: { in: ['SENT', 'DELIVERED', 'OPENED'] },
-      },
-    }),
-    (prisma as any).saSentEmail.count({
-      where: {
-        campaignId,
-        deliveryStatus: { in: ['QUEUED', 'PENDING', 'RETRYING'] },
-      },
-    }),
-    (prisma as any).saSentEmail.count({
-      where: {
-        campaignId,
-        deliveryStatus: { in: ['FAILED', 'BOUNCED'] },
-      },
-    }),
-    (prisma as any).saLeadCompany.findMany({
-      where: {
-        OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        city: true,
-        country: true,
-        status: true,
-        emailSentCount: true,
-        createdAt: true,
-        discoveryKeyword: true,
-      },
-    }),
-  ]);
+  const [leadsFound, emailsSent, emailsQueued, emailsFailed, recentLeads, softFails] =
+    await Promise.all([
+      (prisma as any).saLeadCompany.count({
+        where: {
+          OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
+        },
+      }),
+      (prisma as any).saSentEmail.count({
+        where: {
+          campaignId,
+          deliveryStatus: { in: ['SENT', 'DELIVERED', 'OPENED'] },
+        },
+      }),
+      (prisma as any).saSentEmail.count({
+        where: {
+          campaignId,
+          deliveryStatus: { in: ['QUEUED', 'PENDING', 'RETRYING'] },
+        },
+      }),
+      (prisma as any).saSentEmail.count({
+        where: {
+          campaignId,
+          deliveryStatus: { in: ['FAILED', 'BOUNCED'] },
+        },
+      }),
+      (prisma as any).saLeadCompany.findMany({
+        where: {
+          OR: [{ campaignId }, ...(selectedIds.length ? [{ id: { in: selectedIds } }] : [])],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          city: true,
+          country: true,
+          status: true,
+          emailSentCount: true,
+          createdAt: true,
+          discoveryKeyword: true,
+        },
+      }),
+      (prisma as any).saSystemLog.findMany({
+        where: {
+          action: { in: ['discover_chunk_soft_fail', 'multi_discovery_part_failed', 'search_new_api_failed'] },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: { message: true, action: true, createdAt: true },
+      }),
+    ]);
 
   const find = activeGroup
     ? {
@@ -562,6 +586,7 @@ export async function getAutopilotLiveStatus() {
     stuckActive,
     find,
     recentLeads,
+    lastErrors: (softFails || []).map((l: any) => l.message).filter(Boolean).slice(0, 3),
     workerOnline: true,
     autoAnalyze: ai.autoAnalyze,
     autoEmail: ai.autoEmailGeneration,

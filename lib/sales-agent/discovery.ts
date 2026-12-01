@@ -26,6 +26,8 @@ async function resolveDiscoveryEmail(opts: {
   websiteNormalized?: string | null;
   phone?: string | null;
   placeId?: string | null;
+  /** Cap crawl so discovery can still save companies before chunk timeout */
+  timeoutMs?: number;
 }): Promise<{
   email: string | null;
   phone: string | null;
@@ -41,9 +43,16 @@ async function resolveDiscoveryEmail(opts: {
   let email: string | null = null;
   let phone = opts.phone || null;
   let title: string | null = null;
+  const timeoutMs = Math.max(3000, Math.min(opts.timeoutMs ?? 12_000, 25_000));
 
   try {
-    const harvested = await harvestLeadEmailFromWebsite(website);
+    const harvested = await Promise.race([
+      harvestLeadEmailFromWebsite(website),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    if (!harvested) {
+      return { email: null, phone, skip: false };
+    }
     email = harvested.email;
     if (!phone && harvested.phones[0]) phone = harvested.phones[0];
     title = harvested.title;
@@ -613,13 +622,17 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
         websiteNormalized,
         phone,
         placeId: googlePlaceId,
+        timeoutMs: 10_000,
       });
-      if (resolved.skip) {
+      // Always keep the GBP company unless email is a registered platform account
+      if (resolved.skipReason === 'registered') {
         skipped++;
         continue;
       }
-      email = resolved.email;
-      if (resolved.phone) crawlPhone = resolved.phone;
+      if (!resolved.skip) {
+        email = resolved.email;
+        if (resolved.phone) crawlPhone = resolved.phone;
+      }
     }
 
     const openingHint = place.openingDate
@@ -650,8 +663,8 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
         hasPhone: !!crawlPhone,
         hasEmail: !!email,
         status: 'NEW',
-        crawlStatus: email ? 'email_at_discovery' : hasSite ? 'no_email_on_site' : null,
-        lastCrawledAt: hasSite ? new Date() : null,
+        crawlStatus: email ? 'email_at_discovery' : hasSite ? 'pending_crawl' : null,
+        lastCrawledAt: email ? new Date() : null,
       },
     });
     registerNewLead(fingerprints, {
@@ -698,7 +711,7 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
   return { created, skipped, leads, filteredOut };
 }
 
-function extractDuckDuckGoUrls(html: string, maxResults: number): Array<{ url: string; title?: string; snippet?: string }> {
+function extractSearchResultUrls(html: string, maxResults: number): Array<{ url: string; title?: string; snippet?: string }> {
   const out: Array<{ url: string; title?: string; snippet?: string }> = [];
   const seen = new Set<string>();
 
@@ -709,7 +722,17 @@ function extractDuckDuckGoUrls(html: string, maxResults: number): Array<{ url: s
         const m = url.match(/uddg=([^&]+)/);
         if (m) url = decodeURIComponent(m[1]);
       }
-      if (!url.startsWith('http') || url.includes('duckduckgo.com')) return;
+      if (url.startsWith('/')) return;
+      if (!url.startsWith('http')) {
+        if (url.startsWith('www.')) url = `https://${url}`;
+        else return;
+      }
+      if (
+        /duckduckgo\.com|bing\.com|microsoft\.com|google\./i.test(url) &&
+        !/google\.(com|co\.[a-z]+)\/maps/i.test(url)
+      ) {
+        return;
+      }
       const key = url.split('?')[0].toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
@@ -719,7 +742,7 @@ function extractDuckDuckGoUrls(html: string, maxResults: number): Array<{ url: s
     }
   };
 
-  // Result blocks: title link + snippet
+  // DuckDuckGo result blocks
   const blockRe =
     /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|td)>|)/gi;
   let match: RegExpExecArray | null;
@@ -738,6 +761,13 @@ function extractDuckDuckGoUrls(html: string, maxResults: number): Array<{ url: s
     }
   }
 
+  // Bing organic links
+  const bingRe = /<li class="b_algo"[\s\S]*?<h2[^>]*>\s*<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  while ((match = bingRe.exec(html)) && out.length < maxResults * 4) {
+    const title = match[2]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    push(match[1], title);
+  }
+
   return out;
 }
 
@@ -750,22 +780,33 @@ async function fetchSearchHtml(query: string): Promise<string> {
     'Accept-Language': 'en-US,en;q=0.9',
   };
 
-  // Try DuckDuckGo HTML first, then lite
-  for (const url of [
+  const endpoints = [
     `https://html.duckduckgo.com/html/?q=${encoded}`,
     `https://lite.duckduckgo.com/lite/?q=${encoded}`,
-  ]) {
+    // Bing HTML often works when DDG bot-checks datacenter IPs
+    `https://www.bing.com/search?q=${encoded}&setlang=en-US`,
+  ];
+
+  let lastErr = 'no response';
+  for (const url of endpoints) {
     try {
-      const response = await fetch(url, { headers });
-      if (!response.ok) continue;
+      const response = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) {
+        lastErr = `HTTP ${response.status}`;
+        continue;
+      }
       const html = await response.text();
-      if (html && html.length > 500 && !html.includes('anomaly-modal')) return html;
-      if (html && html.length > 500) return html;
-    } catch {
-      /* try next */
+      if (html && html.length > 800 && !html.includes('anomaly-modal')) return html;
+      if (html && html.length > 800) return html;
+      lastErr = 'empty/blocked html';
+    } catch (e: any) {
+      lastErr = e?.message || 'fetch failed';
     }
   }
-  throw new Error('Search engine request failed — DuckDuckGo returned no usable results');
+  throw new Error(`Search engine request failed (${lastErr})`);
 }
 
 /** Search-engine discovery via DuckDuckGo HTML (no API key). */
@@ -821,7 +862,7 @@ export async function discoverViaSearchEngine(input: {
     if (rawHitMap.size >= maxResults * 3) break;
     try {
       const html = await fetchSearchHtml(searchQuery);
-      for (const hit of extractDuckDuckGoUrls(html, maxResults)) {
+      for (const hit of extractSearchResultUrls(html, maxResults)) {
         const key = hit.url.split('?')[0].toLowerCase();
         if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
       }
@@ -842,7 +883,7 @@ export async function discoverViaSearchEngine(input: {
     })[0];
     try {
       const html = await fetchSearchHtml(websiteQuery);
-      for (const hit of extractDuckDuckGoUrls(html, maxResults)) {
+      for (const hit of extractSearchResultUrls(html, maxResults)) {
         const key = hit.url.split('?')[0].toLowerCase();
         if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
       }
@@ -859,6 +900,12 @@ export async function discoverViaSearchEngine(input: {
   }
 
   // Website search: AI + blocklist to drop directories (no Google Places API)
+  if (!rawHits.length) {
+    throw new Error(
+      `No search hits for “${fullKeyword}” — engine blocked/empty. Try Google Places (API key) or different keywords.`
+    );
+  }
+
   let hits = rawHits;
   let filterStats = { aiFiltered: 0, staticFiltered: 0 };
   if (!wantProfiles) {
@@ -927,10 +974,16 @@ export async function discoverViaSearchEngine(input: {
     });
   }
 
+  if (!candidates.length) {
+    throw new Error(
+      `Search returned ${rawHits.length} hits but 0 usable company sites for “${fullKeyword}”`
+    );
+  }
+
   let created = 0;
   let skipped = 0;
   let harvests = 0;
-  const MAX_HARVESTS = 12;
+  const MAX_HARVESTS = 8;
   const CHUNK_BUDGET_MS = 3.5 * 60 * 1000;
   const leads: any[] = [];
 
@@ -960,33 +1013,37 @@ export async function discoverViaSearchEngine(input: {
         : normalizeWebsite(cand.url)
       : cand.host;
 
+    // Save company first (snippet email) — harvest must not block saving until chunk timeout → 0 leads
     let email: string | null = null;
     let phone: string | null = null;
     let displayName = name;
-    if (website && harvests < MAX_HARVESTS) {
+    if (cand.snippetEmail) {
+      if (!(await isRegisteredPlatformEmail(cand.snippetEmail))) {
+        const snippetDup = await isDuplicateLead(fingerprints, { email: cand.snippetEmail });
+        if (!snippetDup) email = cand.snippetEmail;
+      }
+    }
+
+    if (website && harvests < MAX_HARVESTS && Date.now() - started < CHUNK_BUDGET_MS - 15_000) {
       harvests++;
       const resolved = await resolveDiscoveryEmail({
         website,
         fingerprints,
         websiteNormalized,
         placeId: cand.placeId,
+        timeoutMs: 10_000,
       });
-      if (resolved.skip) {
+      if (resolved.skip && !email) {
+        // Only skip creating when harvest proves registered/dup and we have no other email path
         skipped++;
         continue;
       }
-      email = resolved.email;
-      phone = resolved.phone;
-      if (resolved.title && (name === cand.host || name === 'Unknown')) {
-        displayName = resolved.title.slice(0, 120);
-      }
-    }
-
-    // Fallback: email visible in search snippet (contact page indexed by search engine)
-    if (!email && cand.snippetEmail) {
-      if (!(await isRegisteredPlatformEmail(cand.snippetEmail))) {
-        const snippetDup = await isDuplicateLead(fingerprints, { email: cand.snippetEmail });
-        if (!snippetDup) email = cand.snippetEmail;
+      if (!resolved.skip) {
+        if (resolved.email) email = resolved.email;
+        if (resolved.phone) phone = resolved.phone;
+        if (resolved.title && (name === cand.host || name === 'Unknown')) {
+          displayName = resolved.title.slice(0, 120);
+        }
       }
     }
 
@@ -1010,8 +1067,8 @@ export async function discoverViaSearchEngine(input: {
         hasPhone: !!phone,
         industry: 'cleaning',
         status: 'NEW',
-        crawlStatus: email ? 'email_at_discovery' : website ? 'no_email_on_site' : null,
-        lastCrawledAt: website ? new Date() : null,
+        crawlStatus: email ? 'email_at_discovery' : website ? 'pending_crawl' : null,
+        lastCrawledAt: email ? new Date() : null,
       },
     });
     registerNewLead(fingerprints, {

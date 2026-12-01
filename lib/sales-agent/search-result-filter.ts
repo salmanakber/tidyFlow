@@ -75,15 +75,24 @@ Return JSON only: { "results": [ { "i": number, "keep": boolean } ] }`,
       kept.push(batch[i]);
     }
 
+    // Never wipe a full batch — empty AI keep = discovery saves 0 companies
+    const finalKept = kept.length > 0 ? kept : staticFiltered.slice(0, 15);
+
     await saLog({
       category: 'search',
       action: 'ai_hit_filter',
-      message: `AI kept ${kept.length}/${batch.length} search hits (${provider})`,
+      message: `AI kept ${kept.length}/${batch.length} search hits (${provider})${
+        kept.length === 0 && staticFiltered.length ? ' — fell back to static keep' : ''
+      }`,
       userId: opts?.userId,
-      details: { keyword, staticDropped, aiDropped, provider },
+      details: { keyword, staticDropped, aiDropped, provider, fallback: kept.length === 0 },
     });
 
-    return { kept, aiFiltered: aiDropped, staticFiltered: staticDropped };
+    return {
+      kept: finalKept,
+      aiFiltered: kept.length === 0 ? 0 : aiDropped,
+      staticFiltered: staticDropped,
+    };
   } catch (err: any) {
     await saLog({
       level: 'warn',
