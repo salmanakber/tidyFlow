@@ -78,11 +78,11 @@ export function StatCard({
   sub?: string
 }) {
   return (
-    <div className="group relative overflow-hidden bg-white rounded-xl border border-[#E3E7F0] shadow-[0_1px_2px_rgba(11,27,59,0.04)] p-4 transition-shadow hover:shadow-[0_4px_16px_rgba(11,27,59,0.08)]">
-      <span className="absolute top-0 left-0 right-0 h-[2px] bg-[#D98E04] scale-x-0 group-hover:scale-x-100 origin-left transition-transform duration-300" />
-      <p className="text-[11px] font-semibold text-[#8890A0] uppercase tracking-wider">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-[#0B1B3B] tabular-nums tracking-tight">{value}</p>
-      {sub ? <p className="mt-0.5 text-xs text-[#A6ADBD]">{sub}</p> : null}
+    <div className="group relative overflow-hidden rounded-lg border border-[#E3E7F0] bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
+      <span className="absolute left-0 right-0 top-0 h-[2px] origin-left scale-x-0 bg-[#D98E04] transition-transform duration-300 group-hover:scale-x-100" />
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8890A0]">{label}</p>
+      <p className="mt-0.5 text-xl font-semibold tabular-nums tracking-tight text-[#0B1B3B]">{value}</p>
+      {sub ? <p className="mt-0.5 text-[11px] text-[#A6ADBD]">{sub}</p> : null}
     </div>
   )
 }
@@ -165,20 +165,20 @@ export function SaPanel({
 }) {
   return (
     <section
-      className={`overflow-hidden rounded-2xl border border-[#E4E7EE] bg-white/95 shadow-[0_1px_2px_rgba(11,27,59,0.04)] ${className}`}
+      className={`overflow-hidden rounded-xl border border-[#E3E7F0] bg-white shadow-sm ${className}`}
     >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF0F5] px-4 py-3 md:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF0F5] px-3 py-2">
           <div className="min-w-0">
             {title ? (
-              <h3 className="text-sm font-semibold text-[#0B1B3B]">{title}</h3>
+              <h3 className="text-[13px] font-semibold text-[#0B1B3B]">{title}</h3>
             ) : null}
-            {subtitle ? <p className="mt-0.5 text-xs text-[#8890A0]">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-0.5 text-[11px] text-[#8890A0]">{subtitle}</p> : null}
           </div>
-          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
         </div>
       )}
-      <div className="p-4 md:p-5">{children}</div>
+      <div className="p-3">{children}</div>
     </section>
   )
 }

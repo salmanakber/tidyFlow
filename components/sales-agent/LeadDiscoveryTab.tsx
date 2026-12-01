@@ -16,7 +16,7 @@ import {
 } from "./shared"
 import { Search, Sparkles, RefreshCw, X, Plus, Info, Trash2, FolderPlus, FolderInput, MapPin, Globe, Eye, Phone, Filter, Mail, Pencil, Check } from "lucide-react"
 import QueuePanel from "./QueuePanel"
-import { SaSectionSidebar } from "./SalesAgentShell"
+import { SaSubTabs } from "./SalesAgentShell"
 
 function parseTags(text: string): string[] {
   return text
@@ -757,12 +757,12 @@ export default function LeadDiscoveryTab() {
     <div className="space-y-4">
       <MessageBanner message={message} />
 
-      <SaSectionSidebar
+      <SaSubTabs
         sections={[
-          { id: "find", label: "Find", hint: "Search markets" },
-          { id: "queue", label: "Queue", hint: "Live jobs" },
-          { id: "groups", label: "Groups", hint: "Batches" },
-          { id: "results", label: "Leads", hint: "Table" },
+          { id: "find", label: "Find" },
+          { id: "queue", label: "Queue" },
+          { id: "groups", label: "Groups" },
+          { id: "results", label: "Leads" },
         ]}
         active={leadSection}
         onSelect={(id) => setLeadSection(id as typeof leadSection)}
@@ -1893,7 +1893,7 @@ export default function LeadDiscoveryTab() {
       )}
       </>
       )}
-      </SaSectionSidebar>
+      </SaSubTabs>
     </div>
   )
 }

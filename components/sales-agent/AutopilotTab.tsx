@@ -12,7 +12,7 @@ import {
   SaPanel,
   SaSkeleton,
 } from "./shared"
-import { SaSectionSidebar } from "./SalesAgentShell"
+import { SaSubTabs } from "./SalesAgentShell"
 import QueuePanel from "./QueuePanel"
 import {
   Bot,
@@ -32,11 +32,11 @@ import {
 type Section = "status" | "behaviour" | "schedule" | "queue" | "danger"
 
 const SECTIONS = [
-  { id: "status" as const, label: "Status", hint: "Health" },
-  { id: "behaviour" as const, label: "Behaviour", hint: "Auto rules" },
-  { id: "schedule" as const, label: "Schedule", hint: "Nightly find" },
-  { id: "queue" as const, label: "Live queue", hint: "Jobs" },
-  { id: "danger" as const, label: "Reset", hint: "Wipe data" },
+  { id: "status" as const, label: "Status" },
+  { id: "behaviour" as const, label: "Behaviour" },
+  { id: "schedule" as const, label: "Schedule" },
+  { id: "queue" as const, label: "Queue" },
+  { id: "danger" as const, label: "Reset" },
 ]
 
 export default function AutopilotTab() {
@@ -201,7 +201,7 @@ export default function AutopilotTab() {
     <div className="space-y-4">
       <MessageBanner message={message} />
 
-      <SaSectionSidebar
+      <SaSubTabs
         sections={SECTIONS}
         active={section}
         onSelect={(id) => setSection(id as Section)}
@@ -414,7 +414,7 @@ export default function AutopilotTab() {
             </div>
           </SaPanel>
         )}
-      </SaSectionSidebar>
+      </SaSubTabs>
     </div>
   )
 }

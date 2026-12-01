@@ -116,7 +116,18 @@ const ADMIN_NAV: NavItem[] = [
   { name: "Developer Tools", href: "/admin/developer", icon: Code, permission: "system.developer", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "system" },
 ]
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+export default function AdminLayout({
+  children,
+  immersive = false,
+  immersiveTitle,
+  onExitImmersive,
+}: {
+  children: React.ReactNode
+  /** Hide admin sidebar — full-width workspace (e.g. AI Sales Agent) */
+  immersive?: boolean
+  immersiveTitle?: string
+  onExitImmersive?: () => void
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const { isCompanyWorkspace } = useCompanyWorkspace()
@@ -250,6 +261,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="flex min-h-screen items-center justify-center bg-control-canvas dark:bg-control-darkCanvas">
         <OpsLoader message="Loading admin console…" size="lg" />
       </div>
+    )
+  }
+
+  if (immersive) {
+    return (
+      <CurrencyProvider>
+        <div className="flex h-screen flex-col overflow-hidden bg-control-canvas font-sans text-slate-800 antialiased dark:bg-control-darkCanvas dark:text-slate-100">
+          <header className="z-30 flex h-12 flex-shrink-0 items-center gap-3 border-b border-control-border bg-white px-3 dark:border-control-darkBorder dark:bg-control-darkCard">
+            <button
+              type="button"
+              onClick={() => {
+                if (onExitImmersive) onExitImmersive()
+                else router.push("/admin/control-center")
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-900 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200"
+            >
+              <X size={14} /> Exit fullscreen
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-navy-900 dark:text-white">
+                {immersiveTitle || "AI Sales Agent"}
+              </p>
+            </div>
+            <span className="hidden rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-700 sm:inline dark:text-amber-300">
+              FOCUS
+            </span>
+          </header>
+          <main className="min-h-0 flex-1 overflow-y-auto p-0">{children}</main>
+        </div>
+      </CurrencyProvider>
     )
   }
 

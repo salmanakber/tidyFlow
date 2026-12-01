@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import AdminLayout from "@/components/AdminLayout"
 import {
   SalesAgentShell,
@@ -17,63 +17,77 @@ import SetupTab from "@/components/sales-agent/SetupTab"
 
 const META: Record<SaNavId, { title: string; subtitle: string }> = {
   autopilot: {
-    title: "Autopilot agent",
-    subtitle: "Find leads, score, and send while you are offline — your SMTP & AI only",
+    title: "Autopilot",
+    subtitle: "Find, score, and email while offline",
   },
   leads: {
     title: "Lead finder",
-    subtitle: "Prospect cleaning companies by market, then enrich with AI",
+    subtitle: "Search markets and enrich leads",
   },
   campaigns: {
     title: "Campaigns",
-    subtitle: "Multi-step sequences with pacing, variants, and skip-if-replied",
+    subtitle: "Sequences and pacing",
   },
   templates: {
-    title: "Email templates",
-    subtitle: "Reusable copy packs for day 0 / day 2 / day 5 follow-ups",
+    title: "Templates",
+    subtitle: "Copy packs for outreach steps",
   },
   sent: {
     title: "Outbox",
-    subtitle: "Queued, delayed, and delivered mail — flush stuck sends here",
+    subtitle: "Queued and sent mail",
   },
   unibox: {
     title: "Unibox",
-    subtitle: "All replies in one place — like Instantly’s unified inbox",
+    subtitle: "All replies in one place",
   },
   analytics: {
     title: "Analytics",
-    subtitle: "Sends, opens, replies, and pipeline health",
+    subtitle: "Pipeline and reply stats",
   },
   setup: {
     title: "Setup",
-    subtitle: "SMTP, Places, AI keys, schedules, and danger zone",
+    subtitle: "SMTP, AI keys, schedules",
   },
 }
 
 export default function AISalesAgentPage() {
   const [active, setActive] = useState<SaNavId>("autopilot")
+  const [fullscreen, setFullscreen] = useState(false)
   const meta = useMemo(() => META[active], [active])
 
+  useEffect(() => {
+    if (!fullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [fullscreen])
+
   return (
-    <AdminLayout>
-      <div className="min-h-full bg-[#EEF1F6] p-3 md:p-5">
-        <div className="mx-auto max-w-[1400px]">
-          <SalesAgentShell
-            active={active}
-            onNavigate={setActive}
-            title={meta.title}
-            subtitle={meta.subtitle}
-          >
-            {active === "autopilot" && <AutopilotTab />}
-            {active === "leads" && <LeadDiscoveryTab />}
-            {active === "campaigns" && <CampaignsTab />}
-            {active === "templates" && <TemplatesTab />}
-            {active === "sent" && <SentEmailsTab />}
-            {active === "unibox" && <RepliesTab />}
-            {active === "analytics" && <DashboardTab />}
-            {active === "setup" && <SetupTab />}
-          </SalesAgentShell>
-        </div>
+    <AdminLayout
+      immersive={fullscreen}
+      immersiveTitle="AI Sales Agent"
+      onExitImmersive={() => setFullscreen(false)}
+    >
+      <div className={fullscreen ? "h-full bg-[#F4F5F8]" : "-m-3 min-h-full bg-[#F4F5F8] sm:-m-6"}>
+        <SalesAgentShell
+          active={active}
+          onNavigate={setActive}
+          title={meta.title}
+          subtitle={meta.subtitle}
+          fullscreen={fullscreen}
+          onToggleFullscreen={() => setFullscreen((v) => !v)}
+        >
+          {active === "autopilot" && <AutopilotTab />}
+          {active === "leads" && <LeadDiscoveryTab />}
+          {active === "campaigns" && <CampaignsTab />}
+          {active === "templates" && <TemplatesTab />}
+          {active === "sent" && <SentEmailsTab />}
+          {active === "unibox" && <RepliesTab />}
+          {active === "analytics" && <DashboardTab />}
+          {active === "setup" && <SetupTab />}
+        </SalesAgentShell>
       </div>
     </AdminLayout>
   )
