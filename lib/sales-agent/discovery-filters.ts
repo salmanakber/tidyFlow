@@ -167,6 +167,28 @@ export function looksLikeCleaningBusiness(text: string, keyword: string): boolea
   return signals.some((s) => t.includes(s));
 }
 
+/**
+ * Build a location string for search engines.
+ * Never join as "Manchester United Kingdom" — that matches Manchester United FC and returns junk/empty.
+ */
+export function formatLocationForSearch(input: {
+  city?: string;
+  state?: string;
+  country?: string;
+}): string {
+  const city = String(input.city || '').trim();
+  const state = String(input.state || '').trim();
+  let country = String(input.country || '').trim();
+  if (/^united kingdom$|^great britain$|^england$|^scotland$|^wales$/i.test(country)) {
+    country = 'UK';
+  } else if (/^united states$|^united states of america$/i.test(country)) {
+    country = 'USA';
+  }
+  const parts = [city, state, country].filter(Boolean);
+  if (parts.length >= 2) return parts.join(', ');
+  return parts.join(' ');
+}
+
 export function buildSearchQueries(input: {
   keyword: string;
   city?: string;
@@ -175,7 +197,7 @@ export function buildSearchQueries(input: {
   profileOnly?: boolean;
   chunkIndex?: number;
 }): string[] {
-  const loc = [input.city, input.state, input.country].filter(Boolean).join(' ');
+  const loc = formatLocationForSearch(input);
   const base = `${input.keyword} ${loc}`.trim();
   const idx = input.chunkIndex ?? 0;
 
@@ -196,7 +218,7 @@ export function buildSearchQueries(input: {
     `${base} office cleaning janitorial ${neg}`,
     `${base} janitorial company contact us ${neg}`,
     `${base} cleaning services "@" email ${neg}`,
-    `"${input.keyword}" ${loc} site:.com contact ${neg}`,
+    `"${input.keyword}" ${loc} site:.co.uk OR site:.com contact ${neg}`,
     `${base} facilities cleaning company ${neg}`,
     `${base} carpet cleaning commercial ${neg}`,
   ];

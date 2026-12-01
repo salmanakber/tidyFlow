@@ -6,6 +6,7 @@ import { harvestLeadEmailFromWebsite } from './crawler';
 import {
   buildSearchQueries,
   buildAllSearchQueries,
+  formatLocationForSearch,
   isDirectoryHost,
   isDuplicateLead,
   isGoogleMapsUrl,
@@ -711,24 +712,68 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
   return { created, skipped, leads, filteredOut };
 }
 
-function extractSearchResultUrls(html: string, maxResults: number): Array<{ url: string; title?: string; snippet?: string }> {
-  const out: Array<{ url: string; title?: string; snippet?: string }> = [];
+type SearchHitRow = { url: string; title?: string; snippet?: string };
+
+function decodeBingCkUrl(raw: string): string | null {
+  const href = raw.replace(/&amp;/g, '&');
+  const m = href.match(/[?&]u=a1([^&]+)/i);
+  if (!m) return null;
+  try {
+    let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const decoded = Buffer.from(b64, 'base64').toString('utf8');
+    return decoded.startsWith('http') ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSearchBlockedHtml(status: number, html: string): boolean {
+  if (status === 202 || status === 429 || status === 403) return true;
+  const lower = html.toLowerCase();
+  return (
+    html.includes('anomaly-modal') ||
+    html.includes('anomaly.js') ||
+    html.includes('cc=botnet') ||
+    html.includes('challenge-form') ||
+    lower.includes('unusual traffic') ||
+    lower.includes('unfortunately, bots use duckduckgo') ||
+    lower.includes('please verify you are a human') ||
+    lower.includes('select all squares containing a duck')
+  );
+}
+
+function extractSearchResultUrls(
+  html: string,
+  maxResults: number
+): SearchHitRow[] {
+  const out: SearchHitRow[] = [];
   const seen = new Set<string>();
 
   const push = (raw: string, title?: string, snippet?: string) => {
     try {
-      let url = raw;
+      let url = String(raw || '')
+        .replace(/&amp;/g, '&')
+        .trim();
+      if (!url) return;
+
       if (url.includes('uddg=')) {
         const m = url.match(/uddg=([^&]+)/);
         if (m) url = decodeURIComponent(m[1]);
       }
+
+      const bingDecoded = decodeBingCkUrl(url);
+      if (bingDecoded) url = bingDecoded;
+
+      // Protocol-relative //example.com
+      if (url.startsWith('//')) url = `https:${url}`;
       if (url.startsWith('/')) return;
       if (!url.startsWith('http')) {
         if (url.startsWith('www.')) url = `https://${url}`;
         else return;
       }
       if (
-        /duckduckgo\.com|bing\.com|microsoft\.com|google\./i.test(url) &&
+        /duckduckgo\.com|bing\.com|microsoft\.com|yahoo\.com|mojeek\.com|google\./i.test(url) &&
         !/google\.(com|co\.[a-z]+)\/maps/i.test(url)
       ) {
         return;
@@ -742,7 +787,7 @@ function extractSearchResultUrls(html: string, maxResults: number): Array<{ url:
     }
   };
 
-  // DuckDuckGo result blocks
+  // DuckDuckGo HTML results
   const blockRe =
     /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|td)>|)/gi;
   let match: RegExpExecArray | null;
@@ -750,6 +795,21 @@ function extractSearchResultUrls(html: string, maxResults: number): Array<{ url:
     const title = match[2]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const snippet = match[3]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     push(match[1], title, snippet);
+  }
+
+  // DuckDuckGo lite
+  const liteRe =
+    /class=['"]result-link['"][^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  while ((match = liteRe.exec(html)) && out.length < maxResults * 4) {
+    const title = match[2]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    push(match[1], title);
+  }
+  // lite sometimes puts class after href
+  const liteRe2 =
+    /href="([^"]+)"[^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/gi;
+  while ((match = liteRe2.exec(html)) && out.length < maxResults * 4) {
+    const title = match[2]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    push(match[1], title);
   }
 
   const hrefRegex = /uddg=([^&"]+)/g;
@@ -761,49 +821,114 @@ function extractSearchResultUrls(html: string, maxResults: number): Array<{ url:
     }
   }
 
-  // Bing organic links
-  const bingRe = /<li class="b_algo"[\s\S]*?<h2[^>]*>\s*<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  // Bing organic (classic + ck/a redirects)
+  const bingRe =
+    /<li class="b_algo"[\s\S]*?<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   while ((match = bingRe.exec(html)) && out.length < maxResults * 4) {
     const title = match[2]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     push(match[1], title);
+  }
+  const bingCk = /href="(https?:\/\/www\.bing\.com\/ck\/a\?[^"]+)"/gi;
+  while ((match = bingCk.exec(html)) && out.length < maxResults * 4) {
+    push(match[1]);
+  }
+
+  // Mojeek
+  const mojeekRe = /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*class="[^"]*title[^"]*"/gi;
+  while ((match = mojeekRe.exec(html)) && out.length < maxResults * 4) {
+    push(match[1]);
+  }
+  const mojeekRe2 =
+    /class="[^"]*title[^"]*"[^>]*>\s*<a[^>]+href="(https?:\/\/[^"]+)"/gi;
+  while ((match = mojeekRe2.exec(html)) && out.length < maxResults * 4) {
+    push(match[1]);
   }
 
   return out;
 }
 
-async function fetchSearchHtml(query: string): Promise<string> {
-  const encoded = encodeURIComponent(query);
-  const headers = {
-    'User-Agent':
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-    Accept: 'text/html,application/xhtml+xml',
-    'Accept-Language': 'en-US,en;q=0.9',
-  };
+const SEARCH_USER_AGENTS = [
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+];
 
-  const endpoints = [
-    `https://html.duckduckgo.com/html/?q=${encoded}`,
-    `https://lite.duckduckgo.com/lite/?q=${encoded}`,
-    // Bing HTML often works when DDG bot-checks datacenter IPs
-    `https://www.bing.com/search?q=${encoded}&setlang=en-US`,
+function pickUa() {
+  return SEARCH_USER_AGENTS[Math.floor(Math.random() * SEARCH_USER_AGENTS.length)];
+}
+
+/**
+ * Fetch organic search hits. Rejects captcha/empty pages instead of returning them as "success".
+ * Tries DuckDuckGo → DDG lite → Bing → Mojeek.
+ */
+async function fetchSearchHits(
+  query: string,
+  maxResults: number
+): Promise<SearchHitRow[]> {
+  const encoded = encodeURIComponent(query);
+  const kl = /,\s*UK\b|\bUK\b/i.test(query) ? 'uk-en' : 'wt-wt';
+  const attempts: Array<{ label: string; url: string; referer: string; lang: string }> = [
+    {
+      label: 'ddg-html',
+      url: `https://html.duckduckgo.com/html/?q=${encoded}&kl=${kl}`,
+      referer: 'https://duckduckgo.com/',
+      lang: kl === 'uk-en' ? 'en-GB,en;q=0.9' : 'en-US,en;q=0.9',
+    },
+    {
+      label: 'ddg-lite',
+      url: `https://lite.duckduckgo.com/lite/?q=${encoded}&kl=${kl}`,
+      referer: 'https://lite.duckduckgo.com/',
+      lang: kl === 'uk-en' ? 'en-GB,en;q=0.9' : 'en-US,en;q=0.9',
+    },
+    {
+      label: 'bing',
+      url: `https://www.bing.com/search?q=${encoded}&setlang=${kl === 'uk-en' ? 'en-GB' : 'en-US'}${kl === 'uk-en' ? '&cc=GB' : ''}`,
+      referer: 'https://www.bing.com/',
+      lang: kl === 'uk-en' ? 'en-GB,en;q=0.9' : 'en-US,en;q=0.9',
+    },
+    {
+      label: 'mojeek',
+      url: `https://www.mojeek.com/search?q=${encoded}`,
+      referer: 'https://www.mojeek.com/',
+      lang: 'en-GB,en;q=0.9',
+    },
   ];
 
   let lastErr = 'no response';
-  for (const url of endpoints) {
+  for (const attempt of attempts) {
     try {
-      const response = await fetch(url, {
-        headers,
+      const response = await fetch(attempt.url, {
+        headers: {
+          'User-Agent': pickUa(),
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': attempt.lang,
+          Referer: attempt.referer,
+          'Cache-Control': 'no-cache',
+          'Upgrade-Insecure-Requests': '1',
+        },
         signal: AbortSignal.timeout(20_000),
+        redirect: 'follow',
       });
-      if (!response.ok) {
-        lastErr = `HTTP ${response.status}`;
+      const html = await response.text();
+      if (isSearchBlockedHtml(response.status, html)) {
+        lastErr = `${attempt.label} blocked (${response.status})`;
+        await new Promise((r) => setTimeout(r, 350 + Math.floor(Math.random() * 400)));
         continue;
       }
-      const html = await response.text();
-      if (html && html.length > 800 && !html.includes('anomaly-modal')) return html;
-      if (html && html.length > 800) return html;
-      lastErr = 'empty/blocked html';
+      if (!response.ok) {
+        lastErr = `${attempt.label} HTTP ${response.status}`;
+        continue;
+      }
+      if (!html || html.length < 400) {
+        lastErr = `${attempt.label} empty`;
+        continue;
+      }
+      const hits = extractSearchResultUrls(html, maxResults);
+      if (hits.length > 0) return hits;
+      lastErr = `${attempt.label} 0 parseable links`;
+      await new Promise((r) => setTimeout(r, 250));
     } catch (e: any) {
-      lastErr = e?.message || 'fetch failed';
+      lastErr = `${attempt.label}: ${e?.message || 'fetch failed'}`;
     }
   }
   throw new Error(`Search engine request failed (${lastErr})`);
@@ -836,10 +961,12 @@ export async function discoverViaSearchEngine(input: {
   const lean = !!input.lean;
   const maxResults = resolveMaxResults('search_engine', input.maxResults, config.maxResults);
   const wantProfiles = !!input.profileOnly;
-  const locationParts = [input.city, input.state, input.country].filter(Boolean);
-  const fullKeyword = locationParts.length
-    ? `${input.keyword} ${locationParts.join(' ')}`
-    : input.keyword;
+  const locLabel = formatLocationForSearch({
+    city: input.city,
+    state: input.state,
+    country: input.country,
+  });
+  const fullKeyword = locLabel ? `${input.keyword} ${locLabel}` : input.keyword;
   const queryInput = {
     keyword: input.keyword,
     city: input.city,
@@ -862,6 +989,7 @@ export async function discoverViaSearchEngine(input: {
     details: {
       country: input.country,
       city: input.city,
+      locLabel,
       profileOnly: wantProfiles,
       lean,
       queryCount: searchQueries.length,
@@ -870,20 +998,22 @@ export async function discoverViaSearchEngine(input: {
     userId: input.userId,
   });
 
-  const rawHitMap = new Map<string, { url: string; title?: string; snippet?: string }>();
+  const rawHitMap = new Map<string, SearchHitRow>();
+  let lastSearchErr = '';
   const runQueries = async (queries: string[]) => {
     for (const searchQuery of queries) {
       if (rawHitMap.size >= maxResults * 3) break;
       try {
-        const html = await fetchSearchHtml(searchQuery);
-        for (const hit of extractSearchResultUrls(html, maxResults)) {
+        const hits = await fetchSearchHits(searchQuery, maxResults);
+        for (const hit of hits) {
           const key = hit.url.split('?')[0].toLowerCase();
           if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
         }
         if (config.searchDelayMs > 0) {
           await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, lean ? 400 : 800)));
         }
-      } catch {
+      } catch (e: any) {
+        lastSearchErr = e?.message || 'search failed';
         /* try next query variant */
       }
     }
@@ -895,9 +1025,10 @@ export async function discoverViaSearchEngine(input: {
   // Retry simpler queries when city+country produced zero hits (bad pairing or blocked)
   if (!rawHits.length) {
     const fallbacks = [
-      input.city && input.country ? `${input.keyword} ${input.city}` : null,
-      input.country ? `${input.keyword} ${input.country}` : null,
+      input.city ? `${input.keyword} ${input.city}, UK` : null,
       input.city ? `${input.keyword} ${input.city}` : null,
+      input.country ? `${input.keyword} ${formatLocationForSearch({ country: input.country })}` : null,
+      `${input.keyword} company website`,
       input.keyword,
     ].filter(Boolean) as string[];
     await runQueries(fallbacks);
@@ -920,8 +1051,8 @@ export async function discoverViaSearchEngine(input: {
       chunkIndex: input.chunkIndex,
     })[0];
     try {
-      const html = await fetchSearchHtml(websiteQuery);
-      for (const hit of extractSearchResultUrls(html, maxResults)) {
+      const hits = await fetchSearchHits(websiteQuery, maxResults);
+      for (const hit of hits) {
         const key = hit.url.split('?')[0].toLowerCase();
         if (!rawHitMap.has(key)) rawHitMap.set(key, hit);
       }
@@ -937,9 +1068,31 @@ export async function discoverViaSearchEngine(input: {
     }
   }
 
+  // Web engines blocked → Places Text Search if API key configured
+  if (!rawHits.length && config.googlePlacesApiKey) {
+    await saLog({
+      level: 'warn',
+      category: 'search',
+      action: 'search_fallback_places',
+      message: `Web search empty/blocked — falling back to Google Places for “${fullKeyword}”`,
+      userId: input.userId,
+      details: { lastSearchErr },
+    });
+    return discoverViaGooglePlaces({
+      keyword: input.keyword,
+      country: input.country,
+      city: input.city,
+      state: input.state,
+      maxResults: input.maxResults,
+      campaignId: input.campaignId,
+      userId: input.userId,
+      discoveryGroupId: input.discoveryGroupId,
+    });
+  }
+
   if (!rawHits.length) {
     throw new Error(
-      `No search hits for “${fullKeyword}” — engine blocked/empty. Try Google Places (API key) or different keywords.`
+      `No search hits for “${fullKeyword}” — ${lastSearchErr || 'engine blocked/empty'}. Fix: use city as “Manchester, UK” (not Manchester United Kingdom), or add a Google Places API key.`
     );
   }
 
