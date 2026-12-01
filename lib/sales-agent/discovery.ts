@@ -1,7 +1,7 @@
 import prisma from '@/lib/prisma';
 import { getDiscoveryConfig } from './config';
 import { saLog } from './logger';
-import { recordDiscoveryChunkResult } from './groups';
+import { addLeadsToDiscoveryGroup, recordDiscoveryChunkResult } from './groups';
 import { harvestLeadEmailFromWebsite } from './crawler';
 import {
   buildSearchQueries,
@@ -662,6 +662,10 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
     });
     created++;
     leads.push(lead);
+    // Attach immediately so Stop mid-chunk still keeps the company in the lead group
+    if (input.discoveryGroupId) {
+      await addLeadsToDiscoveryGroup(input.discoveryGroupId, [lead.id]).catch(() => undefined);
+    }
   }
 
   if (input.campaignId) {
@@ -1018,6 +1022,10 @@ export async function discoverViaSearchEngine(input: {
     });
     created++;
     leads.push(lead);
+    // Attach immediately so Stop mid-chunk still keeps the company in the lead group
+    if (input.discoveryGroupId) {
+      await addLeadsToDiscoveryGroup(input.discoveryGroupId, [lead.id]).catch(() => undefined);
+    }
 
     if (config.searchDelayMs > 0) {
       await new Promise((r) => setTimeout(r, Math.min(config.searchDelayMs, 500)));

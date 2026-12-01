@@ -257,10 +257,7 @@ export default function CampaignsTab() {
       setMessage({ type: "error", text: "Add at least one segment with an email template" })
       return
     }
-    if (!form.selectedLeadIds.length) {
-      setMessage({ type: "error", text: "Select at least one lead to email" })
-      return
-    }
+    // Leads optional — blank template campaigns are for Autopilot to fill later
     setSaving(true)
     try {
       if (editingId) {
@@ -268,7 +265,12 @@ export default function CampaignsTab() {
         setMessage({ type: "success", text: "Campaign updated" })
       } else {
         await saPost("/campaigns", payload())
-        setMessage({ type: "success", text: "Campaign created — click Start to send" })
+        setMessage({
+          type: "success",
+          text: form.selectedLeadIds.length
+            ? "Campaign created — click Start to send"
+            : "Campaign created (no leads yet) — assign it in Autopilot; Start after leads are added",
+        })
       }
       setShowForm(false)
       setEditingId(null)
@@ -827,7 +829,10 @@ export default function CampaignsTab() {
                   <div>
                     <h5 className="text-xs font-semibold text-[#0B1B3B]">Selected Recipients</h5>
                     <p className="text-[11px] text-[#8890A0]">
-                      <strong className="text-[#0B1B3B]">{form.selectedLeadIds.length}</strong> active selection(s) 
+                      <strong className="text-[#0B1B3B]">{form.selectedLeadIds.length}</strong> selected
+                      {form.selectedLeadIds.length === 0
+                        ? " — optional; leave empty for Autopilot to fill"
+                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">

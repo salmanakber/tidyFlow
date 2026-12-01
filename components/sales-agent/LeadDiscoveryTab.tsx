@@ -330,7 +330,7 @@ export default function LeadDiscoveryTab() {
               await finishDiscovery(
                 (g.createdCount ?? 0) === 0
                   ? `Queue stopped — 0 companies saved (${g.completedChunks || 0} searches finished empty). Progress was not a lead count. Run a smaller Find (1 keyword · 1–2 cities).`
-                  : `Queue stopped — ${g.createdCount} companies saved from this run.`
+                  : `Queue stopped — ${g.createdCount} companies kept in group “${g.label || "Find"}”. Open Groups / Leads to review them.`
               )
               return
             }

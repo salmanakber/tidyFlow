@@ -27,9 +27,97 @@ import {
   Zap,
   Trash2,
   Clock3,
+  Plus,
+  X,
 } from "lucide-react"
 
 type Section = "status" | "behaviour" | "schedule" | "queue" | "danger"
+
+function parseCsvTags(raw: string): string[] {
+  return String(raw || "")
+    .split(/[,;\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function joinTags(tags: string[]): string {
+  return tags.map((t) => t.trim()).filter(Boolean).join(", ")
+}
+
+/** Compact multi-select chips (keywords / countries) */
+function ChipMultiSelect({
+  label,
+  tags,
+  onChange,
+  placeholder,
+  hint,
+}: {
+  label: string
+  tags: string[]
+  onChange: (tags: string[]) => void
+  placeholder?: string
+  hint?: string
+}) {
+  const [draft, setDraft] = useState("")
+
+  const add = () => {
+    const next = parseCsvTags(draft)
+    if (!next.length) return
+    onChange(Array.from(new Set([...tags, ...next])))
+    setDraft("")
+  }
+
+  return (
+    <div className="space-y-1.5">
+      {label ? <label className="text-[10px] font-bold uppercase text-[#8890A0]">{label}</label> : null}
+      {hint ? <p className="text-[10px] text-[#8890A0]">{hint}</p> : null}
+      <div className="flex min-h-[36px] flex-wrap gap-1.5 rounded-lg border border-gray-200 bg-slate-50 p-1.5">
+        {tags.length === 0 ? (
+          <span className="px-1.5 py-0.5 text-[10px] text-gray-400">None yet — type and Add</span>
+        ) : (
+          tags.map((t) => (
+            <span
+              key={t}
+              className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0D1E36]"
+            >
+              {t}
+              <button
+                type="button"
+                className="rounded-full p-0.5 text-gray-400 hover:bg-slate-100 hover:text-[#9A2A1E]"
+                aria-label={`Remove ${t}`}
+                onClick={() => onChange(tags.filter((x) => x !== t))}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))
+        )}
+      </div>
+      <div className="flex gap-1.5">
+        <input
+          className={`${inputCls} h-9 text-xs`}
+          value={draft}
+          placeholder={placeholder || "Type and press Enter"}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === ",") {
+              e.preventDefault()
+              add()
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="inline-flex h-9 items-center justify-center rounded-lg border border-gray-200 bg-white px-2.5 text-[#D97706] hover:bg-slate-50"
+          onClick={add}
+          aria-label="Add"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  )
+}
 
 const SECTIONS = [
   { id: "status" as const, label: "Status" },
@@ -78,6 +166,7 @@ export default function AutopilotTab() {
   })
   const [scheduling, setScheduling] = useState(false)
   const [stopping, setStopping] = useState(false)
+  const [suggestingKeywords, setSuggestingKeywords] = useState(false)
 
   const load = useCallback(async () => {
     const [cfg, camps, jobs] = await Promise.all([
@@ -121,6 +210,50 @@ export default function AutopilotTab() {
       .catch((e) => setMessage({ type: "error", text: e.message }))
       .finally(() => setLoading(false))
   }, [load])
+
+  const suggestAutopilotKeywords = async () => {
+    const countries = parseCsvTags(form.autopilotCountries)
+    if (!countries.length) {
+      setMessage({ type: "error", text: "Add at least one country first, then use AI keywords" })
+      return
+    }
+    setSuggestingKeywords(true)
+    setMessage(null)
+    try {
+      const data = await saPost("/leads/discover", {
+        action: "suggest_keywords",
+        countries,
+        cities: parseCsvTags(form.autopilotCities),
+        notes: "Autopilot continuous find — cleaning / facilities outreach keywords",
+      })
+      // Keep continuous finds small — take a focused slice of AI suggestions
+      const suggested = Array.isArray(data?.keywords)
+        ? data.keywords.map(String).map((k: string) => k.trim()).filter(Boolean).slice(0, 12)
+        : []
+      if (!suggested.length) {
+        setMessage({ type: "error", text: "AI returned no keywords — try again or add manually" })
+        return
+      }
+      const merged = Array.from(new Set([...parseCsvTags(form.autopilotKeywords), ...suggested]))
+      const citySuggest =
+        Array.isArray(data?.cities) && data.cities.length && !parseCsvTags(form.autopilotCities).length
+          ? joinTags(data.cities.map(String).slice(0, 8))
+          : null
+      setForm((f) => ({
+        ...f,
+        autopilotKeywords: joinTags(merged),
+        ...(citySuggest ? { autopilotCities: citySuggest } : {}),
+      }))
+      setMessage({
+        type: "success",
+        text: `Added ${suggested.length} AI keyword(s) for ${countries.join(", ")}`,
+      })
+    } catch (e: any) {
+      setMessage({ type: "error", text: e.message || "Could not suggest keywords" })
+    } finally {
+      setSuggestingKeywords(false)
+    }
+  }
 
   const save = async () => {
     setSaving(true)
@@ -426,32 +559,50 @@ export default function AutopilotTab() {
               </button>
 
               {form.autopilotContinuous && (
-                <div className="grid gap-2 md:grid-cols-2">
-                  <div>
-                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Keywords</label>
-                    <input
-                      className={`${inputCls} mt-1`}
-                      value={form.autopilotKeywords}
-                      onChange={(e) => setForm((f) => ({ ...f, autopilotKeywords: e.target.value }))}
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1.5 md:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[10px] font-bold uppercase text-[#8890A0]">Keywords</label>
+                      <button
+                        type="button"
+                        onClick={suggestAutopilotKeywords}
+                        disabled={suggestingKeywords}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2 py-1 text-[10px] font-bold text-[#B45309] hover:bg-[#FEF3C7] disabled:opacity-60"
+                        title="AI suggest keywords for the countries below"
+                      >
+                        {suggestingKeywords ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-3 w-3" />
+                        )}
+                        AI keywords
+                      </button>
+                    </div>
+                    <ChipMultiSelect
+                      label=""
+                      tags={parseCsvTags(form.autopilotKeywords)}
+                      onChange={(tags) =>
+                        setForm((f) => ({ ...f, autopilotKeywords: joinTags(tags) }))
+                      }
+                      placeholder="e.g. commercial cleaning — Enter to add"
+                      hint="Multi-select — add several keywords Autopilot will rotate"
                     />
                   </div>
-                  <div>
-                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Countries</label>
-                    <input
-                      className={`${inputCls} mt-1`}
-                      value={form.autopilotCountries}
-                      onChange={(e) => setForm((f) => ({ ...f, autopilotCountries: e.target.value }))}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold uppercase text-[#8890A0]">Cities (optional)</label>
-                    <input
-                      className={`${inputCls} mt-1`}
-                      value={form.autopilotCities}
-                      onChange={(e) => setForm((f) => ({ ...f, autopilotCities: e.target.value }))}
-                      placeholder="Leave empty for country-wide"
-                    />
-                  </div>
+                  <ChipMultiSelect
+                    label="Countries"
+                    tags={parseCsvTags(form.autopilotCountries)}
+                    onChange={(tags) =>
+                      setForm((f) => ({ ...f, autopilotCountries: joinTags(tags) }))
+                    }
+                    placeholder="e.g. United Kingdom — Enter to add"
+                    hint="Multi-select — AI keywords uses these countries"
+                  />
+                  <ChipMultiSelect
+                    label="Cities (optional)"
+                    tags={parseCsvTags(form.autopilotCities)}
+                    onChange={(tags) => setForm((f) => ({ ...f, autopilotCities: joinTags(tags) }))}
+                    placeholder="Leave empty for country-wide"
+                  />
                   <div>
                     <label className="text-[10px] font-bold uppercase text-[#8890A0]">Source</label>
                     <select

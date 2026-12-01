@@ -236,13 +236,24 @@ export async function recordDiscoveryChunkResult(
     where: { id: groupId },
     select: { id: true, status: true },
   });
-  // Don't keep pumping progress after admin Stop — avoids ghost 314/5217 with 0 leads
-  if (!existing || existing.status === 'STOPPED' || existing.status === 'CANCELED') {
-    return;
-  }
+  if (!existing) return;
 
+  // Always keep discovered companies in the lead group — even after admin Stop
   const leadIds = (result.leads || []).map((l) => l.id).filter(Boolean);
   if (leadIds.length) await addLeadsToDiscoveryGroup(groupId, leadIds);
+
+  // Don't resume progress / autopilot after Stop — but do credit createdCount so Leads/group stay accurate
+  if (existing.status === 'STOPPED' || existing.status === 'CANCELED') {
+    if ((result.created || 0) > 0 || leadIds.length) {
+      await (prisma as any).saDiscoveryGroup.update({
+        where: { id: groupId },
+        data: {
+          createdCount: { increment: result.created || leadIds.length || 0 },
+        },
+      });
+    }
+    return;
+  }
 
   const group = await (prisma as any).saDiscoveryGroup.update({
     where: { id: groupId },

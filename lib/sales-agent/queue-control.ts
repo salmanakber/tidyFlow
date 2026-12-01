@@ -88,7 +88,27 @@ export async function stopSalesAgentQueue(opts?: {
     data: { status: 'STOPPED' },
   });
 
-  // Drop empty ghost groups (progress only, zero companies) so UI doesn't show 314/5217 with no leads
+  // Sync createdCount from real members — Stop must keep already-discovered leads in the group
+  const stoppedWithMembers = await (prisma as any).saDiscoveryGroup.findMany({
+    where: { status: 'STOPPED' },
+    select: { id: true, createdCount: true, _count: { select: { members: true } } },
+    take: 80,
+  });
+  for (const g of stoppedWithMembers) {
+    const members = g._count?.members || 0;
+    if (members > 0 && (g.createdCount || 0) < members) {
+      try {
+        await (prisma as any).saDiscoveryGroup.update({
+          where: { id: g.id },
+          data: { createdCount: members },
+        });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // Drop empty ghost groups only (no members) — never delete groups that hold saved leads
   const emptyGhosts = await (prisma as any).saDiscoveryGroup.findMany({
     where: {
       status: { in: ['STOPPED', 'COMPLETED', 'QUEUED', 'RUNNING'] },
