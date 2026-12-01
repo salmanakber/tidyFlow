@@ -307,23 +307,38 @@ export async function reconcileStuckDiscoveryGroups(): Promise<{ fixed: number }
   let fixed = 0;
   for (const g of running) {
     const staleMs = Date.now() - new Date(g.updatedAt).getTime();
+    const created = Number(g.createdCount) || 0;
+    const done = Number(g.completedChunks) || 0;
+    const total = Number(g.totalChunks) || 0;
     // Only auto-finish if group looks abandoned (no chunk progress for 8+ min)
     // or already has all chunks counted
-    if (g.totalChunks > 0 && g.completedChunks >= g.totalChunks) {
+    if (total > 0 && done >= total) {
       await (prisma as any).saDiscoveryGroup.update({
         where: { id: g.id },
-        data: { status: 'COMPLETED', completedChunks: g.totalChunks },
+        data: { status: 'COMPLETED', completedChunks: total },
       });
       fixed++;
       continue;
     }
-    if (staleMs > 8 * 60 * 1000 && g.completedChunks > 0) {
+    // Ghost progress (e.g. 93% · 0 companies) — close after 3 min idle so Autopilot can continue
+    if (staleMs > 3 * 60 * 1000 && created === 0 && done >= 2) {
+      await (prisma as any).saDiscoveryGroup.update({
+        where: { id: g.id },
+        data: {
+          status: 'COMPLETED',
+          completedChunks: Math.min(done, total || done),
+        },
+      });
+      fixed++;
+      continue;
+    }
+    if (staleMs > 8 * 60 * 1000 && done > 0) {
       await (prisma as any).saDiscoveryGroup.update({
         where: { id: g.id },
         data: {
           status: 'COMPLETED',
           // Keep real progress — don't fake 100%, but unblock UI
-          completedChunks: Math.min(g.completedChunks, g.totalChunks || g.completedChunks),
+          completedChunks: Math.min(done, total || done),
         },
       });
       fixed++;

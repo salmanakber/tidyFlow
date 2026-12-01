@@ -365,12 +365,24 @@ export default function AutopilotTab({
         autopilotMethod: form.autopilotMethod,
         autopilotMaxResults: form.autopilotMaxResults,
       })
-      setMessage({
-        type: "success",
-        text: form.autopilotCampaignId
-          ? "Saved — campaign set to RUNNING for Autopilot"
-          : "Autopilot saved",
-      })
+      // Continuous on → kick background loop immediately (no manual Find)
+      if (form.autopilotContinuous && form.autopilotCampaignId && !form.autopilotPaused) {
+        await saPost("/jobs", { action: "resume_autopilot" }).catch(() => null)
+        const tick = await saPost("/jobs", { action: "run_autopilot_tick" }).catch(() => null)
+        setMessage({
+          type: "success",
+          text: tick?.startedFind
+            ? "Autopilot on — finding leads in the background"
+            : "Autopilot on — running in the background",
+        })
+      } else {
+        setMessage({
+          type: "success",
+          text: form.autopilotCampaignId
+            ? "Saved — campaign set to RUNNING for Autopilot"
+            : "Autopilot saved",
+        })
+      }
       await load()
     } catch (e: any) {
       setMessage({ type: "error", text: e.message })
@@ -407,8 +419,8 @@ export default function AutopilotTab({
       setMessage({
         type: "success",
         text: tick.startedFind
-          ? "Resumed — started a fresh small find batch"
-          : `Resumed — ${tick.skipped || "waiting for quiet outbox"}`,
+          ? `Autopilot running — ${tick.created != null ? `${tick.created} leads this round · ` : ""}finding in the background`
+          : "Autopilot running in the background",
       })
       await load()
     } catch (e: any) {
@@ -523,17 +535,6 @@ export default function AutopilotTab({
   const find = live?.find
   const recentLeads: any[] = Array.isArray(live?.recentLeads) ? live.recentLeads : []
 
-  const unstickJobs = async () => {
-    try {
-      const r = await saPost("/jobs", { action: "fail_stuck_active" })
-      await saPost("/jobs", { action: "reconcile_groups" })
-      setMessage({ type: "success", text: `Unstuck ${r.moved || 0} job(s)` })
-      await load()
-    } catch (e: any) {
-      setMessage({ type: "error", text: e.message })
-    }
-  }
-
   return (
     <div className="space-y-4">
       <MessageBanner message={message} />
@@ -583,7 +584,9 @@ export default function AutopilotTab({
                       </p>
                     </div>
                     <p className="mt-1 text-[11px] text-white/60">
-                      {live?.campaign?.status || "—"}
+                      {pilotRunning && !form.autopilotPaused
+                        ? "Background loop every ~2 min"
+                        : live?.campaign?.status || "—"}
                       {find
                         ? ` · Find: ${find.companiesSaved} saved (${find.completedChunks}/${find.totalChunks} searches)`
                         : ""}
@@ -608,15 +611,6 @@ export default function AutopilotTab({
                       {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                       Stop
                     </button>
-                    {(live?.stuckActive || 0) > 0 ? (
-                      <button
-                        type="button"
-                        onClick={unstickJobs}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Unstick ({live.stuckActive})
-                      </button>
-                    ) : null}
                     {stuck ? (
                       <button
                         type="button"
@@ -625,7 +619,7 @@ export default function AutopilotTab({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#D98E04] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
                       >
                         {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                        Flush
+                        Flush emails
                       </button>
                     ) : null}
                   </div>
@@ -658,18 +652,14 @@ export default function AutopilotTab({
                     {(find.companiesSaved || 0) === 0 && (find.completedChunks || 0) > 0 ? (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
                         <p>
-                          Searches {find.pct || 0}% · <strong>0 companies saved</strong>.
+                          Searches {find.pct || 0}% · <strong>0 companies saved</strong> — Autopilot will
+                          self-heal and try again in the background.
                         </p>
                         {(live?.lastErrors || []).length > 0 ? (
                           <p className="font-mono text-[10px] text-amber-900/80">
                             {live.lastErrors[0]}
                           </p>
                         ) : null}
-                        <p>
-                          Often a bad city/country mix (e.g. Manchester + United States). Stop → clear
-                          cities or re-run <strong>AI: keywords + cities</strong> → Save → Resume.
-                          Restart worker after deploy.
-                        </p>
                       </div>
                     ) : null}
                   </div>
@@ -818,8 +808,7 @@ export default function AutopilotTab({
                     )}
                   </span>
                   <span className="mt-0.5 block text-xs text-[#6B7388]">
-                    When the list is mostly emailed, Autopilot finds a small new batch and queues it into
-                    the same campaign.
+                    Runs in the background — finds leads, analyzes, and emails. No manual Find needed.
                   </span>
                 </span>
               </button>

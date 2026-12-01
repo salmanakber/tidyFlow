@@ -138,13 +138,15 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
         };
         chunkIndex++;
         const jobName = method === 'search_engine' ? 'sa-discover-search' : 'sa-discover-places';
-        const queued = await addJob(jobName, chunk as any, {
-          jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          // Long crawls — don't thrash retries (chunk progress is counted once)
-          attempts: 1,
-          removeOnComplete: 100,
-          removeOnFail: 50,
-        });
+          const queued = await addJob(jobName, chunk as any, {
+            jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            // Long crawls — don't thrash retries (chunk progress is counted once)
+            attempts: 1,
+            // Shorter than worker default 15m so hung finds stall and can be cleared
+            lockDuration: 2 * 60 * 1000,
+            removeOnComplete: 100,
+            removeOnFail: 50,
+          });
         if (queued) {
           enqueued++;
         } else {
@@ -446,7 +448,7 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
     case 'sa-discover-places':
     case 'sa-discover-search': {
       const groupId = job.data?.discoveryGroupId;
-      const DISCOVER_TIMEOUT_MS = 4 * 60 * 1000;
+      const DISCOVER_TIMEOUT_MS = 90 * 1000;
       try {
         const run =
           job.name === 'sa-discover-search'

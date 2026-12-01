@@ -3,7 +3,11 @@ import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/aut
 import { automationQueue } from '@/lib/automation-queue';
 import prisma from '@/lib/prisma';
 import { reconcileStuckDiscoveryGroups } from '@/lib/sales-agent/groups';
-import { stopSalesAgentQueue, resumeAutopilot } from '@/lib/sales-agent/queue-control';
+import {
+  stopSalesAgentQueue,
+  resumeAutopilot,
+  forceClearFindQueue,
+} from '@/lib/sales-agent/queue-control';
 import { runAutopilotContinuousTick } from '@/lib/sales-agent/autopilot';
 
 const SA_PREFIXES = [
@@ -216,32 +220,15 @@ export async function POST(request: NextRequest) {
     return jsonOk(result);
   }
 
-  if (body.action === 'fail_stuck_active') {
-    const active = await automationQueue.getJobs(['active'], 0, 50);
-    let moved = 0;
-    for (const job of active) {
-      if (!isSalesAgentJob(job.name)) continue;
-      const age = job.processedOn ? Date.now() - job.processedOn : 0;
-      if (age < 6 * 60 * 1000) continue;
-      try {
-        const groupId = job.data?.discoveryGroupId;
-        // Active jobs are locked by the worker — remove is the safest admin recovery
-        await job.remove();
-        if (groupId) {
-          const { recordDiscoveryChunkResult } = await import('@/lib/sales-agent/groups');
-          await recordDiscoveryChunkResult(groupId, {
-            created: 0,
-            skipped: 0,
-            leads: [],
-          });
-        }
-        moved++;
-      } catch {
-        /* lock held — worker must finish or be restarted */
-      }
-    }
+  if (body.action === 'fail_stuck_active' || body.action === 'force_clear_find') {
+    // Old "unstick" only tried active>6min and often removed 0 (BullMQ lock).
+    // Force-clear drains waiting+delayed find jobs and closes empty 93% ghost groups.
+    const result = await forceClearFindQueue({ userId: gate.userId });
     await reconcileStuckDiscoveryGroups().catch(() => undefined);
-    return jsonOk({ moved });
+    return jsonOk({
+      moved: result.removedWaiting + result.removedDelayed + result.removedActive,
+      ...result,
+    });
   }
 
   /** Emergency stop — drain find/analyze queue + pause continuous autopilot */
@@ -255,10 +242,22 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'resume_autopilot') {
     const result = await resumeAutopilot(gate.userId);
+    try {
+      const { ensureAutopilotTicker } = await import('@/lib/sales-agent/autopilot');
+      await ensureAutopilotTicker();
+    } catch {
+      /* redis optional */
+    }
     return jsonOk(result);
   }
 
   if (body.action === 'run_autopilot_tick') {
+    try {
+      const { ensureAutopilotTicker } = await import('@/lib/sales-agent/autopilot');
+      await ensureAutopilotTicker();
+    } catch {
+      /* redis optional */
+    }
     const result = await runAutopilotContinuousTick();
     return jsonOk(result);
   }

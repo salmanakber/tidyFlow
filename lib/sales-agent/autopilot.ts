@@ -161,30 +161,54 @@ export async function runAutopilotForCompletedGroup(groupId: number): Promise<{
   return result;
 }
 
-async function countDiscoverJobsImmediate(): Promise<number> {
+async function countDiscoverJobsImmediate(): Promise<{
+  total: number;
+  waiting: number;
+  active: number;
+  delayed: number;
+  hungActive: number;
+}> {
   try {
-    const [waiting, active] = await Promise.all([
+    const [waiting, active, delayed] = await Promise.all([
       automationQueue.getJobs(['waiting'], 0, 300),
       automationQueue.getJobs(['active'], 0, 50),
+      automationQueue.getJobs(['delayed'], 0, 300),
     ]);
-    return [...waiting, ...active].filter((j) =>
-      String(j.name || '').startsWith('sa-discover')
-    ).length;
+    const isFind = (j: { name?: string | null }) =>
+      String(j.name || '').startsWith('sa-discover');
+    const w = waiting.filter(isFind);
+    const a = active.filter(isFind);
+    const d = delayed.filter(isFind);
+    const hungActive = a.filter((j) => {
+      const started = j.processedOn || j.timestamp || 0;
+      return started > 0 && Date.now() - started > 2 * 60 * 1000;
+    }).length;
+    return {
+      total: w.length + a.length + d.length,
+      waiting: w.length,
+      active: a.length,
+      delayed: d.length,
+      hungActive,
+    };
   } catch {
-    return 0;
+    return { total: 0, waiting: 0, active: 0, delayed: 0, hungActive: 0 };
   }
 }
 
 /**
- * Continuous loop tick:
- * 1) Queue any email-ready leads still missing from the campaign
- * 2) When outbound queue is quiet and no find jobs running → start a small new find
+ * Continuous loop tick (runs on the worker every ~2 min while Autopilot is on):
+ * 0) Self-heal hung/delayed find jobs + ghost groups (no admin clicks)
+ * 1) Queue email-ready leads into the campaign
+ * 2) When quiet → start a small new find (or inline if queue still locked)
  */
 export async function runAutopilotContinuousTick(): Promise<{
   skipped?: string;
   queuedEmails?: unknown;
   startedFind?: boolean;
+  inlineFind?: boolean;
+  healed?: unknown;
   discoveryGroupId?: number;
+  created?: number;
 }> {
   if (await isAutopilotPaused()) {
     return { skipped: 'paused' };
@@ -202,6 +226,22 @@ export async function runAutopilotContinuousTick(): Promise<{
   const campaignId = await getAutopilotCampaignId();
   if (!campaignId) {
     return { skipped: 'no_campaign' };
+  }
+
+  // 0) Self-heal — Autopilot must not need "Clear stuck" / "Find now"
+  let healed: unknown = null;
+  try {
+    const { autoHealFindPipeline } = await import('./queue-control');
+    const { reconcileStuckDiscoveryGroups } = await import('./groups');
+    healed = await autoHealFindPipeline();
+    await reconcileStuckDiscoveryGroups().catch(() => undefined);
+  } catch (err: any) {
+    await saLog({
+      level: 'warn',
+      category: 'job',
+      action: 'autopilot_heal_failed',
+      message: err?.message || 'Autopilot auto-heal failed',
+    });
   }
 
   // 1) Push any unused email-ready leads into the campaign outbox
@@ -259,24 +299,73 @@ export async function runAutopilotContinuousTick(): Promise<{
     },
   });
 
-  const discoverBusy = await countDiscoverJobsImmediate();
+  const discover = await countDiscoverJobsImmediate();
   const runningGroups = await (prisma as any).saDiscoveryGroup.count({
     where: { status: { in: ['RUNNING', 'QUEUED'] } },
   });
 
-  // 2) When current list is largely emailed (quiet outbox) → find fresh leads
-  if (pendingOutbox > 15 || discoverBusy > 0 || runningGroups > 0) {
+  // Healthy find still running — wait (do not pile more jobs)
+  const healthyFindBusy =
+    discover.total > 0 &&
+    discover.delayed === 0 &&
+    discover.hungActive === 0 &&
+    runningGroups > 0;
+
+  if (pendingOutbox > 15 || healthyFindBusy) {
     await saLog({
       category: 'job',
       action: 'autopilot_tick_wait',
-      message: `Continuous wait — outbox=${pendingOutbox} discoverJobs=${discoverBusy} groups=${runningGroups}`,
-      details: { pendingOutbox, discoverBusy, runningGroups, queuedEmails },
+      message: `Continuous wait — outbox=${pendingOutbox} discover=${discover.total} groups=${runningGroups}`,
+      details: { pendingOutbox, discover, runningGroups, queuedEmails, healed },
     });
-    return { skipped: 'busy', queuedEmails };
+    return { skipped: 'busy', queuedEmails, healed };
+  }
+
+  // Queue still locked after heal → find inline so Autopilot keeps producing leads
+  if (discover.total > 0 || runningGroups > 0) {
+    const inline = await runAutopilotFindNowInline();
+    await saLog({
+      category: 'job',
+      action: 'autopilot_tick_inline_find',
+      message: `Continuous inline find — created=${inline.created || 0} error=${inline.error || ''}`,
+      details: { inline, discover, healed },
+    });
+    if ((inline.created || 0) > 0) {
+      if (ai.autoAnalyze && inline.discoveryGroupId) {
+        try {
+          const { enqueueBulkAnalyze } = await import('./queue');
+          const members = await (prisma as any).saDiscoveryGroupMember.findMany({
+            where: { groupId: inline.discoveryGroupId },
+            select: { companyId: true },
+            take: 40,
+          });
+          const ids = members.map((m: any) => m.companyId).filter(Boolean);
+          if (ids.length) await enqueueBulkAnalyze(ids);
+        } catch {
+          /* non-fatal */
+        }
+      }
+      if (ai.autoEmailGeneration) {
+        try {
+          queuedEmails = await queueCampaignEmails(campaignId, 0, { onlyMissing: true });
+        } catch {
+          /* non-fatal */
+        }
+      }
+    }
+    return {
+      startedFind: true,
+      inlineFind: true,
+      created: inline.created || 0,
+      discoveryGroupId: inline.discoveryGroupId,
+      queuedEmails,
+      healed,
+      skipped: inline.error,
+    };
   }
 
   if (!profile.keywords.length) {
-    return { skipped: 'no_keywords', queuedEmails };
+    return { skipped: 'no_keywords', queuedEmails, healed };
   }
 
   // Keep batches small — never 5000+ chunks
@@ -287,7 +376,11 @@ export async function runAutopilotContinuousTick(): Promise<{
   if (citiesByCountry) {
     const clipped: Record<string, string[]> = {};
     for (const c of countries) {
-      const list = citiesByCountry[c] || citiesByCountry[Object.keys(citiesByCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ''];
+      const list =
+        citiesByCountry[c] ||
+        citiesByCountry[
+          Object.keys(citiesByCountry).find((k) => k.toLowerCase() === c.toLowerCase()) || ''
+        ];
       if (Array.isArray(list) && list.length) clipped[c] = list.slice(0, 3);
     }
     citiesByCountry = Object.keys(clipped).length ? clipped : null;
@@ -325,24 +418,126 @@ export async function runAutopilotContinuousTick(): Promise<{
     category: 'job',
     action: 'autopilot_tick_find',
     message: `Continuous find started — ${keywords.join(', ')}`,
-    details: { queued, keywords, countries, cities, campaignId },
+    details: { queued, keywords, countries, cities, campaignId, healed },
   });
 
   return {
     startedFind: true,
     discoveryGroupId: queued?.discoveryGroupId,
     queuedEmails,
+    healed,
   };
+}
+
+/**
+ * Run one small search-engine find inline (no Bull queue).
+ * Used when the worker queue is hung so admin can still get leads.
+ */
+export async function runAutopilotFindNowInline(): Promise<{
+  created: number;
+  skipped: number;
+  error?: string;
+  keyword?: string;
+  country?: string;
+  city?: string;
+  discoveryGroupId?: number;
+}> {
+  const campaignId = await getAutopilotCampaignId();
+  const profile = await getAutopilotFindProfile();
+  const keyword = profile.keywords[0] || 'commercial cleaning';
+  const country = profile.countries[0] || 'United Kingdom';
+  let city: string | undefined;
+  if (profile.citiesByCountry?.[country]?.[0]) {
+    city = profile.citiesByCountry[country][0];
+  } else if (profile.cities[0]) {
+    const { cityBelongsToCountry } = await import('./location-pairs');
+    city = cityBelongsToCountry(profile.cities[0], country) ? profile.cities[0] : undefined;
+  }
+
+  const { createDiscoveryGroup } = await import('./groups');
+  const group = await createDiscoveryGroup({
+    method: 'search_engine',
+    countries: [country],
+    cities: city ? [city] : [],
+    keywords: [keyword],
+    totalChunks: 1,
+    status: 'RUNNING',
+    label: `Inline find · ${new Date().toISOString().slice(0, 16)}`,
+  });
+
+  try {
+    const { discoverViaSearchEngine } = await import('./discovery');
+    const result = await discoverViaSearchEngine({
+      keyword,
+      country,
+      city,
+      maxResults: Math.min(12, profile.maxResults || 12),
+      campaignId: campaignId || undefined,
+      discoveryGroupId: group.id,
+    });
+
+    if (campaignId && (result.created || 0) > 0) {
+      const { appendGroupLeadsToCampaignSelected } = await import('./groups');
+      await appendGroupLeadsToCampaignSelected({
+        campaignId,
+        discoveryGroupId: group.id,
+      });
+    }
+
+    await (prisma as any).saDiscoveryGroup.update({
+      where: { id: group.id },
+      data: {
+        status: 'COMPLETED',
+        completedChunks: 1,
+        createdCount: result.created || 0,
+        skippedCount: result.skipped || 0,
+      },
+    });
+
+    return {
+      created: result.created || 0,
+      skipped: result.skipped || 0,
+      keyword,
+      country,
+      city,
+      discoveryGroupId: group.id,
+    };
+  } catch (err: any) {
+    await (prisma as any).saDiscoveryGroup.update({
+      where: { id: group.id },
+      data: { status: 'STOPPED', completedChunks: 1 },
+    });
+    return {
+      created: 0,
+      skipped: 0,
+      error: err?.message || 'Inline find failed',
+      keyword,
+      country,
+      city,
+      discoveryGroupId: group.id,
+    };
+  }
 }
 
 export async function ensureAutopilotTicker() {
   try {
+    // Drop stale 10‑min repeatable if present, then register a 2‑min loop
+    try {
+      const repeatables = await automationQueue.getRepeatableJobs();
+      for (const r of repeatables) {
+        if (r.name === 'sa-autopilot-tick' || r.id === 'sa-autopilot-tick-repeat') {
+          await automationQueue.removeRepeatableByKey(r.key);
+        }
+      }
+    } catch {
+      /* ignore */
+    }
     await automationQueue.add(
       'sa-autopilot-tick',
       {},
       {
         jobId: 'sa-autopilot-tick-repeat',
-        repeat: { every: 10 * 60 * 1000 },
+        repeat: { every: 2 * 60 * 1000 },
       }
     );
     return true;
@@ -433,7 +628,8 @@ export async function getAutopilotLiveStatus() {
   let analyzeBusy = 0;
   let stuckActive = 0;
   try {
-    discoverBusy = await countDiscoverJobsImmediate();
+    const discover = await countDiscoverJobsImmediate();
+    discoverBusy = discover.total;
     const [waiting, active] = await Promise.all([
       automationQueue.getJobs(['waiting'], 0, 200),
       automationQueue.getJobs(['active'], 0, 50),
@@ -442,11 +638,13 @@ export async function getAutopilotLiveStatus() {
     analyzeBusy =
       waiting.filter((j) => String(j.name || '').startsWith('sa-analyze')).length +
       active.filter((j) => String(j.name || '').startsWith('sa-analyze')).length;
-    stuckActive = active.filter((j) => {
-      if (!isSa(j.name)) return false;
-      const age = j.processedOn ? Date.now() - j.processedOn : 0;
-      return age > 5 * 60 * 1000;
-    }).length;
+    stuckActive =
+      discover.hungActive +
+      active.filter((j) => {
+        if (!isSa(j.name) || String(j.name || '').startsWith('sa-discover')) return false;
+        const age = j.processedOn ? Date.now() - j.processedOn : 0;
+        return age > 5 * 60 * 1000;
+      }).length;
   } catch {
     /* redis down */
   }

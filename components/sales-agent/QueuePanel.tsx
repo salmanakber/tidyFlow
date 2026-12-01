@@ -84,14 +84,16 @@ export default function QueuePanel({
     setUnsticking(true)
     setHint(null)
     try {
-      const r = await saPost("/jobs", { action: "fail_stuck_active" })
-      const g = await saPost("/jobs", { action: "reconcile_groups" })
+      const r = await saPost("/jobs", { action: "force_clear_find" })
       setHint(
-        `Unstuck ${r.moved || 0} hung job(s), reconciled ${g.fixed || 0} group(s). Restart the worker if jobs keep hanging.`
+        `Cleared find queue — waiting ${r.removedWaiting || 0}, delayed ${r.removedDelayed || 0}, active ${r.removedActive || 0}.` +
+          (r.needsWorkerRestart
+            ? ` ${r.lockedActive || 0} still locked — restart the automation worker now.`
+            : " Autopilot paused.")
       )
       await load()
     } catch (e: any) {
-      setHint(e.message || "Could not unstick")
+      setHint(e.message || "Could not clear find queue")
     } finally {
       setUnsticking(false)
     }
@@ -290,7 +292,7 @@ export default function QueuePanel({
         <p className="text-[11px] leading-relaxed text-slate-500">
           Changing timestamps while % stays still usually means <strong>one search chunk is still crawling
           websites</strong> (can take a few minutes). That is normal. If a job stays Active over ~5–6 minutes,
-          use <strong>Unstick</strong>.
+          Autopilot self-heals hung finds; use <strong>Unstick</strong> only as a last resort.
         </p>
       )}
 

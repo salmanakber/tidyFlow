@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/auth';
-import { getAutopilotLiveStatus, runAutopilotContinuousTick } from '@/lib/sales-agent/autopilot';
+import {
+  getAutopilotLiveStatus,
+  runAutopilotContinuousTick,
+  runAutopilotFindNowInline,
+} from '@/lib/sales-agent/autopilot';
 
 /** Live Autopilot run: leads found, emails sent, recent companies, find progress */
 export async function GET(request: NextRequest) {
@@ -22,6 +26,10 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   if (body.action === 'tick') {
     const result = await runAutopilotContinuousTick();
+    return jsonOk(result);
+  }
+  if (body.action === 'find_now') {
+    const result = await runAutopilotFindNowInline();
     return jsonOk(result);
   }
   return jsonError('Unknown action');
