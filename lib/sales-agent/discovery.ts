@@ -490,6 +490,7 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
   let places: any[] = [];
   let usedApi: 'places_new' | 'places_legacy' = 'places_new';
 
+  const placesAbort = AbortSignal.timeout(45_000);
   const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',
     headers: {
@@ -499,6 +500,7 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
         'places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.rating,places.userRatingCount,places.businessStatus,places.addressComponents,places.openingDate,places.types,places.googleMapsUri',
     },
     body: JSON.stringify(requestBody),
+    signal: placesAbort,
   });
 
   if (response.ok) {
@@ -546,11 +548,15 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
   let created = 0;
   let skipped = 0;
   let filteredOut = 0;
+  let harvests = 0;
+  const MAX_HARVESTS = 12;
+  const CHUNK_BUDGET_MS = 3.5 * 60 * 1000;
   const leads: any[] = [];
   const targetCount = placesCap;
 
   for (const rawPlace of places) {
     if (created >= targetCount) break;
+    if (Date.now() - started > CHUNK_BUDGET_MS) break;
 
     // When filters are on, re-read Place Details so website/rating/reviews match the live GBP
     let place = rawPlace;
@@ -599,7 +605,8 @@ export async function discoverViaGooglePlaces(input: PlacesSearchInput): Promise
 
     let email: string | null = null;
     let crawlPhone = phone;
-    if (hasSite && website) {
+    if (hasSite && website && harvests < MAX_HARVESTS) {
+      harvests++;
       const resolved = await resolveDiscoveryEmail({
         website,
         fingerprints,
@@ -918,10 +925,14 @@ export async function discoverViaSearchEngine(input: {
 
   let created = 0;
   let skipped = 0;
+  let harvests = 0;
+  const MAX_HARVESTS = 12;
+  const CHUNK_BUDGET_MS = 3.5 * 60 * 1000;
   const leads: any[] = [];
 
   for (const cand of candidates) {
     if (leads.length >= maxResults) break;
+    if (Date.now() - started > CHUNK_BUDGET_MS) break;
 
     const dup = await isDuplicateLead(fingerprints, {
       host: cand.host,
@@ -948,7 +959,8 @@ export async function discoverViaSearchEngine(input: {
     let email: string | null = null;
     let phone: string | null = null;
     let displayName = name;
-    if (website) {
+    if (website && harvests < MAX_HARVESTS) {
+      harvests++;
       const resolved = await resolveDiscoveryEmail({
         website,
         fingerprints,
@@ -985,7 +997,8 @@ export async function discoverViaSearchEngine(input: {
         state: input.state || null,
         country: input.country || null,
         googlePlaceId: cand.placeId || null,
-        source: cand.isMaps ? 'GOOGLE_MAPS_SEARCH' : 'SEARCH_ENGINE',
+        // Prisma enum has no GOOGLE_MAPS_SEARCH — Maps profile hits use SEARCH_ENGINE
+        source: 'SEARCH_ENGINE',
         discoveryKeyword: `${fullKeyword}${wantProfiles ? ' [search]' : ''}`,
         campaignId: input.campaignId || null,
         hasWebsite: !!website,

@@ -111,6 +111,10 @@ export async function enqueueMultiDiscovery(payload: Record<string, unknown>) {
           const jobName = method === 'search_engine' ? 'sa-discover-search' : 'sa-discover-places';
           const queued = await addJob(jobName, chunk as any, {
             jobId: `${jobName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            // Long crawls — don't thrash retries (chunk progress is counted once)
+            attempts: 1,
+            removeOnComplete: 100,
+            removeOnFail: 50,
           });
           if (queued) {
             enqueued++;
@@ -405,20 +409,48 @@ export async function processSalesAgentAutomationJob(job: { name: string; data: 
   switch (job.name) {
     case 'sa-discover-places':
     case 'sa-discover-search': {
+      const groupId = job.data?.discoveryGroupId;
+      const DISCOVER_TIMEOUT_MS = 4 * 60 * 1000;
       try {
-        return job.name === 'sa-discover-search'
-          ? await discoverViaSearchEngine(job.data)
-          : await discoverViaGooglePlaces(job.data);
-      } catch (err) {
-        if (job.data?.discoveryGroupId) {
+        const run =
+          job.name === 'sa-discover-search'
+            ? discoverViaSearchEngine(job.data)
+            : discoverViaGooglePlaces(job.data);
+        const result = await Promise.race([
+          run,
+          new Promise((_, reject) =>
+            setTimeout(
+              () => reject(new Error(`Discovery chunk timed out after ${DISCOVER_TIMEOUT_MS / 1000}s`)),
+              DISCOVER_TIMEOUT_MS
+            )
+          ),
+        ]);
+        return result;
+      } catch (err: any) {
+        // Always advance group progress so UI never sits forever at e.g. 23%
+        if (groupId) {
           const { recordDiscoveryChunkResult } = await import('./groups');
-          await recordDiscoveryChunkResult(job.data.discoveryGroupId, {
+          await recordDiscoveryChunkResult(groupId, {
             created: 0,
             skipped: 0,
             leads: [],
           });
         }
-        throw err;
+        await saLog({
+          level: 'warn',
+          category: 'job',
+          action: 'discover_chunk_soft_fail',
+          message: err?.message || 'Discovery chunk failed',
+          details: { groupId, name: job.name, data: job.data },
+          success: false,
+        });
+        // Soft-fail: do not rethrow — avoids stall/retry loops that freeze progress
+        return {
+          created: 0,
+          skipped: 0,
+          softFailed: true,
+          error: err?.message || 'Discovery chunk failed',
+        };
       }
     }
     case 'sa-discover-multi':

@@ -284,8 +284,11 @@ export function initializeAutomationWorker() {
 
   automationWorkerInstance = new Worker('tidyflow-automation', processAutomationJob, {
     connection: getRedisConnectionOptions(),
-    // Sales-agent analyze/discover share this worker with billing jobs
-    concurrency: 5,
+    // Sales-agent discover/crawl jobs often run 1–5+ minutes (multi-site harvest)
+    concurrency: 3,
+    lockDuration: 15 * 60 * 1000,
+    stalledInterval: 60 * 1000,
+    maxStalledCount: 2,
   });
 
   automationWorkerInstance.on('completed', (job) => {

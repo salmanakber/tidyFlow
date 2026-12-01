@@ -245,10 +245,22 @@ export async function recordDiscoveryChunkResult(
     },
   });
 
-  if (group.totalChunks > 0 && group.completedChunks >= group.totalChunks) {
+  // Clamp — timeout + late success can both report the same chunk
+  const done = Math.min(
+    Number(group.completedChunks) || 0,
+    Math.max(1, Number(group.totalChunks) || 0)
+  );
+  if (group.totalChunks > 0 && Number(group.completedChunks) > group.totalChunks) {
     await (prisma as any).saDiscoveryGroup.update({
       where: { id: groupId },
-      data: { status: 'COMPLETED' },
+      data: { completedChunks: group.totalChunks, status: 'COMPLETED' },
+    });
+  }
+
+  if (group.totalChunks > 0 && done >= group.totalChunks) {
+    await (prisma as any).saDiscoveryGroup.update({
+      where: { id: groupId },
+      data: { status: 'COMPLETED', completedChunks: group.totalChunks },
     });
     // Fire-and-forget offline autopilot (analyze + email) when group finishes
     try {
@@ -260,6 +272,43 @@ export async function recordDiscoveryChunkResult(
       console.warn('[SalesAgent] autopilot import failed', err);
     }
   }
+}
+
+/** Mark orphan RUNNING groups complete when no discover jobs remain for them. */
+export async function reconcileStuckDiscoveryGroups(): Promise<{ fixed: number }> {
+  const running = await (prisma as any).saDiscoveryGroup.findMany({
+    where: { status: { in: ['RUNNING', 'QUEUED'] } },
+    take: 20,
+    orderBy: { updatedAt: 'asc' },
+  });
+  if (!running.length) return { fixed: 0 };
+
+  let fixed = 0;
+  for (const g of running) {
+    const staleMs = Date.now() - new Date(g.updatedAt).getTime();
+    // Only auto-finish if group looks abandoned (no chunk progress for 8+ min)
+    // or already has all chunks counted
+    if (g.totalChunks > 0 && g.completedChunks >= g.totalChunks) {
+      await (prisma as any).saDiscoveryGroup.update({
+        where: { id: g.id },
+        data: { status: 'COMPLETED', completedChunks: g.totalChunks },
+      });
+      fixed++;
+      continue;
+    }
+    if (staleMs > 8 * 60 * 1000 && g.completedChunks > 0) {
+      await (prisma as any).saDiscoveryGroup.update({
+        where: { id: g.id },
+        data: {
+          status: 'COMPLETED',
+          // Keep real progress — don't fake 100%, but unblock UI
+          completedChunks: Math.min(g.completedChunks, g.totalChunks || g.completedChunks),
+        },
+      });
+      fixed++;
+    }
+  }
+  return { fixed };
 }
 
 function mapGroup(g: any) {

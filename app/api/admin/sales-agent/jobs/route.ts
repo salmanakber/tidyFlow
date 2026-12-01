@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireSalesAgentAdmin, jsonOk } from '@/lib/sales-agent/auth';
+import { requireSalesAgentAdmin, jsonOk, jsonError } from '@/lib/sales-agent/auth';
 import { automationQueue } from '@/lib/automation-queue';
 import prisma from '@/lib/prisma';
+import { reconcileStuckDiscoveryGroups } from '@/lib/sales-agent/groups';
 
 const SA_PREFIXES = [
   'sa-discover',
@@ -21,6 +22,8 @@ function isSalesAgentJob(name?: string | null) {
 }
 
 function serializeJob(job: any) {
+  const processedOn = job.processedOn || null;
+  const ageMs = processedOn ? Date.now() - processedOn : job.timestamp ? Date.now() - job.timestamp : 0;
   return {
     id: job.id,
     name: job.name,
@@ -28,10 +31,13 @@ function serializeJob(job: any) {
     progress: job.progress,
     attemptsMade: job.attemptsMade,
     timestamp: job.timestamp,
-    processedOn: job.processedOn,
+    processedOn,
     finishedOn: job.finishedOn,
     failedReason: job.failedReason,
     delay: job.opts?.delay,
+    ageMs,
+    ageSec: Math.round(ageMs / 1000),
+    possiblyStuck: ageMs > 5 * 60 * 1000,
   };
 }
 
@@ -41,12 +47,20 @@ export async function GET(request: NextRequest) {
   if (gate instanceof NextResponse) return gate;
 
   try {
-    const [waiting, active, delayed, completed, failed] = await Promise.all([
+    // Heal abandoned discovery groups so progress isn't stuck forever
+    await reconcileStuckDiscoveryGroups().catch(() => undefined);
+
+    const [waiting, active, delayed, completed, failed, groups] = await Promise.all([
       automationQueue.getJobs(['waiting'], 0, 200),
       automationQueue.getJobs(['active'], 0, 50),
       automationQueue.getJobs(['delayed'], 0, 80),
-      automationQueue.getJobs(['completed'], 0, 30),
-      automationQueue.getJobs(['failed'], 0, 30),
+      automationQueue.getJobs(['completed'], 0, 40),
+      automationQueue.getJobs(['failed'], 0, 40),
+      (prisma as any).saDiscoveryGroup.findMany({
+        where: { status: { in: ['RUNNING', 'QUEUED'] } },
+        orderBy: { updatedAt: 'desc' },
+        take: 8,
+      }),
     ]);
 
     const filter = (jobs: any[]) =>
@@ -64,6 +78,7 @@ export async function GET(request: NextRequest) {
           { category: 'job' },
           { category: 'google_places' },
           { category: 'search' },
+          { category: 'crawl' },
           { category: 'campaign' },
           { category: 'ai' },
           { action: { contains: 'discover' } },
@@ -77,24 +92,67 @@ export async function GET(request: NextRequest) {
     const byPrefix = (jobs: any[], prefix: string) =>
       jobs.filter((j) => String(j.name || '').startsWith(prefix)).length;
 
+    const discoverImmediate = byPrefix(saWaiting, 'sa-discover') + byPrefix(saActive, 'sa-discover');
+    const groupProgress = (groups || []).map((g: any) => {
+      const total = Math.max(0, Number(g.totalChunks) || 0);
+      const done = Math.min(total || Number(g.completedChunks) || 0, Number(g.completedChunks) || 0);
+      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      return {
+        id: g.id,
+        label: g.label,
+        status: g.status,
+        completedChunks: g.completedChunks,
+        totalChunks: g.totalChunks,
+        createdCount: g.createdCount,
+        skippedCount: g.skippedCount,
+        progressPct: pct,
+        updatedAt: g.updatedAt,
+      };
+    });
+
+    // Prefer real discovery-group progress over Bull completed-list math
+    const primaryGroup = groupProgress[0];
+    const progressPct = primaryGroup
+      ? primaryGroup.progressPct
+      : saWaiting.length + saActive.length === 0
+        ? 100
+        : Math.min(
+            95,
+            Math.round(
+              ((saCompleted.length + saFailed.length) /
+                Math.max(
+                  1,
+                  saWaiting.length + saActive.length + saCompleted.length + saFailed.length
+                )) *
+                100
+            )
+          );
+
+    const stuckActive = saActive.filter((j) => j.possiblyStuck);
+
     const counts = {
       waiting: saWaiting.length,
       active: saActive.length,
       delayed: saDelayed.length,
       completed: saCompleted.length,
       failed: saFailed.length,
-      // Immediate work only — delayed emails / cron must NOT block UI "done"
       immediate: saWaiting.length + saActive.length,
       discoverWaiting: byPrefix(saWaiting, 'sa-discover'),
       discoverActive: byPrefix(saActive, 'sa-discover'),
       analyzeWaiting: byPrefix(saWaiting, 'sa-analyze'),
       analyzeActive: byPrefix(saActive, 'sa-analyze'),
+      progressPct,
+      stuckActive: stuckActive.length,
+      discoverImmediate,
     };
 
     return jsonOk({
       redis: true,
       queue: 'tidyflow-automation',
       counts,
+      progressPct,
+      groupProgress,
+      stuckActive,
       waiting: saWaiting,
       active: saActive,
       delayed: saDelayed,
@@ -103,9 +161,9 @@ export async function GET(request: NextRequest) {
       recentLogs,
       howItWorks: {
         discovery:
-          'Each keyword × country × city runs as its own background search job.',
+          'Progress = finished searches ÷ planned searches for the active lead group (not Bull history).',
         emails:
-          'A company never gets the same campaign email twice. A 2nd campaign can target people who already got campaign #1.',
+          'Timestamps update while a chunk crawls sites — that can take a few minutes per search.',
       },
     });
   } catch (err: any) {
@@ -123,7 +181,13 @@ export async function GET(request: NextRequest) {
         discoverActive: 0,
         analyzeWaiting: 0,
         analyzeActive: 0,
+        progressPct: 0,
+        stuckActive: 0,
+        discoverImmediate: 0,
       },
+      progressPct: 0,
+      groupProgress: [],
+      stuckActive: [],
       waiting: [],
       active: [],
       delayed: [],
@@ -136,4 +200,46 @@ export async function GET(request: NextRequest) {
       },
     });
   }
+}
+
+/** Recover stuck discovery / clear failed SA jobs */
+export async function POST(request: NextRequest) {
+  const gate = await requireSalesAgentAdmin(request);
+  if (gate instanceof NextResponse) return gate;
+
+  const body = await request.json().catch(() => ({}));
+  if (body.action === 'reconcile_groups') {
+    const result = await reconcileStuckDiscoveryGroups();
+    return jsonOk(result);
+  }
+
+  if (body.action === 'fail_stuck_active') {
+    const active = await automationQueue.getJobs(['active'], 0, 50);
+    let moved = 0;
+    for (const job of active) {
+      if (!isSalesAgentJob(job.name)) continue;
+      const age = job.processedOn ? Date.now() - job.processedOn : 0;
+      if (age < 6 * 60 * 1000) continue;
+      try {
+        const groupId = job.data?.discoveryGroupId;
+        // Active jobs are locked by the worker — remove is the safest admin recovery
+        await job.remove();
+        if (groupId) {
+          const { recordDiscoveryChunkResult } = await import('@/lib/sales-agent/groups');
+          await recordDiscoveryChunkResult(groupId, {
+            created: 0,
+            skipped: 0,
+            leads: [],
+          });
+        }
+        moved++;
+      } catch {
+        /* lock held — worker must finish or be restarted */
+      }
+    }
+    await reconcileStuckDiscoveryGroups().catch(() => undefined);
+    return jsonOk({ moved });
+  }
+
+  return jsonError('Unknown action');
 }
