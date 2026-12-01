@@ -1,50 +1,40 @@
 "use client"
 
+/**
+ * Kept for compatibility — main page now routes Campaigns / Templates / Sent / Unibox
+ * via the sticky app sidebar (Instantly-style).
+ */
 import { useState } from "react"
 import CampaignsTab from "./CampaignsTab"
 import TemplatesTab from "./TemplatesTab"
 import SentEmailsTab from "./SentEmailsTab"
 import RepliesTab from "./RepliesTab"
+import { SaSectionSidebar } from "./SalesAgentShell"
 
 const SECTIONS = [
-  { id: "campaigns", label: "Campaigns" },
-  { id: "templates", label: "Templates" },
-  { id: "sent", label: "Sent" },
-  { id: "replies", label: "Replies" },
-] as const
+  { id: "campaigns" as const, label: "Campaigns", hint: "Sequences" },
+  { id: "templates" as const, label: "Templates", hint: "Copy packs" },
+  { id: "sent" as const, label: "Outbox", hint: "Queued / sent" },
+  { id: "replies" as const, label: "Unibox", hint: "Replies" },
+]
 
 type SectionId = (typeof SECTIONS)[number]["id"]
 
-/** Outreach bundled into one tab with a simple sub-menu. */
 export default function OutreachTab() {
   const [section, setSection] = useState<SectionId>("campaigns")
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-1 border-b border-[#E3E7F0] pb-0">
-        {SECTIONS.map((s) => {
-          const active = section === s.id
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSection(s.id)}
-              className={`relative px-3 py-2 text-sm font-medium transition-colors ${
-                active ? "text-[#0B1B3B]" : "text-[#8890A0] hover:text-[#5B6478]"
-              }`}
-            >
-              {s.label}
-              {active && (
-                <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] rounded-full bg-[#D98E04]" />
-              )}
-            </button>
-          )
-        })}
+    <SaSectionSidebar
+      sections={SECTIONS}
+      active={section}
+      onSelect={(id) => setSection(id as SectionId)}
+    >
+      <div className="min-h-[420px]">
+        {section === "campaigns" && <CampaignsTab />}
+        {section === "templates" && <TemplatesTab />}
+        {section === "sent" && <SentEmailsTab />}
+        {section === "replies" && <RepliesTab />}
       </div>
-      {section === "campaigns" && <CampaignsTab />}
-      {section === "templates" && <TemplatesTab />}
-      {section === "sent" && <SentEmailsTab />}
-      {section === "replies" && <RepliesTab />}
-    </div>
+    </SaSectionSidebar>
   )
 }

@@ -16,6 +16,7 @@ import {
 } from "./shared"
 import { Search, Sparkles, RefreshCw, X, Plus, Info, Trash2, FolderPlus, FolderInput, MapPin, Globe, Eye, Phone, Filter, Mail, Pencil, Check } from "lucide-react"
 import QueuePanel from "./QueuePanel"
+import { SaSectionSidebar } from "./SalesAgentShell"
 
 function parseTags(text: string): string[] {
   return text
@@ -145,6 +146,7 @@ export default function LeadDiscoveryTab() {
   const [repliedOnly, setRepliedOnly] = useState(false)
   const [activeGroupProgress, setActiveGroupProgress] = useState<any | null>(null)
   const [trackingGroupId, setTrackingGroupId] = useState<number | null>(null)
+  const [leadSection, setLeadSection] = useState<"find" | "queue" | "groups" | "results">("find")
   const [analyzeBatchIds, setAnalyzeBatchIds] = useState<number[]>([])
   const [analyzeProgress, setAnalyzeProgress] = useState<{
     total: number
@@ -471,6 +473,7 @@ export default function LeadDiscoveryTab() {
       return
     }
     setDiscovering(true)
+    setLeadSection("queue")
     setMessage(null)
     try {
       const filters = useGoogleBusiness
@@ -751,9 +754,21 @@ export default function LeadDiscoveryTab() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <MessageBanner message={message} />
 
+      <SaSectionSidebar
+        sections={[
+          { id: "find", label: "Find", hint: "Search markets" },
+          { id: "queue", label: "Queue", hint: "Live jobs" },
+          { id: "groups", label: "Groups", hint: "Batches" },
+          { id: "results", label: "Leads", hint: "Table" },
+        ]}
+        active={leadSection}
+        onSelect={(id) => setLeadSection(id as typeof leadSection)}
+      >
+      {leadSection === "find" && (
+      <div className="space-y-4">
       {/* Info Banner Container */}
       <div className="rounded-2xl border border-[#E8ECF3] bg-gradient-to-br from-[#F8F9FC] via-white to-[#FEF8EF] p-5 flex gap-4 shadow-sm">
         <div className="p-2.5 rounded-xl bg-[#FEF3C7] text-[#D97706] h-fit ring-1 ring-[#FDE68A]/60">
@@ -1104,6 +1119,10 @@ export default function LeadDiscoveryTab() {
         </div>
       </div>
 
+      </div>
+      )}
+
+      {leadSection === "queue" && (
       <QueuePanel
         onQueueBecameIdle={handleQueueIdle}
         onQueueUpdate={() => {
@@ -1111,7 +1130,10 @@ export default function LeadDiscoveryTab() {
           if (discovering || analyzing) loadLeads({ silent: true })
         }}
       />
+      )}
 
+      {leadSection === "groups" && (
+      <>
       {/* Leads Groups Directory */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
@@ -1280,6 +1302,11 @@ export default function LeadDiscoveryTab() {
         )}
       </div>
 
+      </>
+      )}
+
+      {leadSection === "results" && (
+      <>
       {/* Lead Discovery Results Grid */}
       <div className="bg-white rounded-xl border border-[#E3E7F0] shadow-[0_1px_2px_rgba(11,27,59,0.04)] overflow-hidden">
         {/* Filter toolbar */}
@@ -1864,6 +1891,9 @@ export default function LeadDiscoveryTab() {
           </div>
         </div>
       )}
+      </>
+      )}
+      </SaSectionSidebar>
     </div>
   )
 }

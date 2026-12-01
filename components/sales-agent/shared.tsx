@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import axios from "axios"
 
 export function getToken() {
@@ -96,10 +97,89 @@ export function EmptyState({ title, description }: { title: string; description?
 }
 
 export function LoadingBlock() {
+  return <SaPremiumLoader label="Loading sales agent…" />
+}
+
+/** Premium multi-layer loader used across the sales agent */
+export function SaPremiumLoader({
+  label = "Working…",
+  compact = false,
+}: {
+  label?: string
+  compact?: boolean
+}) {
   return (
-    <div className="flex items-center justify-center py-16">
-      <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#E3E7F0] border-t-[#D98E04]" />
+    <div
+      className={`flex flex-col items-center justify-center ${compact ? "py-8" : "py-20"}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="relative h-14 w-14">
+        <span className="absolute inset-0 rounded-full border-2 border-[#E8EBF2]" />
+        <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-[#D98E04] border-r-[#0B1B3B]/30" />
+        <span className="absolute inset-2 animate-[spin_1.4s_linear_infinite_reverse] rounded-full border-2 border-transparent border-b-[#0B1B3B]" />
+        <span className="absolute inset-[18px] rounded-full bg-gradient-to-br from-[#D98E04] to-[#F0C15A] shadow-[0_0_20px_rgba(217,142,4,0.45)]" />
+      </div>
+      <p className="mt-4 text-xs font-semibold tracking-wide text-[#5B6478]">{label}</p>
+      <div className="mt-3 flex gap-1">
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className="h-1.5 w-1.5 rounded-full bg-[#D98E04] animate-pulse"
+            style={{ animationDelay: `${i * 160}ms` }}
+          />
+        ))}
+      </div>
     </div>
+  )
+}
+
+export function SaSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3 animate-pulse">
+      <div className="h-8 w-48 rounded-lg bg-[#E8EBF2]" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-24 rounded-2xl bg-[#E8EBF2]" />
+        ))}
+      </div>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="h-14 rounded-xl bg-[#EEF0F5]" />
+      ))}
+    </div>
+  )
+}
+
+export function SaPanel({
+  title,
+  subtitle,
+  actions,
+  children,
+  className = "",
+}: {
+  title?: string
+  subtitle?: string
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section
+      className={`overflow-hidden rounded-2xl border border-[#E4E7EE] bg-white/95 shadow-[0_1px_2px_rgba(11,27,59,0.04)] ${className}`}
+    >
+      {(title || actions) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF0F5] px-4 py-3 md:px-5">
+          <div className="min-w-0">
+            {title ? (
+              <h3 className="text-sm font-semibold text-[#0B1B3B]">{title}</h3>
+            ) : null}
+            {subtitle ? <p className="mt-0.5 text-xs text-[#8890A0]">{subtitle}</p> : null}
+          </div>
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        </div>
+      )}
+      <div className="p-4 md:p-5">{children}</div>
+    </section>
   )
 }
 
