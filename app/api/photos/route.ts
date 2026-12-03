@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer())
+    // Fresh timestamp + cloudinary.ts random suffix = unique public_id per upload
     const timestamp = new Date()
     
     // Extract EXIF timestamp if available
@@ -144,6 +145,17 @@ export async function POST(request: NextRequest) {
         exifTimestamp: exifTimestamp,
       },
     })
+
+    try {
+      const { emitTaskEvent } = await import("@/lib/realtime")
+      await emitTaskEvent("task:photo", task.companyId, Number(taskId), {
+        photoId: photo.id,
+        url: photo.url,
+        photoType: photo.photoType,
+      })
+    } catch {
+      /* non-blocking */
+    }
 
     return NextResponse.json({ success: true, data: { photo } }, { status: 201 })
   } catch (error) {

@@ -250,37 +250,149 @@ export default function TaskProofsPanel({
     })
   }
 
+  /** Primary: signed direct Cloudinary (cloudinary.ts sign). Fallback: server /api/photos/upload. */
+  const uploadOneViaCloudinary = async (
+    item: Staged,
+    index: number,
+    token: string | null
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const signRes = await axios.post(
+        "/api/photos/sign",
+        { taskId, photoType: item.side },
+        { headers: { Authorization: `Bearer ${token}` }, timeout: 30_000 }
+      )
+      const signed = signRes.data?.data
+      if (!signRes.data?.success || !signed?.signature || !signed?.cloudName) {
+        throw new Error(signRes.data?.message || "Could not sign Cloudinary upload")
+      }
+
+      const cloudForm = new FormData()
+      cloudForm.append("file", item.file, item.file.name || `photo-${item.side}-${index + 1}.jpg`)
+      cloudForm.append("api_key", signed.apiKey)
+      cloudForm.append("timestamp", String(signed.timestamp))
+      cloudForm.append("signature", signed.signature)
+      cloudForm.append("folder", signed.folder)
+      cloudForm.append("public_id", signed.publicId)
+      cloudForm.append("context", signed.context)
+
+      const cloudRes = await axios.post(
+        `https://api.cloudinary.com/v1_1/${signed.cloudName}/image/upload`,
+        cloudForm,
+        { timeout: 120_000 }
+      )
+      const secureUrl = cloudRes.data?.secure_url || cloudRes.data?.url
+      if (!secureUrl) {
+        throw new Error(cloudRes.data?.error?.message || "Cloudinary returned no URL")
+      }
+
+      const reg = await axios.post(
+        "/api/photos/register",
+        {
+          taskId,
+          photoType: item.side,
+          url: secureUrl,
+          publicId: cloudRes.data?.public_id,
+        },
+        { headers: { Authorization: `Bearer ${token}` }, timeout: 30_000 }
+      )
+      if (!reg.data?.success || !reg.data?.data?.photo) {
+        throw new Error(reg.data?.message || "Failed to register photo")
+      }
+      return { ok: true }
+    } catch (err: any) {
+      return {
+        ok: false,
+        error:
+          err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          "Cloudinary upload failed",
+      }
+    }
+  }
+
+  const uploadOneViaServer = async (
+    item: Staged,
+    index: number,
+    token: string | null
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const formData = new FormData()
+      formData.append("taskId", String(taskId))
+      formData.append("photoType", item.side)
+      formData.append(
+        "file",
+        item.file,
+        item.file.name || `photo-${item.side}-${index + 1}.jpg`
+      )
+      const res = await axios.post("/api/photos/upload", formData, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 120_000,
+      })
+      if (res.data?.success && res.data?.data?.photo) {
+        return { ok: true }
+      }
+      return { ok: false, error: res.data?.message || "Server upload failed" }
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err.response?.data?.message || err.message || "Server upload failed",
+      }
+    }
+  }
+
   const uploadStaged = async () => {
     if (!staged.length) return
-    // Upload before queue then after queue so pair indices stay aligned (1|1, 2|2).
+    // Before queue then after so pair indices stay aligned (1|1, 2|2).
     const queue = [
       ...staged.filter((s) => s.side === "before"),
       ...staged.filter((s) => s.side === "after"),
     ]
     try {
       setUploadBusy(true)
+      setUploadProgress(`0 / ${queue.length}`)
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
-      let ok = 0
+      const succeededIds = new Set<string>()
       const failures: string[] = []
+
       for (let i = 0; i < queue.length; i++) {
-        setUploadProgress(`${i + 1} / ${queue.length}`)
         const item = queue[i]
-        const formData = new FormData()
-        formData.append("taskId", String(taskId))
-        formData.append("photoType", item.side)
-        formData.append("file", item.file)
-        try {
-          await axios.post("/api/photos", formData, {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-          ok += 1
-        } catch (err: any) {
-          failures.push(err.response?.data?.message || item.file.name)
+        setUploadProgress(`${succeededIds.size} / ${queue.length}`)
+
+        // 1) Primary — direct Cloudinary via cloudinary.ts signed params
+        let result = await uploadOneViaCloudinary(item, i, token)
+
+        // 2) Fallback — server multipart → uploadPhotoToCloudinary
+        if (!result.ok) {
+          setUploadProgress(`fallback ${succeededIds.size} / ${queue.length}`)
+          result = await uploadOneViaServer(item, i, token)
         }
+
+        if (result.ok) {
+          succeededIds.add(item.id)
+        } else {
+          failures.push(`${item.file.name}: ${result.error || "Upload failed"}`)
+        }
+        setUploadProgress(`${succeededIds.size} / ${queue.length}`)
       }
+
+      setStaged((prev) => {
+        const keep = prev.filter((s) => !succeededIds.has(s.id))
+        prev.forEach((s) => {
+          if (succeededIds.has(s.id)) URL.revokeObjectURL(s.preview)
+        })
+        return keep
+      })
+
       await reloadTaskMedia()
-      clearStaged()
-      if (ok > 0) onFlash(ok === 1 ? "1 photo uploaded" : `${ok} photos uploaded`)
+
+      const ok = succeededIds.size
+      if (ok > 0 && failures.length === 0) {
+        onFlash(ok === 1 ? "1 photo uploaded" : `${ok} photos uploaded`)
+      } else if (ok > 0) {
+        onFlash(`${ok} of ${queue.length} photos uploaded — retry remaining`)
+      }
       if (failures.length) {
         onError(
           failures.length === 1
@@ -460,7 +572,7 @@ export default function TaskProofsPanel({
                         <img
                           src={item.preview}
                           alt=""
-                          className="h-12 w-12 rounded-md object-cover ring-1 ring-black/5"
+                          className="h-10 w-10 rounded-md object-cover ring-1 ring-black/5"
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-semibold text-navy-900 dark:text-white">
@@ -558,85 +670,63 @@ export default function TaskProofsPanel({
         </div>
 
         {pairs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 dark:border-navy-800">
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-navy-800">
             No photo proofs yet — stage uploads above.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {pairs.map((pair) => (
-              <div
+              <button
                 key={pair.index}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-800 dark:bg-navy-950"
+                type="button"
+                onClick={() =>
+                  setLightbox({
+                    pairIndex: pair.index - 1,
+                    focus: pair.before ? "before" : "after",
+                  })
+                }
+                className="group overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-amber-400/60 hover:shadow-md dark:border-navy-800 dark:bg-navy-950"
               >
-                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 dark:border-navy-900 dark:bg-navy-900/40">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 dark:border-navy-900">
+                  <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-slate-500">
                     Pair {pair.index}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLightbox({
-                        pairIndex: pair.index - 1,
-                        focus: pair.before ? "before" : "after",
-                      })
-                    }
-                    className="text-[10px] font-bold uppercase tracking-wide text-amber-700 hover:underline dark:text-amber-400"
-                  >
-                    Open lightbox
-                  </button>
+                  <span className="text-[9px] font-bold uppercase tracking-wide text-amber-700 opacity-0 transition group-hover:opacity-100 dark:text-amber-400">
+                    View
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-px bg-slate-100 dark:bg-navy-900">
                   {(["before", "after"] as const).map((side) => {
                     const photo = side === "before" ? pair.before : pair.after
                     return (
-                      <button
-                        key={side}
-                        type="button"
-                        disabled={!photo}
-                        onClick={() =>
-                          photo &&
-                          setLightbox({ pairIndex: pair.index - 1, focus: side })
-                        }
-                        className="relative bg-white text-left dark:bg-control-darkCard disabled:cursor-default"
-                      >
-                        <div
-                          className={`absolute inset-x-0 top-0 h-1 ${
-                            side === "before" ? "bg-navy-950" : "bg-amber-500"
+                      <div key={side} className="relative bg-white dark:bg-control-darkCard">
+                        <span
+                          className={`absolute left-1 top-1 z-[1] rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${
+                            side === "before"
+                              ? "bg-navy-950/90 text-amber-300"
+                              : "bg-amber-500/95 text-navy-950"
                           }`}
-                        />
-                        <div className="flex items-center justify-between px-2.5 pb-1 pt-2.5">
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                              side === "before"
-                                ? "bg-navy-950 text-amber-300"
-                                : "bg-amber-500 text-navy-950"
-                            }`}
-                          >
-                            {side} {pair.index}
-                          </span>
-                          <span className="text-[9px] text-slate-400">
-                            {photo
-                              ? fmtWhen(photo.takenAt || photo.createdAt)
-                              : "—"}
-                          </span>
-                        </div>
+                        >
+                          {side === "before" ? "B" : "A"}
+                          {pair.index}
+                        </span>
                         {photo ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={photoUrl(photo)}
                             alt=""
-                            className="h-36 w-full object-cover sm:h-44"
+                            className="aspect-square h-auto w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-36 items-center justify-center bg-slate-50 text-[11px] text-slate-400 sm:h-44 dark:bg-navy-950">
-                            No {side}
+                          <div className="flex aspect-square items-center justify-center bg-slate-50 text-[9px] text-slate-400 dark:bg-navy-950">
+                            —
                           </div>
                         )}
-                      </button>
+                      </div>
                     )
                   })}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         )}

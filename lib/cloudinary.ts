@@ -19,8 +19,83 @@ export interface CloudinaryUploadResult {
   secureUrl?: string;
 }
 
+export type PhotoUploadSignPayload = {
+  cloudName: string
+  apiKey: string
+  timestamp: number
+  folder: string
+  publicId: string
+  signature: string
+  context: string
+}
+
 /**
- * Upload photo buffer to Cloudinary
+ * Signed params for browser → Cloudinary direct upload (primary path).
+ * Uses getCloudinarySignature from this module.
+ */
+export function createPhotoUploadSignature(
+  taskId: number,
+  userId: number,
+  photoType: 'before' | 'after'
+): PhotoUploadSignPayload | { error: string } {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME
+  const apiKey = process.env.CLOUDINARY_API_KEY
+  if (!cloudName || !apiKey || !process.env.CLOUDINARY_API_SECRET) {
+    return { error: 'Cloudinary credentials are not configured' }
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000)
+  const folder = `mayaops/photos/task-${taskId}/${photoType}`
+  const publicId = `${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  const context = `taskId=${taskId}|userId=${userId}|photoType=${photoType}`
+
+  // Only sign the params we will send (Cloudinary signed upload rules)
+  const paramsToSign: Record<string, string | number> = {
+    context,
+    folder,
+    public_id: publicId,
+    timestamp,
+  }
+  const signature = getCloudinarySignature(paramsToSign)
+
+  return {
+    cloudName,
+    apiKey,
+    timestamp,
+    folder,
+    publicId,
+    signature,
+    context,
+  }
+}
+
+function buildPhotoTransformations(watermarkText?: string | null) {
+  const transformations: Record<string, unknown>[] = [
+    { quality: 'auto' },
+    { fetch_format: 'auto' },
+  ]
+  const watermark = watermarkText?.trim()
+  if (watermark) {
+    transformations.push({
+      overlay: {
+        font_family: 'Arial',
+        font_size: 36,
+        font_weight: 'bold',
+        text: watermark.slice(0, 80),
+      },
+      opacity: 45,
+      gravity: 'south_east',
+      x: 24,
+      y: 24,
+    })
+    transformations.push({ flags: 'layer_apply' })
+  }
+  return transformations
+}
+
+/**
+ * Upload photo buffer to Cloudinary (server path).
+ * Primary: upload_stream. Fallback: uploader.upload(data URI) if stream fails.
  */
 export async function uploadPhotoToCloudinary(
   photoBuffer: Buffer,
@@ -38,56 +113,54 @@ export async function uploadPhotoToCloudinary(
       };
     }
 
-    // Create a unique public ID for the image
-    const publicId = `mayaops/photos/task-${taskId}/${photoType}/${userId}_${timestamp.getTime()}`;
+    // Basename only — folder provides the path. Include random suffix so bulk
+    // uploads in the same millisecond never collide (overwrite:false used to drop them).
+    const folder = `mayaops/photos/task-${taskId}/${photoType}`;
+    const publicId = `${userId}_${timestamp.getTime()}_${Math.random().toString(36).slice(2, 10)}`;
+    const transformations = buildPhotoTransformations(options?.watermarkText);
+    const uploadOptions = {
+      public_id: publicId,
+      folder,
+      resource_type: 'image' as const,
+      overwrite: false,
+      unique_filename: false,
+      transformation: transformations,
+      context: {
+        taskId: taskId.toString(),
+        userId: userId.toString(),
+        photoType: photoType,
+        uploadedAt: timestamp.toISOString(),
+      },
+    };
 
-    // Use upload_stream for better memory efficiency with large files
-    const transformations: Record<string, unknown>[] = [
-      { quality: 'auto' },
-      { fetch_format: 'auto' },
-    ];
-
-    const watermark = options?.watermarkText?.trim();
-    if (watermark) {
-      transformations.push({
-        overlay: {
-          font_family: 'Arial',
-          font_size: 36,
-          font_weight: 'bold',
-          text: watermark.slice(0, 80),
-        },
-        opacity: 45,
-        gravity: 'south_east',
-        x: 24,
-        y: 24,
+    // Primary: stream upload
+    try {
+      const result = await new Promise<any>((resolve, reject) => {
+        const uploadStream = cloudinary.uploader.upload_stream(
+          uploadOptions,
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
+          }
+        );
+        uploadStream.end(photoBuffer);
       });
-      transformations.push({ flags: 'layer_apply' });
+
+      return {
+        success: true,
+        url: result.secure_url,
+        secureUrl: result.secure_url,
+        publicId: result.public_id,
+      };
+    } catch (streamErr) {
+      console.warn('Cloudinary stream upload failed, retrying with data URI…', streamErr);
     }
 
-    const result = await new Promise<any>((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          public_id: publicId,
-          folder: `mayaops/photos/task-${taskId}/${photoType}`,
-          resource_type: 'image',
-          overwrite: false,
-          transformation: transformations,
-          // Add context/metadata
-          context: {
-            taskId: taskId.toString(),
-            userId: userId.toString(),
-            photoType: photoType,
-            uploadedAt: timestamp.toISOString(),
-          },
-        },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
-      
-      // Write buffer to stream and end
-      uploadStream.end(photoBuffer);
+    // Fallback inside cloudinary.ts: base64 data-URI upload
+    const dataUri = `data:image/jpeg;base64,${photoBuffer.toString('base64')}`;
+    const result = await cloudinary.uploader.upload(dataUri, {
+      ...uploadOptions,
+      public_id: `${publicId}_fb`,
     });
 
     return {
