@@ -21,8 +21,8 @@ export default function SmartAssignPanel({
   selectedUserId,
   onSelect,
   billingHref = "billing",
-  /** Auto-fetch suggestions when property/task is ready */
-  autoSuggest = true,
+  /** Opt-in only — never auto-run in the job drawer (keeps AI as an extra, not the main flow) */
+  autoSuggest = false,
 }: {
   taskId?: number
   propertyId?: number
@@ -70,10 +70,7 @@ export default function SmartAssignPanel({
         return
       }
       setData(res)
-      // Prefer best match into the form immediately (manager can still change)
-      if (res.recommended && !selectedUserId) {
-        onSelect(res.recommended.userId, res.recommended.name)
-      }
+      // Do not auto-assign — manager confirms via "Use best match"
     } catch (e: any) {
       if (e?.response?.status === 403) {
         setUpsell(true)
@@ -105,21 +102,21 @@ export default function SmartAssignPanel({
   const best = data?.recommended
 
   return (
-    <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 dark:border-amber-900/50 dark:from-amber-950/20 dark:to-navy-950">
+    <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-navy-800 dark:bg-navy-950">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-            <Sparkles size={12} /> Smart assign
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <Sparkles size={12} /> Cleaner suggestion
           </p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Best fit by distance, quality & availability — confirm or pick another.
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Optional ranking by distance, quality & history — pick manually anytime
           </p>
         </div>
         <button
           type="button"
           onClick={run}
           disabled={loading}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-navy-950 px-3 text-[10px] font-bold uppercase text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[10px] font-bold uppercase text-slate-600 hover:border-amber-400 hover:text-amber-800 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-300"
         >
           {loading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
           {data ? "Refresh" : "Suggest"}

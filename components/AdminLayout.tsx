@@ -270,6 +270,10 @@ export default function AdminLayout({
   })).filter((g) => g.items.length > 0)
 
   const logout = async () => {
+    const returnTo =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search || ""}`
+        : ""
     try {
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
       if (token) await axios.post("/api/auth/logout", {}, { headers: { Authorization: `Bearer ${token}` } })
@@ -278,7 +282,11 @@ export default function AdminLayout({
     }
     localStorage.removeItem("authToken")
     sessionStorage.removeItem("authToken")
-    router.push("/login")
+    const next =
+      returnTo && returnTo !== "/login"
+        ? `?next=${encodeURIComponent(returnTo)}`
+        : ""
+    router.push(`/login${next}`)
   }
 
   const toggleTheme = () => {

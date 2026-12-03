@@ -222,13 +222,43 @@ function kindIcon(kind: FleetMapMarker["kind"]) {
   return Radio
 }
 
+function motionLegendRow({
+  color,
+  label,
+  pulse,
+}: {
+  color: string
+  label: string
+  pulse?: boolean
+}) {
+  return (
+    <p className="mt-1.5 flex items-center gap-2 text-[11px] font-medium text-[#303030]">
+      <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+        {pulse ? (
+          <span
+            className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40"
+            style={{ background: color }}
+          />
+        ) : null}
+        <span className="relative h-2 w-2 rounded-full" style={{ background: color }} />
+      </span>
+      {label}
+    </p>
+  )
+}
+
+const SHOPIFY_BG = "#F6F6F7"
+
 export default function LiveFleetGlobe({
   markers,
-  height = 460,
+  height = 520,
+  immersive = false,
   onMarkerClick,
 }: {
   markers: FleetMapMarker[]
   height?: number
+  /** Fullscreen / minimal chrome — larger globe, borderless shell */
+  immersive?: boolean
   onMarkerClick?: (m: FleetMapMarker) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -358,43 +388,42 @@ export default function LiveFleetGlobe({
       const w = wrap.clientWidth
       const h = height
       const cx = w / 2
-      const cy = h / 2 + 6
-      const R = Math.min(w, h) * 0.36 * zoomRef.current
+      const cy = h / 2 + (immersive ? 0 : 6)
+      const sizeScale = immersive ? 0.44 : 0.36
+      const R = Math.min(w, h) * sizeScale * zoomRef.current
 
       if (auto && !dragRef.current) rotRef.current += 0.0012
 
       ctx.clearRect(0, 0, w, h)
-      const bg = ctx.createLinearGradient(0, 0, 0, h)
-      bg.addColorStop(0, "#F8FAFC")
-      bg.addColorStop(1, "#EEF2F7")
-      ctx.fillStyle = bg
+      ctx.fillStyle = SHOPIFY_BG
       ctx.fillRect(0, 0, w, h)
 
       ctx.beginPath()
-      ctx.ellipse(cx, cy + R * 0.92, R * 0.72, R * 0.12, 0, 0, Math.PI * 2)
-      ctx.fillStyle = "rgba(148,163,184,0.2)"
+      ctx.ellipse(cx, cy + R * 0.95, R * 0.78, R * 0.1, 0, 0, Math.PI * 2)
+      ctx.fillStyle = "rgba(148,163,184,0.14)"
       ctx.fill()
 
-      const atm = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.18)
-      atm.addColorStop(0, "rgba(148,163,184,0.14)")
-      atm.addColorStop(1, "rgba(148,163,184,0)")
+      const atm = ctx.createRadialGradient(cx, cy, R * 0.88, cx, cy, R * 1.28)
+      atm.addColorStop(0, "rgba(186,196,214,0.22)")
+      atm.addColorStop(0.55, "rgba(186,196,214,0.08)")
+      atm.addColorStop(1, "rgba(246,246,247,0)")
       ctx.fillStyle = atm
       ctx.beginPath()
-      ctx.arc(cx, cy, R * 1.18, 0, Math.PI * 2)
+      ctx.arc(cx, cy, R * 1.28, 0, Math.PI * 2)
       ctx.fill()
 
       const ocean = ctx.createRadialGradient(
-        cx - R * 0.35,
-        cy - R * 0.4,
-        R * 0.08,
+        cx - R * 0.32,
+        cy - R * 0.38,
+        R * 0.06,
         cx,
         cy,
         R
       )
-      ocean.addColorStop(0, "#F1F5F9")
-      ocean.addColorStop(0.45, "#E2E8F0")
-      ocean.addColorStop(0.85, "#CBD5E1")
-      ocean.addColorStop(1, "#94A3B8")
+      ocean.addColorStop(0, "#E8EEF4")
+      ocean.addColorStop(0.4, "#DDE5ED")
+      ocean.addColorStop(0.78, "#C9D4DF")
+      ocean.addColorStop(1, "#B0BEC9")
       ctx.beginPath()
       ctx.arc(cx, cy, R, 0, Math.PI * 2)
       ctx.fillStyle = ocean
@@ -426,10 +455,10 @@ export default function LiveFleetGlobe({
           }
           if (!started) continue
           ctx.closePath()
-          ctx.fillStyle = "rgba(148,163,184,0.55)"
+          ctx.fillStyle = "rgba(180,188,198,0.72)"
           ctx.fill()
-          ctx.strokeStyle = "rgba(100,116,139,0.4)"
-          ctx.lineWidth = 0.55
+          ctx.strokeStyle = "rgba(130,138,148,0.28)"
+          ctx.lineWidth = 0.45
           ctx.stroke()
         }
       }
@@ -477,58 +506,70 @@ export default function LiveFleetGlobe({
           m.kind === "sos"
             ? "#E11D48"
             : m.warn
-              ? "#D97706"
+              ? "#F59E0B"
               : m.kind === "property"
-                ? "#64748B"
+                ? "#3B82F6"
                 : m.signal === "live"
-                  ? "#059669"
+                  ? "#2DD4BF"
                   : "#94A3B8"
 
         // Soft ground ripple under pin
         const ripple = 0.5 + 0.5 * Math.sin(t / 500 + m.lng)
         ctx.beginPath()
-        ctx.ellipse(x, y + 1, baseR * (1.1 + ripple * 0.45), baseR * 0.28, 0, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(15,23,42,${0.08 + ripple * 0.06})`
+        ctx.ellipse(x, y + 1, baseR * (1.05 + ripple * 0.35), baseR * 0.22, 0, 0, Math.PI * 2)
+        ctx.fillStyle = `rgba(15,23,42,${0.06 + ripple * 0.05})`
         ctx.fill()
 
-        // Expanding pulse rings for live cleaners / SOS
-        if (m.signal === "live" || m.kind === "sos") {
-          for (let ring = 0; ring < 2; ring++) {
-            const phase = ((t / 900 + ring * 0.45 + m.lat) % 1)
-            const rr = baseR + 4 + phase * 16
-            const a = (1 - phase) * (m.kind === "sos" ? 0.45 : 0.32)
+        const pulseLive = m.kind === "cleaner" && m.signal === "live"
+        const pulseJob = m.kind === "property"
+        const pulseSos = m.kind === "sos"
+
+        if (pulseLive || pulseJob || pulseSos) {
+          const rings = pulseJob ? 3 : 2
+          for (let ring = 0; ring < rings; ring++) {
+            const phase = ((t / (pulseJob ? 1100 : 900) + ring * 0.4 + m.lat) % 1)
+            const rr = baseR + 3 + phase * (pulseJob ? 22 : 16)
+            const a = (1 - phase) * (pulseSos ? 0.5 : pulseJob ? 0.38 : 0.34)
             ctx.beginPath()
-            ctx.arc(x, pinY, rr, 0, Math.PI * 2)
-            ctx.strokeStyle =
-              m.kind === "sos"
-                ? `rgba(225,29,72,${a})`
-                : `rgba(5,150,105,${a})`
-            ctx.lineWidth = 2
+            ctx.arc(x, pulseJob ? y : pinY, rr, 0, Math.PI * 2)
+            ctx.strokeStyle = pulseSos
+              ? `rgba(225,29,72,${a})`
+              : pulseJob
+                ? `rgba(59,130,246,${a})`
+                : `rgba(45,212,191,${a})`
+            ctx.lineWidth = pulseJob ? 1.75 : 2
             ctx.stroke()
           }
         }
 
-        // Pin stem
-        ctx.strokeStyle = color
-        ctx.lineWidth = 2.25
-        ctx.lineCap = "round"
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.lineTo(x, pinY)
-        ctx.stroke()
+        const showStem = m.kind !== "property" || zoomRef.current > 1.1
+        if (showStem) {
+          ctx.strokeStyle = color
+          ctx.lineWidth = pulseJob ? 1.75 : 2
+          ctx.lineCap = "round"
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x, pinY)
+          ctx.stroke()
+        }
 
-        // Pin head (teardrop-ish circle)
+        const dotR = m.kind === "property" ? baseR * 0.85 : baseR
         ctx.beginPath()
-        ctx.arc(x, pinY, baseR, 0, Math.PI * 2)
-        ctx.fillStyle = "#FFFFFF"
+        ctx.arc(x, pinY, dotR, 0, Math.PI * 2)
+        ctx.fillStyle = m.kind === "property" ? "rgba(255,255,255,0.95)" : "#FFFFFF"
         ctx.fill()
         ctx.strokeStyle = color
-        ctx.lineWidth = 2.75
+        ctx.lineWidth = pulseJob ? 2.25 : 2.5
         ctx.stroke()
         ctx.beginPath()
-        ctx.arc(x, pinY, baseR * 0.42, 0, Math.PI * 2)
+        ctx.arc(x, pinY, dotR * (m.kind === "property" ? 0.5 : 0.48), 0, Math.PI * 2)
         ctx.fillStyle = color
         ctx.fill()
+
+        if (immersive && zoomRef.current < 1.2) {
+          hits.push({ m, x, y: pinY, r: dotR + 10 })
+          continue
+        }
 
         // Compact name + location chip — only for this marker
         const place = placesRef.current[m.id]
@@ -674,23 +715,31 @@ export default function LiveFleetGlobe({
       canvas.removeEventListener("click", onClick)
       canvas.removeEventListener("wheel", onWheel)
     }
-  }, [height, geoReady])
+  }, [height, geoReady, immersive])
 
   return (
     <div
       ref={wrapRef}
-      className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50"
+      className={
+        immersive
+          ? "relative overflow-hidden bg-[#F6F6F7]"
+          : "relative overflow-hidden rounded-xl border border-[#E3E3E5] bg-[#F6F6F7]"
+      }
       style={{ height }}
     >
       <canvas ref={canvasRef} className="block h-full w-full touch-none" />
 
-      <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
-        <span className="rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-600 shadow-sm backdrop-blur-sm">
-          Live pins · zoom {zoom.toFixed(1)}x
-        </span>
+      <div className="pointer-events-none absolute left-4 top-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">
+            Legend
+          </p>
+          <motionLegendRow color="#2DD4BF" label="Live cleaner" />
+          <motionLegendRow color="#3B82F6" label="Active job" pulse />
+        </div>
         {liveCount > 0 && (
-          <span className="rounded-lg border border-emerald-200 bg-emerald-50/95 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700 shadow-sm">
-            {liveCount} live
+          <span className="self-start rounded-lg border border-teal-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-teal-700 shadow-sm">
+            {liveCount} live now
           </span>
         )}
       </div>
@@ -699,23 +748,23 @@ export default function LiveFleetGlobe({
         <button
           type="button"
           onClick={() => applyZoom(zoomRef.current + 0.25)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-amber-400 hover:text-amber-700"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
           title="Zoom in"
         >
-          <ZoomIn size={16} />
+          <ZoomIn size={17} />
         </button>
         <button
           type="button"
           onClick={() => applyZoom(zoomRef.current - 0.25)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-amber-400 hover:text-amber-700"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
           title="Zoom out"
         >
-          <ZoomOut size={16} />
+          <ZoomOut size={17} />
         </button>
         <button
           type="button"
           onClick={focusNearestLive}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-amber-400 hover:text-amber-700"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
           title="Focus live cleaner"
         >
           <LocateFixed size={16} />

@@ -252,15 +252,22 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const task = await prisma.task.findUnique({ where: { id } });
     if (!task) return NextResponse.json({ success: false, message: 'Task not found' }, { status: 404 });
 
-    if (!(role === UserRole.OWNER || role === UserRole.DEVELOPER)) {
+    // Owners/devs/platform admins bypass company-id mismatch; managers/admins must match company
+    const unrestrictedEditors = [
+      UserRole.OWNER,
+      UserRole.DEVELOPER,
+      UserRole.SUPER_ADMIN,
+      UserRole.ADMIN_UNIQUE,
+    ];
+    if (!unrestrictedEditors.includes(role)) {
       const companyId = requireCompanyScope(tokenUser);
       if (!companyId || task.companyId !== companyId) {
         return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
       }
       if (role === UserRole.CLEANER) {
-        // Cleaners cannot modify task except maybe certain future fields; block for now
         return NextResponse.json({ success: false, message: 'Insufficient permissions' }, { status: 403 });
       }
+      // MANAGER / COMPANY_ADMIN with matching companyId may fully edit
     }
 
     const body = await request.json();

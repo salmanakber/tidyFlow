@@ -22,6 +22,7 @@ import JobInspectorDrawer, {
   type JobProperty,
   type JobCleaner,
 } from "@/components/ops/JobInspectorDrawer"
+import SearchableSelect from "@/components/ops/SearchableSelect"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
 import {
   Plus,
@@ -292,18 +293,22 @@ function TasksContent() {
                   </option>
                 ))}
               </select>
-              <select
-                value={propertyFilter}
-                onChange={(e) => setPropertyFilter(e.target.value)}
-                className="max-w-[180px] truncate rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold dark:border-navy-800 dark:bg-navy-950"
-              >
-                <option value="all">All properties</option>
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.address}
-                  </option>
-                ))}
-              </select>
+              <div className="w-[200px] max-w-[42vw]">
+                <SearchableSelect
+                  allowClear
+                  clearLabel="All properties"
+                  value={propertyFilter === "all" ? "" : propertyFilter}
+                  onChange={(v) => setPropertyFilter(v || "all")}
+                  options={properties.map((p) => ({
+                    value: String(p.id),
+                    label: p.address,
+                    subtitle: p.clientName || undefined,
+                  }))}
+                  placeholder="All properties"
+                  searchPlaceholder="Search properties…"
+                  emptyMessage="No properties match"
+                />
+              </div>
               <div className="ml-auto flex rounded-lg bg-slate-100 p-0.5 dark:bg-navy-900">
                 <button
                   type="button"

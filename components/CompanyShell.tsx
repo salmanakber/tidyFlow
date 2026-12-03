@@ -316,6 +316,17 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
           return
         }
         if (res.data.data?.needsPlan) {
+          // Managers inherit the owner's plan — they cannot manage billing
+          if (role === "MANAGER") {
+            localStorage.removeItem("authToken")
+            sessionStorage.removeItem("authToken")
+            window.location.href =
+              "/login?error=subscription&message=" +
+              encodeURIComponent(
+                "Your company plan is inactive. Ask the account owner to renew before managers can sign in."
+              )
+            return
+          }
           try {
             localStorage.setItem("customerAuthToken", token)
             localStorage.setItem(
@@ -508,6 +519,10 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   })).filter((g) => g.items.length > 0)
 
   const logout = async () => {
+    const returnTo =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search || ""}`
+        : ""
     try {
       const token =
         localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -523,7 +538,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     }
     localStorage.removeItem("authToken")
     sessionStorage.removeItem("authToken")
-    router.push("/login")
+    const next =
+      returnTo && returnTo !== "/login"
+        ? `?next=${encodeURIComponent(returnTo)}`
+        : ""
+    router.push(`/login${next}`)
   }
 
   const toggleTheme = () => {
@@ -780,7 +799,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
           <div className="flex items-center gap-2">
             {user &&
-              ["OWNER", "MANAGER", "COMPANY_ADMIN", "DEVELOPER"].includes(
+              ["OWNER", "COMPANY_ADMIN", "DEVELOPER"].includes(
                 String(user.role || "").toUpperCase()
               ) && (
                 <Link
@@ -834,7 +853,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                       <Settings size={14} /> Profile
                     </Link>
                     {user &&
-                      ["OWNER", "MANAGER", "COMPANY_ADMIN", "DEVELOPER"].includes(
+                      ["OWNER", "COMPANY_ADMIN", "DEVELOPER"].includes(
                         String(user.role || "").toUpperCase()
                       ) && (
                         <Link

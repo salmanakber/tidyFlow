@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { Suspense, useState, useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import axios from "axios"
 import Link from "next/link"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
@@ -15,6 +15,19 @@ import {
 } from "@/lib/customer-account"
 import { companyNeedsPlan, resolvePostLoginPath } from "@/lib/post-login-path"
 import { buildCompanySlug } from "@/lib/company-slug"
+
+function safeNextPath(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  let decoded = raw
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    /* use raw */
+  }
+  if (!decoded.startsWith("/") || decoded.startsWith("//")) return null
+  if (decoded.startsWith("/login") || decoded.startsWith("/account/signin")) return null
+  return decoded
+}
 
 /** Mirror admin session into customer keys so /account/billing APIs work. */
 function unlockBillingSession(token: string, user: unknown, rememberMe: boolean) {
@@ -42,8 +55,9 @@ function planFieldsFromCompany(company: any, meNeedsPlan?: boolean | null) {
 }
 
 /** Company owner / manager sign-in (platform admins also use this). New customers: /account/login · Billing: /account/signin */
-export default function LoginPage() {
+function LoginPageInner() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
@@ -56,9 +70,28 @@ export default function LoginPage() {
   const [resendingOtp, setResendingOtp] = useState(false)
 
   useEffect(() => {
+    const err = searchParams?.get("error")
+    const message = searchParams?.get("message")
+    if (err === "subscription") {
+      setError(
+        message ||
+          "Your company plan is inactive. Ask the account owner to renew before managers can sign in."
+      )
+      try {
+        localStorage.removeItem("authToken")
+        sessionStorage.removeItem("authToken")
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [searchParams])
+
+  useEffect(() => {
     configureAdminApiClient()
     const token = getAdminToken()
     if (!token || mode !== "login") return
+    // Don't auto-bounce when we just kicked a manager for inactive plan
+    if (searchParams?.get("error") === "subscription") return
 
     axios
       .get("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
@@ -73,21 +106,29 @@ export default function LoginPage() {
               ? company.needsPlan
               : companyNeedsPlan(planFieldsFromCompany(company))
 
-        const path = resolvePostLoginPath({
-          role: user?.role,
-          companyId: user?.companyId || company?.id,
-          companyName: company?.name,
-          companySlug: company?.slug,
-          ...planFieldsFromCompany(company, needsPlan),
-        })
+        const nextPath = safeNextPath(searchParams?.get("next"))
+        const path =
+          nextPath && !needsPlan
+            ? nextPath
+            : resolvePostLoginPath({
+                role: user?.role,
+                companyId: user?.companyId || company?.id,
+                companyName: company?.name,
+                companySlug: company?.slug,
+                ...planFieldsFromCompany(company, needsPlan),
+              })
 
         if (String(path).startsWith("/account/billing")) {
           unlockBillingSession(token, user, true)
         }
+        if (String(path).startsWith("/login?error=")) {
+          localStorage.removeItem("authToken")
+          sessionStorage.removeItem("authToken")
+        }
         router.push(path)
       })
       .catch(() => {})
-  }, [router, mode])
+  }, [router, mode, searchParams])
 
   const finishLogin = async (token: string, user: any, company: any) => {
     storeAdminSession(token, user, rememberMe)
@@ -128,7 +169,7 @@ export default function LoginPage() {
       }
     }
 
-    const path = resolvePostLoginPath({
+    const resolved = resolvePostLoginPath({
       role: user.role,
       companyId: user.companyId || company?.id,
       companyName: company?.name,
@@ -136,8 +177,22 @@ export default function LoginPage() {
       ...plan,
     })
 
+    // Prefer the page they logged out from (same-origin path only)
+    const nextPath = safeNextPath(searchParams?.get("next"))
+    const path =
+      nextPath &&
+      !String(resolved).startsWith("/account/billing") &&
+      !String(resolved).startsWith("/login?error=")
+        ? nextPath
+        : resolved
+
     if (String(path).startsWith("/account/billing")) {
       unlockBillingSession(token, user, rememberMe)
+    }
+
+    if (String(path).startsWith("/login?error=")) {
+      localStorage.removeItem("authToken")
+      sessionStorage.removeItem("authToken")
     }
 
     window.location.href = path
@@ -641,6 +696,14 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Loading…</div>}>
+      <LoginPageInner />
+    </Suspense>
   )
 }
 

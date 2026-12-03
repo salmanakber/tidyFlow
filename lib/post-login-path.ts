@@ -56,6 +56,15 @@ export function resolvePostLoginPath(opts: {
 
   const companyRoles = ["OWNER", "MANAGER", "COMPANY_ADMIN", "DEVELOPER"]
   if (companyRoles.includes(role) && companyNeedsPlan(opts)) {
+    // Managers cannot open billing — they depend on the owner’s active plan
+    if (role === "MANAGER") {
+      return (
+        "/login?error=subscription&message=" +
+        encodeURIComponent(
+          "Your company plan is inactive. Ask the account owner to renew before managers can sign in."
+        )
+      )
+    }
     return "/account/billing?tab=plans&from=login"
   }
 

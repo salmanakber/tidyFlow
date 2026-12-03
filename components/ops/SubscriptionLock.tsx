@@ -2,13 +2,13 @@
 
 /**
  * Hard lock when company subscription is inactive.
- * Blocks workspace content and sends users to /account/billing.
+ * Owners go to billing; managers are blocked (they inherit the owner's plan).
  */
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import axios from "axios"
-import { CreditCard, Lock, Loader2, ShieldAlert } from "lucide-react"
+import { CreditCard, Lock, Loader2, ShieldAlert, LogOut } from "lucide-react"
 
 function authHeaders() {
   const token =
@@ -36,25 +36,42 @@ function isBillingExempt(pathname: string | null) {
 
 export default function SubscriptionLock({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [checking, setChecking] = useState(true)
   const [locked, setLocked] = useState(false)
   const [statusLabel, setStatusLabel] = useState("")
   const [companyName, setCompanyName] = useState("")
+  const [role, setRole] = useState("")
 
   const check = useCallback(async () => {
     try {
       setChecking(true)
-      const res = await axios.get("/api/subscription/status", {
-        headers: authHeaders(),
-      })
-      if (res.data?.success) {
-        const data = res.data.data
+      const headers = authHeaders()
+      const [statusRes, meRes] = await Promise.all([
+        axios.get("/api/subscription/status", { headers }),
+        axios.get("/api/auth/me", { headers }).catch(() => null),
+      ])
+      const userRole = String(meRes?.data?.data?.user?.role || "").toUpperCase()
+      setRole(userRole)
+      if (statusRes.data?.success) {
+        const data = statusRes.data.data
         const isLocked = !!data?.locked || data?.entitled === false
         setLocked(isLocked)
         setStatusLabel(String(data?.company?.subscriptionStatus || "inactive"))
         setCompanyName(String(data?.company?.name || ""))
+        // Managers cannot operate or open billing when the owner plan is inactive
+        if (isLocked && userRole === "MANAGER") {
+          localStorage.removeItem("authToken")
+          sessionStorage.removeItem("authToken")
+          router.replace(
+            "/login?error=subscription&message=" +
+              encodeURIComponent(
+                "Your company plan is inactive. Ask the account owner to renew before managers can sign in."
+              )
+          )
+          return
+        }
       } else {
-        // If status endpoint fails with company missing, don't hard-lock platform admins
         setLocked(false)
       }
     } catch (e: any) {
@@ -68,7 +85,7 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
     } finally {
       setChecking(false)
     }
-  }, [])
+  }, [router])
 
   useEffect(() => {
     void check()
@@ -130,17 +147,33 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
             </div>
 
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Renew or choose a plan to unlock properties, jobs, live monitor, chat, and the rest of
-              TidyFlow.
+              {role === "MANAGER"
+                ? "Managers inherit the owner’s plan. Ask your account owner to renew to unlock the workspace."
+                : "Renew or choose a plan to unlock properties, jobs, live monitor, chat, and the rest of TidyFlow."}
             </p>
 
-            <Link
-              href="/account/billing"
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700"
-            >
-              <CreditCard size={16} />
-              Go to billing &amp; plans
-            </Link>
+            {role === "MANAGER" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem("authToken")
+                  sessionStorage.removeItem("authToken")
+                  router.push("/login?error=subscription")
+                }}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-950 text-sm font-bold text-white shadow-sm transition hover:bg-navy-900"
+              >
+                <LogOut size={16} />
+                Sign out
+              </button>
+            ) : (
+              <Link
+                href="/account/billing"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700"
+              >
+                <CreditCard size={16} />
+                Go to billing &amp; plans
+              </Link>
+            )}
 
             <button
               type="button"

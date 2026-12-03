@@ -8,8 +8,6 @@ import React, { useEffect, useState, useRef, useCallback } from "react"
 import axios from "axios"
 import {
   X,
-  MapPin,
-  User as UserIcon,
   ChevronDown,
   Calendar,
   ClipboardList,
@@ -19,12 +17,15 @@ import {
   Radio,
   Share2,
   ScrollText,
+  Sparkles,
 } from "lucide-react"
 import { OpsLoader, OpsSpinner } from "@/components/ops/OpsLoader"
 import SmartAssignPanel from "@/components/ops/SmartAssignPanel"
 import TaskSuggestionsPanel from "@/components/ops/TaskSuggestionsPanel"
+import SearchableSelect from "@/components/ops/SearchableSelect"
 import LiveMapPanel from "@/components/ops/LiveMapPanel"
 import AuditTrailDrawer from "@/components/ops/AuditTrailDrawer"
+import TaskProofsPanel from "@/components/ops/TaskProofsPanel"
 import {
   fetchLiveCleaners,
   fetchTaskLocationLogs,
@@ -32,7 +33,6 @@ import {
   type LocationLog,
 } from "@/lib/ops-tracking"
 import TaskReviewLinkPanel from "@/components/TaskReviewLinkPanel"
-import TaskPhotoAIPanel from "@/components/TaskPhotoAIPanel"
 
 export interface JobTask {
   id: number
@@ -197,6 +197,18 @@ export default function JobInspectorDrawer({
   const [shareBusy, setShareBusy] = useState(false)
   const [shareFlash, setShareFlash] = useState("")
   const [auditOpen, setAuditOpen] = useState(false)
+  const [showAssignSuggest, setShowAssignSuggest] = useState(false)
+  const [showNotesSuggest, setShowNotesSuggest] = useState(false)
+  const [pdfFlash, setPdfFlash] = useState("")
+  const [pdfRecords, setPdfRecords] = useState<
+    Array<{
+      id: number
+      url: string
+      generatedAt?: string
+      fileSize?: number | null
+      pdfType?: string | null
+    }>
+  >([])
   const [assigneeSalaryTypes, setAssigneeSalaryTypes] = useState<string[]>([])
   const [detailCompanyId, setDetailCompanyId] = useState<number | null>(null)
   const [clientFeedbackCount, setClientFeedbackCount] = useState(0)
@@ -284,6 +296,10 @@ export default function JobInspectorDrawer({
   useEffect(() => {
     if (!open) return
     setTab("details")
+    setShowAssignSuggest(false)
+    setShowNotesSuggest(false)
+    setPdfFlash("")
+    setPdfRecords([])
     if (task) {
       setForm({
         title: task.title || "",
@@ -308,6 +324,7 @@ export default function JobInspectorDrawer({
           ])
           const d = detailRes?.data?.data?.task || detailRes?.data?.data || detailRes?.data
           setPhotos(Array.isArray(d?.photos) ? d.photos : [])
+          setPdfRecords(Array.isArray(d?.pdfRecords) ? d.pdfRecords : [])
           setChecklists(Array.isArray(d?.checklists) ? d.checklists : Array.isArray(d?.checklistItems) ? d.checklistItems : [])
           const logs = logsRes?.data?.data?.logs || logsRes?.data?.data || []
           setTimeLogs(Array.isArray(logs) ? logs : [])
@@ -336,6 +353,7 @@ export default function JobInspectorDrawer({
       })()
     } else {
       setPhotos([])
+      setPdfRecords([])
       setChecklists([])
       setTimeLogs([])
       setLocationLogs([])
@@ -468,6 +486,16 @@ export default function JobInspectorDrawer({
     }
   }
 
+  const propertyOptions = properties.map((p) => ({
+    value: String(p.id),
+    label: p.address,
+    subtitle: p.clientName || undefined,
+  }))
+  const cleanerOptions = cleaners.map((u) => ({
+    value: String(u.id),
+    label: cleanerLabel(u) || `Cleaner #${u.id}`,
+    subtitle: u.email || undefined,
+  }))
   const headline = task
     ? `#JOB-${task.id} · ${task.property?.address || task.title}`
     : "New job dispatch"
@@ -606,7 +634,7 @@ export default function JobInspectorDrawer({
           </button>
         </div>
 
-        <div className="flex gap-4 overflow-x-auto border-b border-control-border bg-slate-50 px-3 font-mono text-xs font-bold sm:px-5 dark:border-navy-800 dark:bg-navy-950">
+        <div className="flex gap-1.5 overflow-x-auto border-b border-control-border bg-slate-100/80 px-2 py-2 sm:gap-2 sm:px-4 dark:border-navy-800 dark:bg-navy-950">
           {tabs
             .filter((t) => t.show !== false)
             .map((t) => (
@@ -614,10 +642,10 @@ export default function JobInspectorDrawer({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`flex shrink-0 items-center gap-1.5 border-b-2 py-3 transition ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition ${
                   tab === t.id
-                    ? "border-amber-600 text-amber-600"
-                    : "border-transparent text-slate-400 hover:text-navy-900 dark:hover:text-white"
+                    ? "bg-amber-600 text-white shadow-sm shadow-amber-600/30"
+                    : "bg-white text-slate-500 hover:bg-amber-50 hover:text-amber-800 dark:bg-navy-900 dark:text-slate-400 dark:hover:bg-navy-800 dark:hover:text-amber-300"
                 }`}
               >
                 <t.icon size={12} />
@@ -645,83 +673,62 @@ export default function JobInspectorDrawer({
                   />
                 </Field>
                 <Field label="Property" required>
-                  <div className="relative">
-                    <select
-                      required
-                      value={form.propertyId}
-                      onChange={(e) => setForm({ ...form, propertyId: e.target.value })}
-                      className={`${fieldCls} appearance-none pr-9`}
-                    >
-                      <option value="">Select property…</option>
-                      {properties.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.address}
-                          {p.clientName ? ` · ${p.clientName}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <MapPin
-                      size={14}
-                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
-                  </div>
+                  <SearchableSelect
+                    required
+                    options={propertyOptions}
+                    value={form.propertyId}
+                    onChange={(v) => setForm({ ...form, propertyId: v })}
+                    placeholder="Search & select property…"
+                    searchPlaceholder="Search address or client…"
+                    emptyMessage="No properties match"
+                  />
                 </Field>
-                <Field label="Assign cleaner">
-                  <div className="relative">
-                    <select
-                      value={form.assignedUserId}
-                      onChange={(e) => setForm({ ...form, assignedUserId: e.target.value })}
-                      className={`${fieldCls} appearance-none pr-9`}
+                <div className="space-y-2">
+                  <div className="flex items-end justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Assign cleaner
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAssignSuggest((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
                     >
-                      <option value="">Unassigned</option>
-                      {cleaners.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {cleanerLabel(u) || `Cleaner #${u.id}`}
-                        </option>
-                      ))}
-                    </select>
-                    <UserIcon
-                      size={14}
-                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
+                      <Sparkles size={11} />
+                      {showAssignSuggest ? "Hide suggestion" : "Suggest cleaner"}
+                    </button>
                   </div>
-                </Field>
-                <SmartAssignPanel
-                  taskId={task?.id}
-                  propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
-                  scheduledDate={
-                    form.scheduledDate
-                      ? new Date(form.scheduledDate).toISOString()
-                      : undefined
-                  }
-                  selectedUserId={form.assignedUserId}
-                  onSelect={(userId) => {
-                    setForm((f) => ({
-                      ...f,
-                      assignedUserId: String(userId),
-                      status: f.status === "PLANNED" || f.status === "DRAFT" ? "ASSIGNED" : f.status,
-                    }))
-                  }}
-                />
-                <TaskSuggestionsPanel
-                  taskId={task?.id}
-                  propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
-                  title={form.title}
-                  description={form.description}
-                  scheduledDate={
-                    form.scheduledDate
-                      ? new Date(form.scheduledDate).toISOString()
-                      : undefined
-                  }
-                  onApplyChecklist={(items) => {
-                    setForm((f) => ({
-                      ...f,
-                      description: [f.description?.trim(), "Checklist:", ...items.map((x) => `• ${x}`)]
-                        .filter(Boolean)
-                        .join("\n"),
-                    }))
-                  }}
-                />
+                  <SearchableSelect
+                    allowClear
+                    clearLabel="Unassigned"
+                    options={cleanerOptions}
+                    value={form.assignedUserId}
+                    onChange={(v) => setForm({ ...form, assignedUserId: v })}
+                    placeholder="Search & select cleaner…"
+                    searchPlaceholder="Search cleaner name or email…"
+                    emptyMessage="No cleaners match"
+                  />
+                  {showAssignSuggest ? (
+                    <SmartAssignPanel
+                      autoSuggest={false}
+                      taskId={task?.id}
+                      propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
+                      scheduledDate={
+                        form.scheduledDate
+                          ? new Date(form.scheduledDate).toISOString()
+                          : undefined
+                      }
+                      selectedUserId={form.assignedUserId}
+                      onSelect={(userId) => {
+                        setForm((f) => ({
+                          ...f,
+                          assignedUserId: String(userId),
+                          status:
+                            f.status === "PLANNED" || f.status === "DRAFT" ? "ASSIGNED" : f.status,
+                        }))
+                      }}
+                    />
+                  ) : null}
+                </div>
                 <Field label="Status">
                   <div className="relative">
                     <select
@@ -741,7 +748,20 @@ export default function JobInspectorDrawer({
                     />
                   </div>
                 </Field>
-                <Field label="Notes">
+                <div className="space-y-2">
+                  <div className="flex items-end justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Notes
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowNotesSuggest((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
+                    >
+                      <Sparkles size={11} />
+                      {showNotesSuggest ? "Hide suggestion" : "Suggest from history"}
+                    </button>
+                  </div>
                   <textarea
                     rows={4}
                     value={form.description}
@@ -749,7 +769,32 @@ export default function JobInspectorDrawer({
                     className={`${fieldCls} resize-none`}
                     placeholder="Access codes, special instructions…"
                   />
-                </Field>
+                  {showNotesSuggest ? (
+                    <TaskSuggestionsPanel
+                      taskId={task?.id}
+                      propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
+                      title={form.title}
+                      description={form.description}
+                      scheduledDate={
+                        form.scheduledDate
+                          ? new Date(form.scheduledDate).toISOString()
+                          : undefined
+                      }
+                      onApplyChecklist={(items) => {
+                        setForm((f) => ({
+                          ...f,
+                          description: [
+                            f.description?.trim(),
+                            "Checklist:",
+                            ...items.map((x) => `• ${x}`),
+                          ]
+                            .filter(Boolean)
+                            .join("\n"),
+                        }))
+                      }}
+                    />
+                  ) : null}
+                </div>
 
                 {canShowClientReview && task && (
                   <div className="pt-2">
@@ -859,44 +904,31 @@ export default function JobInspectorDrawer({
 
             {tab === "proofs" && (
               <div className="space-y-3">
-                {detailLoading ? (
-                  <div className="flex justify-center py-10">
-                    <OpsLoader message="Loading…" size="sm" />
+                {pdfFlash ? (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                    {pdfFlash}
                   </div>
-                ) : photos.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">No photo proofs yet</p>
+                ) : null}
+                {task?.id ? (
+                  <TaskProofsPanel
+                    taskId={task.id}
+                    companyId={detailCompanyId}
+                    photos={photos}
+                    pdfRecords={pdfRecords}
+                    detailLoading={detailLoading}
+                    canShowPhotoVerify={canShowPhotoVerify}
+                    onPhotosChange={setPhotos}
+                    onPdfRecordsChange={setPdfRecords}
+                    onError={onError}
+                    onFlash={(msg) => {
+                      setPdfFlash(msg)
+                      setTimeout(() => setPdfFlash(""), 3500)
+                    }}
+                  />
                 ) : (
-                  <>
-                    {canShowPhotoVerify && task && (
-                      <TaskPhotoAIPanel taskId={task.id} companyId={detailCompanyId} />
-                    )}
-                    <div className="grid grid-cols-2 gap-3">
-                      {photos.map((p) => (
-                        <div
-                          key={p.id}
-                          className="overflow-hidden rounded-lg border border-control-border dark:border-navy-800"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={p.url || p.imageUrl || p.secureUrl}
-                            alt=""
-                            className="h-28 w-full object-cover"
-                          />
-                          <div className="flex justify-between bg-navy-950 px-2 py-1.5 font-mono text-[10px] text-white">
-                            <span>{(p.type || p.photoType || "PHOTO").toString().toUpperCase()}</span>
-                            <span className="text-amber-400">
-                              {p.createdAt
-                                ? new Date(p.createdAt).toLocaleTimeString([], {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : ""}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
+                  <p className="py-8 text-center text-sm text-slate-400">
+                    Save the job first to upload proofs and generate PDFs.
+                  </p>
                 )}
               </div>
             )}
@@ -1051,16 +1083,14 @@ export default function JobInspectorDrawer({
                   Share with client
                 </button>
               ) : null}
-              {(tab === "details" || tab === "schedule") && (
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-1.5 font-mono text-xs font-bold text-white shadow-amber-glow hover:bg-amber-700 disabled:opacity-50"
-                >
-                  {saving ? <OpsSpinner className="border-amber-100 border-t-white" /> : null}
-                  {task ? "Save changes" : "Create job"}
-                </button>
-              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-1.5 font-mono text-xs font-bold text-white shadow-amber-glow hover:bg-amber-700 disabled:opacity-50"
+              >
+                {saving ? <OpsSpinner className="border-amber-100 border-t-white" /> : null}
+                {task ? "Save changes" : "Create job"}
+              </button>
             </div>
           </div>
         </form>

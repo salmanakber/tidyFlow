@@ -81,6 +81,33 @@ function personName(u: any) {
   return [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.email || u.name || "—"
 }
 
+function FloatingKpi({
+  label,
+  value,
+  warn,
+}: {
+  label: string
+  value: string | number
+  warn?: boolean
+}) {
+  return (
+    <div
+      className={`rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-md backdrop-blur-sm ${
+        warn ? "border-red-200" : ""
+      }`}
+    >
+      <p className="text-[10px] font-medium uppercase tracking-wide text-[#6D7175]">{label}</p>
+      <p
+        className={`mt-0.5 text-lg font-semibold tabular-nums ${
+          warn ? "text-red-600" : "text-[#303030]"
+        }`}
+      >
+        {value}
+      </p>
+    </div>
+  )
+}
+
 /**
  * Full fleet command center — realtime map, triage, SOS, playback, AI alerts.
  * Web read-only (no GPS ping). Uses company AI config for smart alerts.
@@ -534,6 +561,16 @@ export default function LiveCommandCenter({
 
   const sosActive = exceptions.filter((e) => e.kind === "sos").length
 
+  const globeImmersive =
+    fleetFullscreen && mapMode === "globe" && tab !== "playback"
+  const fleetMapHeight = fleetFullscreen
+    ? Math.max(560, viewportH - (globeImmersive ? 108 : 200))
+    : mapMode === "globe"
+      ? 520
+      : tab === "playback"
+        ? 420
+        : 460
+
   return (
     <div className="space-y-4">
       <OpsPageHeader
@@ -633,26 +670,34 @@ export default function LiveCommandCenter({
       <div
         className={
           fleetFullscreen
-            ? "fixed inset-0 z-[70] flex flex-col bg-slate-100 p-3 dark:bg-navy-950 sm:p-4"
+            ? `fixed inset-0 z-[70] flex flex-col p-2 sm:p-3 ${
+                globeImmersive ? "bg-[#F6F6F7]" : "bg-slate-100 dark:bg-navy-950"
+              }`
             : "grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,0.85fr)]"
         }
       >
         {fleetFullscreen && (
-          <div className="mb-3 flex flex-shrink-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm dark:border-navy-800 dark:bg-control-darkCard">
-            <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Fleet command
-              </p>
-              <p className="text-sm font-extrabold text-navy-900 dark:text-white">
-                Fullscreen live operations
-              </p>
-            </div>
+          <div
+            className={`mb-2 flex flex-shrink-0 items-center gap-3 ${
+              globeImmersive ? "justify-end px-1" : "justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm dark:border-navy-800 dark:bg-control-darkCard"
+            }`}
+          >
+            {!globeImmersive && (
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Fleet command
+                </p>
+                <p className="text-sm font-extrabold text-navy-900 dark:text-white">
+                  Fullscreen live operations
+                </p>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setFleetFullscreen(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3E3E5] bg-white px-3 py-2 text-xs font-semibold text-[#303030] shadow-sm hover:bg-[#FAFAFA] dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200"
             >
-              <Minimize2 size={14} /> Exit fullscreen
+              <Minimize2 size={14} /> {globeImmersive ? "Exit full screen" : "Exit fullscreen"}
             </button>
           </div>
         )}
@@ -660,34 +705,94 @@ export default function LiveCommandCenter({
         <div
           className={
             fleetFullscreen
-              ? "grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]"
+              ? globeImmersive
+                ? "grid min-h-0 flex-1 gap-2 overflow-hidden xl:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]"
+                : "grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.9fr)]"
               : "contents"
           }
         >
         <div className={`space-y-3 ${fleetFullscreen ? "min-h-0 overflow-y-auto" : ""}`}>
           {(tab === "fleet" || tab === "playback" || tab === "exceptions" || fleetFullscreen) && (
-            <OpsCard padding={false}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-control-border px-4 py-2.5 dark:border-navy-800">
-                <div className="flex items-center gap-2">
-                  <Crosshair size={15} className="text-amber-600" />
-                  <p className="text-sm font-bold text-navy-900 dark:text-white">
-                    {tab === "playback" && !fleetFullscreen
-                      ? "Playback map"
-                      : mapMode === "globe"
-                        ? "Live fleet globe"
-                        : "Live fleet map"}
-                  </p>
+            <OpsCard
+              padding={false}
+              className={
+                globeImmersive
+                  ? "relative min-h-0 flex-1 overflow-hidden border-[#E3E3E5] bg-[#F6F6F7] shadow-sm"
+                  : undefined
+              }
+            >
+              {!globeImmersive && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-control-border px-4 py-2.5 dark:border-navy-800">
+                  <div className="flex items-center gap-2">
+                    <Crosshair size={15} className="text-amber-600" />
+                    <p className="text-sm font-bold text-navy-900 dark:text-white">
+                      {tab === "playback" && !fleetFullscreen
+                        ? "Playback map"
+                        : mapMode === "globe"
+                          ? "Live fleet globe"
+                          : "Live fleet map"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {(tab !== "playback" || fleetFullscreen) && (
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-navy-800 dark:bg-navy-950">
+                        <button
+                          type="button"
+                        onClick={() => {
+                          setMapMode("globe")
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                            mapMode === "globe"
+                              ? "bg-navy-900 text-amber-300"
+                              : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          <Globe2 size={12} /> Globe
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMapMode("map")}
+                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
+                            mapMode === "map"
+                              ? "bg-navy-900 text-amber-300"
+                              : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
+                          }`}
+                        >
+                          <Map size={12} /> Flat
+                        </button>
+                      </div>
+                    )}
+                    {focusedJobIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFocusedJobIds([])}
+                        className="text-[11px] font-bold text-amber-700"
+                      >
+                        Clear focus ({focusedJobIds.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setFleetFullscreen((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:text-slate-300"
+                      title={fleetFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                    >
+                      {fleetFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                      {fleetFullscreen ? "Exit" : "Fullscreen"}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {(tab !== "playback" || fleetFullscreen) && (
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-navy-800 dark:bg-navy-950">
+              )}
+
+              {globeImmersive && (
+                <>
+                  <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-2">
+                    <div className="pointer-events-auto inline-flex rounded-xl border border-[#E3E3E5] bg-white p-0.5 shadow-sm">
                       <button
                         type="button"
                         onClick={() => setMapMode("globe")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                          mapMode === "globe"
-                            ? "bg-navy-900 text-amber-300"
-                            : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
+                          mapMode === "globe" ? "bg-[#303030] text-white" : "text-[#6D7175]"
                         }`}
                       >
                         <Globe2 size={12} /> Globe
@@ -695,41 +800,38 @@ export default function LiveCommandCenter({
                       <button
                         type="button"
                         onClick={() => setMapMode("map")}
-                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold ${
-                          mapMode === "map"
-                            ? "bg-navy-900 text-amber-300"
-                            : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
+                          mapMode === "map" ? "bg-[#303030] text-white" : "text-[#6D7175]"
                         }`}
                       >
                         <Map size={12} /> Flat
                       </button>
                     </div>
-                  )}
-                  {focusedJobIds.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setFocusedJobIds([])}
-                      className="text-[11px] font-bold text-amber-700"
+                      onClick={() => setFleetFullscreen(false)}
+                      className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[#E3E3E5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#303030] shadow-sm hover:bg-[#FAFAFA]"
                     >
-                      Clear focus ({focusedJobIds.length})
+                      <Minimize2 size={12} /> Exit
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setFleetFullscreen((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:text-slate-300"
-                    title={fleetFullscreen ? "Exit fullscreen" : "Fullscreen"}
-                  >
-                    {fleetFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                    {fleetFullscreen ? "Exit" : "Fullscreen"}
-                  </button>
-                </div>
-              </div>
-              <div className="p-3">
+                  </div>
+                  <div className="pointer-events-none absolute left-3 right-3 top-14 z-10 hidden gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-6">
+                    <FloatingKpi label="Coverage" value={`${coverage.coveragePct}%`} />
+                    <FloatingKpi label="Active jobs" value={coverage.activeJobs} />
+                    <FloatingKpi label="Live GPS" value={coverage.withLiveGps} />
+                    <FloatingKpi label="Stale" value={coverage.stale} />
+                    <FloatingKpi label="Off-site" value={coverage.offSite} />
+                    <FloatingKpi label="SOS" value={sosActive} warn={sosActive > 0} />
+                  </div>
+                </>
+              )}
+
+              <div className={globeImmersive ? "h-full min-h-0" : "p-3"}>
                 {mapMode === "globe" && (tab !== "playback" || fleetFullscreen) ? (
                   <LiveFleetGlobe
                     markers={mapData.markers}
-                    height={fleetFullscreen ? Math.max(520, viewportH - 220) : 460}
+                    height={fleetMapHeight}
+                    immersive={globeImmersive}
                     onMarkerClick={(m) => {
                       setSelected(m)
                       setActionOpen(true)
@@ -741,13 +843,7 @@ export default function LiveCommandCenter({
                     markers={mapData.markers}
                     geofences={mapData.geofences}
                     trails={mapData.trails}
-                    height={
-                      fleetFullscreen
-                        ? Math.max(520, viewportH - 220)
-                        : tab === "playback"
-                          ? 420
-                          : 460
-                    }
+                    height={fleetMapHeight}
                     focusLatLng={focusLatLng}
                     playbackIndex={tab === "playback" ? playbackIdx : null}
                     onMarkerClick={(m) => {
@@ -758,10 +854,12 @@ export default function LiveCommandCenter({
                     emptyMessage="No cleaners sharing GPS yet — positions appear when mobile tracking is on"
                   />
                 )}
-                <p className="mt-2 font-mono text-[9px] text-slate-400">
-                  Read-only · pins show only when GPS is live · scroll or buttons to zoom
-                  {mapMode === "globe" ? " · drag to orbit" : ""}
-                </p>
+                {!globeImmersive && (
+                  <p className="mt-2 font-mono text-[9px] text-slate-400">
+                    Read-only · pins show only when GPS is live · scroll or buttons to zoom
+                    {mapMode === "globe" ? " · drag to orbit" : ""}
+                  </p>
+                )}
               </div>
             </OpsCard>
           )}

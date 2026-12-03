@@ -1,12 +1,12 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { Sparkles, Loader2, Clock, ListChecks, Package, CreditCard } from "lucide-react"
 import { getTaskSuggestions, type TaskSuggestions } from "@/lib/ops-ai"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 
 /**
- * AI job setup assist — uses /api/ai/task-suggestions (company AI config).
+ * Optional notes/checklist assist — manual only (no auto-run).
  */
 export default function TaskSuggestionsPanel({
   taskId,
@@ -30,7 +30,6 @@ export default function TaskSuggestionsPanel({
   const [upsell, setUpsell] = useState(false)
   const [error, setError] = useState("")
   const [data, setData] = useState<TaskSuggestions | null>(null)
-  const lastKey = useRef("")
 
   const billingLink = billingHref.startsWith("/") ? billingHref : wsHref(billingHref)
 
@@ -68,31 +67,24 @@ export default function TaskSuggestionsPanel({
     }
   }
 
-  useEffect(() => {
-    if (!propertyId && !taskId) return
-    const key = `${taskId || 0}:${propertyId || 0}`
-    if (key === lastKey.current) return
-    lastKey.current = key
-    void run()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskId, propertyId])
+  // Manual only — no auto-fetch on property change (drawer stays focused on core fields)
 
   return (
-    <div className="rounded-xl border border-navy-200 bg-gradient-to-br from-slate-50 to-white p-4 dark:border-navy-800 dark:from-navy-950 dark:to-navy-950">
+    <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-navy-800 dark:bg-navy-950">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-navy-700 dark:text-amber-400">
-            <Sparkles size={12} /> AI job setup
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <Sparkles size={12} /> Notes suggestion
           </p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Checklist, time estimate & supplies from your AI config
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Optional checklist ideas from property history — apply only if useful
           </p>
         </div>
         <button
           type="button"
           onClick={run}
           disabled={loading}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-navy-950 px-3 text-[10px] font-bold uppercase text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[10px] font-bold uppercase text-slate-600 hover:border-amber-400 hover:text-amber-800 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-300"
         >
           {loading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
           {data ? "Refresh" : "Suggest"}

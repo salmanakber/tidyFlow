@@ -83,10 +83,14 @@ export default function LiveFleetMap({
             scrollWheelZoom: true,
             zoomControl: true,
           }).setView([51.5, -0.12], 11)
-          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            attribution: "&copy; OpenStreetMap",
-            maxZoom: 19,
-          }).addTo(map)
+          L.tileLayer(
+            "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+            {
+              attribution: "&copy; OpenStreetMap &copy; CARTO",
+              subdomains: "abcd",
+              maxZoom: 20,
+            }
+          ).addTo(map)
           layerRef.current = L.layerGroup().addTo(map)
           mapInst.current = map
         }
@@ -119,11 +123,11 @@ export default function LiveFleetMap({
       if (!Number.isFinite(g.lat) || !Number.isFinite(g.lng)) continue
       L.circle([g.lat, g.lng], {
         radius: Math.max(30, g.radiusM || 150),
-        color: g.warn ? "#dc2626" : "#1e3a5f",
+        color: g.warn ? "#f87171" : "#60a5fa",
         fillColor: g.warn ? "#fecaca" : "#93c5fd",
-        fillOpacity: 0.12,
-        weight: 1.5,
-        dashArray: "4 4",
+        fillOpacity: g.warn ? 0.1 : 0.14,
+        weight: 1.25,
+        dashArray: g.warn ? "5 4" : undefined,
       })
         .bindTooltip(g.label || "Geofence", { sticky: true })
         .addTo(layer)
@@ -151,22 +155,24 @@ export default function LiveFleetMap({
     for (const p of validMarkers) {
       const color =
         p.kind === "sos"
-          ? "#dc2626"
+          ? "#e11d48"
           : p.warn
-            ? "#dc2626"
+            ? "#f59e0b"
             : p.kind === "property"
-              ? "#1e3a5f"
+              ? "#3b82f6"
               : p.signal === "stale"
                 ? "#94a3b8"
                 : p.signal === "offline"
                   ? "#64748b"
-                  : "#d97706"
+                  : p.signal === "live"
+                    ? "#2dd4bf"
+                    : "#94a3b8"
       const marker = L.circleMarker([p.lat, p.lng], {
-        radius: p.kind === "property" ? 7 : p.kind === "sos" ? 12 : 10,
-        color,
+        radius: p.kind === "property" ? 8 : p.kind === "sos" ? 11 : 9,
+        color: "#ffffff",
         fillColor: color,
-        fillOpacity: p.signal === "offline" ? 0.45 : 0.9,
-        weight: focusId === p.id ? 3 : 2,
+        fillOpacity: p.signal === "offline" ? 0.5 : 0.92,
+        weight: focusId === p.id ? 3 : 2.5,
       }).addTo(layer)
 
       marker.bindPopup(
@@ -200,7 +206,7 @@ export default function LiveFleetMap({
   }, [])
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-control-border bg-slate-100 dark:border-navy-800 dark:bg-navy-950">
+    <div className="relative overflow-hidden rounded-xl border border-[#E3E3E5] bg-[#F6F6F7] dark:border-navy-800 dark:bg-navy-950">
       {(mode === "empty" || (mode === "ready" && validMarkers.length === 0 && geofences.length === 0)) && (
         <div
           className="absolute inset-0 z-[1] flex items-center justify-center bg-slate-50/90 text-sm text-slate-400 dark:bg-navy-950/90"
@@ -218,11 +224,16 @@ export default function LiveFleetMap({
         </div>
       )}
       <div ref={mapRef} className="w-full" style={{ height }} />
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap gap-1.5">
-        <LegendDot color="#d97706" label="Live" />
-        <LegendDot color="#94a3b8" label="Stale" />
-        <LegendDot color="#dc2626" label="Off-site / SOS" />
-        <LegendDot color="#1e3a5f" label="Property" />
+      <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-sm">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">
+          Legend
+        </p>
+        <div className="mt-1 space-y-1">
+          <LegendDot color="#2dd4bf" label="Live cleaner" />
+          <LegendDot color="#3b82f6" label="Active job" />
+          <LegendDot color="#94a3b8" label="Stale / offline" />
+          <LegendDot color="#e11d48" label="SOS" />
+        </div>
       </div>
     </div>
   )

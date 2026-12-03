@@ -87,7 +87,16 @@ export async function GET(request: NextRequest) {
     const hasAssignedPlan = ['STARTUP', 'STANDARD', 'PREMIUM'].includes(
       String(user.company?.planTier || '').toUpperCase()
     );
-    const needsPlan = unpaid || !hasAssignedPlan;
+    const { isTrialCurrentlyActive } = await import('@/lib/customer-account');
+    const trialOk = isTrialCurrentlyActive(
+      user.company?.isTrialActive,
+      user.company?.trialEndsAt
+    );
+    const statusOk = ['active', 'trialing', 'past_due', 'canceling'].includes(
+      String(user.company?.subscriptionStatus || '').toLowerCase()
+    );
+    // Active trial or paid plan unlocks workspace for owner + managers under that company
+    const needsPlan = !(trialOk || (statusOk && hasAssignedPlan)) && (unpaid || !hasAssignedPlan);
     const requireCompanyDetails = isNewAccount || unpaid;
 
     const missingSetup: string[] = [];
