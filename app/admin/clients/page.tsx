@@ -637,6 +637,7 @@ function Content() {
         title={detail?.name || (detailLoading ? "Loading…" : "Client")}
         subtitle={detail?.email || detail?.phone || undefined}
         wide
+        tone="quiet"
         footer={
           <div className="flex flex-wrap justify-end gap-2">
             {detail && !detailLoading ? (
@@ -677,43 +678,58 @@ function Content() {
               const jobCount = detail.tasks?.length ?? 0
               return (
                 <>
-                  <div className="overflow-hidden rounded-xl border border-amber-900/20 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-950 p-5 text-white">
-                    <div className="flex items-start gap-4">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500/20 text-xl font-black text-amber-300 ring-2 ring-amber-500/30">
+                  <div className="border-b border-slate-100 pb-5 dark:border-navy-800">
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200">
                         {initial}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <span
-                          className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${loyalty.chipClass}`}
-                        >
-                          {loyalty.label}
-                        </span>
-                        <h3 className="mt-2 truncate text-lg font-extrabold">{detail.name}</h3>
-                        <p className="mt-0.5 text-xs text-slate-300">
-                          {[detail.email, detail.phone].filter(Boolean).join(" · ") || "No contact on file"}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-base font-semibold text-navy-900 dark:text-white">
+                            {detail.name}
+                          </h3>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide ${loyalty.chipClass}`}
+                            title={loyalty.hint}
+                          >
+                            {loyalty.label}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {[detail.email, detail.phone].filter(Boolean).join(" · ") ||
+                            "No contact on file"}
                         </p>
                       </div>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      <HeroKpi label="Properties" value={detail._count?.properties ?? detail.properties?.length ?? 0} />
+                    <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4 dark:border-navy-800 dark:bg-navy-800">
+                      <HeroKpi
+                        label="Properties"
+                        value={detail._count?.properties ?? detail.properties?.length ?? 0}
+                      />
                       <HeroKpi label="Jobs" value={jobCount} />
                       <HeroKpi label="Completed" value={completed} />
                       <HeroKpi
                         label="Bookings"
-                        value={detail._count?.bookingRequests ?? detail.bookingRequests?.length ?? 0}
+                        value={
+                          detail._count?.bookingRequests ??
+                          detail.bookingRequests?.length ??
+                          0
+                        }
                       />
                     </div>
                   </div>
 
-                  <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 dark:border-navy-800 dark:bg-navy-950/40">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Contact details
+                  <div className="space-y-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                      Contact
                     </p>
                     <OpsField label="Name" required>
                       <input
                         className={opsFieldCls}
                         value={contactForm.name}
-                        onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, name: e.target.value })
+                        }
                       />
                     </OpsField>
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -722,14 +738,18 @@ function Content() {
                           type="email"
                           className={opsFieldCls}
                           value={contactForm.email}
-                          onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, email: e.target.value })
+                          }
                         />
                       </OpsField>
                       <OpsField label="Phone">
                         <input
                           className={opsFieldCls}
                           value={contactForm.phone}
-                          onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, phone: e.target.value })
+                          }
                         />
                       </OpsField>
                     </div>
@@ -738,11 +758,13 @@ function Content() {
                         rows={3}
                         className={opsFieldCls}
                         value={contactForm.notes}
-                        onChange={(e) => setContactForm({ ...contactForm, notes: e.target.value })}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, notes: e.target.value })
+                        }
                       />
                     </OpsField>
                     <p className="text-xs text-slate-400">
-                      Source · <span className="font-semibold text-slate-600 dark:text-slate-300">{detail.source || "—"}</span>
+                      Source · {detail.source || "—"}
                     </p>
                   </div>
                 </>
@@ -880,7 +902,8 @@ function LoyaltyChip({ count }: { count: number }) {
   const loyalty = loyaltyFromCompleted(count)
   return (
     <span
-      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${loyalty.chipClass}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide ${loyalty.chipClass}`}
+      title={loyalty.hint}
     >
       {loyalty.label}
     </span>
@@ -889,9 +912,13 @@ function LoyaltyChip({ count }: { count: number }) {
 
 function HeroKpi({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-lg bg-white/10 px-3 py-2 ring-1 ring-white/10">
-      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <p className="mt-0.5 font-mono text-lg font-extrabold text-amber-300">{value}</p>
+    <div className="bg-white px-3 py-2.5 dark:bg-navy-950">
+      <p className="text-[9px] font-medium uppercase tracking-wider text-slate-400">
+        {label}
+      </p>
+      <p className="mt-0.5 text-base font-semibold tabular-nums text-navy-900 dark:text-white">
+        {value}
+      </p>
     </div>
   )
 }
@@ -908,11 +935,11 @@ function DetailBlock({
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
           {title}
         </h3>
         {typeof count === "number" ? (
-          <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+          <span className="rounded-full border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-navy-700">
             {count}
           </span>
         ) : null}

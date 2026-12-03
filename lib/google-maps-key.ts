@@ -23,13 +23,23 @@ function decryptValue(encryptedText: string): string {
 }
 
 export async function getGoogleMapsApiKey(): Promise<string | null> {
-  const apiKeySetting = await prisma.systemSetting.findUnique({
-    where: { key: 'google_maps_api_key' },
-  });
+  // Prefer settings UI key, then common aliases, then env
+  const keysToTry = [
+    'google_maps_api_key',
+    'google_places_api_key',
+    'GOOGLE_MAPS_API_KEY',
+  ];
 
-  const apiKey = apiKeySetting?.isEncrypted
-    ? decryptValue(apiKeySetting.value)
-    : apiKeySetting?.value || process.env.GOOGLE_MAPS_API_KEY;
+  for (const key of keysToTry) {
+    const apiKeySetting = await prisma.systemSetting.findUnique({
+      where: { key },
+    });
+    if (!apiKeySetting?.value) continue;
+    const raw = apiKeySetting.isEncrypted
+      ? decryptValue(apiKeySetting.value)
+      : apiKeySetting.value;
+    if (raw?.trim()) return raw.trim();
+  }
 
-  return apiKey || null;
+  return process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
 }

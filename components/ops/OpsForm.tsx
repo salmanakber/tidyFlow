@@ -96,6 +96,7 @@ export function OpsDrawer({
   children,
   footer,
   wide,
+  tone = "brand",
 }: {
   open: boolean
   onClose: () => void
@@ -105,6 +106,8 @@ export function OpsDrawer({
   children: React.ReactNode
   footer?: React.ReactNode
   wide?: boolean
+  /** brand = navy header; quiet = light professional header */
+  tone?: "brand" | "quiet"
 }) {
   useEffect(() => {
     if (!open) return
@@ -117,38 +120,74 @@ export function OpsDrawer({
 
   if (!open) return null
 
+  const quiet = tone === "quiet"
+
   return (
     <>
       <button
         type="button"
         aria-label="Close drawer"
-        className="fixed inset-0 z-[60] bg-navy-950/55 backdrop-blur-[1px]"
+        className={`fixed inset-0 z-[60] backdrop-blur-[1px] ${
+          quiet ? "bg-slate-900/40" : "bg-navy-950/55"
+        }`}
         onClick={onClose}
       />
       <aside
-        className={`fixed inset-y-0 right-0 z-[70] flex w-full flex-col border-l border-amber-900/20 bg-white shadow-2xl dark:border-amber-900/40 dark:bg-control-darkCard ${
-          wide ? "sm:max-w-xl sm:w-[36rem]" : "sm:max-w-md sm:w-[28rem]"
-        }`}
+        className={`fixed inset-y-0 right-0 z-[70] flex w-full flex-col bg-white shadow-2xl dark:bg-control-darkCard ${
+          quiet
+            ? "border-l border-slate-200 dark:border-navy-800"
+            : "border-l border-amber-900/20 dark:border-amber-900/40"
+        } ${wide ? "sm:max-w-xl sm:w-[36rem]" : "sm:max-w-md sm:w-[28rem]"}`}
         role="dialog"
         aria-modal
       >
-        <header className="flex-shrink-0 border-b border-amber-900/20 bg-navy-950 px-5 py-4 text-white">
+        <header
+          className={`flex-shrink-0 px-5 py-4 ${
+            quiet
+              ? "border-b border-slate-200 bg-white dark:border-navy-800 dark:bg-control-darkCard"
+              : "border-b border-amber-900/20 bg-navy-950 text-white"
+          }`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               {eyebrow ? (
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">
+                <p
+                  className={`font-mono text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                    quiet
+                      ? "text-slate-400"
+                      : "font-bold tracking-[0.16em] text-amber-400"
+                  }`}
+                >
                   {eyebrow}
                 </p>
               ) : null}
-              <h2 className="mt-1 truncate text-lg font-extrabold tracking-tight">{title}</h2>
+              <h2
+                className={`mt-1 truncate tracking-tight ${
+                  quiet
+                    ? "text-base font-semibold text-navy-900 dark:text-white"
+                    : "text-lg font-extrabold"
+                }`}
+              >
+                {title}
+              </h2>
               {subtitle ? (
-                <p className="mt-1 text-xs text-slate-300">{subtitle}</p>
+                <p
+                  className={`mt-1 text-xs ${
+                    quiet ? "text-slate-500" : "text-slate-300"
+                  }`}
+                >
+                  {subtitle}
+                </p>
               ) : null}
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              className={`rounded-lg p-2 transition ${
+                quiet
+                  ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-navy-900"
+                  : "text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
               aria-label="Close"
             >
               <X size={18} />

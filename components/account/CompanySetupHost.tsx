@@ -1,50 +1,51 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import axios from "axios"
 import AccountSetupModal from "@/components/account/AccountSetupModal"
-import { shouldSkipSetupPrompt } from "@/components/account/accountUi"
 import { getAdminToken } from "@/lib/customer-account"
 import { useCurrency } from "@/contexts/CurrencyContext"
 import { OpsFlash } from "@/components/ops/OpsChrome"
+import { clearSetupPromptSkip, SETUP_SESSION_SKIP_KEY } from "@/components/account/accountUi"
+
+function setupDoneKey(userId: number | string) {
+  return `tidyflow_owner_setup_done_${userId}`
+}
+
+export function markOwnerSetupDone(userId: number | string) {
+  if (typeof window === "undefined") return
+  localStorage.setItem(setupDoneKey(userId), "1")
+  clearSetupPromptSkip()
+}
+
+export function isOwnerSetupDone(userId: number | string) {
+  if (typeof window === "undefined") return true
+  return localStorage.getItem(setupDoneKey(userId)) === "1"
+}
 
 export default function CompanySetupHost({
   user,
 }: {
-  user: { role?: string } | null
+  user: { id?: number; role?: string } | null
 }) {
   const { refresh } = useCurrency()
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState("")
 
   useEffect(() => {
-    if (!user) return
+    if (!user?.id) return
     const role = String(user.role || "").toUpperCase()
+    // Only owners (and company admin) need locale/currency onboarding
     if (role !== "OWNER" && role !== "COMPANY_ADMIN") return
-    if (shouldSkipSetupPrompt()) return
+    if (!getAdminToken()) return
 
-    const token = getAdminToken()
-    if (!token) return
+    // Per-user completion — new owner login has a different user id → show again
+    if (isOwnerSetupDone(user.id)) return
+    // Session-only skip from "Remind me later"
+    if (sessionStorage.getItem(SETUP_SESSION_SKIP_KEY) === "1") return
 
-    let cancelled = false
-    ;(async () => {
-      try {
-        const res = await axios.get("/api/company/profile", {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        if (cancelled) return
-        const country = res.data?.data?.addressCountry
-        if (!country || !String(country).trim()) {
-          setOpen(true)
-        }
-      } catch {
-        /* ignore — do not block workspace */
-      }
-    })()
-
-    return () => {
-      cancelled = true
-    }
+    // Small delay so workspace chrome paints first
+    const t = setTimeout(() => setOpen(true), 400)
+    return () => clearTimeout(t)
   }, [user])
 
   return (
@@ -58,10 +59,14 @@ export default function CompanySetupHost({
       ) : null}
       <AccountSetupModal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          // Remind later — session skip only; will show again next session until completed
+          setOpen(false)
+        }}
         onComplete={async () => {
+          if (user?.id) markOwnerSetupDone(user.id)
           await refresh()
-          setToast("Company profile saved — currency and locale updated")
+          setToast("Company preferences saved")
           setOpen(false)
         }}
       />

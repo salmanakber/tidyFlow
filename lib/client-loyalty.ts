@@ -12,27 +12,31 @@ export function loyaltyFromCompleted(count: number): {
   tier: LoyaltyTier
   label: string
   chipClass: string
+  hint: string
 } {
   if (count >= 10) {
     return {
       tier: "partner",
-      label: "Loyal Partner",
+      label: "Loyal partner",
+      hint: "10+ completed jobs",
       chipClass:
-        "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-700",
+        "border-slate-300 bg-white text-slate-700 dark:border-navy-600 dark:bg-navy-900 dark:text-slate-200",
     }
   }
   if (count >= 2) {
     return {
       tier: "regular",
       label: "Regular",
+      hint: "2–9 completed jobs",
       chipClass:
-        "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
+        "border-slate-200 bg-slate-50 text-slate-600 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300",
     }
   }
   return {
     tier: "newcomer",
     label: "Newcomer",
+    hint: "0–1 completed jobs",
     chipClass:
-      "bg-slate-100 text-slate-600 border-slate-200 dark:bg-navy-900 dark:text-slate-300 dark:border-navy-700",
+      "border-slate-200/80 bg-transparent text-slate-500 dark:border-navy-800 dark:text-slate-400",
   }
 }

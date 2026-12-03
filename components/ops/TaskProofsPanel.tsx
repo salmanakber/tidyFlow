@@ -709,95 +709,94 @@ export default function TaskProofsPanel({
         </div>
 
         {pairs.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-navy-800">
+          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-navy-800">
             No photo proofs yet — stage uploads above.
           </div>
         ) : (
-          <div className="@container">
-            <div className="grid grid-cols-2 gap-2 @[28rem]:grid-cols-3 @[42rem]:grid-cols-4">
-              {pairs.map((pair) => (
-                <div
-                  key={pair.index}
-                  className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-amber-400/60 hover:shadow-md dark:border-navy-800 dark:bg-navy-950"
-                >
-                  <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 dark:border-navy-900">
-                    <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                      Pair {pair.index}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setLightbox({
-                          pairIndex: pair.index - 1,
-                          focus: pair.before ? "before" : "after",
-                        })
-                      }
-                      className="text-[9px] font-bold uppercase tracking-wide text-amber-700 hover:underline dark:text-amber-400"
-                    >
-                      View
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-px bg-slate-100 dark:bg-navy-900">
-                    {(["before", "after"] as const).map((side) => {
-                      const photo = side === "before" ? pair.before : pair.after
-                      return (
-                        <div key={side} className="relative bg-white dark:bg-control-darkCard">
-                          <span
-                            className={`absolute left-1 top-1 z-[1] rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${
-                              side === "before"
-                                ? "bg-navy-950/90 text-amber-300"
-                                : "bg-amber-500/95 text-navy-950"
-                            }`}
-                          >
-                            {side === "before" ? "B" : "A"}
-                            {pair.index}
-                          </span>
-                          {photo ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLightbox({
-                                    pairIndex: pair.index - 1,
-                                    focus: side,
-                                  })
-                                }
-                                className="block w-full"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={photoUrl(photo)}
-                                  alt=""
-                                  className="aspect-square h-auto w-full object-cover"
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingPhotoId === photo.id}
-                                onClick={(e) => void deletePhoto(photo, e)}
-                                className="absolute right-1 top-1 z-[1] rounded-md bg-red-600/90 p-1 text-white opacity-0 shadow transition hover:bg-red-700 group-hover:opacity-100 disabled:opacity-50"
-                                aria-label={`Delete ${side} photo`}
-                                title="Delete photo"
-                              >
-                                {deletingPhotoId === photo.id ? (
-                                  <OpsSpinner className="!h-3 !w-3 border-white/30 border-t-white" />
-                                ) : (
-                                  <Trash2 size={11} />
-                                )}
-                              </button>
-                            </>
-                          ) : (
-                            <div className="flex aspect-square items-center justify-center bg-slate-50 text-[9px] text-slate-400 dark:bg-navy-950">
-                              —
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
+          <div
+            className="grid gap-3"
+            style={{
+              gridTemplateColumns: "repeat(auto-fill, minmax(148px, 1fr))",
+            }}
+          >
+            {pairs.map((pair) => (
+              <div
+                key={pair.index}
+                className="group overflow-hidden rounded-lg border border-slate-200/90 bg-white dark:border-navy-800 dark:bg-navy-950"
+              >
+                <div className="flex items-center justify-between px-2 py-1.5">
+                  <span className="text-[10px] font-medium text-slate-500">
+                    Pair {pair.index}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox({
+                        pairIndex: pair.index - 1,
+                        focus: pair.before ? "before" : "after",
+                      })
+                    }
+                    className="text-[10px] font-medium text-slate-500 hover:text-navy-900 dark:hover:text-white"
+                  >
+                    Compare
+                  </button>
                 </div>
-              ))}
-            </div>
+                <div className="grid grid-cols-2 gap-0.5 bg-slate-100 p-0.5 dark:bg-navy-900">
+                  {(["before", "after"] as const).map((side) => {
+                    const photo = side === "before" ? pair.before : pair.after
+                    return (
+                      <div
+                        key={side}
+                        className="relative overflow-hidden rounded-sm bg-white dark:bg-control-darkCard"
+                      >
+                        <span className="absolute left-1 top-1 z-[1] rounded bg-black/55 px-1 py-px text-[8px] font-medium uppercase tracking-wide text-white">
+                          {side === "before" ? "Before" : "After"}
+                        </span>
+                        {photo ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({
+                                  pairIndex: pair.index - 1,
+                                  focus: side,
+                                })
+                              }
+                              className="block w-full"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={photoUrl(photo)}
+                                alt=""
+                                className="aspect-[4/5] h-auto w-full object-cover"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingPhotoId === photo.id}
+                              onClick={(e) => void deletePhoto(photo, e)}
+                              className="absolute right-1 top-1 z-[1] rounded bg-white/90 p-1 text-slate-600 opacity-0 shadow-sm transition hover:text-red-600 group-hover:opacity-100 disabled:opacity-50 dark:bg-navy-900/90"
+                              aria-label={`Delete ${side} photo`}
+                              title="Delete photo"
+                            >
+                              {deletingPhotoId === photo.id ? (
+                                <OpsSpinner className="!h-3 !w-3" />
+                              ) : (
+                                <Trash2 size={11} />
+                              )}
+                            </button>
+                          </>
+                        ) : (
+                          <div className="flex aspect-[4/5] items-center justify-center bg-slate-50 text-[9px] text-slate-400 dark:bg-navy-950">
+                            —
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

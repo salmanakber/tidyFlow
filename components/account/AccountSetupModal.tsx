@@ -12,7 +12,7 @@ import {
   clearSetupPromptSkip,
   primaryBtn,
   secondaryBtn,
-  skipSetupPrompt,
+  SETUP_SESSION_SKIP_KEY,
 } from "@/components/account/accountUi"
 
 type Country = { code: string; label: string }
@@ -371,14 +371,15 @@ export default function AccountSetupModal({
             type="button"
             style={secondaryBtn}
             onClick={() => {
-              skipSetupPrompt()
+              // Session-only skip — shows again next login until setup is completed
+              sessionStorage.setItem(SETUP_SESSION_SKIP_KEY, "1")
               onClose()
             }}
           >
             Remind me later
           </button>
           <button type="submit" disabled={saving || loading} style={primaryBtn}>
-            {saving ? "Saving…" : "Save and choose a plan"}
+            {saving ? "Saving…" : "Save preferences"}
           </button>
         </div>
       </form>
