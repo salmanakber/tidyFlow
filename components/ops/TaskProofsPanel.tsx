@@ -118,6 +118,8 @@ export default function TaskProofsPanel({
   const [uploadBusy, setUploadBusy] = useState(false)
   const [uploadProgress, setUploadProgress] = useState("")
   const [pdfBusy, setPdfBusy] = useState<"before" | "after" | "combined" | null>(null)
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | number | null>(null)
+  const [deletingPdfId, setDeletingPdfId] = useState<number | null>(null)
   const [lightbox, setLightbox] = useState<{
     pairIndex: number
     focus: "before" | "after"
@@ -406,6 +408,43 @@ export default function TaskProofsPanel({
     }
   }
 
+  const deletePhoto = async (photo: ProofPhoto, e?: React.MouseEvent) => {
+    e?.preventDefault()
+    e?.stopPropagation()
+    if (!photo?.id) return
+    if (!window.confirm("Delete this photo? This cannot be undone.")) return
+    try {
+      setDeletingPhotoId(photo.id)
+      const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+      await axios.delete(`/api/photos/${photo.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      onPhotosChange(photos.filter((p) => String(p.id) !== String(photo.id)))
+      onFlash("Photo deleted")
+    } catch (err: any) {
+      onError(err.response?.data?.message || "Could not delete photo")
+    } finally {
+      setDeletingPhotoId(null)
+    }
+  }
+
+  const deletePdf = async (rec: ProofPdfRecord) => {
+    if (!window.confirm("Delete this PDF from history? This cannot be undone.")) return
+    try {
+      setDeletingPdfId(rec.id)
+      const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+      await axios.delete(`/api/pdf/${rec.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      onPdfRecordsChange(pdfRecords.filter((p) => p.id !== rec.id))
+      onFlash("PDF deleted")
+    } catch (err: any) {
+      onError(err.response?.data?.message || "Could not delete PDF")
+    } finally {
+      setDeletingPdfId(null)
+    }
+  }
+
   const generatePdf = async (pdfType: "before" | "after" | "combined") => {
     try {
       setPdfBusy(pdfType)
@@ -674,60 +713,91 @@ export default function TaskProofsPanel({
             No photo proofs yet — stage uploads above.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {pairs.map((pair) => (
-              <button
-                key={pair.index}
-                type="button"
-                onClick={() =>
-                  setLightbox({
-                    pairIndex: pair.index - 1,
-                    focus: pair.before ? "before" : "after",
-                  })
-                }
-                className="group overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-amber-400/60 hover:shadow-md dark:border-navy-800 dark:bg-navy-950"
-              >
-                <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 dark:border-navy-900">
-                  <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                    Pair {pair.index}
-                  </span>
-                  <span className="text-[9px] font-bold uppercase tracking-wide text-amber-700 opacity-0 transition group-hover:opacity-100 dark:text-amber-400">
-                    View
-                  </span>
+          <div className="@container">
+            <div className="grid grid-cols-2 gap-2 @[28rem]:grid-cols-3 @[42rem]:grid-cols-4">
+              {pairs.map((pair) => (
+                <div
+                  key={pair.index}
+                  className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-amber-400/60 hover:shadow-md dark:border-navy-800 dark:bg-navy-950"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 dark:border-navy-900">
+                    <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                      Pair {pair.index}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          pairIndex: pair.index - 1,
+                          focus: pair.before ? "before" : "after",
+                        })
+                      }
+                      className="text-[9px] font-bold uppercase tracking-wide text-amber-700 hover:underline dark:text-amber-400"
+                    >
+                      View
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-px bg-slate-100 dark:bg-navy-900">
+                    {(["before", "after"] as const).map((side) => {
+                      const photo = side === "before" ? pair.before : pair.after
+                      return (
+                        <div key={side} className="relative bg-white dark:bg-control-darkCard">
+                          <span
+                            className={`absolute left-1 top-1 z-[1] rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${
+                              side === "before"
+                                ? "bg-navy-950/90 text-amber-300"
+                                : "bg-amber-500/95 text-navy-950"
+                            }`}
+                          >
+                            {side === "before" ? "B" : "A"}
+                            {pair.index}
+                          </span>
+                          {photo ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightbox({
+                                    pairIndex: pair.index - 1,
+                                    focus: side,
+                                  })
+                                }
+                                className="block w-full"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={photoUrl(photo)}
+                                  alt=""
+                                  className="aspect-square h-auto w-full object-cover"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingPhotoId === photo.id}
+                                onClick={(e) => void deletePhoto(photo, e)}
+                                className="absolute right-1 top-1 z-[1] rounded-md bg-red-600/90 p-1 text-white opacity-0 shadow transition hover:bg-red-700 group-hover:opacity-100 disabled:opacity-50"
+                                aria-label={`Delete ${side} photo`}
+                                title="Delete photo"
+                              >
+                                {deletingPhotoId === photo.id ? (
+                                  <OpsSpinner className="!h-3 !w-3 border-white/30 border-t-white" />
+                                ) : (
+                                  <Trash2 size={11} />
+                                )}
+                              </button>
+                            </>
+                          ) : (
+                            <div className="flex aspect-square items-center justify-center bg-slate-50 text-[9px] text-slate-400 dark:bg-navy-950">
+                              —
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-px bg-slate-100 dark:bg-navy-900">
-                  {(["before", "after"] as const).map((side) => {
-                    const photo = side === "before" ? pair.before : pair.after
-                    return (
-                      <div key={side} className="relative bg-white dark:bg-control-darkCard">
-                        <span
-                          className={`absolute left-1 top-1 z-[1] rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${
-                            side === "before"
-                              ? "bg-navy-950/90 text-amber-300"
-                              : "bg-amber-500/95 text-navy-950"
-                          }`}
-                        >
-                          {side === "before" ? "B" : "A"}
-                          {pair.index}
-                        </span>
-                        {photo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={photoUrl(photo)}
-                            alt=""
-                            className="aspect-square h-auto w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex aspect-square items-center justify-center bg-slate-50 text-[9px] text-slate-400 dark:bg-navy-950">
-                            —
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
         )}
 
@@ -807,14 +877,30 @@ export default function TaskProofsPanel({
                         {rec.fileSize ? ` · ${fmtSize(rec.fileSize)}` : ""}
                       </p>
                     </div>
-                    <a
-                      href={rec.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 hover:border-amber-400 dark:border-navy-700 dark:text-amber-300"
-                    >
-                      <ExternalLink size={11} /> Open
-                    </a>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <a
+                        href={rec.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 hover:border-amber-400 dark:border-navy-700 dark:text-amber-300"
+                      >
+                        <ExternalLink size={11} /> Open
+                      </a>
+                      <button
+                        type="button"
+                        disabled={deletingPdfId === rec.id}
+                        onClick={() => void deletePdf(rec)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/40"
+                        aria-label="Delete PDF"
+                        title="Delete PDF"
+                      >
+                        {deletingPdfId === rec.id ? (
+                          <OpsSpinner className="!h-3 !w-3" />
+                        ) : (
+                          <Trash2 size={11} />
+                        )}
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -861,6 +947,27 @@ export default function TaskProofsPanel({
               >
                 <ArrowLeftRight size={12} /> Swap focus
               </button>
+              {(() => {
+                const pair = pairs[lightbox.pairIndex]
+                const focused =
+                  lightbox.focus === "before" ? pair?.before : pair?.after
+                if (!focused) return null
+                return (
+                  <button
+                    type="button"
+                    disabled={deletingPhotoId === focused.id}
+                    onClick={() => void deletePhoto(focused)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-400/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-bold text-red-200 hover:bg-red-500/25 disabled:opacity-50"
+                  >
+                    {deletingPhotoId === focused.id ? (
+                      <OpsSpinner className="border-white/30 border-t-red-200" />
+                    ) : (
+                      <Trash2 size={12} />
+                    )}
+                    Delete {lightbox.focus}
+                  </button>
+                )
+              })()}
               <button
                 type="button"
                 onClick={() => setLightbox(null)}

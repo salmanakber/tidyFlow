@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
-import { getCustomerToken } from "@/lib/customer-account"
+import { getAccountAccessToken } from "@/lib/customer-account"
 import {
   ACCOUNT_CURRENCIES,
   ACCOUNT_TIMEZONES,
@@ -16,6 +16,19 @@ import {
 } from "@/components/account/accountUi"
 
 type Country = { code: string; label: string }
+
+const UI_LANGUAGE_KEY = "tidyflow_ui_language"
+
+const LANGUAGE_OPTIONS = [
+  { value: "en", label: "English" },
+  { value: "ar", label: "Arabic" },
+  { value: "fr", label: "French" },
+  { value: "es", label: "Spanish" },
+  { value: "de", label: "German" },
+  { value: "pt", label: "Portuguese" },
+  { value: "nl", label: "Dutch" },
+  { value: "sv", label: "Swedish" },
+] as const
 
 export default function AccountSetupModal({
   open,
@@ -31,6 +44,7 @@ export default function AccountSetupModal({
   const [error, setError] = useState("")
   const [countries, setCountries] = useState<Country[]>([])
   const [userEmail, setUserEmail] = useState("")
+  const [uiLanguage, setUiLanguage] = useState("en")
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -47,7 +61,10 @@ export default function AccountSetupModal({
     timezone: "UTC",
   })
 
-  const authHeaders = () => ({ Authorization: `Bearer ${getCustomerToken()}` })
+  const authHeaders = () => {
+    const token = getAccountAccessToken()
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  }
   const set = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }))
 
   useEffect(() => {
@@ -57,6 +74,8 @@ export default function AccountSetupModal({
       setLoading(true)
       setError("")
       try {
+        const storedLang = localStorage.getItem(UI_LANGUAGE_KEY)
+        if (storedLang) setUiLanguage(storedLang)
         const [meRes, profileRes, configRes, invoiceRes] = await Promise.all([
           axios.get("/api/auth/me", { headers: authHeaders() }),
           axios.get("/api/company/profile", { headers: authHeaders() }).catch(() => null),
@@ -281,6 +300,28 @@ export default function AccountSetupModal({
             />
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
+              <div>
+                <label style={accountLabel}>App language</label>
+                <select
+                  value={uiLanguage}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setUiLanguage(v)
+                    try {
+                      localStorage.setItem(UI_LANGUAGE_KEY, v)
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  style={accountInput}
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label style={accountLabel}>Country *</label>
                 <select

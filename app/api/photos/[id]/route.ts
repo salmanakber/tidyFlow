@@ -1,25 +1,43 @@
 import { type NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAuth } from "@/lib/rbac"
+import { deleteFromCloudinary, extractPublicIdFromUrl } from "@/lib/cloudinary"
 
 // DELETE /api/photos/[id]
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   const auth = requireAuth(request)
   if (!auth) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 })
 
   try {
     const { id } = await params
+    const photoId = Number(id)
+    if (!Number.isFinite(photoId)) {
+      return NextResponse.json({ success: false, message: "Invalid photo ID" }, { status: 400 })
+    }
 
     const photo = await prisma.photo.findUnique({
-      where: { id: Number(id) },
+      where: { id: photoId },
     })
 
     if (!photo) {
       return NextResponse.json({ success: false, message: "Photo not found" }, { status: 404 })
     }
 
+    // Best-effort Cloudinary cleanup
+    const publicId = extractPublicIdFromUrl(photo.url)
+    if (publicId) {
+      try {
+        await deleteFromCloudinary(publicId)
+      } catch (err) {
+        console.warn("Cloudinary photo delete skipped:", err)
+      }
+    }
+
     await prisma.photo.delete({
-      where: { id: Number(id) },
+      where: { id: photoId },
     })
 
     return NextResponse.json({ success: true, message: "Photo deleted successfully" })
@@ -30,7 +48,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 }
 
 // PATCH /api/photos/[id] - Update photo caption
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   const auth = requireAuth(request)
   if (!auth) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 })
 

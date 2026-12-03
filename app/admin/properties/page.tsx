@@ -31,7 +31,11 @@ import {
   Home,
   Building,
   Users,
+  Pencil,
 } from "lucide-react"
+import AddressAutocomplete from "@/components/ops/AddressAutocomplete"
+import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
+import { InlineTextSave } from "@/components/ops/InlineTableEditors"
 
 const PAGE_SIZE = 10
 
@@ -62,6 +66,9 @@ const emptyForm = {
   name: "",
   address: "",
   city: "",
+  postcode: "",
+  latitude: null as number | null,
+  longitude: null as number | null,
   bedrooms: "1",
   bathrooms: "1",
   status: "active",
@@ -87,6 +94,7 @@ function Content() {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [inspectId, setInspectId] = useState<number | null>(null)
   const modalRef = useRef<HTMLDivElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
 
@@ -165,6 +173,9 @@ function Content() {
         name: form.name.trim(),
         clientName: form.name.trim() || undefined,
         address: form.address.trim(),
+        postcode: form.postcode.trim() || undefined,
+        latitude: form.latitude ?? undefined,
+        longitude: form.longitude ?? undefined,
         city: form.city.trim() || undefined,
         bedrooms: parseInt(form.bedrooms, 10) || 0,
         bathrooms: parseInt(form.bathrooms, 10) || 0,
@@ -358,13 +369,33 @@ function Content() {
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Address <span className="text-red-500">*</span>
                     </span>
-                    <input
+                    <AddressAutocomplete
                       required
-                      type="text"
-                      placeholder="Street address"
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
                       value={form.address}
-                      onChange={(e) => setForm({ ...form, address: e.target.value })}
+                      onChange={(v) => setForm({ ...form, address: v })}
+                      onResolved={(d) =>
+                        setForm((f) => ({
+                          ...f,
+                          address: d.formattedAddress || f.address,
+                          postcode: d.postcode || f.postcode,
+                          latitude: d.latitude,
+                          longitude: d.longitude,
+                        }))
+                      }
+                      placeholder="Street address"
+                    />
+                  </label>
+
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Postcode
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="Postcode"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      value={form.postcode}
+                      onChange={(e) => setForm({ ...form, postcode: e.target.value })}
                     />
                   </label>
 
@@ -445,6 +476,16 @@ function Content() {
         </div>
       )}
 
+      <PropertyInspectorDrawer
+        propertyId={inspectId}
+        open={inspectId != null}
+        onClose={() => setInspectId(null)}
+        onSaved={async () => {
+          setToast("Property saved")
+          await load()
+        }}
+      />
+
       <OpsTableShell
         title="Property list"
         badge={
@@ -487,9 +528,26 @@ function Content() {
                 {pageSlice.map((p) => {
                   const st = propStatus(p)
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-navy-900/50">
+                    <tr
+                      key={p.id}
+                      className="cursor-pointer hover:bg-amber-50/40 dark:hover:bg-navy-900/50"
+                      onClick={() => setInspectId(p.id)}
+                    >
                       <td className={`${opsTd} font-bold text-navy-900 dark:text-white`}>
-                        {propName(p)}
+                        <InlineTextSave
+                          value={propName(p) === "—" ? "" : String(propName(p))}
+                          placeholder="Property name"
+                          onSave={async (next) => {
+                            if (!next.trim()) return
+                            const res = await adminPatch(`/api/properties/${p.id}`, {
+                              clientName: next.trim(),
+                            })
+                            if (res.data?.success) {
+                              setToast("Name updated")
+                              await load()
+                            } else setError(res.data?.message || "Failed")
+                          }}
+                        />
                       </td>
                       <td className={`${opsTd} font-mono text-[10px] uppercase text-slate-500`}>
                         {p.propertyType || "—"}
@@ -502,7 +560,14 @@ function Content() {
                         <OpsBadge status={st} />
                       </td>
                       <td className={`${opsTd} text-right`}>
-                        <div className="inline-flex gap-1">
+                        <div className="inline-flex gap-1" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setInspectId(p.id)}
+                            className="rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-navy-700 hover:bg-navy-50 dark:text-amber-400 dark:hover:bg-navy-800"
+                          >
+                            <Pencil size={12} className="inline" /> Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => toggleStatus(p)}

@@ -2,6 +2,66 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAuth, resolveCompanyIdAsync, isManagerPlusRole } from "@/lib/rbac"
 
+const DONE_STATUSES = ["APPROVED", "COMPLETED"] as const
+
+async function completedJobsForClients(companyId: number, clientIds: number[]) {
+  if (!clientIds.length) return new Map<number, number>()
+
+  const links = await prisma.property.findMany({
+    where: { companyId, clientId: { in: clientIds } },
+    select: { id: true, clientId: true },
+  })
+
+  const propertyToClient = new Map<number, number>()
+  for (const p of links) {
+    if (p.clientId != null) propertyToClient.set(p.id, p.clientId)
+  }
+
+  const fromTasks = new Map<number, number>()
+  const propertyIds = [...propertyToClient.keys()]
+  if (propertyIds.length > 0) {
+    const approvedByProperty = await prisma.task.groupBy({
+      by: ["propertyId"],
+      where: {
+        companyId,
+        propertyId: { in: propertyIds },
+        status: { in: [...DONE_STATUSES] },
+      },
+      _count: { _all: true },
+    })
+
+    for (const row of approvedByProperty) {
+      const clientId = propertyToClient.get(row.propertyId)
+      if (!clientId) continue
+      fromTasks.set(clientId, (fromTasks.get(clientId) || 0) + row._count._all)
+    }
+  }
+
+  const convertedByClient = await prisma.bookingRequest.groupBy({
+    by: ["clientId"],
+    where: {
+      companyId,
+      clientId: { in: clientIds },
+      status: "converted",
+    },
+    _count: { _all: true },
+  })
+
+  const convertedMap = new Map<number, number>()
+  for (const row of convertedByClient) {
+    if (row.clientId != null) convertedMap.set(row.clientId, row._count._all)
+  }
+
+  const result = new Map<number, number>()
+  for (const id of clientIds) {
+    const taskCount = fromTasks.get(id) || 0
+    const propCount = links.filter((p) => p.clientId === id).length
+    const converted = convertedMap.get(id) || 0
+    result.set(id, propCount > 0 ? taskCount : taskCount || converted)
+  }
+  return result
+}
+
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request)
   if (!auth) {
@@ -52,6 +112,9 @@ export async function GET(request: NextRequest) {
         })
       : []
 
+    const completedJobs =
+      (await completedJobsForClients(companyId, [client.id])).get(client.id) ?? 0
+
     const invoices = await prisma.clientInvoice.findMany({
       where: {
         companyId,
@@ -69,7 +132,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: { ...client, tasks, invoices },
+      data: { ...client, tasks, invoices, completedJobs },
     })
   }
 
@@ -125,10 +188,20 @@ export async function GET(request: NextRequest) {
     ).size
   }
 
+  const completedMap = await completedJobsForClients(
+    companyId,
+    clients.map((c) => c.id)
+  )
+
+  const clientsWithJobs = clients.map((c) => ({
+    ...c,
+    completedJobs: completedMap.get(c.id) ?? 0,
+  }))
+
   return NextResponse.json({
     success: true,
     data: {
-      clients,
+      clients: clientsWithJobs,
       summary: {
         totalClients: total,
         pendingBookings,

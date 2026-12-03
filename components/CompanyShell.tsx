@@ -50,6 +50,7 @@ import {
 } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { CurrencyProvider } from "@/contexts/CurrencyContext"
+import CompanySetupHost from "@/components/account/CompanySetupHost"
 import WorkspaceAppFooter from "@/components/WorkspaceAppFooter"
 import { OpsStatusLegend } from "@/components/ops/OpsChrome"
 import HeaderNotifications from "@/components/ops/HeaderNotifications"
@@ -569,6 +570,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
   return (
     <CurrencyProvider>
+    <CompanySetupHost user={user} />
     <div className="flex h-screen overflow-hidden bg-control-canvas font-sans text-slate-800 antialiased dark:bg-control-darkCanvas dark:text-slate-100">
       {sidebarOpen && (
         <div

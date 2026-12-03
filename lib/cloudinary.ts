@@ -11,6 +11,29 @@ export function getCloudinarySignature(paramsToSign: Record<string, any>) {
   return cloudinary.utils.api_sign_request(paramsToSign, process.env.CLOUDINARY_API_SECRET);
 }
 
+/** Extract Cloudinary public_id from a delivery URL (best-effort). */
+export function extractPublicIdFromUrl(
+  url: string,
+  options?: { keepExtension?: boolean }
+): string | null {
+  if (!url) return null
+  try {
+    const match = url.match(/\/(?:image|raw|video)\/upload\/(?:v\d+\/)?(.+)$/)
+    if (!match?.[1]) return null
+    let path = decodeURIComponent(match[1])
+    // Drop transformation prefixes (e.g. f_jpg,q_auto/…)
+    const parts = path.split("/")
+    const start = parts.findIndex((p) => !/[,_=]/.test(p) || p.includes("mayaops") || p.startsWith("task-"))
+    if (start > 0) path = parts.slice(start).join("/")
+    if (!options?.keepExtension) {
+      path = path.replace(/\.[a-zA-Z0-9]+$/, "")
+    }
+    return path
+  } catch {
+    return null
+  }
+}
+
 export interface CloudinaryUploadResult {
   success: boolean;
   url?: string;
@@ -549,15 +572,27 @@ export async function uploadBookingLogoToCloudinary(
 /**
  * Delete a file from Cloudinary by public ID
  */
-export async function deleteFromCloudinary(publicId: string): Promise<boolean> {
+export async function deleteFromCloudinary(
+  publicId: string,
+  resourceType: 'image' | 'raw' | 'video' | 'auto' = 'image'
+): Promise<boolean> {
   try {
     if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
       console.error('Cloudinary credentials are not configured');
       return false;
     }
 
-    const result = await cloudinary.uploader.destroy(publicId);
-    return result.result === 'ok';
+    const result = await cloudinary.uploader.destroy(publicId, {
+      resource_type: resourceType,
+    });
+    if (result.result === 'ok' || result.result === 'not found') return true;
+
+    // Retry as raw (PDFs) when image destroy misses
+    if (resourceType === 'image') {
+      const raw = await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
+      return raw.result === 'ok' || raw.result === 'not found';
+    }
+    return false;
   } catch (error) {
     console.error('Cloudinary delete error:', error);
     return false;

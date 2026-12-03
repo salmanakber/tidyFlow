@@ -27,6 +27,11 @@ import {
   OpsField,
   opsFieldCls,
 } from "@/components/ops/OpsForm"
+import { InlineTextSave } from "@/components/ops/InlineTableEditors"
+import {
+  completedJobsCount,
+  loyaltyFromCompleted,
+} from "@/lib/client-loyalty"
 import {
   Check,
   ExternalLink,
@@ -48,6 +53,7 @@ type ClientRow = {
   isActive?: boolean
   updatedAt?: string
   _count?: { properties?: number; bookingRequests?: number }
+  completedJobs?: number
 }
 
 type Summary = {
@@ -119,6 +125,13 @@ function Content() {
     phone: "",
     notes: "",
   })
+  const [contactForm, setContactForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    notes: "",
+  })
+  const [contactSaving, setContactSaving] = useState(false)
 
   const openPlannedTask = (taskId: number) => {
     router.push(`${wsHref("jobs")}?task=${taskId}`)
@@ -185,6 +198,16 @@ function Content() {
     if (tab === "bookings") loadBookings()
   }, [tab, loadBookings])
 
+  useEffect(() => {
+    if (!detail) return
+    setContactForm({
+      name: detail.name || "",
+      email: detail.email || "",
+      phone: detail.phone || "",
+      notes: detail.notes || "",
+    })
+  }, [detail])
+
   const openDetail = async (id: number) => {
     setSelectedId(id)
     setDetailLoading(true)
@@ -249,6 +272,34 @@ function Content() {
       setError(e.response?.data?.message || "Action failed")
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const patchClientField = async (
+    id: number,
+    patch: Partial<{ name: string; email: string; phone: string; notes: string }>
+  ) => {
+    const res = await adminPatch("/api/clients", { id, ...patch })
+    if (!res.data?.success) throw new Error(res.data?.message || "Update failed")
+    await loadClients()
+    if (selectedId === id) await openDetail(id)
+  }
+
+  const saveContact = async () => {
+    if (!selectedId) return
+    try {
+      setContactSaving(true)
+      await patchClientField(selectedId, {
+        name: contactForm.name.trim(),
+        email: contactForm.email.trim(),
+        phone: contactForm.phone.trim(),
+        notes: contactForm.notes.trim(),
+      })
+      setToast("Client updated")
+    } catch (e: any) {
+      setError(e.message || "Could not save client")
+    } finally {
+      setContactSaving(false)
     }
   }
 
@@ -346,7 +397,7 @@ function Content() {
               <table className="w-full text-left">
                 <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                   <tr>
-                    <th className={opsTh}>Name</th>
+                    <th className={opsTh}>Name / loyalty</th>
                     <th className={opsTh}>Contact</th>
                     <th className={opsTh}>Properties</th>
                     <th className={opsTh}>Bookings</th>
@@ -355,21 +406,53 @@ function Content() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
-                  {filteredClients.map((c) => (
+                  {filteredClients.map((c) => {
+                    const jobs = c.completedJobs ?? 0
+                    return (
                     <tr
                       key={c.id}
                       className="cursor-pointer hover:bg-amber-50/40 dark:hover:bg-navy-900/40"
                       onClick={() => openDetail(c.id)}
                     >
                       <td className={`${opsTd} font-bold text-navy-900 dark:text-white`}>
-                        <span className="inline-flex items-center gap-2">
-                          <Users size={14} className="text-amber-600" />
-                          {c.name}
+                        <span className="flex flex-wrap items-center gap-2">
+                          <Users size={14} className="shrink-0 text-amber-600" />
+                          <InlineTextSave
+                            value={c.name}
+                            onSave={async (next) => {
+                              await patchClientField(c.id, { name: next })
+                              setToast("Name updated")
+                            }}
+                          />
+                          <LoyaltyChip count={jobs} />
                         </span>
                       </td>
                       <td className={`${opsTd} text-sm`}>
-                        <div>{c.email || "—"}</div>
-                        <div className="text-xs text-slate-400">{c.phone || ""}</div>
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <InlineTextSave
+                            value={c.email || ""}
+                            placeholder="Email"
+                            onSave={async (next) => {
+                              await patchClientField(c.id, { email: next })
+                              setToast("Email updated")
+                            }}
+                          />
+                        </div>
+                        <div
+                          className="mt-1 text-xs text-slate-400"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <InlineTextSave
+                            value={c.phone || ""}
+                            placeholder="Phone"
+                            onSave={async (next) => {
+                              await patchClientField(c.id, { phone: next })
+                              setToast("Phone updated")
+                            }}
+                          />
+                        </div>
                       </td>
                       <td className={`${opsTd} font-mono text-xs`}>
                         {c._count?.properties ?? 0}
@@ -386,7 +469,7 @@ function Content() {
                         {formatDate(c.updatedAt)}
                       </td>
                     </tr>
-                  ))}
+                  )})}
                 </tbody>
               </table>
             )}
@@ -555,7 +638,20 @@ function Content() {
         subtitle={detail?.email || detail?.phone || undefined}
         wide
         footer={
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            {detail && !detailLoading ? (
+              <OpsPrimaryButton
+                disabled={contactSaving}
+                onClick={saveContact}
+              >
+                {contactSaving ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Check size={14} />
+                )}
+                Save contact
+              </OpsPrimaryButton>
+            ) : null}
             <OpsSecondaryButton
               onClick={() => {
                 setSelectedId(null)
@@ -573,19 +669,85 @@ function Content() {
           <OpsEmpty message="Client not found" />
         ) : (
           <div className="space-y-6">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-3 dark:border-navy-800 dark:bg-navy-950/50">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Phone</p>
-                <p className="mt-1 text-sm font-semibold">{detail.phone || "—"}</p>
-              </div>
-              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-3 dark:border-navy-800 dark:bg-navy-950/50">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Source</p>
-                <p className="mt-1 text-sm font-semibold">{detail.source || "—"}</p>
-              </div>
-            </div>
-            {detail.notes ? (
-              <p className="text-sm text-slate-600 dark:text-slate-300">{detail.notes}</p>
-            ) : null}
+            {(() => {
+              const completed =
+                detail.completedJobs ?? completedJobsCount(detail.tasks)
+              const loyalty = loyaltyFromCompleted(completed)
+              const initial = (detail.name || "?").trim()[0]?.toUpperCase() || "?"
+              const jobCount = detail.tasks?.length ?? 0
+              return (
+                <>
+                  <div className="overflow-hidden rounded-xl border border-amber-900/20 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-950 p-5 text-white">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500/20 text-xl font-black text-amber-300 ring-2 ring-amber-500/30">
+                        {initial}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span
+                          className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${loyalty.chipClass}`}
+                        >
+                          {loyalty.label}
+                        </span>
+                        <h3 className="mt-2 truncate text-lg font-extrabold">{detail.name}</h3>
+                        <p className="mt-0.5 text-xs text-slate-300">
+                          {[detail.email, detail.phone].filter(Boolean).join(" · ") || "No contact on file"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <HeroKpi label="Properties" value={detail._count?.properties ?? detail.properties?.length ?? 0} />
+                      <HeroKpi label="Jobs" value={jobCount} />
+                      <HeroKpi label="Completed" value={completed} />
+                      <HeroKpi
+                        label="Bookings"
+                        value={detail._count?.bookingRequests ?? detail.bookingRequests?.length ?? 0}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 rounded-xl border border-slate-100 bg-slate-50/50 p-4 dark:border-navy-800 dark:bg-navy-950/40">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Contact details
+                    </p>
+                    <OpsField label="Name" required>
+                      <input
+                        className={opsFieldCls}
+                        value={contactForm.name}
+                        onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                      />
+                    </OpsField>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <OpsField label="Email">
+                        <input
+                          type="email"
+                          className={opsFieldCls}
+                          value={contactForm.email}
+                          onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                        />
+                      </OpsField>
+                      <OpsField label="Phone">
+                        <input
+                          className={opsFieldCls}
+                          value={contactForm.phone}
+                          onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                        />
+                      </OpsField>
+                    </div>
+                    <OpsField label="Notes">
+                      <textarea
+                        rows={3}
+                        className={opsFieldCls}
+                        value={contactForm.notes}
+                        onChange={(e) => setContactForm({ ...contactForm, notes: e.target.value })}
+                      />
+                    </OpsField>
+                    <p className="text-xs text-slate-400">
+                      Source · <span className="font-semibold text-slate-600 dark:text-slate-300">{detail.source || "—"}</span>
+                    </p>
+                  </div>
+                </>
+              )
+            })()}
 
             <DetailBlock title="Properties" count={detail.properties?.length}>
               {(detail.properties || []).length === 0 ? (
@@ -710,6 +872,26 @@ function Content() {
           </div>
         )}
       </OpsDrawer>
+    </div>
+  )
+}
+
+function LoyaltyChip({ count }: { count: number }) {
+  const loyalty = loyaltyFromCompleted(count)
+  return (
+    <span
+      className={`rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${loyalty.chipClass}`}
+    >
+      {loyalty.label}
+    </span>
+  )
+}
+
+function HeroKpi({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="rounded-lg bg-white/10 px-3 py-2 ring-1 ring-white/10">
+      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className="mt-0.5 font-mono text-lg font-extrabold text-amber-300">{value}</p>
     </div>
   )
 }

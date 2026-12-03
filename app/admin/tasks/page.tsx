@@ -36,8 +36,15 @@ import {
   Clock,
   User as UserIcon,
   Filter,
+  CheckCircle2,
+  Pencil,
 } from "lucide-react"
 import { OpsLoader } from "@/components/ops/OpsLoader"
+import {
+  InlineStatusSelect,
+  InlineScheduleInput,
+  InlineAssigneeSelect,
+} from "@/components/ops/InlineTableEditors"
 
 const BOARD_COLUMNS = ["PLANNED", "ASSIGNED", "IN_PROGRESS", "SUBMITTED", "APPROVED"]
 const PAGE_SIZE = 20
@@ -219,19 +226,86 @@ function TasksContent() {
     setDrawerOpen(true)
   }
 
+  const authHeaders = () => {
+    const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+    return { Authorization: `Bearer ${token}` }
+  }
+
+  const patchTask = async (taskId: number, body: Record<string, unknown>) => {
+    const res = await axios.patch(`/api/tasks/${taskId}`, body, { headers: authHeaders() })
+    if (!res.data?.success) throw new Error(res.data?.message || "Update failed")
+    const updated = res.data?.data?.task || res.data?.data
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t
+        if (updated && typeof updated === "object") return { ...t, ...updated }
+        return { ...t, ...body } as JobTask
+      })
+    )
+    // Keep assignee object in sync when only id is returned
+    if ("assignedUserId" in body) {
+      const id = body.assignedUserId as number | null
+      const cleaner = id != null ? cleaners.find((c) => c.id === id) : null
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                assignedUserId: id ?? undefined,
+                assignedUser: cleaner
+                  ? {
+                      id: cleaner.id,
+                      firstName: cleaner.firstName,
+                      lastName: cleaner.lastName,
+                      email: cleaner.email,
+                    }
+                  : null,
+                status:
+                  id && (t.status === "PLANNED" || t.status === "DRAFT")
+                    ? "ASSIGNED"
+                    : t.status,
+              }
+            : t
+        )
+      )
+    }
+    setToast("Job updated")
+  }
+
   const handleDelete = async (taskId: number) => {
     if (!confirm("Delete this job?")) return
     try {
-      const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
-      await axios.delete(`/api/tasks/${taskId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
+      await axios.delete(`/api/tasks/${taskId}`, { headers: authHeaders() })
       setTasks((prev) => prev.filter((t) => t.id !== taskId))
       setToast("Job deleted")
     } catch {
       setError("Failed to delete job")
     }
   }
+
+  const markApproved = async (task: JobTask) => {
+    try {
+      await patchTask(task.id, { status: "APPROVED" })
+    } catch (e: any) {
+      setError(e.message || "Could not update status")
+    }
+  }
+
+  const scheduleTomorrow = async (task: JobTask) => {
+    const base = task.scheduledDate ? new Date(task.scheduledDate) : new Date()
+    base.setDate(base.getDate() + 1)
+    try {
+      await patchTask(task.id, { scheduledDate: base.toISOString() })
+    } catch (e: any) {
+      setError(e.message || "Could not reschedule")
+    }
+  }
+
+  const cleanerOptions = cleaners.map((c) => ({
+    value: String(c.id),
+    label:
+      [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || `Cleaner #${c.id}`,
+  }))
 
   return (
     <>
@@ -379,10 +453,19 @@ function TasksContent() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
-                            <Calendar size={12} className="text-slate-400" />
+                          <InlineScheduleInput
+                            value={task.scheduledDate}
+                            onSave={async (iso) => {
+                              try {
+                                await patchTask(task.id, { scheduledDate: iso })
+                              } catch (e: any) {
+                                setError(e.message || "Could not update schedule")
+                              }
+                            }}
+                          />
+                          <p className="mt-0.5 pl-1 text-[10px] text-slate-400">
                             {formatSmartDate(task.scheduledDate)}
-                          </div>
+                          </p>
                           {task.isRecurring && (
                             <span className="mt-1 inline-flex items-center gap-1 rounded border border-blue-100 bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
                               <Repeat size={10} /> {task.recurringPattern || "recurring"}
@@ -390,34 +473,79 @@ function TasksContent() {
                           )}
                         </td>
                         <td className="px-5 py-3.5">
-                          {assigneeName(task) ? (
-                            <div className="flex items-center gap-2">
-                              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white bg-navy-100 text-[10px] font-bold text-navy-800 shadow-sm dark:bg-navy-800 dark:text-amber-400">
-                                {task.assignedUser?.firstName?.[0] || "C"}
-                              </div>
-                              <span className="text-sm font-medium">{assigneeName(task)}</span>
-                            </div>
-                          ) : (
-                            <span className="rounded bg-slate-50 px-2 py-1 text-[11px] italic text-slate-400">
-                              Unassigned
-                            </span>
-                          )}
+                          <InlineAssigneeSelect
+                            value={
+                              task.assignedUser?.id != null
+                                ? String(task.assignedUser.id)
+                                : ""
+                            }
+                            options={cleanerOptions}
+                            onSave={async (userId) => {
+                              try {
+                                const assignedUserId = userId ? parseInt(userId, 10) : null
+                                await patchTask(task.id, {
+                                  assignedUserId,
+                                  ...(assignedUserId &&
+                                  (task.status === "PLANNED" || task.status === "DRAFT")
+                                    ? { status: "ASSIGNED" }
+                                    : {}),
+                                })
+                              } catch (e: any) {
+                                setError(e.message || "Could not update assignee")
+                              }
+                            }}
+                          />
                         </td>
                         <td className="px-5 py-3.5">
-                          <JobStatusBadge status={task.status} />
+                          <InlineStatusSelect
+                            value={task.status}
+                            onSave={async (status) => {
+                              try {
+                                await patchTask(task.id, { status })
+                              } catch (e: any) {
+                                setError(e.message || "Could not update status")
+                              }
+                            }}
+                          />
                         </td>
                         <td
                           className="px-5 py-3.5 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(task.id)}
-                            className="rounded-lg p-2 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
-                            title="Delete"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          <div className="inline-flex items-center gap-0.5 opacity-70 transition group-hover:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(task)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-navy-900 dark:hover:bg-navy-800"
+                              title="Open details"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void markApproved(task)}
+                              className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                              title="Mark approved"
+                            >
+                              <CheckCircle2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void scheduleTomorrow(task)}
+                              className="rounded-lg p-1.5 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                              title="Push +1 day"
+                            >
+                              <Calendar size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(task.id)}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              title="Delete"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

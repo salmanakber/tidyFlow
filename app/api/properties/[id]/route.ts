@@ -61,7 +61,45 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
   }
 
-  return NextResponse.json({ success: true, data: { property } });
+  const statusGroups = await prisma.task.groupBy({
+    by: ['status'],
+    where: { propertyId: id, status: { not: 'ARCHIVED' } },
+    _count: { _all: true },
+  });
+
+  const byStatus: Record<string, number> = {};
+  for (const row of statusGroups) {
+    byStatus[row.status] = row._count._all;
+  }
+
+  const totalTasks = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+  const completedTasks = (byStatus.APPROVED || 0) + (byStatus.COMPLETED || 0);
+  const inProgressTasks =
+    (byStatus.IN_PROGRESS || 0) +
+    (byStatus.SUBMITTED || 0) +
+    (byStatus.QA_REVIEW || 0) +
+    (byStatus.ASSIGNED || 0);
+
+  const now = new Date();
+  const upcomingAssigned = await prisma.task.count({
+    where: {
+      propertyId: id,
+      status: 'ASSIGNED',
+      scheduledDate: { gte: now },
+    },
+  });
+  const upcomingTasks =
+    (byStatus.PLANNED || 0) + (byStatus.DRAFT || 0) + upcomingAssigned;
+
+  const report = {
+    totalTasks,
+    completedTasks,
+    inProgressTasks,
+    upcomingTasks,
+    byStatus,
+  };
+
+  return NextResponse.json({ success: true, data: { property, report } });
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {

@@ -1,26 +1,29 @@
-import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
-import { requireAuth, requireCompanyScope } from '@/lib/rbac';
-import { UserRole } from '@prisma/client';
+import { NextRequest, NextResponse } from "next/server"
+import prisma from "@/lib/prisma"
+import { requireAuth, resolveAuthenticatedUser } from "@/lib/rbac"
+import { UserRole } from "@prisma/client"
+import { deleteFromCloudinary, extractPublicIdFromUrl } from "@/lib/cloudinary"
 
-// DELETE /api/pdf/[id] - Delete a PDF record
+// DELETE /api/pdf/[id] - Delete a PDF record (+ Cloudinary asset when possible)
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = requireAuth(request);
-  if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+  const auth = requireAuth(request)
+  if (!auth) return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 })
 
-  const { tokenUser } = auth;
-  const role = tokenUser.role as UserRole;
+  const { tokenUser } = auth
 
   try {
-    const id = parseInt(params.id);
+    const { id: rawId } = await params
+    const id = parseInt(rawId, 10)
     if (isNaN(id)) {
-      return NextResponse.json({ success: false, message: 'Invalid PDF ID' }, { status: 400 });
+      return NextResponse.json({ success: false, message: "Invalid PDF ID" }, { status: 400 })
     }
 
-    // Fetch PDF record with task info for authorization
+    const actor = await resolveAuthenticatedUser(tokenUser)
+    const role = (actor?.role || tokenUser.role) as UserRole
+
     const pdfRecord = await prisma.pDFRecord.findUnique({
       where: { id },
       include: {
@@ -35,39 +38,50 @@ export async function DELETE(
           },
         },
       },
-    });
+    })
 
     if (!pdfRecord) {
-      return NextResponse.json({ success: false, message: 'PDF record not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: "PDF record not found" }, { status: 404 })
     }
 
-    // Authorization: Check if user has access to this task's PDF
-    const isOwnTask = pdfRecord.task.assignedUserId === tokenUser.userId;
-    const isCompanyTask = pdfRecord.task.companyId === tokenUser.companyId;
+    const userId = actor?.id ?? tokenUser.userId
+    const companyId = actor?.companyId ?? tokenUser.companyId
+    const isOwnTask = pdfRecord.task.assignedUserId === userId
+    const isCompanyTask = companyId != null && pdfRecord.task.companyId === companyId
     const isAssignedCleaner = pdfRecord.task.taskAssignments?.some(
-      (ta: any) => ta.userId === tokenUser.userId
-    );
+      (ta: { userId: number }) => ta.userId === userId
+    )
     const isAuthorized =
       isOwnTask ||
       isCompanyTask ||
       isAssignedCleaner ||
-      ['OWNER', 'MANAGER', 'COMPANY_ADMIN', 'DEVELOPER', 'SUPER_ADMIN'].includes(role);
+      ["OWNER", "MANAGER", "COMPANY_ADMIN", "DEVELOPER", "SUPER_ADMIN"].includes(role)
 
     if (!isAuthorized) {
-      return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 })
     }
 
-    // Delete the PDF record
+    const publicId =
+      extractPublicIdFromUrl(pdfRecord.url, { keepExtension: true }) ||
+      extractPublicIdFromUrl(pdfRecord.url)
+    if (publicId) {
+      try {
+        await deleteFromCloudinary(publicId, "raw")
+      } catch (err) {
+        console.warn("Cloudinary PDF delete skipped:", err)
+      }
+    }
+
     await prisma.pDFRecord.delete({
       where: { id },
-    });
+    })
 
-    return NextResponse.json({ success: true, message: 'PDF deleted successfully' });
+    return NextResponse.json({ success: true, message: "PDF deleted successfully" })
   } catch (error: any) {
-    console.error('PDF DELETE error:', error);
+    console.error("PDF DELETE error:", error)
     return NextResponse.json(
-      { success: false, message: error.message || 'Failed to delete PDF' },
+      { success: false, message: error.message || "Failed to delete PDF" },
       { status: 500 }
-    );
+    )
   }
 }
