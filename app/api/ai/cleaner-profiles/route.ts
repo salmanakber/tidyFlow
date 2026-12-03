@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import { recalculateCleanerProfile } from '@/lib/ai';
+import { logAIUsage, requireAIFeature, requireActiveSubscription } from '@/lib/subscription';
 
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
@@ -12,6 +13,11 @@ export async function GET(request: NextRequest) {
   const companyId = requireCompanyScope(auth.tokenUser);
   if (!companyId) {
     return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
+  }
+
+  const sub = await requireActiveSubscription(auth.tokenUser);
+  if (!sub.allowed) {
+    return NextResponse.json({ success: false, message: sub.message }, { status: 403 });
   }
 
   const userId = request.nextUrl.searchParams.get('userId');
@@ -49,11 +55,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
   }
 
+  const aiCheck = await requireAIFeature(companyId, 'assignment');
+  if (!aiCheck.allowed) {
+    return NextResponse.json({ success: false, message: aiCheck.message }, { status: 403 });
+  }
+
   const body = await request.json();
   const { userId } = body;
 
   if (userId) {
     const profile = await recalculateCleanerProfile(Number(userId), companyId);
+    await logAIUsage(companyId, 'cleaner_profile');
     return NextResponse.json({ success: true, data: profile });
   }
 
@@ -65,6 +77,7 @@ export async function POST(request: NextRequest) {
   for (const c of cleaners) {
     await recalculateCleanerProfile(c.id, companyId);
   }
+  await logAIUsage(companyId, 'cleaner_profile');
 
   return NextResponse.json({ success: true, data: { recalculated: cleaners.length } });
 }

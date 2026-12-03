@@ -56,6 +56,7 @@ import { OpsStatusLegend } from "@/components/ops/OpsChrome"
 import HeaderNotifications from "@/components/ops/HeaderNotifications"
 import HeaderChatBadge from "@/components/ops/HeaderChatBadge"
 import SubscriptionLock from "@/components/ops/SubscriptionLock"
+import PlanLimitBanner from "@/components/ops/PlanLimitBanner"
 import OpsCriticalBanner from "@/components/ops/OpsCriticalBanner"
 import OpsOnboardingCard from "@/components/ops/OpsOnboardingCard"
 import { OpsLoader } from "@/components/ops/OpsLoader"
@@ -97,6 +98,7 @@ const GROUPS = [
 const OWNER_NAV: NavItem[] = [
   // Navigate
   { name: "Home", page: "dashboard", icon: LayoutDashboard, group: "navigate" },
+  { name: "Bookings", page: "bookings", icon: CalendarHeart, group: "navigate" },
   { name: "Tasks", page: "jobs", icon: ClipboardList, group: "navigate" },
   { name: "Chat", page: "chat", icon: MessageCircle, group: "navigate" },
   { name: "Live monitor", page: "monitor", icon: Crosshair, group: "navigate" },
@@ -883,6 +885,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
           <div className="mx-auto max-w-[1600px] space-y-4 sm:space-y-6">
             <SubscriptionLock>
               <OpsCriticalBanner />
+              <PlanLimitBanner />
               <OpsOnboardingCard />
               <OpsStatusLegend compact />
               {children}

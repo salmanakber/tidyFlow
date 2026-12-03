@@ -225,6 +225,39 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       select: { email: true, firstName: true, lastName: true, role: true, companyId: true, isActive: true },
     });
 
+    // Plan seat limits when reactivating or moving into cleaner/manager seats
+    if (userBeforeUpdate) {
+      const { checkPlanLimit } = await import('@/lib/subscription');
+      const targetCompanyId =
+        data.companyId !== undefined ? data.companyId : userBeforeUpdate.companyId;
+      const nextActive =
+        data.isActive !== undefined ? !!data.isActive : !!userBeforeUpdate.isActive;
+      const nextRole = (data.role !== undefined ? data.role : userBeforeUpdate.role) as UserRole;
+      const wasCountedCleaner =
+        !!userBeforeUpdate.isActive && userBeforeUpdate.role === UserRole.CLEANER;
+      const wasCountedManager =
+        !!userBeforeUpdate.isActive &&
+        (userBeforeUpdate.role === UserRole.MANAGER ||
+          userBeforeUpdate.role === UserRole.COMPANY_ADMIN);
+      const willCountCleaner = nextActive && nextRole === UserRole.CLEANER;
+      const willCountManager =
+        nextActive &&
+        (nextRole === UserRole.MANAGER || nextRole === UserRole.COMPANY_ADMIN);
+
+      if (targetCompanyId && willCountCleaner && !wasCountedCleaner) {
+        const limit = await checkPlanLimit(targetCompanyId, 'cleaners');
+        if (!limit.allowed) {
+          return NextResponse.json({ success: false, message: limit.message }, { status: 403 });
+        }
+      }
+      if (targetCompanyId && willCountManager && !wasCountedManager) {
+        const limit = await checkPlanLimit(targetCompanyId, 'managers');
+        if (!limit.allowed) {
+          return NextResponse.json({ success: false, message: limit.message }, { status: 403 });
+        }
+      }
+    }
+
     const updated = await prisma.user.update({
       where: { id },
       data,

@@ -4,6 +4,11 @@ import { requireAuth, requireCompanyScope } from "@/lib/rbac"
 import { UserRole } from "@prisma/client"
 import { fetchSheetData, fetchSheetHeaders, parsePropertyRows, appendValidationReport, ColumnMapping } from "@/lib/sheets"
 import { geocodeAddress } from "@/lib/geocoding"
+import {
+  checkPlanLimit,
+  requireActiveSubscription,
+  requireGoogleSheetsFeature,
+} from "@/lib/subscription"
 
 // POST /api/sheets/sync/headers - Get sheet headers for mapping
 export async function PUT(request: NextRequest) {
@@ -75,9 +80,24 @@ export async function POST(request: NextRequest) {
       companyId = requireCompanyScope(tokenUser)
     }
 
-    console.log("companyI ssd", companyId)
     if (!companyId) {
       return NextResponse.json({ success: false, message: "Invalid company" }, { status: 400 })
+    }
+
+    const subscriptionCheck = await requireActiveSubscription(tokenUser)
+    if (!subscriptionCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: subscriptionCheck.message },
+        { status: 403 }
+      )
+    }
+
+    const sheetsCheck = await requireGoogleSheetsFeature(companyId)
+    if (!sheetsCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: sheetsCheck.message },
+        { status: 403 }
+      )
     }
 
     // Fetch data from Google Sheets
@@ -106,6 +126,7 @@ export async function POST(request: NextRequest) {
     let createdCount = 0
     let updatedCount = 0
     let geocodedCount = 0
+    let skippedLimitCount = 0
 
     for (const property of properties) {
       try {
@@ -142,6 +163,11 @@ export async function POST(request: NextRequest) {
           })
           updatedCount++
         } else {
+          const limit = await checkPlanLimit(companyId, "properties")
+          if (!limit.allowed) {
+            skippedLimitCount++
+            continue
+          }
           await prisma.property.create({
             data: {
               companyId,
@@ -198,8 +224,14 @@ export async function POST(request: NextRequest) {
         createdProperties: createdCount,
         updatedProperties: updatedCount,
         geocodedAddresses: geocodedCount,
+        skippedPlanLimit: skippedLimitCount,
         errors: errors.length,
         totalProcessed: properties.length,
+        ...(skippedLimitCount > 0
+          ? {
+              message: `${skippedLimitCount} properties skipped — plan property limit reached. Upgrade to import more.`,
+            }
+          : {}),
       },
     })
   } catch (error) {

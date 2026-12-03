@@ -251,6 +251,15 @@ export async function importPropertiesFromSheet(
           updatedProperties.push(existingProperty.id);
           console.log(`[Property Import] ✓ Property updated successfully (ID: ${existingProperty.id})`);
         } else {
+          const { checkPlanLimit } = await import('@/lib/subscription');
+          const limit = await checkPlanLimit(companyId, 'properties');
+          if (!limit.allowed) {
+            errors.push({
+              row: propertyRow,
+              error: limit.message || 'Property plan limit reached',
+            });
+            continue;
+          }
           // Create new property
           console.log(`[Property Import] Creating new property: ${propertyRow.address} with unique value: ${uniqueValue}`);
           const newProperty = await prisma.property.create({

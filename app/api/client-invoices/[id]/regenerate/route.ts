@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
-import { requireInvoiceFeature } from '@/lib/subscription';
+import { requireInvoiceAccess } from '@/lib/subscription';
 import { regenerateClientInvoice } from '@/lib/client-invoice';
 import { UserRole } from '@prisma/client';
 
@@ -22,7 +22,8 @@ export async function POST(
     return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
   }
 
-  const limitCheck = await requireInvoiceFeature(companyId);
+  // Regenerate must not consume a new monthly invoice slot
+  const limitCheck = await requireInvoiceAccess(companyId);
   if (!limitCheck.allowed) {
     return NextResponse.json({ success: false, message: limitCheck.message }, { status: 403 });
   }

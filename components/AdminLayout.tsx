@@ -66,6 +66,7 @@ import CompanySelector from "./CompanySelector"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { CurrencyProvider } from "@/contexts/CurrencyContext"
 import WorkspaceAppFooter from "@/components/WorkspaceAppFooter"
+import PlanLimitBanner from "@/components/ops/PlanLimitBanner"
 import {
   buildCompanySlug,
   isCompanyWorkspaceRole,
@@ -119,6 +120,7 @@ const ADMIN_NAV: NavItem[] = [
   { name: "Properties", href: "/admin/properties", icon: Building2, permission: "properties.view", roles: null, group: "ops" },
   { name: "Clients", href: "/admin/clients", icon: Contact, permission: "properties.view", roles: null, group: "ops" },
   { name: "Booking page", href: "/admin/booking-widget", icon: CalendarHeart, permission: null, roles: null, group: "ops" },
+  { name: "Bookings", href: "/admin/bookings", icon: CalendarHeart, permission: "properties.view", roles: null, group: "ops" },
   { name: "Tasks", href: "/admin/tasks", icon: ClipboardList, permission: "tasks.view", roles: null, group: "ops" },
   { name: "Calendar", href: "/admin/calendar", icon: Calendar, permission: "tasks.view", roles: null, group: "ops" },
   { name: "Rota Builder", href: "/admin/rota", icon: CalendarDays, permission: "tasks.view", roles: null, group: "ops" },
@@ -521,6 +523,7 @@ export default function AdminLayout({
         </header>
         <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="mx-auto max-w-[1600px] space-y-6">
+            <PlanLimitBanner />
             <OpsStatusLegend compact />
             {children}
             <WorkspaceAppFooter />

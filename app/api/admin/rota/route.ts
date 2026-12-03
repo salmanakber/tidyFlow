@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAuth } from "@/lib/rbac"
 import { UserRole } from "@prisma/client"
+import { getRotaWeekPublication, mondayDateFromIso } from "@/lib/rota-week"
 
 // GET /api/admin/rota - Get rota for admin panel (admin-only)
 export async function GET(request: NextRequest) {
@@ -89,6 +90,7 @@ export async function GET(request: NextRequest) {
         email: true, 
         firstName: true, 
         lastName: true,
+        maxWorkingHours: true,
       },
     })
 
@@ -101,7 +103,6 @@ export async function GET(request: NextRequest) {
         const weekTasks = await prisma.task.findMany({
           where: {
             companyId,
-            assignedUserId: cleaner.id,
             scheduledDate: weekStartDate && weekEndDate ? {
               gte: weekStartDate,
               lte: weekEndDate,
@@ -109,6 +110,10 @@ export async function GET(request: NextRequest) {
             status: {
               in: ["ASSIGNED", "IN_PROGRESS", "SUBMITTED", "PLANNED"],
             },
+            OR: [
+              { assignedUserId: cleaner.id },
+              { taskAssignments: { some: { userId: cleaner.id } } },
+            ],
           },
           select: {
             id: true,
@@ -138,6 +143,7 @@ export async function GET(request: NextRequest) {
 
         return {
           ...cleaner,
+          maxWorkingHours: cleaner.maxWorkingHours ?? null,
           taskCount,
           hoursWorked: parseFloat(hoursWorked.toFixed(2)),
           workload: taskCount, // For backward compatibility
@@ -147,11 +153,25 @@ export async function GET(request: NextRequest) {
       })
     )
 
+    const publication = weekStart
+      ? await getRotaWeekPublication(companyId, mondayDateFromIso(weekStart))
+      : null
+
     return NextResponse.json({
       success: true,
       data: { 
         tasks, 
         cleaners: cleanerWorkloads,
+        publication: publication
+          ? {
+              status: publication.status,
+              weekStartDate: weekStart,
+              publishedAt: publication.publishedAt,
+              publishedByUserId: publication.publishedByUserId,
+              note: publication.note,
+              id: publication.id,
+            }
+          : { status: "DRAFT", weekStartDate: weekStart, publishedAt: null },
         workloadStats: {
           average: cleanerWorkloads.length > 0 
             ? cleanerWorkloads.reduce((sum, c) => sum + c.taskCount, 0) / cleanerWorkloads.length 
@@ -163,6 +183,7 @@ export async function GET(request: NextRequest) {
             : 0,
           maxHours: Math.max(...cleanerWorkloads.map(c => c.hoursWorked), 0),
           minHours: Math.min(...cleanerWorkloads.map(c => c.hoursWorked), 0),
+          totalHours: cleanerWorkloads.reduce((sum, c) => sum + c.hoursWorked, 0),
         },
       },
     })

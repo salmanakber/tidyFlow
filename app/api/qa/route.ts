@@ -8,6 +8,12 @@ export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
   if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
 
+  const { requireActiveSubscription } = await import('@/lib/subscription');
+  const subscriptionCheck = await requireActiveSubscription(auth.tokenUser);
+  if (!subscriptionCheck.allowed) {
+    return NextResponse.json({ success: false, message: subscriptionCheck.message }, { status: 403 });
+  }
+
   const { searchParams } = new URL(request.url);
   const taskId = searchParams.get('taskId');
 
@@ -40,6 +46,12 @@ export async function POST(request: NextRequest) {
 
   if (role !== UserRole.OWNER && role !== UserRole.DEVELOPER && role !== UserRole.MANAGER && role !== UserRole.COMPANY_ADMIN) {
     return NextResponse.json({ success: false, message: 'Not authorized' }, { status: 403 });
+  }
+
+  const { requireActiveSubscription } = await import('@/lib/subscription');
+  const subscriptionCheck = await requireActiveSubscription(tokenUser);
+  if (!subscriptionCheck.allowed) {
+    return NextResponse.json({ success: false, message: subscriptionCheck.message }, { status: 403 });
   }
 
   try {

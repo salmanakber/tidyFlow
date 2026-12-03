@@ -15,14 +15,33 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url)
   const status = searchParams.get("status")
+  const from = searchParams.get("from")
+  const to = searchParams.get("to")
+  const activeOnly = searchParams.get("active") === "1"
 
   const where: any = { companyId }
-  if (status) where.status = status
+  if (status) {
+    where.status = status
+  } else if (activeOnly) {
+    where.status = { in: ["pending", "approved", "converted"] }
+  }
+
+  if (from || to) {
+    where.requestedStart = {}
+    if (from) {
+      const d = new Date(from)
+      if (!Number.isNaN(d.getTime())) where.requestedStart.gte = d
+    }
+    if (to) {
+      const d = new Date(to)
+      if (!Number.isNaN(d.getTime())) where.requestedStart.lte = d
+    }
+  }
 
   const bookings = await prisma.bookingRequest.findMany({
     where,
-    orderBy: { createdAt: "desc" },
-    take: 100,
+    orderBy: { requestedStart: "asc" },
+    take: 500,
     include: {
       client: { select: { id: true, name: true, email: true } },
       property: { select: { id: true, address: true } },

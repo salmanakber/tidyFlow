@@ -1,0 +1,753 @@
+"use client"
+
+/**
+ * Bookings calendar — month view of active booking requests with
+ * day overflow ("see more") and a polished day / upcoming panel.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import AdminLayout from "@/components/AdminLayout"
+import {
+  OpsPageHeader,
+  OpsRefreshButton,
+  OpsFlash,
+  OpsKpi,
+  OpsEmpty,
+  OpsPrimaryButton,
+} from "@/components/ops/OpsChrome"
+import { OpsLoader } from "@/components/ops/OpsLoader"
+import { adminGet, adminPatch } from "@/lib/admin-session"
+import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import {
+  CalendarHeart,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  ExternalLink,
+  Loader2,
+  MapPin,
+  User,
+  X,
+} from "lucide-react"
+
+type Booking = {
+  id: number
+  guestName: string
+  guestEmail?: string | null
+  guestPhone?: string | null
+  address?: string | null
+  serviceType?: string | null
+  notes?: string | null
+  status: string
+  requestedStart?: string | null
+  requestedEnd?: string | null
+  createdAt?: string
+  wantsRecurring?: boolean
+  client?: { id: number; name: string; email?: string | null } | null
+  property?: { id: number; address?: string | null } | null
+  task?: { id: number; title?: string; status?: string } | null
+}
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const MAX_VISIBLE = 3
+
+function monthMatrix(year: number, month: number) {
+  const first = new Date(year, month, 1)
+  const start = new Date(first)
+  const dow = (first.getDay() + 6) % 7
+  start.setDate(first.getDate() - dow)
+  const weeks: Date[][] = []
+  const cur = new Date(start)
+  for (let w = 0; w < 6; w++) {
+    const row: Date[] = []
+    for (let d = 0; d < 7; d++) {
+      row.push(new Date(cur))
+      cur.setDate(cur.getDate() + 1)
+    }
+    weeks.push(row)
+  }
+  return weeks
+}
+
+function dayKey(d: Date) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
+  return `${y}-${m}-${day}`
+}
+
+function sameDay(a: Date, b: Date) {
+  return dayKey(a) === dayKey(b)
+}
+
+function bookingDay(b: Booking) {
+  if (!b.requestedStart) return null
+  const d = new Date(b.requestedStart)
+  if (Number.isNaN(d.getTime())) return null
+  return dayKey(d)
+}
+
+function timeLabel(iso?: string | null) {
+  if (!iso) return "—"
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return "—"
+  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+}
+
+function statusTone(status: string) {
+  const s = String(status || "").toLowerCase()
+  if (s === "pending") {
+    return {
+      chip: "border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-200",
+      dot: "bg-amber-500",
+      label: "Pending",
+    }
+  }
+  if (s === "converted" || s === "approved") {
+    return {
+      chip: "border-emerald-200/80 bg-emerald-50 text-emerald-900 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-200",
+      dot: "bg-emerald-500",
+      label: s === "converted" ? "Converted" : "Approved",
+    }
+  }
+  if (s === "rejected" || s === "cancelled") {
+    return {
+      chip: "border-slate-200 bg-slate-50 text-slate-500 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-400",
+      dot: "bg-slate-400",
+      label: s === "rejected" ? "Rejected" : "Cancelled",
+    }
+  }
+  return {
+    chip: "border-slate-200 bg-white text-slate-700 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200",
+    dot: "bg-slate-400",
+    label: status || "—",
+  }
+}
+
+export default function BookingsPage() {
+  return (
+    <AdminLayout>
+      <Content />
+    </AdminLayout>
+  )
+}
+
+function Content() {
+  const router = useRouter()
+  const { href: wsHref } = useCompanyWorkspace()
+  const now = new Date()
+  const [year, setYear] = useState(now.getFullYear())
+  const [month, setMonth] = useState(now.getMonth())
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [dayModal, setDayModal] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Booking | null>(null)
+  const [filter, setFilter] = useState<"active" | "all" | "pending">("active")
+
+  const weeks = useMemo(() => monthMatrix(year, month), [year, month])
+  const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  })
+
+  const range = useMemo(() => {
+    const start = weeks[0]?.[0]
+    const end = weeks[weeks.length - 1]?.[6]
+    return {
+      from: start ? start.toISOString() : undefined,
+      to: end
+        ? new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59).toISOString()
+        : undefined,
+    }
+  }, [weeks])
+
+  const load = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError("")
+      const params = new URLSearchParams()
+      if (range.from) params.set("from", range.from)
+      if (range.to) params.set("to", range.to)
+      if (filter === "active") params.set("active", "1")
+      if (filter === "pending") params.set("status", "pending")
+      const res = await adminGet(`/api/booking-requests?${params.toString()}`)
+      const list = Array.isArray(res.data?.data) ? res.data.data : []
+      setBookings(list)
+    } catch (e: any) {
+      setError(e.response?.data?.message || "Failed to load bookings")
+      setBookings([])
+    } finally {
+      setLoading(false)
+    }
+  }, [range.from, range.to, filter])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    if (!dayModal) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDayModal(null)
+        setSelected(null)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [dayModal])
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, Booking[]>()
+    for (const b of bookings) {
+      const k = bookingDay(b)
+      if (!k) continue
+      if (!map.has(k)) map.set(k, [])
+      map.get(k)!.push(b)
+    }
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          new Date(a.requestedStart || 0).getTime() -
+          new Date(b.requestedStart || 0).getTime()
+      )
+    }
+    return map
+  }, [bookings])
+
+  const stats = useMemo(() => {
+    const pending = bookings.filter((b) => b.status === "pending").length
+    const converted = bookings.filter((b) =>
+      ["converted", "approved"].includes(b.status)
+    ).length
+    const upcoming = bookings.filter((b) => {
+      if (!b.requestedStart) return false
+      return new Date(b.requestedStart).getTime() >= Date.now()
+    }).length
+    return { total: bookings.length, pending, converted, upcoming }
+  }, [bookings])
+
+  const dayBookings = dayModal ? byDay.get(dayModal) || [] : []
+  const upcomingFromDay = useMemo(() => {
+    if (!dayModal) return []
+    const start = new Date(dayModal + "T00:00:00").getTime()
+    return bookings
+      .filter((b) => {
+        if (!b.requestedStart) return false
+        const t = new Date(b.requestedStart).getTime()
+        return t > start + 24 * 60 * 60 * 1000 - 1
+      })
+      .slice(0, 8)
+  }, [bookings, dayModal])
+
+  const shiftMonth = (delta: number) => {
+    const d = new Date(year, month + delta, 1)
+    setYear(d.getFullYear())
+    setMonth(d.getMonth())
+  }
+
+  const bookingAction = async (id: number, action: "approve" | "reject") => {
+    try {
+      setBusyId(id)
+      const res = await adminPatch("/api/booking-requests", { id, action })
+      if (res.data?.success) {
+        const taskId = res.data?.data?.taskId || res.data?.data?.task?.id
+        setToast(
+          action === "approve"
+            ? taskId
+              ? `Approved · task #${taskId} created`
+              : "Booking approved"
+            : "Booking rejected"
+        )
+        await load()
+        setSelected((s) => (s?.id === id ? null : s))
+      } else {
+        setError(res.data?.message || "Action failed")
+      }
+    } catch (e: any) {
+      setError(e.response?.data?.message || "Action failed")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const openDay = (d: Date) => {
+    setDayModal(dayKey(d))
+    setSelected(null)
+  }
+
+  return (
+    <div className="space-y-5">
+      <OpsPageHeader
+        eyebrow="Navigate"
+        title="Bookings"
+        subtitle="Active requests on the calendar — approve, reject, or open the day"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <OpsRefreshButton onClick={() => void load()} loading={loading} />
+            <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
+              <CalendarHeart size={14} /> Booking page
+            </OpsPrimaryButton>
+          </div>
+        }
+      />
+
+      {toast ? <OpsFlash ok text={toast} onClose={() => setToast("")} /> : null}
+      {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <OpsKpi label="In view" value={stats.total} />
+        <OpsKpi label="Pending" value={stats.pending} />
+        <OpsKpi label="Converted" value={stats.converted} />
+        <OpsKpi label="Upcoming" value={stats.upcoming} />
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-800 dark:bg-control-darkCard">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-navy-800">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:hover:bg-navy-900"
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <h2 className="min-w-[10rem] text-center text-base font-semibold text-navy-900 dark:text-white">
+              {monthLabel}
+            </h2>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:hover:bg-navy-900"
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const n = new Date()
+                setYear(n.getFullYear())
+                setMonth(n.getMonth())
+              }}
+              className="ml-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-50 dark:hover:bg-navy-900"
+            >
+              Today
+            </button>
+          </div>
+          <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-navy-700">
+            {(
+              [
+                { id: "active", label: "Active" },
+                { id: "pending", label: "Pending" },
+                { id: "all", label: "All" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  filter === f.id
+                    ? "bg-navy-950 text-amber-300"
+                    : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-20">
+            <OpsLoader message="Loading bookings…" />
+          </div>
+        ) : (
+          <div className="p-3 sm:p-4">
+            <div className="mb-2 grid grid-cols-7 gap-1">
+              {WEEKDAYS.map((d) => (
+                <div
+                  key={d}
+                  className="px-1 py-1 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                >
+                  {d}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {weeks.flat().map((d) => {
+                const k = dayKey(d)
+                const inMonth = d.getMonth() === month
+                const isToday = sameDay(d, now)
+                const list = byDay.get(k) || []
+                const visible = list.slice(0, MAX_VISIBLE)
+                const more = list.length - visible.length
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => openDay(d)}
+                    className={`group flex min-h-[7.5rem] flex-col rounded-xl border p-1.5 text-left transition sm:min-h-[8.5rem] sm:p-2 ${
+                      inMonth
+                        ? "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-600"
+                        : "border-transparent bg-slate-50/60 opacity-55 dark:bg-navy-950/30"
+                    } ${isToday ? "ring-2 ring-navy-900/15 dark:ring-amber-500/30" : ""}`}
+                  >
+                    <div className="mb-1 flex items-center justify-between">
+                      <span
+                        className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                          isToday
+                            ? "bg-navy-950 text-amber-300"
+                            : "text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {d.getDate()}
+                      </span>
+                      {list.length > 0 ? (
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-500 dark:bg-navy-900">
+                          {list.length}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+                      {visible.map((b) => {
+                        const tone = statusTone(b.status)
+                        return (
+                          <div
+                            key={b.id}
+                            className={`truncate rounded-md border px-1.5 py-1 text-[10px] leading-tight ${tone.chip}`}
+                            title={`${b.guestName} · ${b.serviceType || "Booking"}`}
+                          >
+                            <span className="font-semibold">{timeLabel(b.requestedStart)}</span>
+                            <span className="mx-0.5 text-current/50">·</span>
+                            <span className="truncate">{b.guestName}</span>
+                          </div>
+                        )
+                      })}
+                      {more > 0 ? (
+                        <span className="mt-auto rounded-md bg-navy-950/5 px-1.5 py-1 text-center text-[10px] font-semibold text-navy-800 group-hover:bg-navy-950 group-hover:text-amber-300 dark:bg-white/5 dark:text-slate-300 dark:group-hover:bg-amber-500/20 dark:group-hover:text-amber-200">
+                          See {more} more
+                        </span>
+                      ) : null}
+                      {list.length === 0 ? (
+                        <span className="mt-auto hidden text-[9px] text-slate-300 group-hover:block dark:text-slate-600">
+                          —
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+            {!loading && bookings.length === 0 ? (
+              <div className="mt-4">
+                <OpsEmpty message="No bookings in this month for the selected filter" />
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* Day / list modal */}
+      {dayModal ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            className="absolute inset-0 bg-[#061525]/55 backdrop-blur-[2px]"
+            onClick={() => {
+              setDayModal(null)
+              setSelected(null)
+            }}
+          />
+          <div className="relative z-10 flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-navy-800 dark:bg-control-darkCard">
+            <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-navy-800">
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                  Bookings
+                </p>
+                <h3 className="mt-1 text-lg font-semibold text-navy-900 dark:text-white">
+                  {new Date(dayModal + "T12:00:00").toLocaleDateString(undefined, {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {dayBookings.length} on this day
+                  {upcomingFromDay.length
+                    ? ` · ${upcomingFromDay.length} upcoming after`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDayModal(null)
+                  setSelected(null)
+                }}
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-navy-900"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1.1fr_0.9fr]">
+              <div className="min-h-0 overflow-y-auto border-b border-slate-100 p-4 md:border-b-0 md:border-r dark:border-navy-800">
+                <SectionTitle>This day</SectionTitle>
+                {dayBookings.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-400">No bookings</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {dayBookings.map((b) => (
+                      <BookingRow
+                        key={b.id}
+                        booking={b}
+                        active={selected?.id === b.id}
+                        onSelect={() => setSelected(b)}
+                      />
+                    ))}
+                  </ul>
+                )}
+
+                {upcomingFromDay.length > 0 ? (
+                  <div className="mt-6">
+                    <SectionTitle>Upcoming</SectionTitle>
+                    <ul className="space-y-2">
+                      {upcomingFromDay.map((b) => (
+                        <BookingRow
+                          key={b.id}
+                          booking={b}
+                          active={selected?.id === b.id}
+                          onSelect={() => setSelected(b)}
+                          showDate
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="min-h-0 overflow-y-auto bg-slate-50/70 p-4 dark:bg-navy-950/40">
+                {selected ? (
+                  <BookingDetail
+                    booking={selected}
+                    busy={busyId === selected.id}
+                    onApprove={() => void bookingAction(selected.id, "approve")}
+                    onReject={() => void bookingAction(selected.id, "reject")}
+                    onOpenTask={() => {
+                      if (selected.task?.id) {
+                        router.push(`${wsHref("jobs")}?task=${selected.task.id}`)
+                      }
+                    }}
+                  />
+                ) : (
+                  <div className="flex h-full min-h-[220px] flex-col items-center justify-center text-center text-sm text-slate-400">
+                    <CalendarHeart size={28} className="mb-3 opacity-40" />
+                    Select a booking to review details and actions
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+      {children}
+    </p>
+  )
+}
+
+function BookingRow({
+  booking,
+  active,
+  onSelect,
+  showDate,
+}: {
+  booking: Booking
+  active?: boolean
+  onSelect: () => void
+  showDate?: boolean
+}) {
+  const tone = statusTone(booking.status)
+  const dateLabel = showDate && booking.requestedStart
+    ? new Date(booking.requestedStart).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      })
+    : null
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onSelect}
+        className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+          active
+            ? "border-navy-900 bg-white shadow-sm dark:border-amber-500/50 dark:bg-navy-900"
+            : "border-slate-200 bg-white hover:border-slate-300 dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-600"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-navy-900 dark:text-white">
+              {booking.guestName}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {booking.serviceType || "Booking"}
+              {dateLabel ? ` · ${dateLabel}` : ""}
+              {" · "}
+              {timeLabel(booking.requestedStart)}
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-medium ${tone.chip}`}
+          >
+            {tone.label}
+          </span>
+        </div>
+      </button>
+    </li>
+  )
+}
+
+function BookingDetail({
+  booking,
+  busy,
+  onApprove,
+  onReject,
+  onOpenTask,
+}: {
+  booking: Booking
+  busy?: boolean
+  onApprove: () => void
+  onReject: () => void
+  onOpenTask: () => void
+}) {
+  const tone = statusTone(booking.status)
+  const pending = String(booking.status).toLowerCase() === "pending"
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${tone.chip}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+          {tone.label}
+        </span>
+        <h4 className="mt-3 text-lg font-semibold text-navy-900 dark:text-white">
+          {booking.guestName}
+        </h4>
+        <p className="mt-1 text-sm text-slate-500">
+          {booking.serviceType || "Service booking"}
+        </p>
+      </div>
+
+      <dl className="space-y-3 text-sm">
+        <DetailRow
+          icon={Clock}
+          label="When"
+          value={`${
+            booking.requestedStart
+              ? new Date(booking.requestedStart).toLocaleString(undefined, {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "—"
+          }`}
+        />
+        <DetailRow
+          icon={MapPin}
+          label="Address"
+          value={booking.address || booking.property?.address || "—"}
+        />
+        <DetailRow
+          icon={User}
+          label="Contact"
+          value={[booking.guestEmail, booking.guestPhone].filter(Boolean).join(" · ") || "—"}
+        />
+      </dl>
+
+      {booking.notes ? (
+        <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300">
+          {booking.notes}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2 pt-1">
+        {pending ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onApprove}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-950 px-3.5 text-xs font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+            >
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              Approve
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onReject}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+            >
+              <X size={13} /> Reject
+            </button>
+          </>
+        ) : null}
+        {booking.task?.id ? (
+          <button
+            type="button"
+            onClick={onOpenTask}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+          >
+            <ExternalLink size={13} /> Open task
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function DetailRow({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>
+  label: string
+  value: string
+}) {
+  return (
+    <div className="flex gap-2.5">
+      <Icon size={14} className="mt-0.5 shrink-0 text-slate-400" />
+      <div className="min-w-0">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+          {label}
+        </p>
+        <p className="mt-0.5 text-sm text-navy-900 dark:text-slate-100">{value}</p>
+      </div>
+    </div>
+  )
+}

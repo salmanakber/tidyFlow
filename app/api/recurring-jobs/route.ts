@@ -94,6 +94,15 @@ export async function POST(request: NextRequest) {
   const { tokenUser } = auth;
   const role = tokenUser.role as UserRole;
 
+  const { requireActiveSubscription } = await import('@/lib/subscription');
+  const subscriptionCheck = await requireActiveSubscription(tokenUser);
+  if (!subscriptionCheck.allowed) {
+    return NextResponse.json(
+      { success: false, message: subscriptionCheck.message },
+      { status: 403 }
+    );
+  }
+
   // Check permission
   const permissionCheck = await requirePermission(request, PERMISSIONS.TASKS_CREATE);
   console.log('permissionCheck', permissionCheck);

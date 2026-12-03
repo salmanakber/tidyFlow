@@ -69,6 +69,8 @@ export const COMPANY_ROUTE_MAP: Record<string, string> = {
   monitor: 'live-monitor',
   'live-monitor': 'live-monitor',
   clients: 'clients',
+  bookings: 'bookings',
+  'booking-requests': 'bookings',
   'booking-widget': 'booking-widget',
   booking: 'booking-widget',
   chat: 'chat',

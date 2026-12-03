@@ -706,6 +706,73 @@ export async function requireInvoiceFeature(companyId: number) {
   return checkPlanLimit(companyId, 'invoice');
 }
 
+/**
+ * Invoice feature access without consuming monthly create quota
+ * (e.g. regenerate / void / download existing invoices).
+ */
+export async function requireInvoiceAccess(companyId: number) {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) return sub;
+  const plan = await getCompanyPlan(companyId);
+  if (!plan) return { allowed: false, message: 'Company not found' };
+  if (!plan.limits.invoicesEnabled) {
+    return {
+      allowed: false,
+      message: `${plan.limits.label} plan does not include client invoicing. Upgrade to enable invoices.`,
+      limits: plan.limits,
+    };
+  }
+  return { allowed: true, limits: plan.limits };
+}
+
+/** Active subscription required to view/export analytics & reports. */
+export async function requireReportsAccess(companyId: number) {
+  return requireActiveSubscription({ companyId, role: 'OWNER' });
+}
+
+/**
+ * Combined entitlement + quota check for seat/resource adds.
+ * Prefer this over bare checkPlanLimit on create/reactivate paths.
+ */
+export async function requirePlanResource(
+  companyId: number,
+  resource: 'cleaners' | 'properties' | 'managers' | 'invoice' | 'pdf_generation'
+) {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) return sub;
+  return checkPlanLimit(companyId, resource);
+}
+
+/** How many more active properties this company can add under the current plan. */
+export async function getRemainingPropertySlots(companyId: number): Promise<{
+  remaining: number;
+  max: number;
+  current: number;
+  allowed: boolean;
+  message?: string;
+}> {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) {
+    return { remaining: 0, max: 0, current: 0, allowed: false, message: sub.message };
+  }
+  const plan = await getCompanyPlan(companyId);
+  if (!plan) {
+    return { remaining: 0, max: 0, current: 0, allowed: false, message: 'Company not found' };
+  }
+  const current = await prisma.property.count({ where: { companyId, isActive: true } });
+  const remaining = Math.max(0, plan.limits.maxProperties - current);
+  return {
+    remaining,
+    max: plan.limits.maxProperties,
+    current,
+    allowed: remaining > 0,
+    message:
+      remaining > 0
+        ? undefined
+        : `${plan.limits.label} plan allows up to ${plan.limits.maxProperties} properties. Upgrade to add more.`,
+  };
+}
+
 export async function requireGoogleSheetsFeature(companyId: number) {
   const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
   if (!sub.allowed) return sub;

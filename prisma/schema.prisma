@@ -81,6 +81,7 @@ model User {
   complianceUploads       ComplianceDocument[] @relation("ComplianceUploads")
   hoursEditRequests       HoursEditRequest[] @relation("HoursEditRequester")
   hoursEditReviews        HoursEditRequest[] @relation("HoursEditReviewer")
+  rotaWeekPublications    RotaWeekPublication[] @relation("RotaWeekPublications")
 
   @@index([email])
   @@index([companyId])
@@ -136,6 +137,8 @@ model Company {
   clients                    Client[]
   bookingWidgetConfig        BookingWidgetConfig?
   bookingRequests            BookingRequest[]
+  rotaWeekPublications       RotaWeekPublication[]
+  rotaTemplates              RotaTemplate[]
 
   @@index([referredByPartnerId])
   @@map("companies")
@@ -2380,4 +2383,42 @@ model BookingRequest {
   @@index([clientId])
   @@index([trackToken])
   @@map("booking_requests")
+}
+
+/// Week lifecycle for enterprise rota: DRAFT → PUBLISHED → LOCKED
+model RotaWeekPublication {
+  id                 Int       @id @default(autoincrement())
+  companyId          Int       @map("company_id")
+  weekStartDate      DateTime  @map("week_start_date") @db.Date
+  status             String    @default("DRAFT") // DRAFT | PUBLISHED | LOCKED
+  publishedAt        DateTime? @map("published_at")
+  publishedByUserId  Int?      @map("published_by_user_id")
+  note               String?   @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  publishedBy User?   @relation("RotaWeekPublications", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, weekStartDate])
+  @@index([companyId])
+  @@index([status])
+  @@map("rota_week_publications")
+}
+
+/// Named staffing pattern snapshot for applying to future weeks
+model RotaTemplate {
+  id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
+  name        String
+  description String?  @db.Text
+  /// [{ dayOfWeek: 1-7 (Mon=1), cleanerId, propertyId?, title? }]
+  pattern     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("rota_templates")
 }

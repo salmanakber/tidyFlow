@@ -106,6 +106,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
     }
 
+    const { requireReportsAccess } = await import('@/lib/subscription');
+    const reports = await requireReportsAccess(companyId);
+    if (!reports.allowed) {
+      return NextResponse.json({ success: false, message: reports.message }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
 
     const fromDate = searchParams.get('from')

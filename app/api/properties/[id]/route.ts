@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope, isManagerPlusRole } from '@/lib/rbac';
-import { requireActiveSubscription } from '@/lib/subscription';
+import { checkPlanLimit, requireActiveSubscription } from '@/lib/subscription';
 import { UserRole } from '@prisma/client';
 
 type RouteParams = { params: { id: string } };
@@ -166,6 +166,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (coords) {
       resolvedLat = coords.lat;
       resolvedLng = coords.lng;
+    }
+  }
+
+  if (isActive === true && !existing.isActive) {
+    const limit = await checkPlanLimit(existing.companyId, 'properties');
+    if (!limit.allowed) {
+      return NextResponse.json({ success: false, message: limit.message }, { status: 403 });
     }
   }
 

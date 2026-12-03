@@ -4,7 +4,7 @@ export interface AuditLogEntry {
   companyId: number;
   userId: number;
   action: string; // Made flexible to support any action type
-  entityType: 'user' | 'task' | 'property' | 'company' | 'photo' | 'note' | 'billing';
+  entityType: 'user' | 'task' | 'property' | 'company' | 'photo' | 'note' | 'billing' | 'rota_week' | 'rota_template';
   entityId: number | string;
   oldValues?: Record<string, any>;
   newValues?: Record<string, any>;

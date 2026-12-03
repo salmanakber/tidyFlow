@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
+import { requireActiveSubscription, requireReportsAccess } from '@/lib/subscription';
 
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
@@ -10,13 +11,17 @@ export async function GET(request: NextRequest) {
   const { tokenUser } = auth;
   const role = tokenUser.role as UserRole;
 
+  const subscriptionCheck = await requireActiveSubscription(tokenUser);
+  if (!subscriptionCheck.allowed) {
+    return NextResponse.json({ success: false, message: subscriptionCheck.message }, { status: 403 });
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const format = searchParams.get('format') || 'csv';
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
     const companyIdParam = searchParams.get('companyId');
-    console.log('companyIdParam 121', searchParams);
 
     let companyId: number | null = null;
     if (role !== UserRole.OWNER && role !== UserRole.MANAGER) {
@@ -26,6 +31,15 @@ export async function GET(request: NextRequest) {
       }
       if (!companyId) {
         return NextResponse.json({ success: false, message: 'No company scope' }, { status: 403 });
+      }
+    } else if (tokenUser.companyId) {
+      companyId = tokenUser.companyId;
+    }
+
+    if (companyId) {
+      const reports = await requireReportsAccess(companyId);
+      if (!reports.allowed) {
+        return NextResponse.json({ success: false, message: reports.message }, { status: 403 });
       }
     }
 

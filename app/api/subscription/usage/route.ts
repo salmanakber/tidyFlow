@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
-import { getPlanUsageSnapshot, checkPlanLimit } from '@/lib/subscription';
+import { getPlanUsageSnapshot } from '@/lib/subscription';
 
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
@@ -14,14 +14,22 @@ export async function GET(request: NextRequest) {
   const snapshot = await getPlanUsageSnapshot(companyId);
   if (!snapshot) return NextResponse.json({ success: false, message: 'Company not found' }, { status: 404 });
 
+  // Align canAdd* with entitlement + quotas (same as blocked.*)
+  const canAddCleaner = !snapshot.blocked.addCleaner;
+  const canAddProperty = !snapshot.blocked.addProperty;
+  const canAddManager = !snapshot.blocked.addManager;
+  const canCreateInvoice = !snapshot.blocked.invoices;
+
   return NextResponse.json({
     success: true,
     data: {
       ...snapshot,
-      canAddCleaner: (await checkPlanLimit(companyId, 'cleaners')).allowed,
-      canAddProperty: (await checkPlanLimit(companyId, 'properties')).allowed,
-      canAddManager: (await checkPlanLimit(companyId, 'managers')).allowed,
-      canCreateInvoice: (await checkPlanLimit(companyId, 'invoice')).allowed,
+      canAddCleaner,
+      canAddProperty,
+      canAddManager,
+      canCreateInvoice,
+      canGeneratePdf: !snapshot.blocked.pdfGeneration,
+      canUseAi: !snapshot.blocked.ai,
     },
   }, {
     headers: {

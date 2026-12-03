@@ -3,6 +3,7 @@ import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import { requirePermission, PERMISSIONS } from '@/lib/permissions';
 import { UserRole } from '@prisma/client';
 import { importPropertiesFromSheet, PropertyColumnMapping } from '@/lib/google-sheets-properties';
+import { requireActiveSubscription, requireGoogleSheetsFeature } from '@/lib/subscription';
 
 export async function POST(request: NextRequest) {
   const auth = requireAuth(request);
@@ -66,7 +67,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Import properties from sheet
+    const subscriptionCheck = await requireActiveSubscription(tokenUser);
+    if (!subscriptionCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: subscriptionCheck.message },
+        { status: 403 }
+      );
+    }
+
+    const sheetsCheck = await requireGoogleSheetsFeature(companyId);
+    if (!sheetsCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: sheetsCheck.message },
+        { status: 403 }
+      );
+    }
+
+    // Import properties from sheet (respects property plan limit per create)
     const importResult = await importPropertiesFromSheet(
       companyId,
       spreadsheetId,

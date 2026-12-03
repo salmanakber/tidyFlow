@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
 import { getChecklistSuggestionsForTask } from '@/lib/ai/task-suggestions';
+import { logAIUsage, requireAIFeature } from '@/lib/subscription';
 
 /** GET /api/tasks/checklist-suggestions?taskId=123 */
 export async function GET(request: NextRequest) {
@@ -35,7 +36,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const aiCheck = await requireAIFeature(task.companyId, 'task_suggestions');
+    if (!aiCheck.allowed) {
+      return NextResponse.json({ success: false, message: aiCheck.message }, { status: 403 });
+    }
+
     const suggestions = await getChecklistSuggestionsForTask(task.companyId, taskId);
+    await logAIUsage(task.companyId, 'task_suggestions');
     return NextResponse.json({ success: true, data: suggestions });
   } catch (error) {
     console.error('Checklist suggestions error:', error);

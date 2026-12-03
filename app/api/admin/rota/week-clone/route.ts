@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAuth } from "@/lib/rbac"
 import { UserRole } from "@prisma/client"
+import { assertRotaWeekWritable, mondayDateFromIso } from "@/lib/rota-week"
 
 // POST /api/admin/rota/week-clone - Clone week assignments (admin-only)
 export async function POST(request: NextRequest) {
@@ -38,6 +39,20 @@ export async function POST(request: NextRequest) {
 
     if (!companyId) {
       return NextResponse.json({ success: false, message: "Company ID is required" }, { status: 400 })
+    }
+
+    const targetWeekStart = mondayDateFromIso(String(fromDate))
+    const lockCheck = await assertRotaWeekWritable({
+      companyId,
+      scheduledDate: targetWeekStart,
+      role,
+      force: !!body.force,
+    })
+    if (!lockCheck.ok) {
+      return NextResponse.json(
+        { success: false, message: lockCheck.message },
+        { status: lockCheck.status }
+      )
     }
 
     // Get tasks from previous week

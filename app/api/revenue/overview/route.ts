@@ -14,6 +14,13 @@ export async function GET(request: NextRequest) {
 
   try {
     const { tokenUser } = auth;
+    if (tokenUser.companyId) {
+      const { requireReportsAccess } = await import('@/lib/subscription');
+      const reports = await requireReportsAccess(tokenUser.companyId);
+      if (!reports.allowed) {
+        return NextResponse.json({ success: false, message: reports.message }, { status: 403 });
+      }
+    }
     const { searchParams } = new URL(request.url);
     const month = searchParams.get('month') ? parseInt(searchParams.get('month')!) : new Date().getMonth();
     const year = searchParams.get('year') ? parseInt(searchParams.get('year')!) : new Date().getFullYear();

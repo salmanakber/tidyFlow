@@ -17,6 +17,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Not authorized" }, { status: 403 })
   }
 
+  const { requireActiveSubscription } = await import("@/lib/subscription")
+  const subscriptionCheck = await requireActiveSubscription(tokenUser)
+  if (!subscriptionCheck.allowed) {
+    return NextResponse.json(
+      { success: false, message: subscriptionCheck.message },
+      { status: 403 }
+    )
+  }
+
   try {
     const body = await request.json()
     const { taskId, daysAhead = 7 } = body
