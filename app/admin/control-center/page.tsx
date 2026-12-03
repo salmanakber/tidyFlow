@@ -178,13 +178,22 @@ export default function AdminControlCenter() {
                   className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
                 />
               </div>
-              <Link
-                href="/admin/control-center/add-company"
-                className="inline-flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors shadow-sm"
-              >
-                <Plus size={16} />
-                Add New Company
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/admin/provision-account"
+                  className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-950 transition-colors hover:bg-amber-100"
+                >
+                  <Plus size={16} />
+                  Provision owner + company
+                </Link>
+                <Link
+                  href="/admin/control-center/add-company"
+                  className="inline-flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors shadow-sm"
+                >
+                  <Plus size={16} />
+                  Add New Company
+                </Link>
+              </div>
             </div>
 
             {/* Table */}

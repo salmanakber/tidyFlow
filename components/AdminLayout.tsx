@@ -61,6 +61,7 @@ import {
   Clock,
   Mail,
   Crown,
+  UserPlus,
 } from "lucide-react"
 import CompanySelector from "./CompanySelector"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
@@ -104,6 +105,7 @@ const GROUPS = [
 const ADMIN_NAV: NavItem[] = [
   // Platform
   { name: "Control Center", href: "/admin/control-center", icon: Command, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
+  { name: "Provision account", href: "/admin/provision-account", icon: UserPlus, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Super Admin", href: "/admin/super-admin", icon: Crown, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "platform" },
   { name: "TidyFlow AI", href: "/admin/ai", icon: Sparkles, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "AI Sales Agent", href: "/admin/marketing/ai-sales-agent", icon: Target, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
