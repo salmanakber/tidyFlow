@@ -28,10 +28,11 @@ import {
   opsFieldCls,
 } from "@/components/ops/OpsForm"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
+import { completedJobsCount } from "@/lib/client-loyalty"
 import {
-  completedJobsCount,
-  loyaltyFromCompleted,
-} from "@/lib/client-loyalty"
+  ClientAvatarBadge,
+  ClientLoyaltyChip,
+} from "@/components/ops/ClientAvatarBadge"
 import {
   Check,
   ExternalLink,
@@ -39,7 +40,6 @@ import {
   Plus,
   Search,
   UserPlus,
-  Users,
   X,
 } from "lucide-react"
 
@@ -415,16 +415,24 @@ function Content() {
                       onClick={() => openDetail(c.id)}
                     >
                       <td className={`${opsTd} font-bold text-navy-900 dark:text-white`}>
-                        <span className="flex flex-wrap items-center gap-2">
-                          <Users size={14} className="shrink-0 text-amber-600" />
-                          <InlineTextSave
-                            value={c.name}
-                            onSave={async (next) => {
-                              await patchClientField(c.id, { name: next })
-                              setToast("Name updated")
-                            }}
+                        <span className="flex flex-wrap items-center gap-2.5">
+                          <ClientAvatarBadge
+                            name={c.name}
+                            completedJobs={jobs}
+                            size="sm"
                           />
-                          <LoyaltyChip count={jobs} />
+                          <span className="min-w-0">
+                            <InlineTextSave
+                              value={c.name}
+                              onSave={async (next) => {
+                                await patchClientField(c.id, { name: next })
+                                setToast("Name updated")
+                              }}
+                            />
+                            <span className="mt-1 block">
+                              <ClientLoyaltyChip completedJobs={jobs} compact />
+                            </span>
+                          </span>
                         </span>
                       </td>
                       <td className={`${opsTd} text-sm`}>
@@ -673,31 +681,29 @@ function Content() {
             {(() => {
               const completed =
                 detail.completedJobs ?? completedJobsCount(detail.tasks)
-              const loyalty = loyaltyFromCompleted(completed)
-              const initial = (detail.name || "?").trim()[0]?.toUpperCase() || "?"
               const jobCount = detail.tasks?.length ?? 0
               return (
                 <>
                   <div className="border-b border-slate-100 pb-5 dark:border-navy-800">
-                    <div className="flex items-start gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-600 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200">
-                        {initial}
-                      </div>
-                      <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-4">
+                      <ClientAvatarBadge
+                        name={detail.name}
+                        completedJobs={completed}
+                        size="lg"
+                      />
+                      <div className="min-w-0 flex-1 pt-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-base font-semibold text-navy-900 dark:text-white">
+                          <h3 className="truncate text-lg font-semibold tracking-tight text-navy-900 dark:text-white">
                             {detail.name}
                           </h3>
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide ${loyalty.chipClass}`}
-                            title={loyalty.hint}
-                          >
-                            {loyalty.label}
-                          </span>
+                          <ClientLoyaltyChip completedJobs={completed} />
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                           {[detail.email, detail.phone].filter(Boolean).join(" · ") ||
                             "No contact on file"}
+                        </p>
+                        <p className="mt-2 text-[11px] text-slate-400">
+                          Reputation from completed jobs — badge upgrades as they return.
                         </p>
                       </div>
                     </div>
@@ -895,18 +901,6 @@ function Content() {
         )}
       </OpsDrawer>
     </div>
-  )
-}
-
-function LoyaltyChip({ count }: { count: number }) {
-  const loyalty = loyaltyFromCompleted(count)
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium tracking-wide ${loyalty.chipClass}`}
-      title={loyalty.hint}
-    >
-      {loyalty.label}
-    </span>
   )
 }
 

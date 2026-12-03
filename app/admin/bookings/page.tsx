@@ -1,8 +1,7 @@
 "use client"
 
 /**
- * Bookings calendar — month view of active booking requests with
- * day overflow ("see more") and a polished day / upcoming panel.
+ * Bookings — premium calendar + grid views for active booking requests.
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -19,12 +18,14 @@ import { OpsLoader } from "@/components/ops/OpsLoader"
 import { adminGet, adminPatch } from "@/lib/admin-session"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import {
+  CalendarDays,
   CalendarHeart,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
+  LayoutGrid,
   Loader2,
   MapPin,
   User,
@@ -48,6 +49,8 @@ type Booking = {
   property?: { id: number; address?: string | null } | null
   task?: { id: number; title?: string; status?: string } | null
 }
+
+type ViewMode = "calendar" | "grid"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MAX_VISIBLE = 3
@@ -99,14 +102,16 @@ function statusTone(status: string) {
   const s = String(status || "").toLowerCase()
   if (s === "pending") {
     return {
-      chip: "border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-200",
+      chip: "border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-200",
+      bar: "from-amber-400 to-amber-600",
       dot: "bg-amber-500",
       label: "Pending",
     }
   }
   if (s === "converted" || s === "approved") {
     return {
-      chip: "border-emerald-200/80 bg-emerald-50 text-emerald-900 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-200",
+      chip: "border-emerald-200/80 bg-emerald-50 text-emerald-900 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200",
+      bar: "from-emerald-400 to-emerald-600",
       dot: "bg-emerald-500",
       label: s === "converted" ? "Converted" : "Approved",
     }
@@ -114,12 +119,14 @@ function statusTone(status: string) {
   if (s === "rejected" || s === "cancelled") {
     return {
       chip: "border-slate-200 bg-slate-50 text-slate-500 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-400",
+      bar: "from-slate-300 to-slate-400",
       dot: "bg-slate-400",
       label: s === "rejected" ? "Rejected" : "Cancelled",
     }
   }
   return {
     chip: "border-slate-200 bg-white text-slate-700 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200",
+    bar: "from-slate-300 to-slate-500",
     dot: "bg-slate-400",
     label: status || "—",
   }
@@ -147,6 +154,7 @@ function Content() {
   const [dayModal, setDayModal] = useState<string | null>(null)
   const [selected, setSelected] = useState<Booking | null>(null)
   const [filter, setFilter] = useState<"active" | "all" | "pending">("active")
+  const [view, setView] = useState<ViewMode>("calendar")
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month])
   const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, {
@@ -219,6 +227,16 @@ function Content() {
     return map
   }, [bookings])
 
+  const sortedBookings = useMemo(
+    () =>
+      [...bookings].sort(
+        (a, b) =>
+          new Date(a.requestedStart || 0).getTime() -
+          new Date(b.requestedStart || 0).getTime()
+      ),
+    [bookings]
+  )
+
   const stats = useMemo(() => {
     const pending = bookings.filter((b) => b.status === "pending").length
     const converted = bookings.filter((b) =>
@@ -280,12 +298,18 @@ function Content() {
     setSelected(null)
   }
 
+  const openBooking = (b: Booking) => {
+    const k = bookingDay(b)
+    if (k) setDayModal(k)
+    setSelected(b)
+  }
+
   return (
     <div className="space-y-5">
       <OpsPageHeader
         eyebrow="Navigate"
         title="Bookings"
-        subtitle="Active requests on the calendar — approve, reject, or open the day"
+        subtitle="Calendar and grid of active requests — approve, reject, or drill into a day"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <OpsRefreshButton onClick={() => void load()} loading={loading} />
@@ -306,61 +330,97 @@ function Content() {
         <OpsKpi label="Upcoming" value={stats.upcoming} />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-800 dark:bg-control-darkCard">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-navy-800">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => shiftMonth(-1)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:hover:bg-navy-900"
-              aria-label="Previous month"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <h2 className="min-w-[10rem] text-center text-base font-semibold text-navy-900 dark:text-white">
-              {monthLabel}
-            </h2>
-            <button
-              type="button"
-              onClick={() => shiftMonth(1)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:hover:bg-navy-900"
-              aria-label="Next month"
-            >
-              <ChevronRight size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const n = new Date()
-                setYear(n.getFullYear())
-                setMonth(n.getMonth())
-              }}
-              className="ml-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-50 dark:hover:bg-navy-900"
-            >
-              Today
-            </button>
-          </div>
-          <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-navy-700">
-            {(
-              [
-                { id: "active", label: "Active" },
-                { id: "pending", label: "Pending" },
-                { id: "all", label: "All" },
-              ] as const
-            ).map((f) => (
+      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_0_rgba(15,23,42,0.04),0_12px_40px_-24px_rgba(15,23,42,0.35)] dark:border-navy-800 dark:bg-control-darkCard">
+        {/* Toolbar */}
+        <div className="relative overflow-hidden border-b border-slate-100 dark:border-navy-800">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/[0.03] via-transparent to-amber-500/[0.06] dark:from-navy-950 dark:to-amber-500/5" />
+          <div className="relative flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(-1)}
+                  className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <h2 className="min-w-[11rem] px-1 text-center text-[15px] font-semibold tracking-tight text-navy-900 dark:text-white">
+                  {monthLabel}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(1)}
+                  className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
+                  aria-label="Next month"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
               <button
-                key={f.id}
                 type="button"
-                onClick={() => setFilter(f.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  filter === f.id
-                    ? "bg-navy-950 text-amber-300"
-                    : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
-                }`}
+                onClick={() => {
+                  const n = new Date()
+                  setYear(n.getFullYear())
+                  setMonth(n.getMonth())
+                }}
+                className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
               >
-                {f.label}
+                Today
               </button>
-            ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
+                {(
+                  [
+                    { id: "calendar" as const, label: "Calendar", icon: CalendarDays },
+                    { id: "grid" as const, label: "Grid", icon: LayoutGrid },
+                  ] as const
+                ).map((v) => {
+                  const Icon = v.icon
+                  const active = view === v.id
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setView(v.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "bg-navy-950 text-amber-300 shadow-sm"
+                          : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
+                      }`}
+                    >
+                      <Icon size={13} />
+                      {v.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
+                {(
+                  [
+                    { id: "active", label: "Active" },
+                    { id: "pending", label: "Pending" },
+                    { id: "all", label: "All" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      filter === f.id
+                        ? "bg-slate-100 text-navy-900 dark:bg-navy-900 dark:text-amber-200"
+                        : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -368,19 +428,19 @@ function Content() {
           <div className="flex justify-center py-20">
             <OpsLoader message="Loading bookings…" />
           </div>
-        ) : (
-          <div className="p-3 sm:p-4">
-            <div className="mb-2 grid grid-cols-7 gap-1">
+        ) : view === "calendar" ? (
+          <div className="p-3 sm:p-5">
+            <div className="mb-2 grid grid-cols-7 gap-1.5">
               {WEEKDAYS.map((d) => (
                 <div
                   key={d}
-                  className="px-1 py-1 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  className="px-1 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400"
                 >
                   {d}
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
               {weeks.flat().map((d) => {
                 const k = dayKey(d)
                 const inMonth = d.getMonth() === month
@@ -393,24 +453,28 @@ function Content() {
                     key={k}
                     type="button"
                     onClick={() => openDay(d)}
-                    className={`group flex min-h-[7.5rem] flex-col rounded-xl border p-1.5 text-left transition sm:min-h-[8.5rem] sm:p-2 ${
+                    className={`group relative flex min-h-[7.75rem] flex-col overflow-hidden rounded-2xl border p-1.5 text-left transition sm:min-h-[9rem] sm:p-2 ${
                       inMonth
-                        ? "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-600"
-                        : "border-transparent bg-slate-50/60 opacity-55 dark:bg-navy-950/30"
-                    } ${isToday ? "ring-2 ring-navy-900/15 dark:ring-amber-500/30" : ""}`}
+                        ? "border-slate-200/90 bg-gradient-to-b from-white to-slate-50/80 hover:border-navy-300 hover:shadow-[0_10px_30px_-18px_rgba(15,23,42,0.35)] dark:border-navy-800 dark:from-navy-950 dark:to-navy-950/80 dark:hover:border-amber-500/30"
+                        : "border-transparent bg-slate-50/50 opacity-50 dark:bg-navy-950/20"
+                    } ${
+                      isToday
+                        ? "ring-2 ring-navy-900/20 ring-offset-1 dark:ring-amber-500/40 dark:ring-offset-navy-950"
+                        : ""
+                    }`}
                   >
-                    <div className="mb-1 flex items-center justify-between">
+                    <div className="mb-1.5 flex items-center justify-between">
                       <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
                           isToday
-                            ? "bg-navy-950 text-amber-300"
+                            ? "bg-navy-950 text-amber-300 shadow-sm"
                             : "text-slate-600 dark:text-slate-300"
                         }`}
                       >
                         {d.getDate()}
                       </span>
                       {list.length > 0 ? (
-                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-500 dark:bg-navy-900">
+                        <span className="rounded-full bg-navy-950/5 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500 dark:bg-white/5">
                           {list.length}
                         </span>
                       ) : null}
@@ -421,23 +485,21 @@ function Content() {
                         return (
                           <div
                             key={b.id}
-                            className={`truncate rounded-md border px-1.5 py-1 text-[10px] leading-tight ${tone.chip}`}
+                            className={`relative truncate overflow-hidden rounded-lg border pl-2 pr-1.5 py-1 text-[10px] leading-tight ${tone.chip}`}
                             title={`${b.guestName} · ${b.serviceType || "Booking"}`}
                           >
+                            <span
+                              className={`absolute inset-y-0 left-0 w-0.5 bg-gradient-to-b ${tone.bar}`}
+                            />
                             <span className="font-semibold">{timeLabel(b.requestedStart)}</span>
-                            <span className="mx-0.5 text-current/50">·</span>
+                            <span className="mx-0.5 text-current/40">·</span>
                             <span className="truncate">{b.guestName}</span>
                           </div>
                         )
                       })}
                       {more > 0 ? (
-                        <span className="mt-auto rounded-md bg-navy-950/5 px-1.5 py-1 text-center text-[10px] font-semibold text-navy-800 group-hover:bg-navy-950 group-hover:text-amber-300 dark:bg-white/5 dark:text-slate-300 dark:group-hover:bg-amber-500/20 dark:group-hover:text-amber-200">
+                        <span className="mt-auto rounded-lg bg-navy-950 px-1.5 py-1 text-center text-[10px] font-semibold text-amber-300 opacity-90 transition group-hover:opacity-100">
                           See {more} more
-                        </span>
-                      ) : null}
-                      {list.length === 0 ? (
-                        <span className="mt-auto hidden text-[9px] text-slate-300 group-hover:block dark:text-slate-600">
-                          —
                         </span>
                       ) : null}
                     </div>
@@ -451,10 +513,73 @@ function Content() {
               </div>
             ) : null}
           </div>
+        ) : (
+          <div className="p-3 sm:p-5">
+            {sortedBookings.length === 0 ? (
+              <OpsEmpty message="No bookings in this month for the selected filter" />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {sortedBookings.map((b) => {
+                  const tone = statusTone(b.status)
+                  const when = b.requestedStart
+                    ? new Date(b.requestedStart).toLocaleString(undefined, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })
+                    : "—"
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => openBooking(b)}
+                      className="group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-white via-white to-slate-50 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-[0_18px_40px_-24px_rgba(15,23,42,0.45)] dark:border-navy-800 dark:from-navy-950 dark:via-navy-950 dark:to-navy-900 dark:hover:border-amber-500/30"
+                    >
+                      <div
+                        className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${tone.bar}`}
+                      />
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-navy-900 dark:text-white">
+                            {b.guestName}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">
+                            {b.serviceType || "Booking"}
+                            {b.wantsRecurring ? " · Recurring" : ""}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${tone.chip}`}
+                        >
+                          {tone.label}
+                        </span>
+                      </div>
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-500">
+                        <p className="flex items-center gap-1.5">
+                          <Clock size={12} className="text-slate-400" />
+                          {when}
+                        </p>
+                        <p className="flex items-center gap-1.5 truncate">
+                          <MapPin size={12} className="shrink-0 text-slate-400" />
+                          <span className="truncate">
+                            {b.address || b.property?.address || "No address"}
+                          </span>
+                        </p>
+                      </div>
+                      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 opacity-0 transition group-hover:opacity-100">
+                        Open details →
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Day / list modal */}
       {dayModal ? (
         <div
           className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
@@ -471,35 +596,38 @@ function Content() {
             }}
           />
           <div className="relative z-10 flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-navy-800 dark:bg-control-darkCard">
-            <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-navy-800">
-              <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                  Bookings
-                </p>
-                <h3 className="mt-1 text-lg font-semibold text-navy-900 dark:text-white">
-                  {new Date(dayModal + "T12:00:00").toLocaleDateString(undefined, {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {dayBookings.length} on this day
-                  {upcomingFromDay.length
-                    ? ` · ${upcomingFromDay.length} upcoming after`
-                    : ""}
-                </p>
+            <header className="relative overflow-hidden border-b border-slate-100 px-5 py-4 dark:border-navy-800">
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/[0.04] to-amber-500/[0.06]" />
+              <div className="relative flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
+                    Bookings
+                  </p>
+                  <h3 className="mt-1 text-lg font-semibold tracking-tight text-navy-900 dark:text-white">
+                    {new Date(dayModal + "T12:00:00").toLocaleDateString(undefined, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {dayBookings.length} on this day
+                    {upcomingFromDay.length
+                      ? ` · ${upcomingFromDay.length} upcoming after`
+                      : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDayModal(null)
+                    setSelected(null)
+                  }}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-navy-900"
+                >
+                  <X size={18} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setDayModal(null)
-                  setSelected(null)
-                }}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-navy-900"
-              >
-                <X size={18} />
-              </button>
             </header>
 
             <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1.1fr_0.9fr]">
@@ -538,7 +666,7 @@ function Content() {
                 ) : null}
               </div>
 
-              <div className="min-h-0 overflow-y-auto bg-slate-50/70 p-4 dark:bg-navy-950/40">
+              <div className="min-h-0 overflow-y-auto bg-gradient-to-b from-slate-50/90 to-white p-4 dark:from-navy-950/50 dark:to-navy-950/20">
                 {selected ? (
                   <BookingDetail
                     booking={selected}
@@ -586,19 +714,20 @@ function BookingRow({
   showDate?: boolean
 }) {
   const tone = statusTone(booking.status)
-  const dateLabel = showDate && booking.requestedStart
-    ? new Date(booking.requestedStart).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-      })
-    : null
+  const dateLabel =
+    showDate && booking.requestedStart
+      ? new Date(booking.requestedStart).toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        })
+      : null
 
   return (
     <li>
       <button
         type="button"
         onClick={onSelect}
-        className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+        className={`w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left transition ${
           active
             ? "border-navy-900 bg-white shadow-sm dark:border-amber-500/50 dark:bg-navy-900"
             : "border-slate-200 bg-white hover:border-slate-300 dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-600"
@@ -652,7 +781,7 @@ function BookingDetail({
           <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
           {tone.label}
         </span>
-        <h4 className="mt-3 text-lg font-semibold text-navy-900 dark:text-white">
+        <h4 className="mt-3 text-lg font-semibold tracking-tight text-navy-900 dark:text-white">
           {booking.guestName}
         </h4>
         <p className="mt-1 text-sm text-slate-500">
@@ -689,7 +818,7 @@ function BookingDetail({
       </dl>
 
       {booking.notes ? (
-        <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300">
+        <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300">
           {booking.notes}
         </p>
       ) : null}
@@ -701,7 +830,7 @@ function BookingDetail({
               type="button"
               disabled={busy}
               onClick={onApprove}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-950 px-3.5 text-xs font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy-950 px-3.5 text-xs font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
             >
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
               Approve
@@ -710,7 +839,7 @@ function BookingDetail({
               type="button"
               disabled={busy}
               onClick={onReject}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
             >
               <X size={13} /> Reject
             </button>
@@ -720,7 +849,7 @@ function BookingDetail({
           <button
             type="button"
             onClick={onOpenTask}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
           >
             <ExternalLink size={13} /> Open task
           </button>

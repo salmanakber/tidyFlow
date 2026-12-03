@@ -4,16 +4,18 @@
  * Owner onboarding — multi-step locale & company setup.
  * Premium split-panel SaaS experience (navy / amber ops language).
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios"
 import {
   Building2,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Globe2,
   Loader2,
   MapPin,
+  Search,
   UserRound,
 } from "lucide-react"
 import { getAccountAccessToken } from "@/lib/customer-account"
@@ -47,8 +49,8 @@ const STEPS = [
 
 type StepId = (typeof STEPS)[number]["id"]
 
-const fieldCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-navy-800 focus:ring-2 focus:ring-navy-900/10 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-100"
+const fieldShell =
+  "w-full rounded-xl border border-slate-200/90 bg-white px-3.5 py-3 text-sm text-navy-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-navy-800 focus:ring-[3px] focus:ring-navy-900/10 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-100 dark:hover:border-navy-600 dark:focus:border-amber-500/60 dark:focus:ring-amber-500/15"
 
 export default function AccountSetupModal({
   open,
@@ -182,6 +184,12 @@ export default function AccountSetupModal({
         return false
       }
     }
+    if (id === "locale") {
+      if (!form.addressCountry || !form.currency || !form.timezone) {
+        setError("Please choose country, currency, and timezone.")
+        return false
+      }
+    }
     setError("")
     return true
   }
@@ -198,9 +206,19 @@ export default function AccountSetupModal({
     if (prev) setStep(prev.id)
   }
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!validateStep("you") || !validateStep("company") || !validateStep("locale")) return
+  const save = async () => {
+    if (!validateStep("you")) {
+      setStep("you")
+      return
+    }
+    if (!validateStep("company")) {
+      setStep("company")
+      return
+    }
+    if (!validateStep("locale")) {
+      setStep("locale")
+      return
+    }
     setSaving(true)
     setError("")
     try {
@@ -263,11 +281,16 @@ export default function AccountSetupModal({
       aria-modal="true"
       aria-labelledby="setup-title"
       className="fixed inset-0 z-[100] flex items-stretch justify-center bg-[#061525]/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+      onMouseDown={(e) => {
+        // Prevent accidental backdrop dismiss mid-flow
+        if (e.target === e.currentTarget) e.preventDefault()
+      }}
     >
-      <form
-        onSubmit={save}
-        className="flex h-[100dvh] w-full max-w-5xl overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[min(92vh,760px)] sm:rounded-2xl dark:bg-control-darkCard"
-      >
+      {/*
+        Critical: never use native form submit for the wizard.
+        Enter on step 1/2 was finishing setup and closing the modal.
+      */}
+      <div className="flex h-[100dvh] w-full max-w-5xl overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[min(92vh,780px)] sm:rounded-2xl dark:bg-control-darkCard">
         {/* Brand panel */}
         <aside className="relative hidden w-[38%] shrink-0 flex-col justify-between overflow-hidden bg-navy-950 px-8 py-9 text-white lg:flex">
           <div className="pointer-events-none absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,0.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.5)_1px,transparent_1px)] [background-size:32px_32px]" />
@@ -342,7 +365,6 @@ export default function AccountSetupModal({
                 "Controls address suggestions, money, calendars, and language."}
             </p>
 
-            {/* Progress */}
             <ol className="mt-5 flex items-center gap-2">
               {STEPS.map((s, i) => {
                 const done = i < stepIndex
@@ -385,7 +407,18 @@ export default function AccountSetupModal({
             </ol>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
+          <div
+            className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6"
+            onKeyDown={(e) => {
+              // Enter advances when not in textarea; never auto-finishes early steps
+              if (e.key !== "Enter") return
+              const tag = (e.target as HTMLElement)?.tagName
+              if (tag === "TEXTAREA") return
+              e.preventDefault()
+              if (stepIndex < STEPS.length - 1) goNext()
+              else void save()
+            }}
+          >
             {loading ? (
               <div className="flex h-48 flex-col items-center justify-center gap-3 text-slate-400">
                 <Loader2 className="animate-spin" size={22} />
@@ -394,7 +427,7 @@ export default function AccountSetupModal({
             ) : (
               <div className="mx-auto max-w-lg space-y-5">
                 {error ? (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
                     {error}
                   </div>
                 ) : null}
@@ -422,7 +455,7 @@ export default function AccountSetupModal({
                       hint="Optional — used for account recovery and team contact."
                     />
                     {userEmail ? (
-                      <p className="rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500 dark:border-navy-800 dark:bg-navy-950">
+                      <p className="rounded-xl border border-slate-100 bg-gradient-to-br from-slate-50 to-white px-3.5 py-2.5 text-xs text-slate-500 dark:border-navy-800 dark:from-navy-950 dark:to-navy-950">
                         Signed in as{" "}
                         <span className="font-medium text-navy-900 dark:text-slate-200">
                           {userEmail}
@@ -486,17 +519,17 @@ export default function AccountSetupModal({
 
                 {step === "locale" && (
                   <div className="space-y-4">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-navy-800 dark:bg-navy-950/50">
+                    <div className="rounded-xl border border-slate-200/80 bg-gradient-to-br from-slate-50 via-white to-amber-50/40 p-4 dark:border-navy-800 dark:from-navy-950 dark:via-navy-950 dark:to-navy-900">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                         Operating region
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                      <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                         Address autocomplete, money formatting, and schedules follow these
                         settings for everyone on your team.
                       </p>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <SelectField
+                      <PremiumSelect
                         label="Country"
                         required
                         value={form.addressCountry}
@@ -505,22 +538,24 @@ export default function AccountSetupModal({
                           value: c.code,
                           label: c.label,
                         }))}
+                        searchable
                       />
-                      <SelectField
+                      <PremiumSelect
                         label="Currency"
                         required
                         value={form.currency}
                         onChange={(v) => set("currency", v)}
                         options={ACCOUNT_CURRENCIES.map((c) => ({ value: c, label: c }))}
                       />
-                      <SelectField
+                      <PremiumSelect
                         label="Timezone"
                         required
                         value={form.timezone}
                         onChange={(v) => set("timezone", v)}
                         options={ACCOUNT_TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+                        searchable
                       />
-                      <SelectField
+                      <PremiumSelect
                         label="App language"
                         value={uiLanguage}
                         onChange={(v) => {
@@ -560,7 +595,7 @@ export default function AccountSetupModal({
                   type="button"
                   onClick={goBack}
                   disabled={saving || loading}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
                 >
                   <ChevronLeft size={16} /> Back
                 </button>
@@ -570,15 +605,16 @@ export default function AccountSetupModal({
                   type="button"
                   onClick={goNext}
                   disabled={loading}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy-950 px-5 text-sm font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-amber-300 shadow-sm hover:bg-navy-900 disabled:opacity-50"
                 >
                   Continue <ChevronRight size={16} />
                 </button>
               ) : (
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={() => void save()}
                   disabled={saving || loading}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-navy-950 px-5 text-sm font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-amber-300 shadow-sm hover:bg-navy-900 disabled:opacity-50"
                 >
                   {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
                   {saving ? "Saving…" : "Finish setup"}
@@ -587,7 +623,7 @@ export default function AccountSetupModal({
             </div>
           </footer>
         </div>
-      </form>
+      </div>
     </div>
   )
 }
@@ -617,16 +653,14 @@ function Field({
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          required={required}
           rows={3}
-          className={`${fieldCls} min-h-[72px] resize-y`}
+          className={`${fieldShell} min-h-[80px] resize-y`}
         />
       ) : (
         <input
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          required={required}
-          className={fieldCls}
+          className={fieldShell}
         />
       )}
       {hint ? <span className="block text-[11px] leading-snug text-slate-400">{hint}</span> : null}
@@ -634,37 +668,121 @@ function Field({
   )
 }
 
-function SelectField({
+function PremiumSelect({
   label,
   value,
   onChange,
   options,
   required,
+  searchable,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: { value: string; label: string }[]
   required?: boolean
+  searchable?: boolean
 }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const rootRef = useRef<HTMLDivElement>(null)
+  const selected = options.find((o) => o.value === value)
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return options
+    return options.filter(
+      (o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)
+    )
+  }, [options, query])
+
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("mousedown", onDoc)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDoc)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
   return (
-    <label className="block space-y-1.5">
+    <div ref={rootRef} className="relative block space-y-1.5">
       <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
         {label}
         {required ? <span className="text-amber-700"> *</span> : null}
       </span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required={required}
-        className={fieldCls}
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v)
+          setQuery("")
+        }}
+        className={`${fieldShell} flex items-center justify-between gap-2 text-left`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        <span className={selected ? "" : "text-slate-400"}>
+          {selected?.label || "Select…"}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+      {open ? (
+        <div className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-navy-700 dark:bg-navy-950">
+          {searchable ? (
+            <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-navy-800">
+              <Search size={14} className="text-slate-400" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search…"
+                className="w-full bg-transparent py-1 text-sm outline-none placeholder:text-slate-400"
+              />
+            </div>
+          ) : null}
+          <ul role="listbox" className="max-h-52 overflow-y-auto py-1">
+            {filtered.length === 0 ? (
+              <li className="px-3 py-2 text-sm text-slate-400">No matches</li>
+            ) : (
+              filtered.map((o) => {
+                const active = o.value === value
+                return (
+                  <li key={o.value}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        onChange(o.value)
+                        setOpen(false)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition ${
+                        active
+                          ? "bg-navy-950 text-amber-300"
+                          : "text-navy-900 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-navy-900"
+                      }`}
+                    >
+                      <span className="truncate">{o.label}</span>
+                      {active ? <Check size={14} className="shrink-0" /> : null}
+                    </button>
+                  </li>
+                )
+              })
+            )}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   )
 }
