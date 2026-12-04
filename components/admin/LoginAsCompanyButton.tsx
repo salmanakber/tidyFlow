@@ -58,10 +58,15 @@ export default function LoginAsCompanyButton({
         throw new Error(res.data?.message || "Could not create login link")
       }
       const data = res.data.data as ImpersonatePayload
-      setPayload(data)
+      // Prefer same-origin so local/dev doesn't jump to production APP_URL
+      const sameOriginUrl = data.path
+        ? `${window.location.origin}${data.path}`
+        : data.url
+      const normalized = { ...data, url: sameOriginUrl }
+      setPayload(normalized)
 
       // Attempt new window (cannot force Incognito via web APIs)
-      const win = window.open(data.url, "_blank", "noopener,noreferrer")
+      const win = window.open(sameOriginUrl, "_blank", "noopener,noreferrer")
       if (!win) setPopupBlocked(true)
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Failed to create login link")

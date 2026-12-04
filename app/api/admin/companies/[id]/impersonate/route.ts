@@ -95,26 +95,27 @@ export async function POST(
     const jti = randomUUID()
     const expiresAt = new Date(Date.now() + EXCHANGE_TTL_SEC * 1000)
 
+    const settingValue = JSON.stringify({
+      jti,
+      companyId: company.id,
+      targetUserId: target.id,
+      adminUserId: auth.tokenUser.userId,
+      expiresAt: expiresAt.toISOString(),
+    })
+
     await prisma.systemSetting.upsert({
       where: { key: `impersonate_ot_${jti}` },
       create: {
         key: `impersonate_ot_${jti}`,
-        value: JSON.stringify({
-          jti,
-          companyId: company.id,
-          targetUserId: target.id,
-          adminUserId: auth.tokenUser.userId,
-          expiresAt: expiresAt.toISOString(),
-        }),
+        value: settingValue,
+        category: "security",
+        description: "One-time company impersonation exchange token",
+        updatedBy: auth.tokenUser.userId,
       },
       update: {
-        value: JSON.stringify({
-          jti,
-          companyId: company.id,
-          targetUserId: target.id,
-          adminUserId: auth.tokenUser.userId,
-          expiresAt: expiresAt.toISOString(),
-        }),
+        value: settingValue,
+        category: "security",
+        updatedBy: auth.tokenUser.userId,
       },
     })
 
@@ -174,8 +175,15 @@ export async function POST(
     })
   } catch (error) {
     console.error("Impersonate create error:", error)
+    const detail = error instanceof Error ? error.message : "Unknown error"
     return NextResponse.json(
-      { success: false, message: "Could not create login-as-company link" },
+      {
+        success: false,
+        message:
+          process.env.NODE_ENV === "production"
+            ? "Could not create login-as-company link"
+            : `Could not create login-as-company link: ${detail}`,
+      },
       { status: 500 }
     )
   }
