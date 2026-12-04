@@ -21,9 +21,24 @@ export async function GET(request: NextRequest) {
           orderBy: { createdAt: 'desc' },
           take: 1, // Get latest billing record
         },
+        users: {
+          where: { role: { in: [UserRole.OWNER, UserRole.MANAGER, UserRole.COMPANY_ADMIN] } },
+          select: {
+            id: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+            isActive: true,
+            phone: true,
+          },
+          orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+          take: 8,
+        },
         _count: {
           select: {
             properties: true,
+            users: true,
           },
         },
       },
@@ -51,14 +66,42 @@ export async function GET(request: NextRequest) {
       // Calculate monthly cost from basePrice + propertyCount * pricePerUnit
       const propertyCount = company._count.properties || 0;
       const monthlyCost = Number(company.basePrice || 0) + (propertyCount * pricePerUnit);
+      const owner = company.users.find((u) => u.role === UserRole.OWNER) || null
+      const managers = company.users.filter(
+        (u) => u.role === UserRole.MANAGER || u.role === UserRole.COMPANY_ADMIN
+      ).slice(0, 3)
       
       return {
         id: company.id,
         name: company.name,
+        email: owner?.email || null,
+        plan_tier: company.planTier || null,
         subscription_status: company.subscriptionStatus || 'inactive',
+        is_trial_active: !!company.isTrialActive,
+        trial_ends_at: company.trialEndsAt?.toISOString() || null,
         monthly_cost: monthlyCost,
         properties_count: propertyCount,
+        users_count: company._count.users || 0,
         created_at: company.createdAt.toISOString(),
+        owner: owner
+          ? {
+              id: owner.id,
+              email: owner.email,
+              firstName: owner.firstName,
+              lastName: owner.lastName,
+              phone: owner.phone,
+              isActive: owner.isActive,
+            }
+          : null,
+        managers: managers.map((m) => ({
+          id: m.id,
+          email: m.email,
+          firstName: m.firstName,
+          lastName: m.lastName,
+          role: m.role,
+          phone: m.phone,
+          isActive: m.isActive,
+        })),
       };
     });
 

@@ -1,25 +1,49 @@
 "use client"
 
-import { useState, useEffect, useMemo, useCallback } from "react"
-import axios, { AxiosError } from "axios"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import axios from "axios"
+import Link from "next/link"
+import {
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Filter,
+  LayoutList,
+  Network,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react"
 import AdminLayout from "@/components/AdminLayout"
 import ProtectedPage from "@/components/ProtectedPage"
-// Ideally, use a library like 'lucide-react' for icons
-// import { Edit, Trash2, Power, Plus, Search } from "lucide-react" 
+import {
+  OpsBadge,
+  OpsCard,
+  OpsEmpty,
+  OpsFilterChips,
+  OpsFlash,
+  OpsKpi,
+  OpsPageHeader,
+  OpsPagination,
+  OpsPrimaryButton,
+  OpsRefreshButton,
+  opsTd,
+  opsTh,
+  useOpsPageSlice,
+} from "@/components/ops/OpsChrome"
 
-// --- Types ---
+type UserRole = "SUPER_ADMIN" | "OWNER" | "DEVELOPER" | "COMPANY_ADMIN" | "MANAGER" | "CLEANER"
+
 interface User {
   id: number
   email: string
-  firstName?: string
-  lastName?: string
+  firstName?: string | null
+  lastName?: string | null
   role: UserRole
-  companyId?: number
+  companyId?: number | null
   isActive: boolean
   createdAt: string
-  company?: {
-    name: string
-  }
+  company?: { id?: number; name: string } | null
 }
 
 interface Company {
@@ -27,515 +51,649 @@ interface Company {
   name: string
 }
 
-type UserRole = "SUPER_ADMIN" | "OWNER" | "DEVELOPER" | "COMPANY_ADMIN" | "MANAGER" | "CLEANER"
-
-// --- API Helper ---
-// In a real app, move this to @/lib/api.ts
-const api = axios.create({
-  baseURL: "/api",
-})
-
+const api = axios.create({ baseURL: "/api" })
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
 
-// --- Custom Hook for User Logic ---
-const useUserActions = () => {
-  const [loading, setLoading] = useState(false)
+const DIRECTORY_ROLES = ["OWNER", "COMPANY_ADMIN", "MANAGER", "CLEANER"] as const
+const PAGE_SIZE = 12
+
+function displayName(user: Pick<User, "firstName" | "lastName" | "email">) {
+  const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim()
+  return name || user.email
+}
+
+function initials(user: Pick<User, "firstName" | "lastName" | "email">) {
+  const a = (user.firstName || "").trim()
+  const b = (user.lastName || "").trim()
+  if (a || b) return `${a.charAt(0)}${b.charAt(0)}`.toUpperCase() || "U"
+  return user.email.slice(0, 2).toUpperCase()
+}
+
+export default function UserManagementPage() {
   const [users, setUsers] = useState<User[]>([])
+  const [companies, setCompanies] = useState<Company[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
+
+  const [searchTerm, setSearchTerm] = useState("")
+  const [roleFilter, setRoleFilter] = useState("all")
+  const [statusFilter, setStatusFilter] = useState("all")
+  const [companyFilter, setCompanyFilter] = useState("all")
+  const [showAdvanced, setShowAdvanced] = useState(true)
+  const [viewMode, setViewMode] = useState<"table" | "tree">("table")
+  const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({})
+
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [selectedUser, setSelectedUser] = useState<User | null>(null)
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
+    setError("")
     try {
-      // Platform directory: load all users (do not scope to selectedCompanyId)
-      const { data } = await api.get("/users")
-      if (data.success) {
-        const list = Array.isArray(data.data)
-          ? data.data
-          : Array.isArray(data.data?.users)
-            ? data.data.users
+      const [usersRes, companiesRes] = await Promise.all([
+        api.get("/users"),
+        api.get("/admin/companies").catch(() => null),
+      ])
+      if (usersRes.data.success) {
+        const list = Array.isArray(usersRes.data.data)
+          ? usersRes.data.data
+          : Array.isArray(usersRes.data.data?.users)
+            ? usersRes.data.data.users
             : []
         setUsers(list)
+      } else {
+        setError(usersRes.data.message || "Failed to load users")
       }
-    } catch (error) {
-      console.error("Failed to load users", error)
+      if (companiesRes?.data?.success) {
+        setCompanies(companiesRes.data.data || [])
+      }
+    } catch (e: any) {
+      setError(e.response?.data?.message || "Failed to load users")
     } finally {
       setLoading(false)
     }
   }, [])
 
-  const deleteUser = async (userId: number) => {
-    try {
-      await api.delete(`/users/${userId}`)
-      setUsers((prev) => prev.filter((u) => u.id !== userId))
-      return true
-    } catch (error) {
-      console.error("Failed to delete", error)
-      return false
-    }
-  }
-
-  const toggleStatus = async (user: User) => {
-    try {
-      // Optimistic update
-      setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, isActive: !u.isActive } : u))
-      )
-      
-      await api.patch(`/users/${user.id}`, { isActive: !user.isActive })
-    } catch (error) {
-      console.error("Failed to update status", error)
-      // Revert on failure
-      setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, isActive: user.isActive } : u))
-      )
-    }
-  }
-
-  return { users, loading, fetchUsers, deleteUser, toggleStatus, setUsers }
-}
-
-// --- Main Component ---
-export default function UserManagementPage() {
-  const { users, loading, fetchUsers, deleteUser, toggleStatus } = useUserActions()
-  
-  const [searchTerm, setSearchTerm] = useState("")
-  const [roleFilter, setRoleFilter] = useState("all")
-  
-  // Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false)
-  const [selectedUser, setSelectedUser] = useState<User | null>(null)
-
   useEffect(() => {
     fetchUsers()
   }, [fetchUsers])
 
-  // Filter out admin roles - only show OWNER, CLEANER, MANAGER
-  const allowedRoles = ["OWNER", "CLEANER", "MANAGER"]
-  const nonAdminUsers = useMemo(() => {
-    return users.filter((user) => allowedRoles.includes(user.role))
-  }, [users])
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const cid = new URLSearchParams(window.location.search).get("companyId")
+    if (cid) {
+      setCompanyFilter(cid)
+      setShowAdvanced(true)
+    }
+  }, [])
 
-  // Group users by company and role for tree view
-  const groupedUsers = useMemo(() => {
-    const grouped: Record<number, {
-      company: { id: number; name: string } | null
-      owners: User[]
-      managers: User[]
-      cleaners: User[]
-    }> = {}
+  const directoryUsers = useMemo(
+    () => users.filter((u) => DIRECTORY_ROLES.includes(u.role as any)),
+    [users]
+  )
 
-    nonAdminUsers.forEach((user) => {
-      const companyId = user.companyId || 0
-      if (!grouped[companyId]) {
-        grouped[companyId] = {
-          company: user.company && user.companyId ? { id: user.companyId, name: user.company.name } : null,
+  const companyOptions = useMemo(() => {
+    const map = new Map<number, string>()
+    companies.forEach((c) => map.set(c.id, c.name))
+    directoryUsers.forEach((u) => {
+      if (u.companyId && u.company?.name) map.set(u.companyId, u.company.name)
+    })
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [companies, directoryUsers])
+
+  const filteredUsers = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim()
+    return directoryUsers.filter((user) => {
+      const hay = `${user.email} ${user.firstName || ""} ${user.lastName || ""} ${user.company?.name || ""}`.toLowerCase()
+      const matchesSearch = !term || hay.includes(term)
+      const matchesRole = roleFilter === "all" || user.role === roleFilter
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "active" && user.isActive) ||
+        (statusFilter === "inactive" && !user.isActive)
+      const matchesCompany =
+        companyFilter === "all" ||
+        (companyFilter === "none" && !user.companyId) ||
+        String(user.companyId || "") === companyFilter
+      return matchesSearch && matchesRole && matchesStatus && matchesCompany
+    })
+  }, [directoryUsers, searchTerm, roleFilter, statusFilter, companyFilter])
+
+  const { page, setPage, pageSize, total, slice } = useOpsPageSlice(filteredUsers, PAGE_SIZE)
+
+  useEffect(() => {
+    setPage(1)
+  }, [searchTerm, roleFilter, statusFilter, companyFilter, viewMode, setPage])
+
+  const groupedTree = useMemo(() => {
+    const grouped: Record<
+      string,
+      {
+        companyId: number | null
+        companyName: string
+        owners: User[]
+        managers: User[]
+        cleaners: User[]
+      }
+    > = {}
+
+    filteredUsers.forEach((user) => {
+      const key = String(user.companyId || 0)
+      if (!grouped[key]) {
+        grouped[key] = {
+          companyId: user.companyId || null,
+          companyName: user.company?.name || (user.companyId ? `Company #${user.companyId}` : "Unassigned"),
           owners: [],
           managers: [],
           cleaners: [],
         }
       }
-
-      if (user.role === "OWNER") {
-        grouped[companyId].owners.push(user)
-      } else if (user.role === "MANAGER") {
-        grouped[companyId].managers.push(user)
-      } else if (user.role === "CLEANER") {
-        grouped[companyId].cleaners.push(user)
-      }
+      if (user.role === "OWNER") grouped[key].owners.push(user)
+      else if (user.role === "MANAGER" || user.role === "COMPANY_ADMIN") grouped[key].managers.push(user)
+      else grouped[key].cleaners.push(user)
     })
 
-    return grouped
-  }, [nonAdminUsers])
+    return Object.values(grouped).sort((a, b) => a.companyName.localeCompare(b.companyName))
+  }, [filteredUsers])
 
-  // Optimized Filtering using useMemo
-  const filteredUsers = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim()
-    return nonAdminUsers.filter((user) => {
-      const matchesSearch =
-        user.email.toLowerCase().includes(term) ||
-        user.firstName?.toLowerCase().includes(term) ||
-        user.lastName?.toLowerCase().includes(term)
-      
-      const matchesRole = roleFilter === "all" || user.role === roleFilter
-      
-      return matchesSearch && matchesRole
-    })
-  }, [nonAdminUsers, searchTerm, roleFilter])
+  const kpis = useMemo(() => {
+    const owners = directoryUsers.filter((u) => u.role === "OWNER").length
+    const managers = directoryUsers.filter((u) => u.role === "MANAGER" || u.role === "COMPANY_ADMIN").length
+    const cleaners = directoryUsers.filter((u) => u.role === "CLEANER").length
+    const active = directoryUsers.filter((u) => u.isActive).length
+    return { owners, managers, cleaners, active, total: directoryUsers.length }
+  }, [directoryUsers])
 
-  const handleDeleteClick = async (id: number) => {
-    if (window.confirm("Are you sure you want to delete this user? This action cannot be undone.")) {
-      await deleteUser(id)
+  const deleteUser = async (userId: number) => {
+    if (!window.confirm("Delete this user? This cannot be undone.")) return
+    try {
+      await api.delete(`/users/${userId}`)
+      setUsers((prev) => prev.filter((u) => u.id !== userId))
+      setToast("User deleted")
+    } catch (e: any) {
+      setError(e.response?.data?.message || "Failed to delete user")
     }
   }
 
-  const openCreateModal = () => {
-    setSelectedUser(null)
-    setIsModalOpen(true)
+  const toggleStatus = async (user: User) => {
+    const next = !user.isActive
+    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, isActive: next } : u)))
+    try {
+      await api.patch(`/users/${user.id}`, { isActive: next })
+      setToast(next ? "User enabled" : "User disabled")
+    } catch (e: any) {
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, isActive: user.isActive } : u)))
+      setError(e.response?.data?.message || "Failed to update status")
+    }
   }
 
-  const openEditModal = (user: User) => {
-    setSelectedUser(user)
-    setIsModalOpen(true)
+  const clearFilters = () => {
+    setSearchTerm("")
+    setRoleFilter("all")
+    setStatusFilter("all")
+    setCompanyFilter("all")
   }
+
+  const activeFilterCount = [
+    roleFilter !== "all",
+    statusFilter !== "all",
+    companyFilter !== "all",
+    !!searchTerm.trim(),
+  ].filter(Boolean).length
 
   return (
     <AdminLayout>
       <ProtectedPage>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="sm:flex sm:items-center sm:justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">User Management</h1>
-            <p className="text-gray-600 mt-1">Manage system access and permissions</p>
+        <div className="space-y-5">
+          <OpsPageHeader
+            eyebrow="Platform"
+            title="Users & companies"
+            subtitle="Directory of owners, managers, and cleaners — filter, attach to companies, and manage access"
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <OpsRefreshButton onClick={fetchUsers} loading={loading} />
+                <OpsPrimaryButton
+                  onClick={() => {
+                    setSelectedUser(null)
+                    setIsModalOpen(true)
+                  }}
+                >
+                  <Plus size={14} />
+                  Add user
+                </OpsPrimaryButton>
+              </div>
+            }
+          />
+
+          {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
+          {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <OpsKpi label="Directory" value={kpis.total} hint="Owners · managers · cleaners" />
+            <OpsKpi label="Owners" value={kpis.owners} />
+            <OpsKpi label="Managers" value={kpis.managers} />
+            <OpsKpi label="Cleaners" value={kpis.cleaners} />
+            <OpsKpi label="Active" value={kpis.active} />
           </div>
-          <button
-            onClick={openCreateModal}
-            className="mt-4 sm:mt-0 px-5 py-2.5 bg-cyan-600 text-white font-medium rounded-lg hover:bg-cyan-700 focus:ring-4 focus:ring-cyan-200 transition-all shadow-sm"
-          >
-            + Add New User
-          </button>
-        </div>
 
-        {/* Filters */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Name or email..."
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-colors"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 bg-white"
-              >
-                <option value="all">All Roles</option>
-                <option value="OWNER">Owner</option>
-                <option value="MANAGER">Manager</option>
-                <option value="CLEANER">Cleaner</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Tree View */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-          {loading ? (
-             <div className="flex justify-center items-center h-64">
-               <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-cyan-600"></div>
-             </div>
-          ) : Object.keys(groupedUsers).length > 0 ? (
-            <div className="divide-y divide-gray-200">
-              {Object.entries(groupedUsers).map(([companyId, group]) => (
-                <div key={companyId} className="p-6">
-                  {/* Company Header */}
-                  <div className="mb-4 pb-3 border-b border-gray-200">
-                    <h3 className="text-lg font-semibold text-gray-900">
-                      {group.company?.name || `Company ID: ${companyId}`}
-                    </h3>
-                    <p className="text-sm text-gray-500 mt-1">
-                      {group.owners.length} Owner(s), {group.managers.length} Manager(s), {group.cleaners.length} Cleaner(s)
-                    </p>
-                  </div>
-
-                  {/* Owners */}
-                  {group.owners.map((owner) => (
-                    <div key={owner.id} className="mb-4">
-                      <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg border border-blue-200">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-blue-100 border-2 border-blue-300 flex items-center justify-center">
-                            <span className="text-blue-700 font-bold text-sm">O</span>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-gray-900">
-                                {owner.firstName || owner.lastName ? `${owner.firstName} ${owner.lastName}` : "Unnamed Owner"}
-                              </span>
-                              <RoleBadge role={owner.role} />
-                              <StatusBadge isActive={owner.isActive} />
-                            </div>
-                            <span className="text-sm text-gray-500">{owner.email}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => openEditModal(owner)} className="text-cyan-600 hover:text-cyan-900 text-sm font-medium">
-                            Edit
-                          </button>
-                          <button 
-                            onClick={() => toggleStatus(owner)}
-                            className={`${owner.isActive ? "text-amber-600 hover:text-amber-800" : "text-green-600 hover:text-green-800"} text-sm font-medium`}
-                          >
-                            {owner.isActive ? "Disable" : "Enable"}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Managers under this owner */}
-                      {group.managers.filter(m => m.companyId === owner.companyId || (!m.companyId && !owner.companyId)).length > 0 && (
-                        <div className="ml-8 mt-2 space-y-2">
-                          {group.managers.filter(m => m.companyId === owner.companyId || (!m.companyId && !owner.companyId)).map((manager) => (
-                            <div key={manager.id} className="flex items-center justify-between p-3 bg-amber-50 rounded-lg border border-amber-200">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-amber-100 border-2 border-amber-300 flex items-center justify-center">
-                                  <span className="text-amber-700 font-bold text-xs">M</span>
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-medium text-gray-900">
-                                      {manager.firstName || manager.lastName ? `${manager.firstName} ${manager.lastName}` : "Unnamed Manager"}
-                                    </span>
-                                    <RoleBadge role={manager.role} />
-                                    <StatusBadge isActive={manager.isActive} />
-                                  </div>
-                                  <span className="text-xs text-gray-500">{manager.email}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button onClick={() => openEditModal(manager)} className="text-cyan-600 hover:text-cyan-900 text-xs font-medium">
-                                  Edit
-                                </button>
-                                <button 
-                                  onClick={() => toggleStatus(manager)}
-                                  className={`${manager.isActive ? "text-amber-600 hover:text-amber-800" : "text-green-600 hover:text-green-800"} text-xs font-medium`}
-                                >
-                                  {manager.isActive ? "Disable" : "Enable"}
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Cleaners under this owner */}
-                      {group.cleaners.filter(c => c.companyId === owner.companyId || (!c.companyId && !owner.companyId)).length > 0 && (
-                        <div className="ml-8 mt-2 space-y-2">
-                          {group.cleaners.filter(c => c.companyId === owner.companyId || (!c.companyId && !owner.companyId)).map((cleaner) => (
-                            <div key={cleaner.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-gray-100 border-2 border-gray-300 flex items-center justify-center">
-                                  <span className="text-gray-700 font-bold text-xs">C</span>
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-medium text-gray-900">
-                                      {cleaner.firstName || cleaner.lastName ? `${cleaner.firstName} ${cleaner.lastName}` : "Unnamed Cleaner"}
-                                    </span>
-                                    <RoleBadge role={cleaner.role} />
-                                    <StatusBadge isActive={cleaner.isActive} />
-                                  </div>
-                                  <span className="text-xs text-gray-500">{cleaner.email}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button onClick={() => openEditModal(cleaner)} className="text-cyan-600 hover:text-cyan-900 text-xs font-medium">
-                                  Edit
-                                </button>
-                                <button 
-                                  onClick={() => toggleStatus(cleaner)}
-                                  className={`${cleaner.isActive ? "text-amber-600 hover:text-amber-800" : "text-green-600 hover:text-green-800"} text-xs font-medium`}
-                                >
-                                  {cleaner.isActive ? "Disable" : "Enable"}
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-
-                  {/* Standalone Managers (without owner in same company) */}
-                  {group.managers.filter(m => !group.owners.some(o => (o.companyId === m.companyId) || (!o.companyId && !m.companyId))).map((manager) => (
-                    <div key={manager.id} className="mb-2">
-                      <div className="flex items-center justify-between p-3 bg-amber-50 rounded-lg border border-amber-200">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-amber-100 border-2 border-amber-300 flex items-center justify-center">
-                            <span className="text-amber-700 font-bold text-xs">M</span>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-gray-900">
-                                {manager.firstName || manager.lastName ? `${manager.firstName} ${manager.lastName}` : "Unnamed Manager"}
-                              </span>
-                              <RoleBadge role={manager.role} />
-                              <StatusBadge isActive={manager.isActive} />
-                            </div>
-                            <span className="text-xs text-gray-500">{manager.email}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => openEditModal(manager)} className="text-cyan-600 hover:text-cyan-900 text-xs font-medium">
-                            Edit
-                          </button>
-                          <button 
-                            onClick={() => toggleStatus(manager)}
-                            className={`${manager.isActive ? "text-amber-600 hover:text-amber-800" : "text-green-600 hover:text-green-800"} text-xs font-medium`}
-                          >
-                            {manager.isActive ? "Disable" : "Enable"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Standalone Cleaners (without owner in same company) */}
-                  {group.cleaners.filter(c => !group.owners.some(o => (o.companyId === c.companyId) || (!o.companyId && !c.companyId))).map((cleaner) => (
-                    <div key={cleaner.id} className="mb-2">
-                      <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-gray-100 border-2 border-gray-300 flex items-center justify-center">
-                            <span className="text-gray-700 font-bold text-xs">C</span>
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-gray-900">
-                                {cleaner.firstName || cleaner.lastName ? `${cleaner.firstName} ${cleaner.lastName}` : "Unnamed Cleaner"}
-                              </span>
-                              <RoleBadge role={cleaner.role} />
-                              <StatusBadge isActive={cleaner.isActive} />
-                            </div>
-                            <span className="text-xs text-gray-500">{cleaner.email}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => openEditModal(cleaner)} className="text-cyan-600 hover:text-cyan-900 text-xs font-medium">
-                            Edit
-                          </button>
-                          <button 
-                            onClick={() => toggleStatus(cleaner)}
-                            className={`${cleaner.isActive ? "text-amber-600 hover:text-amber-800" : "text-green-600 hover:text-green-800"} text-xs font-medium`}
-                          >
-                            {cleaner.isActive ? "Disable" : "Enable"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+          <OpsCard>
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="relative max-w-md w-full">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                  <input
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search name, email, or company…"
+                    className="h-10 w-full rounded-lg border border-control-border bg-white pl-9 pr-3 text-sm text-navy-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                  />
                 </div>
-              ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvanced((v) => !v)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 dark:border-navy-700 dark:bg-control-darkCard dark:text-slate-200"
+                  >
+                    <Filter size={14} />
+                    Filters
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+                  <div className="flex rounded-lg border border-control-border bg-slate-50 p-0.5 dark:border-navy-700 dark:bg-navy-950">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("table")}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[10px] font-bold uppercase tracking-wide ${
+                        viewMode === "table"
+                          ? "bg-white text-amber-700 shadow-sm dark:bg-navy-800 dark:text-amber-300"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      <LayoutList size={13} />
+                      Table
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("tree")}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[10px] font-bold uppercase tracking-wide ${
+                        viewMode === "tree"
+                          ? "bg-white text-amber-700 shadow-sm dark:bg-navy-800 dark:text-amber-300"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      <Network size={13} />
+                      Company tree
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {showAdvanced && (
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-dashed border-control-border bg-slate-50/70 p-4 md:grid-cols-3 dark:border-navy-800 dark:bg-navy-950/40">
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Role</p>
+                    <OpsFilterChips
+                      value={roleFilter}
+                      onChange={setRoleFilter}
+                      options={[
+                        { id: "all", label: "All" },
+                        { id: "OWNER", label: "Owner" },
+                        { id: "MANAGER", label: "Manager" },
+                        { id: "CLEANER", label: "Cleaner" },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</p>
+                    <OpsFilterChips
+                      value={statusFilter}
+                      onChange={setStatusFilter}
+                      options={[
+                        { id: "all", label: "All" },
+                        { id: "active", label: "Active" },
+                        { id: "inactive", label: "Inactive" },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Company</p>
+                    <select
+                      value={companyFilter}
+                      onChange={(e) => setCompanyFilter(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-control-border bg-white px-3 text-sm text-navy-900 outline-none focus:border-amber-500 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                    >
+                      <option value="all">All companies</option>
+                      <option value="none">Unassigned</option>
+                      {companyOptions.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="text-[11px] font-bold text-amber-700 hover:underline"
+                      >
+                        Clear all filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </OpsCard>
+
+          {viewMode === "table" ? (
+            <div className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-amber-900/40 dark:bg-control-darkCard">
+              <div className="flex items-center justify-between border-b border-control-border px-5 py-3.5 dark:border-navy-800">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-bold text-navy-900 dark:text-white">User directory</h2>
+                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:border-navy-700 dark:bg-navy-950">
+                    {total} MATCHES
+                  </span>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                {loading ? (
+                  <div className="py-16 text-center text-sm text-slate-400">Loading directory…</div>
+                ) : slice.length === 0 ? (
+                  <OpsEmpty
+                    message="No users match these filters"
+                    hint="Try clearing filters or add a new user"
+                    ctaLabel="Add user"
+                    onCta={() => {
+                      setSelectedUser(null)
+                      setIsModalOpen(true)
+                    }}
+                  />
+                ) : (
+                  <table className="w-full min-w-[860px]">
+                    <thead>
+                      <tr>
+                        <th className={opsTh}>User</th>
+                        <th className={opsTh}>Role</th>
+                        <th className={opsTh}>Company</th>
+                        <th className={opsTh}>Status</th>
+                        <th className={opsTh}>Joined</th>
+                        <th className={`${opsTh} text-right`}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
+                      {slice.map((user) => (
+                        <tr key={user.id} className="hover:bg-amber-50/40 dark:hover:bg-navy-900/40">
+                          <td className={opsTd}>
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-900 text-[11px] font-bold text-amber-300">
+                                {initials(user)}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-navy-900 dark:text-white">{displayName(user)}</p>
+                                <p className="text-xs text-slate-500">{user.email}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className={opsTd}>
+                            <OpsBadge status={user.role} />
+                          </td>
+                          <td className={opsTd}>
+                            {user.companyId ? (
+                              <Link
+                                href={`/admin/control-center/company/${user.companyId}`}
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-navy-900 hover:text-amber-700 dark:text-white"
+                              >
+                                <Building2 size={13} className="text-slate-400" />
+                                {user.company?.name || `Company #${user.companyId}`}
+                              </Link>
+                            ) : (
+                              <span className="text-xs text-slate-400">Unassigned</span>
+                            )}
+                          </td>
+                          <td className={opsTd}>
+                            <OpsBadge status={user.isActive ? "active" : "inactive"} />
+                          </td>
+                          <td className={`${opsTd} font-mono text-xs text-slate-500`}>
+                            {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "—"}
+                          </td>
+                          <td className={`${opsTd} text-right`}>
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedUser(user)
+                                  setIsModalOpen(true)
+                                }}
+                                className="text-xs font-bold text-amber-700 hover:underline"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void toggleStatus(user)}
+                                className="text-xs font-bold text-slate-600 hover:underline dark:text-slate-300"
+                              >
+                                {user.isActive ? "Disable" : "Enable"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void deleteUser(user.id)}
+                                className="text-xs font-bold text-red-600 hover:underline"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              <OpsPagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
             </div>
           ) : (
-            <div className="px-6 py-12 text-center text-gray-500">
-              No users found matching your criteria.
-            </div>
+            <OpsCard padding={false}>
+              <div className="flex items-center justify-between border-b border-control-border px-5 py-3.5 dark:border-navy-800">
+                <div className="flex items-center gap-2">
+                  <Users size={15} className="text-amber-600" />
+                  <h2 className="text-sm font-bold text-navy-900 dark:text-white">Company tree</h2>
+                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:border-navy-700 dark:bg-navy-950">
+                    {groupedTree.length} COMPANIES
+                  </span>
+                </div>
+              </div>
+              {loading ? (
+                <div className="py-16 text-center text-sm text-slate-400">Loading tree…</div>
+              ) : groupedTree.length === 0 ? (
+                <OpsEmpty message="No companies match these filters" />
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-navy-900">
+                  {groupedTree.map((group) => {
+                    const key = String(group.companyId || 0)
+                    const expanded = expandedCompanies[key] ?? true
+                    const totalPeople =
+                      group.owners.length + group.managers.length + group.cleaners.length
+                    return (
+                      <div key={key} className="px-5 py-4">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedCompanies((prev) => ({ ...prev, [key]: !expanded }))
+                          }
+                          className="flex w-full items-center justify-between gap-3 text-left"
+                        >
+                          <div className="flex items-center gap-3">
+                            {expanded ? (
+                              <ChevronDown size={16} className="text-slate-400" />
+                            ) : (
+                              <ChevronRight size={16} className="text-slate-400" />
+                            )}
+                            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-900 text-xs font-bold text-amber-300">
+                              {group.companyName.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="font-bold text-navy-900 dark:text-white">{group.companyName}</p>
+                              <p className="text-xs text-slate-500">
+                                {group.owners.length} owner · {group.managers.length} manager ·{" "}
+                                {group.cleaners.length} cleaner
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:bg-navy-900">
+                              {totalPeople}
+                            </span>
+                            {group.companyId ? (
+                              <Link
+                                href={`/admin/control-center/company/${group.companyId}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-xs font-bold text-amber-700 hover:underline"
+                              >
+                                Open
+                              </Link>
+                            ) : null}
+                          </div>
+                        </button>
+
+                        {expanded && (
+                          <div className="mt-4 space-y-2 border-l-2 border-amber-200 pl-4 dark:border-amber-900/50">
+                            {[
+                              { label: "Owners", users: group.owners },
+                              { label: "Managers", users: group.managers },
+                              { label: "Cleaners", users: group.cleaners },
+                            ].map((section) =>
+                              section.users.length ? (
+                                <div key={section.label} className="space-y-1.5">
+                                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    {section.label}
+                                  </p>
+                                  {section.users.map((user) => (
+                                    <div
+                                      key={user.id}
+                                      className="flex flex-col gap-2 rounded-lg border border-control-border bg-white px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-navy-800 dark:bg-control-darkCard"
+                                    >
+                                      <div className="flex items-center gap-3">
+                                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-[10px] font-bold text-navy-900 dark:bg-navy-900 dark:text-amber-300">
+                                          {initials(user)}
+                                        </div>
+                                        <div>
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-sm font-semibold text-navy-900 dark:text-white">
+                                              {displayName(user)}
+                                            </span>
+                                            <OpsBadge status={user.role} />
+                                            <OpsBadge status={user.isActive ? "active" : "inactive"} />
+                                          </div>
+                                          <p className="text-xs text-slate-500">{user.email}</p>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2 pl-11 sm:pl-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedUser(user)
+                                            setIsModalOpen(true)
+                                          }}
+                                          className="text-xs font-bold text-amber-700 hover:underline"
+                                        >
+                                          Edit / attach
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => void toggleStatus(user)}
+                                          className="text-xs font-bold text-slate-600 hover:underline"
+                                        >
+                                          {user.isActive ? "Disable" : "Enable"}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </OpsCard>
           )}
         </div>
-      </div>
 
-      {/* Reusable User Form Modal */}
-      {isModalOpen && (
-        <UserFormModal
-          user={selectedUser}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={() => {
-            setIsModalOpen(false)
-            fetchUsers()
-          }}
-        />
-      )}
+        {isModalOpen && (
+          <UserFormModal
+            user={selectedUser}
+            companies={companyOptions}
+            onClose={() => setIsModalOpen(false)}
+            onSuccess={() => {
+              setIsModalOpen(false)
+              setToast(selectedUser ? "User updated" : "User created")
+              fetchUsers()
+            }}
+          />
+        )}
       </ProtectedPage>
     </AdminLayout>
   )
 }
 
-// --- Sub-Components ---
-
-const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN: "bg-purple-100 text-purple-800 border-purple-200",
-  OWNER: "bg-blue-100 text-blue-800 border-blue-200",
-  DEVELOPER: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  COMPANY_ADMIN: "bg-teal-100 text-teal-800 border-teal-200",
-  MANAGER: "bg-amber-100 text-amber-800 border-amber-200",
-  CLEANER: "bg-gray-100 text-gray-800 border-gray-200",
-}
-
-function RoleBadge({ role }: { role: string }) {
-  const className = ROLE_COLORS[role] || "bg-gray-100 text-gray-800"
-  return (
-    <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full border ${className}`}>
-      {role.replace("_", " ")}
-    </span>
-  )
-}
-
-function StatusBadge({ isActive }: { isActive: boolean }) {
-  return (
-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-      isActive ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
-    }`}>
-      <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${isActive ? "bg-green-600" : "bg-red-600"}`}></span>
-      {isActive ? "Active" : "Inactive"}
-    </span>
-  )
-}
-
-// --- Unified Form Modal ---
-interface UserFormModalProps {
+function UserFormModal({
+  user,
+  companies,
+  onClose,
+  onSuccess,
+}: {
   user: User | null
+  companies: Company[]
   onClose: () => void
   onSuccess: () => void
-}
-
-function UserFormModal({ user, onClose, onSuccess }: UserFormModalProps) {
+}) {
   const isEditing = !!user
-  
   const [formData, setFormData] = useState({
     email: user?.email || "",
-    password: "", // Only for create
+    password: "",
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
-    role: user?.role || "CLEANER",
+    role: (user?.role || "CLEANER") as UserRole,
     companyId: user?.companyId?.toString() || "",
-    isActive: user?.isActive ?? true
+    isActive: user?.isActive ?? true,
   })
-  
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  const [companies, setCompanies] = useState<Company[]>([])
-
-  useEffect(() => {
-    // Load companies once when modal opens
-    api.get("/admin/companies")
-      .then(res => res.data.success && setCompanies(res.data.data))
-      .catch(err => console.error("Failed loading companies", err))
-  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError("")
-    
-    // Simple Validation
     if (!formData.companyId) {
-      setError("Please select a company")
+      setError("Please select a company to attach this user")
       return
     }
-
     setLoading(true)
     try {
-      const payload = {
-        ...formData,
-        companyId: parseInt(formData.companyId),
-        // Don't send empty password string on update usually
-        ...(isEditing ? { password: undefined } : {}) 
+      const payload: Record<string, unknown> = {
+        email: formData.email,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        role: formData.role,
+        companyId: parseInt(formData.companyId, 10),
+        isActive: formData.isActive,
       }
-
-      if (isEditing) {
-        await api.patch(`/users/${user.id}`, payload)
-      } else {
-        await api.post("/users", payload)
-      }
+      if (!isEditing) payload.password = formData.password
+      if (isEditing) await api.patch(`/users/${user!.id}`, payload)
+      else await api.post("/users", payload)
       onSuccess()
     } catch (err: any) {
       setError(err.response?.data?.message || "Operation failed. Please try again.")
@@ -545,126 +703,132 @@ function UserFormModal({ user, onClose, onSuccess }: UserFormModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-sm">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200">
-        <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-          <h2 className="text-xl font-bold text-gray-900">
-            {isEditing ? "Edit User" : "Create New User"}
-          </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-500">✕</button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg overflow-hidden rounded-xl border border-control-border bg-white shadow-xl dark:border-amber-900/40 dark:bg-control-darkCard">
+        <div className="flex items-center justify-between border-b border-control-border px-5 py-4 dark:border-navy-800">
+          <div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
+              {isEditing ? "Update" : "Create"}
+            </p>
+            <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">
+              {isEditing ? "Edit user & company" : "Add user & attach company"}
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            ✕
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100">{error}</div>}
+        <form onSubmit={handleSubmit} className="space-y-4 p-5">
+          {error && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </div>
+          )}
 
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+          <label className="block space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Email</span>
+            <input
+              type="email"
+              required
+              disabled={isEditing}
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              className="h-10 w-full rounded-lg border border-control-border px-3 text-sm disabled:bg-slate-50 dark:border-navy-700 dark:bg-navy-950"
+            />
+          </label>
+
+          {!isEditing && (
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Password</span>
               <input
-                type="email"
+                type="password"
                 required
-                disabled={isEditing}
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg disabled:bg-gray-100 disabled:text-gray-500"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
               />
-            </div>
+            </label>
+          )}
 
-            {!isEditing && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-                <input
-                  type="text"
-                  value={formData.firstName}
-                  onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-                <input
-                  type="text"
-                  value={formData.lastName}
-                  onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Company</label>
-                <select
-                  required
-                  value={formData.companyId}
-                  onChange={(e) => setFormData({ ...formData, companyId: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white"
-                >
-                  <option value="">Select Company</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-                <select
-                  value={formData.role}
-                  onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white"
-                >
-                  <option value="OWNER">Owner</option>
-                  <option value="MANAGER">Manager</option>
-                  <option value="CLEANER">Cleaner</option>
-                </select>
-              </div>
-            </div>
-
-            {isEditing && (
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="isActive"
-                  checked={formData.isActive}
-                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                  className="w-4 h-4 text-cyan-600 rounded focus:ring-cyan-500"
-                />
-                <label htmlFor="isActive" className="text-sm font-medium text-gray-700">User Account Active</label>
-              </div>
-            )}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">First name</span>
+              <input
+                value={formData.firstName}
+                onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Last name</span>
+              <input
+                value={formData.lastName}
+                onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+              />
+            </label>
           </div>
 
-          <div className="flex gap-3 pt-4 border-t border-gray-100 mt-6">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Attach company
+              </span>
+              <select
+                required
+                value={formData.companyId}
+                onChange={(e) => setFormData({ ...formData, companyId: e.target.value })}
+                className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+              >
+                <option value="">Select company</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Role</span>
+              <select
+                value={formData.role}
+                onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
+                className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+              >
+                <option value="OWNER">Owner</option>
+                <option value="MANAGER">Manager</option>
+                <option value="CLEANER">Cleaner</option>
+              </select>
+            </label>
+          </div>
+
+          {isEditing && (
+            <label className="flex items-center gap-2 pt-1">
+              <input
+                type="checkbox"
+                checked={formData.isActive}
+                onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+              />
+              <span className="text-sm font-medium text-navy-900 dark:text-white">Account active</span>
+            </label>
+          )}
+
+          <div className="flex gap-2 border-t border-control-border pt-4 dark:border-navy-800">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 font-medium transition-colors"
+              className="h-10 flex-1 rounded-lg border border-control-border text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:text-slate-200"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 px-4 py-2 text-white bg-cyan-600 rounded-lg hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed font-medium transition-colors flex justify-center items-center"
+              className="h-10 flex-1 rounded-lg bg-amber-600 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50"
             >
-              {loading ? (
-                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                isEditing ? "Save Changes" : "Create User"
-              )}
+              {loading ? "Saving…" : isEditing ? "Save changes" : "Create user"}
             </button>
           </div>
         </form>

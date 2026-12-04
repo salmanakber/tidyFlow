@@ -37,9 +37,12 @@ export async function GET(
             email: true,
             firstName: true,
             lastName: true,
+            phone: true,
             role: true,
             isActive: true,
+            createdAt: true,
           },
+          orderBy: [{ role: "asc" }, { createdAt: "asc" }],
         },
         properties: {
           select: {
@@ -77,10 +80,39 @@ export async function GET(
       0
     )
 
+    const roleRank = (role: string) => {
+      if (role === "OWNER") return 0
+      if (role === "COMPANY_ADMIN") return 1
+      if (role === "MANAGER") return 2
+      if (role === "CLEANER") return 3
+      return 9
+    }
+    const sortedUsers = [...company.users].sort((a, b) => {
+      const diff = roleRank(a.role) - roleRank(b.role)
+      if (diff !== 0) return diff
+      return a.createdAt.getTime() - b.createdAt.getTime()
+    })
+    const owner = sortedUsers.find((u) => u.role === "OWNER") || null
+    const managers = sortedUsers
+      .filter((u) => u.role === "MANAGER" || u.role === "COMPANY_ADMIN")
+      .slice(0, 3)
+
+    const mapUser = (u: (typeof sortedUsers)[number]) => ({
+      id: u.id,
+      email: u.email,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      phone: u.phone,
+      role: u.role,
+      isActive: u.isActive,
+      createdAt: u.createdAt.toISOString(),
+    })
+
     // Format response
     const formattedCompany = {
       id: company.id,
       name: company.name,
+      planTier: company.planTier,
       subscriptionStatus: company.subscriptionStatus,
       basePrice: Number(company.basePrice),
       propertyCount: company.propertyCount,
@@ -108,7 +140,13 @@ export async function GET(
         trialEndsAt: record.trialEndsAt?.toISOString(),
         createdAt: record.createdAt.toISOString(),
       })),
-      users: company.users,
+      owner: owner ? mapUser(owner) : null,
+      managers: managers.map(mapUser),
+      keyPeople: [
+        ...(owner ? [mapUser(owner)] : []),
+        ...managers.map(mapUser),
+      ],
+      users: sortedUsers.map(mapUser),
       properties: company.properties,
     }
 

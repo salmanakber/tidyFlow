@@ -1,35 +1,57 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
-import AdminLayout from "@/components/AdminLayout"
-import { 
-  Building2, 
-  CreditCard, 
-  AlertCircle, 
-  TrendingUp, 
-  Search, 
-  Settings, 
-  FileText, 
-  MoreHorizontal, 
+import {
+  Building2,
+  CreditCard,
   Plus,
-  ArrowRight,
+  Search,
   ShieldCheck,
-  Briefcase
+  Users,
 } from "lucide-react"
+import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
 import { PERMISSIONS } from "@/lib/permissions"
-import { usePermissions } from "@/lib/hooks/usePermissions"
-// --- Types ---
+import {
+  OpsBadge,
+  OpsCard,
+  OpsEmpty,
+  OpsFilterChips,
+  OpsFlash,
+  OpsKpi,
+  OpsPageHeader,
+  OpsPagination,
+  OpsRefreshButton,
+  opsTd,
+  opsTh,
+  useOpsPageSlice,
+} from "@/components/ops/OpsChrome"
+
+interface CompanyPerson {
+  id: number
+  email: string
+  firstName?: string | null
+  lastName?: string | null
+  phone?: string | null
+  role?: string
+  isActive?: boolean
+}
+
 interface Company {
   id: number
   name: string
-  email: string
+  email?: string | null
+  plan_tier?: string | null
   subscription_status: string
+  is_trial_active?: boolean
   monthly_cost: number
   properties_count: number
+  users_count?: number
   created_at: string
+  owner?: CompanyPerson | null
+  managers?: CompanyPerson[]
 }
 
 interface BillingSummary {
@@ -40,24 +62,28 @@ interface BillingSummary {
 
 type TabType = "companies" | "users" | "billing" | "audit"
 
+function personName(p?: CompanyPerson | null) {
+  if (!p) return "—"
+  const name = [p.firstName, p.lastName].filter(Boolean).join(" ").trim()
+  return name || p.email
+}
+
 export default function AdminControlCenter() {
-  const { hasPermission, hasAnyPermission } = usePermissions()
   const [companies, setCompanies] = useState<Company[]>([])
   const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
   const [activeTab, setActiveTab] = useState<TabType>("companies")
   const [searchTerm, setSearchTerm] = useState("")
-
-  useEffect(() => {
-    loadDashboard()
-  }, [])
+  const [statusFilter, setStatusFilter] = useState("all")
 
   const loadDashboard = async () => {
     try {
       setLoading(true)
+      setError("")
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
       const selectedCompanyId = localStorage.getItem("selectedCompanyId")
-      
+
       const [companiesRes, billingRes] = await Promise.all([
         axios.get("/api/admin/companies", {
           headers: { Authorization: `Bearer ${token}` },
@@ -67,286 +93,334 @@ export default function AdminControlCenter() {
         }),
       ])
 
-      if (companiesRes.data.success) {
-        setCompanies(companiesRes.data.data)
-      }
+      if (companiesRes.data.success) setCompanies(companiesRes.data.data || [])
+      else setError(companiesRes.data.error || "Failed to load companies")
 
-      if (billingRes.data.success) {
-        setBillingSummary(billingRes.data.summary)
-      }
-    } catch (error) {
-      console.error("Error loading dashboard:", error)
+      if (billingRes.data.success) setBillingSummary(billingRes.data.summary)
+    } catch (e: any) {
+      setError(e.response?.data?.error || e.response?.data?.message || "Failed to load control center")
     } finally {
       setLoading(false)
     }
   }
 
-  // Filter companies based on search
-  const filteredCompanies = companies.filter(c => 
-    c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    c.email.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  useEffect(() => {
+    loadDashboard()
+  }, [])
 
-  if (loading) {
-    return (
-      <AdminLayout>
-        <div className="flex flex-col items-center justify-center min-h-[60vh]">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600"></div>
-          <p className="mt-4 text-sm text-gray-500 font-medium">Loading Control Center...</p>
-        </div>
-      </AdminLayout>
-    )
-  }
+  const filteredCompanies = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim()
+    return companies.filter((c) => {
+      const hay = `${c.name} ${c.email || ""} ${c.owner?.email || ""} ${personName(c.owner)}`.toLowerCase()
+      const matchesSearch = !term || hay.includes(term)
+      const status = (c.subscription_status || "").toLowerCase()
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "trialing" && (status === "trialing" || !!c.is_trial_active)) ||
+        status === statusFilter
+      return matchesSearch && matchesStatus
+    })
+  }, [companies, searchTerm, statusFilter])
+
+  const { page, setPage, pageSize, total, slice } = useOpsPageSlice(filteredCompanies, 10)
+
+  useEffect(() => {
+    setPage(1)
+  }, [searchTerm, statusFilter, setPage])
+
+  const trialCount = companies.filter(
+    (c) => c.is_trial_active || (c.subscription_status || "").toLowerCase() === "trialing"
+  ).length
+  const activeCount = companies.filter((c) => (c.subscription_status || "").toLowerCase() === "active").length
 
   return (
     <AdminLayout>
       <RequirePermission permission={PERMISSIONS.CONTROL_CENTER_VIEW}>
-      <div className="max-w-7xl mx-auto space-y-8 pb-12">
-        
-        {/* Header Section */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Control Center</h1>
-            <p className="text-sm text-gray-500 mt-1">Super Admin overview and management console.</p>
-          </div>
-          <div className="flex items-center gap-3">
-             <span className="text-xs text-gray-400 bg-gray-50 px-3 py-1 rounded-full border border-gray-100">
-                v2.4.0 (Stable)
-             </span>
-          </div>
-        </div>
-
-        {/* High-Level Stats Cards */}
-        {billingSummary && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <StatCard 
-              label="Monthly Revenue" 
-              value={`$${billingSummary.total_revenue}`} 
-              subValue="+12% from last month"
-              icon={TrendingUp} 
-              color="text-emerald-600" 
-              bg="bg-emerald-50" 
-            />
-            <StatCard 
-              label="Total Transactions" 
-              value={billingSummary.total_transactions} 
-              subValue="Last 30 days"
-              icon={CreditCard} 
-              color="text-blue-600" 
-              bg="bg-blue-50" 
-            />
-            <StatCard 
-              label="Failed Payments" 
-              value={billingSummary.failed_payments} 
-              subValue="Requires attention"
-              icon={AlertCircle} 
-              color="text-red-600" 
-              bg="bg-red-50" 
-            />
-          </div>
-        )}
-
-        {/* Navigation Tabs (Segmented Control) */}
-        <div className="bg-gray-100/80 p-1 rounded-xl inline-flex w-full md:w-auto flex-wrap">
-          {(
-            [
-              { id: "companies", label: "Companies" },
-              { id: "users", label: "Users" },
-              { id: "billing", label: "Billing" },
-              { id: "audit", label: "Audit" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
-                activeTab === tab.id
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700 hover:bg-gray-200/50"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* --- COMPANIES TAB --- */}
-        {activeTab === "companies" && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
-            {/* Toolbar */}
-            <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="relative max-w-sm w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <input 
-                  type="text"
-                  placeholder="Search companies..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-                />
-              </div>
+        <div className="space-y-5 pb-10">
+          <OpsPageHeader
+            eyebrow="Platform"
+            title="Control Center"
+            subtitle="Companies, billing health, and audit access across the platform"
+            actions={
               <div className="flex flex-wrap items-center gap-2">
+                <OpsRefreshButton onClick={loadDashboard} loading={loading} />
                 <Link
                   href="/admin/provision-account"
-                  className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-950 transition-colors hover:bg-amber-100"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-600/40 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
                 >
-                  <Plus size={16} />
-                  Provision owner + company
+                  <Plus size={14} />
+                  Provision account
                 </Link>
                 <Link
                   href="/admin/control-center/add-company"
-                  className="inline-flex items-center gap-2 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors shadow-sm"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 text-xs font-bold text-white shadow-amber-glow hover:bg-amber-700"
                 >
-                  <Plus size={16} />
-                  Add New Company
+                  <Plus size={14} />
+                  Add company
                 </Link>
               </div>
-            </div>
+            }
+          />
 
-            {/* Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50/50 text-xs text-gray-500 font-semibold uppercase tracking-wider text-left">
-                  <tr>
-                    <th className="px-6 py-4">Company Name</th>
-                    <th className="px-6 py-4">Subscription</th>
-                    <th className="px-6 py-4 text-center">Properties</th>
-                    <th className="px-6 py-4">Monthly Cost</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredCompanies.length > 0 ? (
-                    filteredCompanies.map((company) => (
-                      <tr key={company.id} className="group hover:bg-gray-50/80 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-700 font-bold text-sm">
-                              {company.name.substring(0, 2).toUpperCase()}
-                            </div>
-                            <div>
-                              <p className="font-semibold text-gray-900">{company.name}</p>
-                              <p className="text-xs text-gray-500">{company.email}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <StatusBadge status={company.subscription_status || 'inactive'} />
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-gray-100 text-gray-800">
-                             {company.properties_count || 0}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="font-medium text-gray-900">${Number(company.monthly_cost || 0)?.toFixed(2)}</div>
-                          <div className="text-xs text-gray-400">/month</div>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <Link
-                            href={`/admin/control-center/company/${company.id}`}
-                            className="inline-flex items-center justify-center p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-full transition-colors"
-                          >
-                            <MoreHorizontal size={20} />
-                          </Link>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                        <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
-                            No companies found matching "{searchTerm}"
-                        </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+          {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <OpsKpi label="Companies" value={companies.length} />
+            <OpsKpi label="Active plans" value={activeCount} />
+            <OpsKpi label="On trial" value={trialCount} />
+            <OpsKpi
+              label="Revenue"
+              value={billingSummary ? `$${billingSummary.total_revenue}` : "—"}
+              hint={
+                billingSummary
+                  ? `${billingSummary.total_transactions} tx · ${billingSummary.failed_payments} failed`
+                  : undefined
+              }
+            />
           </div>
-        )}
 
-        {activeTab === "users" && (
-          <FeatureCard
-            title="Users & company attach"
-            description="List all platform users, create owners/managers/cleaners, and attach them to a company. Use this for leads that already have a company, or after provisioning."
-            icon={Briefcase}
-            href="/admin/users"
-            buttonText="Open user directory"
-          />
-        )}
+          <div className="flex flex-wrap gap-1 rounded-xl border border-control-border bg-slate-100/80 p-1 dark:border-navy-800 dark:bg-navy-950">
+            {(
+              [
+                { id: "companies", label: "Companies", icon: Building2 },
+                { id: "users", label: "Users", icon: Users },
+                { id: "billing", label: "Billing", icon: CreditCard },
+                { id: "audit", label: "Audit", icon: ShieldCheck },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-bold transition md:flex-none ${
+                    active
+                      ? "bg-white text-amber-800 shadow-sm dark:bg-navy-800 dark:text-amber-300"
+                      : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
+                  }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
 
-        {activeTab === "billing" && (
-          <FeatureCard
-            title="Billing & invoicing"
-            description="Cross-company subscription revenue, transaction history, failed payments, and invoice links."
-            icon={CreditCard}
-            href="/admin/control-center/billing"
-            buttonText="Open billing dashboard"
-          />
-        )}
+          {activeTab === "companies" && (
+            <div className="space-y-4">
+              <OpsCard>
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="relative w-full max-w-md">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      size={15}
+                    />
+                    <input
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Search company, owner, or email…"
+                      className="h-10 w-full rounded-lg border border-control-border bg-white pl-9 pr-3 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                    />
+                  </div>
+                  <OpsFilterChips
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    options={[
+                      { id: "all", label: "All" },
+                      { id: "active", label: "Active" },
+                      { id: "trialing", label: "Trial" },
+                      { id: "unpaid", label: "Unpaid" },
+                      { id: "canceled", label: "Canceled" },
+                    ]}
+                  />
+                </div>
+              </OpsCard>
 
-        {activeTab === "audit" && (
-          <FeatureCard
-            title="Security & audit logs"
-            description="Review admin actions, entity changes, and security events across companies (filter by company when needed)."
-            icon={ShieldCheck}
-            href="/admin/control-center/audit-logs"
-            buttonText="View audit trail"
-          />
-        )}
+              <div className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-amber-900/40 dark:bg-control-darkCard">
+                <div className="flex items-center justify-between border-b border-control-border px-5 py-3.5 dark:border-navy-800">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-sm font-bold text-navy-900 dark:text-white">Companies</h2>
+                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:border-navy-700 dark:bg-navy-950">
+                      {total} MATCHES
+                    </span>
+                  </div>
+                </div>
 
-      </div>
+                <div className="overflow-x-auto">
+                  {loading ? (
+                    <div className="py-16 text-center text-sm text-slate-400">Loading companies…</div>
+                  ) : slice.length === 0 ? (
+                    <OpsEmpty
+                      message="No companies match these filters"
+                      ctaLabel="Add company"
+                      ctaHref="/admin/control-center/add-company"
+                    />
+                  ) : (
+                    <table className="w-full min-w-[980px]">
+                      <thead>
+                        <tr>
+                          <th className={opsTh}>Company</th>
+                          <th className={opsTh}>Owner</th>
+                          <th className={opsTh}>Managers</th>
+                          <th className={opsTh}>Plan</th>
+                          <th className={opsTh}>Status</th>
+                          <th className={opsTh}>Props</th>
+                          <th className={opsTh}>Monthly</th>
+                          <th className={`${opsTh} text-right`}>Open</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
+                        {slice.map((company) => (
+                          <tr key={company.id} className="hover:bg-amber-50/40 dark:hover:bg-navy-900/40">
+                            <td className={opsTd}>
+                              <div className="flex items-center gap-3">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-900 text-xs font-bold text-amber-300">
+                                  {company.name.slice(0, 2).toUpperCase()}
+                                </div>
+                                <div>
+                                  <p className="font-semibold text-navy-900 dark:text-white">{company.name}</p>
+                                  <p className="text-xs text-slate-500">
+                                    {company.email || company.owner?.email || "No owner email"}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className={opsTd}>
+                              {company.owner ? (
+                                <div>
+                                  <p className="text-sm font-medium text-navy-900 dark:text-white">
+                                    {personName(company.owner)}
+                                  </p>
+                                  <p className="text-xs text-slate-500">{company.owner.email}</p>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-400">No owner</span>
+                              )}
+                            </td>
+                            <td className={opsTd}>
+                              {(company.managers || []).length > 0 ? (
+                                <div className="space-y-0.5">
+                                  {(company.managers || []).slice(0, 2).map((m) => (
+                                    <p key={m.id} className="text-xs text-slate-600 dark:text-slate-300">
+                                      {personName(m)}
+                                    </p>
+                                  ))}
+                                  {(company.managers || []).length > 2 && (
+                                    <p className="text-[10px] font-bold text-slate-400">
+                                      +{(company.managers || []).length - 2} more
+                                    </p>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className={opsTd}>
+                              <span className="font-mono text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
+                                {company.plan_tier || "—"}
+                              </span>
+                            </td>
+                            <td className={opsTd}>
+                              <OpsBadge status={company.subscription_status || "inactive"} />
+                            </td>
+                            <td className={`${opsTd} font-mono text-xs`}>{company.properties_count || 0}</td>
+                            <td className={opsTd}>
+                              <span className="font-bold text-navy-900 dark:text-white">
+                                ${Number(company.monthly_cost || 0).toFixed(2)}
+                              </span>
+                            </td>
+                            <td className={`${opsTd} text-right`}>
+                              <Link
+                                href={`/admin/control-center/company/${company.id}`}
+                                className="text-xs font-bold text-amber-700 hover:underline"
+                              >
+                                Details →
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+                <OpsPagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
+              </div>
+            </div>
+          )}
+
+          {activeTab === "users" && (
+            <OpsCard>
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    Directory
+                  </p>
+                  <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">Users & company attach</h2>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">
+                    Browse owners, managers, and cleaners in a filterable table or company tree. Attach users to
+                    companies from the same screen.
+                  </p>
+                </div>
+                <Link
+                  href="/admin/users"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700"
+                >
+                  <Users size={14} />
+                  Open user directory
+                </Link>
+              </div>
+            </OpsCard>
+          )}
+
+          {activeTab === "billing" && (
+            <OpsCard>
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    Finance
+                  </p>
+                  <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">Billing & invoicing</h2>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">
+                    Cross-company revenue, transactions, failed payments, and invoice history.
+                  </p>
+                </div>
+                <Link
+                  href="/admin/control-center/billing"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700"
+                >
+                  <CreditCard size={14} />
+                  Open billing
+                </Link>
+              </div>
+            </OpsCard>
+          )}
+
+          {activeTab === "audit" && (
+            <OpsCard>
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    Security
+                  </p>
+                  <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">Audit logs</h2>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">
+                    Review admin actions and entity changes across companies.
+                  </p>
+                </div>
+                <Link
+                  href="/admin/control-center/audit-logs"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700"
+                >
+                  <ShieldCheck size={14} />
+                  View audit trail
+                </Link>
+              </div>
+            </OpsCard>
+          )}
+        </div>
       </RequirePermission>
     </AdminLayout>
   )
-}
-
-// --- Sub-components ---
-
-function StatCard({ label, value, subValue, icon: Icon, color, bg }: any) {
-    return (
-        <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex items-start justify-between group hover:border-gray-300 transition-colors">
-            <div>
-                <p className="text-sm font-medium text-gray-500 mb-1">{label}</p>
-                <h3 className="text-2xl font-bold text-gray-900">{value}</h3>
-                {subValue && <p className="text-xs text-gray-400 mt-1">{subValue}</p>}
-            </div>
-            <div className={`p-3 rounded-lg ${bg} ${color} group-hover:scale-110 transition-transform`}>
-                <Icon size={20} />
-            </div>
-        </div>
-    )
-}
-
-function StatusBadge({ status }: { status: string }) {
-    const isActive = status === 'active';
-    return (
-        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${
-            isActive 
-            ? "bg-green-50 text-green-700 border-green-200" 
-            : "bg-red-50 text-red-700 border-red-200"
-        }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-green-500' : 'bg-red-500'}`}></span>
-            {status?.charAt(0)?.toUpperCase() + status?.slice(1)}
-        </div>
-    )
-}
-
-function FeatureCard({ title, description, icon: Icon, href, buttonText }: any) {
-    return (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 flex flex-col items-center text-center max-w-2xl mx-auto mt-8">
-            <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center text-indigo-600 mb-6">
-                <Icon size={32} />
-            </div>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">{title}</h2>
-            <p className="text-gray-500 mb-8 max-w-md">{description}</p>
-            <Link 
-                href={href}
-                className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-indigo-700 transition-all shadow-sm hover:shadow-md"
-            >
-                {buttonText}
-                <ArrowRight size={18} />
-            </Link>
-        </div>
-    )
 }
