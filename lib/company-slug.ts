@@ -26,6 +26,7 @@ export const RESERVED_PATH_SEGMENTS = new Set([
   'c', // optional short prefix if needed later
   'book',
   'embed',
+  'impersonate',
 ])
 
 /** Map pretty company paths → existing /admin page folders */

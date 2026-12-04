@@ -134,7 +134,8 @@ export async function POST(
     const slug = buildCompanySlug({ id: company.id, name: company.name })
     const appOrigin = getAppOrigin()
     // Prefer same-origin relative path when the admin UI is already on app origin
-    const path = `/admin/impersonate?t=${encodeURIComponent(exchangeToken)}`
+    // Public route (not under /admin) so private windows are not bounced to /login
+    const path = `/impersonate?t=${encodeURIComponent(exchangeToken)}`
     const url = `${appOrigin}${path}`
 
     await logAudit({

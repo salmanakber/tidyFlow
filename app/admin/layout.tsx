@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import axios from "axios"
 import {
   buildCompanySlug,
@@ -11,6 +11,7 @@ import {
 /**
  * Hard gate: /admin is PLATFORM ONLY.
  * Company owners/managers are redirected to their company workspace.
+ * Exception: /admin/impersonate must stay public so private-window handoff works.
  */
 export default function AdminSectionLayout({
   children,
@@ -18,9 +19,12 @@ export default function AdminSectionLayout({
   children: React.ReactNode
 }) {
   const router = useRouter()
+  const pathname = usePathname()
+  const isImpersonateHandoff = pathname === "/admin/impersonate"
   const [ok, setOk] = useState(false)
 
   useEffect(() => {
+    if (isImpersonateHandoff) return
     let cancelled = false
     ;(async () => {
       try {
@@ -64,7 +68,11 @@ export default function AdminSectionLayout({
     return () => {
       cancelled = true
     }
-  }, [router])
+  }, [router, isImpersonateHandoff])
+
+  if (isImpersonateHandoff) {
+    return <>{children}</>
+  }
 
   if (!ok) {
     return (
