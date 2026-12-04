@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
+import LoginAsCompanyButton from "@/components/admin/LoginAsCompanyButton"
 import { usePermissions } from "@/lib/hooks/usePermissions"
 import { PERMISSIONS } from "@/lib/permissions"
 import {
@@ -190,6 +191,7 @@ export default function CompanyDetailPage() {
                   Back
                 </Link>
                 <OpsRefreshButton onClick={loadCompany} loading={loading} />
+                <LoginAsCompanyButton companyId={company.id} companyName={company.name} />
                 {hasPermission(PERMISSIONS.COMPANIES_EDIT) && (
                   <OpsPrimaryButton onClick={() => setShowEditModal(true)}>
                     <Edit size={14} />

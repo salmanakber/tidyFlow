@@ -15,6 +15,9 @@ export interface JWTPayload {
   role: string;
   companyId?: number;
   portal?: 'customer' | 'admin';
+  /** Set when a platform admin is viewing as a company user */
+  impersonation?: boolean;
+  impersonatedBy?: number;
 }
 
 export interface User {

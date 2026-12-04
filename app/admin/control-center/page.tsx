@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
+import LoginAsCompanyButton from "@/components/admin/LoginAsCompanyButton"
 import { PERMISSIONS } from "@/lib/permissions"
 import {
   OpsBadge,
@@ -268,7 +269,7 @@ export default function AdminControlCenter() {
                           <th className={opsTh}>Status</th>
                           <th className={opsTh}>Props</th>
                           <th className={opsTh}>Monthly</th>
-                          <th className={`${opsTh} text-right`}>Open</th>
+                          <th className={`${opsTh} text-right`}>Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -332,12 +333,19 @@ export default function AdminControlCenter() {
                               </span>
                             </td>
                             <td className={`${opsTd} text-right`}>
-                              <Link
-                                href={`/admin/control-center/company/${company.id}`}
-                                className="text-xs font-bold text-amber-700 hover:underline"
-                              >
-                                Details →
-                              </Link>
+                              <div className="inline-flex flex-wrap items-center justify-end gap-3">
+                                <LoginAsCompanyButton
+                                  companyId={company.id}
+                                  companyName={company.name}
+                                  compact
+                                />
+                                <Link
+                                  href={`/admin/control-center/company/${company.id}`}
+                                  className="text-xs font-bold text-navy-900 hover:text-amber-700 dark:text-white"
+                                >
+                                  Details →
+                                </Link>
+                              </div>
                             </td>
                           </tr>
                         ))}

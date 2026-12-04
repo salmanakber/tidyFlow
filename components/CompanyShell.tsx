@@ -886,6 +886,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             <SubscriptionLock>
               <OpsCriticalBanner />
               <PlanLimitBanner />
+              <ImpersonationBanner />
               <OpsOnboardingCard />
               <OpsStatusLegend compact />
               {children}
@@ -1055,5 +1056,48 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       )}
     </div>
     </CurrencyProvider>
+  )
+}
+
+function ImpersonationBanner() {
+  const [info, setInfo] = useState<{ companyName?: string; asEmail?: string } | null>(null)
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("tidyflow_impersonation")
+      if (!raw) return
+      const parsed = JSON.parse(raw)
+      if (parsed?.companyName || parsed?.asEmail) setInfo(parsed)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  if (!info) return null
+
+  return (
+    <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">
+          Platform admin view · logged in as{" "}
+          <strong>{info.asEmail || "company user"}</strong>
+          {info.companyName ? ` · ${info.companyName}` : ""}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            sessionStorage.removeItem("tidyflow_impersonation")
+            localStorage.removeItem("authToken")
+            sessionStorage.removeItem("authToken")
+            localStorage.removeItem("userData")
+            sessionStorage.removeItem("userData")
+            window.location.href = "/admin/control-center"
+          }}
+          className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100"
+        >
+          End company session
+        </button>
+      </div>
+    </div>
   )
 }
