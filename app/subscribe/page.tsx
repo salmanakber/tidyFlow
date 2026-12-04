@@ -12,7 +12,7 @@ import AppDownloadBanner from '@/components/AppDownloadBanner';
 import { getCustomerUserEmail } from '@/lib/customer-account';
 import { isCustomerLoggedIn, startCustomerCheckout } from '@/lib/customer-checkout';
 
-const STEPS_NEW = ['Choose plan', 'Secure checkout', 'Download app', 'Sign in'];
+const STEPS_NEW = ['Choose plan', 'Start free trial', 'Download app', 'Sign in'];
 const STEPS_UPGRADE = ['Choose plan', 'Stripe checkout', 'Plan upgraded'];
 
 function CheckIcon({ dimmed }: { dimmed?: boolean }) {
@@ -176,7 +176,7 @@ export default function SubscribeIndexPage() {
           <p style={{ margin: '0 auto', maxWidth: 540, color: T.inkMid, fontSize: 15, lineHeight: 1.6 }}>
             {loggedIn
               ? `You're signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Choose a plan to continue to Stripe — no new account needed.`
-              : 'Create your account, complete secure checkout, then download the app and sign in with the same email.'}
+              : 'Create your account and start a free trial with no card required, then download the app and sign in with the same email.'}
           </p>
         </div>
 
@@ -558,12 +558,12 @@ export default function SubscribeIndexPage() {
           </div>
           <div>
             <p style={{ margin: '0 0 3px', color: T.navy, fontWeight: 800, fontSize: 14 }}>
-              Secure checkout · Cancel anytime
+              Free trial · No card required · Cancel anytime
             </p>
             <p style={{ margin: 0, color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
               {loggedIn
                 ? 'Payment is completed on Stripe. Cancel anytime from your customer dashboard.'
-                : 'Payment is completed on a protected checkout page. After you subscribe, download the app and sign in with your email.'}
+                : 'Start your free trial without a card. You can add payment later if you want to keep your plan after the trial.'}
             </p>
           </div>
         </div>

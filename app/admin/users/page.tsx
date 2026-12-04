@@ -51,14 +51,18 @@ const useUserActions = () => {
   const fetchUsers = useCallback(async () => {
     setLoading(true)
     try {
-      const selectedCompanyId = localStorage.getItem("selectedCompanyId")
-      const params = selectedCompanyId ? { companyId: selectedCompanyId } : {}
-      
-      const { data } = await api.get("/users", { params })
-      if (data.success) setUsers(data.data)
+      // Platform directory: load all users (do not scope to selectedCompanyId)
+      const { data } = await api.get("/users")
+      if (data.success) {
+        const list = Array.isArray(data.data)
+          ? data.data
+          : Array.isArray(data.data?.users)
+            ? data.data.users
+            : []
+        setUsers(list)
+      }
     } catch (error) {
       console.error("Failed to load users", error)
-      // toast.error("Failed to load users") 
     } finally {
       setLoading(false)
     }

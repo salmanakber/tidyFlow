@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { hashPassword, generateToken, isValidEmail, isValidPassword, comparePassword } from '@/lib/auth';
 import { UserRole } from '@prisma/client';
-import { type PlanTier } from '@/lib/subscription';
+import { getPlanLimits, type PlanTier } from '@/lib/subscription';
 import { createCustomer } from '@/lib/stripe';
 import { getTrialDays } from '@/lib/trial-settings';
 import { getAppOrigin } from '@/lib/domains';
 import { planSlugToTier } from '@/lib/app-store-links';
 import { sendSubscribeWelcomeEmail } from '@/lib/email';
+import { scheduleTrialEndingReminders } from '@/lib/automation-queue';
 import {
   createPlanCheckoutSession,
   getStripeClientOrThrow,
@@ -19,6 +20,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Public register + Stripe Checkout in one step.
+ * Optional skipCard starts a free trial without collecting a payment method.
  * If checkout fails after the account is created, the same email can resume checkout.
  */
 export async function POST(request: NextRequest) {
@@ -33,6 +35,7 @@ export async function POST(request: NextRequest) {
       planTier,
       plan,
       useTrial = true,
+      skipCard = false,
     } = body as {
       email?: string;
       password?: string;
@@ -42,6 +45,7 @@ export async function POST(request: NextRequest) {
       planTier?: string;
       plan?: string;
       useTrial?: boolean;
+      skipCard?: boolean;
     };
 
     if (!email || !password) {
@@ -122,13 +126,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { stripe } = await getStripeClientOrThrow();
-    const resolved = await resolveCheckoutPrice({
-      stripe,
-      tier,
-      currency: 'USD',
-      useTrial: !!useTrial,
-    });
+    const wantSkipCard = !!skipCard && !!useTrial;
 
     let result: {
       company: { id: number; name: string };
@@ -172,7 +170,123 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const appOrigin = getAppOrigin();
+    const planSlug = tier.toLowerCase();
+    const planLabel =
+      tier === 'STARTUP' ? 'Startup' : tier === 'STANDARD' ? 'Standard' : 'Premium';
+
+    const issueSessionToken = () =>
+      generateToken({
+        userId: result.user.id,
+        email: result.user.email,
+        role: result.user.role,
+        companyId: result.company.id,
+        portal: 'customer',
+      });
+
+    const sendWelcomeIfNew = () => {
+      if (canResume) return;
+      const welcomeName =
+        [result.user.firstName, result.user.lastName].filter(Boolean).join(' ') || displayName;
+      void sendSubscribeWelcomeEmail({
+        recipientEmail: checkoutEmail,
+        recipientName: welcomeName,
+        companyName: displayName,
+        planLabel,
+      }).catch((err) => console.error('Subscribe welcome email failed:', err));
+    };
+
+    // Skip card: activate free trial locally (no Stripe Checkout / no payment method).
+    if (wantSkipCard) {
+      const trialDays = await getTrialDays();
+      if (trialDays <= 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: 'Free trial is not available right now. Continue with secure payment instead.',
+            code: 'TRIAL_UNAVAILABLE',
+          },
+          { status: 400 }
+        );
+      }
+
+      const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
+      const limits = await getPlanLimits(tier);
+
+      await prisma.company.update({
+        where: { id: result.company.id },
+        data: {
+          name: displayName,
+          planTier: tier,
+          basePrice: limits.monthlyPrice,
+          subscriptionStatus: 'trialing',
+          isTrialActive: true,
+          trialEndsAt,
+        },
+      });
+
+      const existingBilling = await prisma.billingRecord.findFirst({
+        where: { companyId: result.company.id },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (existingBilling) {
+        await prisma.billingRecord.update({
+          where: { id: existingBilling.id },
+          data: {
+            status: 'trialing',
+            isTrialPeriod: true,
+            trialEndsAt,
+            amountDue: 0,
+            billingDate: new Date(),
+            nextBillingDate: trialEndsAt,
+          },
+        });
+      } else {
+        await prisma.billingRecord.create({
+          data: {
+            companyId: result.company.id,
+            status: 'trialing',
+            isTrialPeriod: true,
+            trialEndsAt,
+            amountDue: 0,
+            billingDate: new Date(),
+            nextBillingDate: trialEndsAt,
+            propertyCount: 0,
+          },
+        });
+      }
+
+      try {
+        await scheduleTrialEndingReminders(result.company.id, trialEndsAt);
+      } catch (err) {
+        console.warn('Trial reminder schedule failed:', err);
+      }
+
+      sendWelcomeIfNew();
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          url: `${appOrigin}/subscribe/success?from=web&plan=${planSlug}&trial=1&skipped_card=1`,
+          planTier: tier,
+          trialDays,
+          trialEndsAt: trialEndsAt.toISOString(),
+          skippedCard: true,
+          token: issueSessionToken(),
+          email: checkoutEmail,
+        },
+      });
+    }
+
     try {
+      const { stripe } = await getStripeClientOrThrow();
+      const resolved = await resolveCheckoutPrice({
+        stripe,
+        tier,
+        currency: 'USD',
+        useTrial: !!useTrial,
+      });
+
       let billing = await prisma.billingRecord.findFirst({
         where: { companyId: result.company.id },
         orderBy: { createdAt: 'desc' },
@@ -213,8 +327,6 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      const appOrigin = getAppOrigin();
-      const planSlug = tier.toLowerCase();
       const session = await createPlanCheckoutSession({
         stripe,
         customerId,
@@ -239,26 +351,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const token = generateToken({
-        userId: result.user.id,
-        email: result.user.email,
-        role: result.user.role,
-        companyId: result.company.id,
-        portal: 'customer',
-      });
-
-      if (!canResume) {
-        const welcomeName =
-          [result.user.firstName, result.user.lastName].filter(Boolean).join(' ') || displayName;
-        const planLabel =
-          tier === 'STARTUP' ? 'Startup' : tier === 'STANDARD' ? 'Standard' : 'Premium';
-        void sendSubscribeWelcomeEmail({
-          recipientEmail: checkoutEmail,
-          recipientName: welcomeName,
-          companyName: displayName,
-          planLabel,
-        }).catch((err) => console.error('Subscribe welcome email failed:', err));
-      }
+      sendWelcomeIfNew();
 
       return NextResponse.json({
         success: true,
@@ -267,7 +360,7 @@ export async function POST(request: NextRequest) {
           sessionId: session.id,
           planTier: tier,
           trialDays: resolved.trialDays || (useTrial ? await getTrialDays() : 0),
-          token,
+          token: issueSessionToken(),
           email: checkoutEmail,
         },
       });

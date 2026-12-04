@@ -38,7 +38,7 @@ interface BillingSummary {
   failed_payments: number
 }
 
-type TabType = "companies" | "billing"  | "audit"
+type TabType = "companies" | "users" | "billing" | "audit"
 
 export default function AdminControlCenter() {
   const { hasPermission, hasAnyPermission } = usePermissions()
@@ -147,18 +147,25 @@ export default function AdminControlCenter() {
         )}
 
         {/* Navigation Tabs (Segmented Control) */}
-        <div className="bg-gray-100/80 p-1 rounded-xl inline-flex w-full md:w-auto">
-          {["companies", "billing", "audit"].map((tab) => (
+        <div className="bg-gray-100/80 p-1 rounded-xl inline-flex w-full md:w-auto flex-wrap">
+          {(
+            [
+              { id: "companies", label: "Companies" },
+              { id: "users", label: "Users" },
+              { id: "billing", label: "Billing" },
+              { id: "audit", label: "Audit" },
+            ] as const
+          ).map((tab) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab as TabType)}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 capitalize ${
-                activeTab === tab
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                activeTab === tab.id
                   ? "bg-white text-gray-900 shadow-sm"
                   : "text-gray-500 hover:text-gray-700 hover:bg-gray-200/50"
               }`}
             >
-              {tab}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -258,27 +265,34 @@ export default function AdminControlCenter() {
           </div>
         )}
 
-        {/* --- OTHER TABS (Feature Cards) --- */}
-        {activeTab === "billing" && (
-            <FeatureCard 
-                title="Billing & Invoicing"
-                description="Manage global subscription plans, view transaction history across all companies, and handle refund requests."
-                icon={CreditCard}
-                href="/admin/control-center/billing"
-                buttonText="Open Billing Dashboard"
-            />
+        {activeTab === "users" && (
+          <FeatureCard
+            title="Users & company attach"
+            description="List all platform users, create owners/managers/cleaners, and attach them to a company. Use this for leads that already have a company, or after provisioning."
+            icon={Briefcase}
+            href="/admin/users"
+            buttonText="Open user directory"
+          />
         )}
 
-       
+        {activeTab === "billing" && (
+          <FeatureCard
+            title="Billing & invoicing"
+            description="Cross-company subscription revenue, transaction history, failed payments, and invoice links."
+            icon={CreditCard}
+            href="/admin/control-center/billing"
+            buttonText="Open billing dashboard"
+          />
+        )}
 
         {activeTab === "audit" && (
-            <FeatureCard 
-                title="Security & Audit Logs"
-                description="Review security events, login attempts, and critical data changes performed by system administrators."
-                icon={ShieldCheck}
-                href="/admin/control-center/audit-logs"
-                buttonText="View Audit Trail"
-            />
+          <FeatureCard
+            title="Security & audit logs"
+            description="Review admin actions, entity changes, and security events across companies (filter by company when needed)."
+            icon={ShieldCheck}
+            href="/admin/control-center/audit-logs"
+            buttonText="View audit trail"
+          />
         )}
 
       </div>

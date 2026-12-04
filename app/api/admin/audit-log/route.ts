@@ -28,29 +28,50 @@ export async function GET(request: NextRequest) {
 
     // Determine company ID based on role
     let companyId: number | null = null
-    if (role === UserRole.SUPER_ADMIN || role === UserRole.OWNER || role === UserRole.DEVELOPER) {
-      // Global roles can view any company's audit logs
-      companyId = companyIdParam ? parseInt(companyIdParam) : (tokenUser.companyId || null)
+    const isPlatform =
+      role === UserRole.SUPER_ADMIN ||
+      role === UserRole.OWNER ||
+      role === UserRole.DEVELOPER
+    if (isPlatform) {
+      // Platform roles can view any company — or all when no companyId
+      companyId = companyIdParam ? parseInt(companyIdParam, 10) : (tokenUser.companyId || null)
     } else {
-      // Others can only view their own company's audit logs
       companyId = tokenUser.companyId || null
+      if (!companyId) {
+        return NextResponse.json({ success: false, error: "Company ID required" }, { status: 400 })
+      }
     }
 
-    if (!companyId) {
-      return NextResponse.json({ success: false, error: "Company ID required" }, { status: 400 })
-    }
+    // Build where clause (omit companyId for global platform view)
+    const where: any = {}
+    if (companyId) where.companyId = companyId
+    if (action) where.action = action
 
-    // Build where clause
-    const where: any = { companyId }
-    if (action) {
-      where.action = action
+    const dateFrom = searchParams.get("dateFrom")
+    const dateTo = searchParams.get("dateTo")
+    const search = searchParams.get("search")
+    if (dateFrom || dateTo) {
+      where.createdAt = {}
+      if (dateFrom) where.createdAt.gte = new Date(dateFrom)
+      if (dateTo) {
+        const end = new Date(dateTo)
+        end.setHours(23, 59, 59, 999)
+        where.createdAt.lte = end
+      }
+    }
+    if (search?.trim()) {
+      where.OR = [
+        { action: { contains: search.trim(), mode: "insensitive" } },
+        { entityType: { contains: search.trim(), mode: "insensitive" } },
+        { entityId: { contains: search.trim(), mode: "insensitive" } },
+      ]
     }
 
     // Fetch audit logs using Prisma
     const auditLogs = await prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: limit,
+      take: Math.min(Math.max(limit, 1), 500),
       include: {
         user: {
           select: {

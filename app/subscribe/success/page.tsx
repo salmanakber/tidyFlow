@@ -21,6 +21,7 @@ export default function SubscribeSuccessPage() {
   const [email, setEmail] = useState('');
   const [deepLinkTried, setDeepLinkTried] = useState(false);
   const [sessionId, setSessionId] = useState('');
+  const [skippedCard, setSkippedCard] = useState(false);
 
   const iosUrl = useMemo(() => getIosAppStoreUrl(), []);
   const androidUrl = useMemo(() => getAndroidPlayStoreUrl(), []);
@@ -36,6 +37,7 @@ export default function SubscribeSuccessPage() {
     const params = new URLSearchParams(window.location.search);
     const sid = params.get('session_id') || '';
     setSessionId(sid);
+    setSkippedCard(params.get('skipped_card') === '1' || params.get('trial') === '1');
 
     const deepLink = sid
       ? `tidyflow://subscribe/success?session_id=${encodeURIComponent(sid)}`
@@ -108,7 +110,9 @@ export default function SubscribeSuccessPage() {
           </div>
           <h1 style={{ margin: '0 0 8px', fontSize: 26, letterSpacing: -0.4 }}>You&apos;re all set</h1>
           <p style={{ margin: 0, color: 'rgba(255,255,255,0.7)', fontSize: 14, lineHeight: 1.5 }}>
-            Your plan is ready. Download TidyFlow and sign in with the same email you used at checkout.
+            {skippedCard
+              ? 'Your free trial is active — no card was charged. Download TidyFlow and sign in with the same email.'
+              : 'Your plan is ready. Download TidyFlow and sign in with the same email you used at checkout.'}
           </p>
         </div>
 

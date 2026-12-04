@@ -21,15 +21,20 @@ export async function GET(request: NextRequest) {
     
  
 
-    if (role === UserRole.OWNER || role === UserRole.DEVELOPER || role === UserRole.SUPER_ADMIN || role === UserRole.CLEANER || role === UserRole.MANAGER || role === UserRole.COMPANY_ADMIN) {
-      // Allow companyId from query param for SUPER_ADMIN to view different companies
+    if (role === UserRole.OWNER || role === UserRole.DEVELOPER || role === UserRole.SUPER_ADMIN || role === UserRole.CLEANER || role === UserRole.MANAGER || role === UserRole.COMPANY_ADMIN || role === UserRole.ADMIN_UNIQUE) {
+      // Platform admins can list all users; company-scoped roles stay on their company
       const where: any = {};
+      const isPlatform =
+        role === UserRole.SUPER_ADMIN ||
+        role === UserRole.DEVELOPER ||
+        role === UserRole.ADMIN_UNIQUE ||
+        role === UserRole.OWNER;
       if (companyIdParam) {
-        where.companyId = parseInt(companyIdParam);
-      }
-      else {
+        where.companyId = parseInt(companyIdParam, 10);
+      } else if (!isPlatform) {
         where.companyId = tokenUser.companyId;
       }
+      // else: no company filter → full directory for platform admins
 
 
 

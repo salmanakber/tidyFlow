@@ -119,8 +119,7 @@ export default function PublicSubscribePlanPage() {
   const limits = scope.filter((s) => s.kind === 'limit');
   const features = scope.filter((s) => s.kind === 'feature');
 
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submitSignup = async (opts: { skipCard?: boolean } = {}) => {
     if (!tier) return;
     setError('');
     if (!passwordCheck.valid) {
@@ -129,6 +128,11 @@ export default function PublicSubscribePlanPage() {
     }
     if (form.password !== form.confirmPassword) {
       setError('Passwords do not match');
+      return;
+    }
+    const skipCard = !!opts.skipCard;
+    if (skipCard && (!useTrial || !(plan?.trialDays && plan.trialDays > 0))) {
+      setError('Free trial is required to skip adding a card.');
       return;
     }
     setSubmitting(true);
@@ -140,7 +144,8 @@ export default function PublicSubscribePlanPage() {
         body: JSON.stringify({
           ...accountFields,
           planTier: tier,
-          useTrial,
+          useTrial: skipCard ? true : useTrial,
+          skipCard,
         }),
       });
       const json = await res.json();
@@ -164,6 +169,11 @@ export default function PublicSubscribePlanPage() {
       setError(err?.message || 'Something went wrong');
       setSubmitting(false);
     }
+  };
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await submitSignup();
   };
 
   if (!slug || !tier) {
@@ -329,7 +339,7 @@ export default function PublicSubscribePlanPage() {
           <p style={{ margin: 0, color: T.inkMid, fontSize: 15, lineHeight: 1.55 }}>
             {loggedIn
               ? `You're already signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Continue to Stripe checkout — no new account is created.`
-              : 'Create your account, complete payment, then download the app and sign in with the same email.'}
+              : 'Create your account and start free — no card required for the trial. Add payment later if you want to continue.'}
           </p>
         </div>
 
@@ -491,7 +501,9 @@ export default function PublicSubscribePlanPage() {
                     <span style={{ fontSize: 13, color: T.navy, lineHeight: 1.45 }}>
                       <strong>Include a {plan?.trialDays}-day free trial</strong>
                       <br />
-                      <span style={{ color: T.inkMid, fontSize: 12 }}>Card required now · billed after trial ends</span>
+                      <span style={{ color: T.inkMid, fontSize: 12 }}>
+                        Optional card at checkout · billed only after trial ends
+                      </span>
                     </span>
                   </label>
                 )}
@@ -523,7 +535,7 @@ export default function PublicSubscribePlanPage() {
               Create your account
             </h2>
             <p style={{ margin: '0 0 24px', color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
-              You’ll use this email and password to sign in on the TidyFlow app after checkout.
+              You’ll use this email and password to sign in on the TidyFlow app. Start your free trial without a card.
             </p>
 
             <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
@@ -671,7 +683,9 @@ export default function PublicSubscribePlanPage() {
                   <span style={{ fontSize: 13, color: T.navy, lineHeight: 1.45 }}>
                     <strong>Start with a {plan?.trialDays}-day free trial</strong>
                     <br />
-                    <span style={{ color: T.inkMid, fontSize: 12 }}>Card required now · billed after trial ends</span>
+                    <span style={{ color: T.inkMid, fontSize: 12 }}>
+                      No card required to start · add payment later to keep your plan
+                    </span>
                   </span>
                 </label>
               )}
@@ -685,18 +699,41 @@ export default function PublicSubscribePlanPage() {
                 </p>
               ) : null}
 
+              {(plan?.trialDays ?? 0) > 0 && useTrial ? (
+                <button
+                  type="button"
+                  disabled={submitting || !plan || !passwordReady}
+                  className="interactive-btn"
+                  onClick={() => void submitSignup({ skipCard: true })}
+                  style={{
+                    ...primaryBtn,
+                    opacity: submitting || !plan || !passwordReady ? 0.75 : 1,
+                    pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
+                    marginTop: 8,
+                  }}
+                >
+                  {submitting
+                    ? 'Starting your free trial…'
+                    : `Skip card · start ${plan?.trialDays}-day free trial`}
+                </button>
+              ) : null}
+
               <button
                 type="submit"
                 disabled={submitting || !plan || !passwordReady}
                 className="interactive-btn"
                 style={{
-                  ...primaryBtn,
+                  ...((plan?.trialDays ?? 0) > 0 && useTrial ? secondaryBtn : primaryBtn),
                   opacity: submitting || !plan || !passwordReady ? 0.75 : 1,
                   pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
-                  marginTop: 8,
+                  marginTop: (plan?.trialDays ?? 0) > 0 && useTrial ? 0 : 8,
                 }}
               >
-                {submitting ? 'Opening secure checkout…' : 'Continue to secure payment'}
+                {submitting
+                  ? 'Opening secure checkout…'
+                  : (plan?.trialDays ?? 0) > 0 && useTrial
+                    ? 'Or continue with payment details'
+                    : 'Continue to secure payment'}
               </button>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.inkFaint, fontSize: 12, marginTop: 4 }}>
@@ -725,7 +762,7 @@ export default function PublicSubscribePlanPage() {
                   marginTop: 8,
                 }}
               >
-                <span>Encrypted payment</span>
+                <span>No card for free trial</span>
                 <span>·</span>
                 <span>Cancel anytime</span>
                 <span>·</span>
@@ -831,6 +868,14 @@ const primaryBtn: CSSProperties = {
   width: '100%',
   boxShadow: '0 8px 20px rgba(217,119,6,0.18)',
   boxSizing: 'border-box',
+};
+
+const secondaryBtn: CSSProperties = {
+  ...primaryBtn,
+  background: '#fff',
+  color: T.navy,
+  border: `1.5px solid ${T.border || '#E6E0D6'}`,
+  boxShadow: 'none',
 };
 
 const sectionEyebrow: CSSProperties = {
