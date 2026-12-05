@@ -46,7 +46,7 @@ export default function SupportAutoReplyStudio() {
         setToast(
           res.data.data?.delivery?.sent
             ? `Sent via ${res.data.data.delivery.via}`
-            : "Draft ready — SMS not delivered (check Twilio)"
+            : "Draft ready — message was not delivered"
         )
       }
     } catch (e: any) {
@@ -70,7 +70,6 @@ export default function SupportAutoReplyStudio() {
           <h2 className="text-sm font-bold text-navy-900 dark:text-white">Auto-reply studio</h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
             Draft SMS/WhatsApp answers for ETA, reschedule, and review recovery using live jobs.
-            Point Twilio inbound webhook to <code className="font-mono text-[10px]">/api/webhooks/twilio-sms</code>.
           </p>
         </div>
       </div>

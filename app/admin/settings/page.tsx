@@ -52,7 +52,8 @@ const CATEGORIES = [
   { value: 'stripe', label: 'Stripe Integration', icon: CreditCard, description: 'Manage payments and webhook keys' },
   { value: 'billing', label: 'Billing Configuration', icon: Receipt, description: 'Pricing models and trial periods' },
   { value: 'email', label: 'Email Services', icon: Mail, description: 'SMTP, AWS SES, Brevo, and SendGrid settings' },
-  { value: 'sms', label: 'SMS Gateway', icon: Smartphone, description: 'Twilio credentials for review links and OTPs' },
+  { value: 'sms', label: 'SMS Gateway', icon: Smartphone, description: 'Platform Twilio — used for all companies on SMS-enabled plans' },
+  { value: 'whatsapp', label: 'WhatsApp Business', icon: Smartphone, description: 'Platform WhatsApp Cloud API — used for companies on WhatsApp-enabled plans' },
   { value: 'notifications', label: 'Push Notifications', icon: Smartphone, description: 'FCM and Expo push notification settings' },
   { value: 'google_maps', label: 'Google Maps', icon: MapIcon, description: 'API keys for map rendering' },
   { value: 'app', label: 'Application', icon: Smartphone, description: 'Version control and maintenance' },
@@ -92,6 +93,11 @@ const DEFAULT_SETTINGS = {
     { key: 'twilio_account_sid', description: 'Twilio Account SID', isEncrypted: true },
     { key: 'twilio_auth_token', description: 'Twilio Auth Token', isEncrypted: true },
     { key: 'twilio_phone_number', description: 'Twilio From Phone Number (E.164)', isEncrypted: false },
+  ],
+  whatsapp: [
+    { key: 'whatsapp_phone_number_id', description: 'WhatsApp Phone Number ID', isEncrypted: false },
+    { key: 'whatsapp_business_account_id', description: 'WhatsApp Business Account ID', isEncrypted: false },
+    { key: 'whatsapp_access_token', description: 'WhatsApp Cloud API Access Token', isEncrypted: true },
   ],
   notifications: [
     { key: 'notification_provider', description: 'Notification Provider (expo|fcm)', isEncrypted: false },

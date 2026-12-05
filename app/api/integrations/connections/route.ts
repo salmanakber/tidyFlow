@@ -4,7 +4,6 @@ import { requireAuth, resolveCompanyIdAsync, isManagerPlusRole } from "@/lib/rba
 import {
   INTEGRATION_CATALOG,
   connectCompanyIntegration,
-  disconnectCompanyIntegration,
   listCompanyIntegrations,
   setCompanyIntegrationEnabled,
   type IntegrationProvider,
@@ -18,7 +17,10 @@ import {
 import { logAudit } from "@/lib/audit"
 import prisma from "@/lib/prisma"
 import { getAIConfig, hasAIProviderKeys, isAIEnabled } from "@/lib/ai"
-import { getPublicWebOrigin } from "@/lib/domains"
+import {
+  isPlatformTwilioConfigured,
+  isPlatformWhatsAppConfigured,
+} from "@/lib/platform-messaging"
 import { runIntegrationSync } from "@/lib/pms-sync"
 import {
   buildGoogleCalendarAuthUrl,
@@ -51,69 +53,74 @@ export async function GET(request: NextRequest) {
     where: { id: companyId },
     select: { planTier: true },
   })
-  const [connections, limits, aiConfig] = await Promise.all([
+  const [connections, limits, aiConfig, twilioReady, whatsappReady] = await Promise.all([
     listCompanyIntegrations(companyId),
     getPlanLimits(company?.planTier),
     getAIConfig(companyId),
+    isPlatformTwilioConfigured(),
+    isPlatformWhatsAppConfigured(),
   ])
 
-  const origin = getPublicWebOrigin().replace(/\/+$/, "")
   const aiReady = isAIEnabled(aiConfig) && hasAIProviderKeys(aiConfig)
+
+  // Company owners only see plan features that are fully ready — never "missing API key" copy.
+  const catalog = INTEGRATION_CATALOG.filter((c) => {
+    if (c.ownerVisible !== true) return false
+
+    if (c.planGate === "whatsappEnabled" && !limits.whatsappEnabled) return false
+    if (c.planGate === "twilioSmsEnabled" && !limits.twilioSmsEnabled) return false
+    if (c.premiumOnly && !limits.aiInsights) return false
+
+    if (c.provider === "whatsapp" && !whatsappReady) return false
+    if (c.provider === "twilio_sms" && !twilioReady) return false
+    if (c.requiresPlatformAi && !aiReady) return false
+    if (c.provider === "support_ai" && !twilioReady && !whatsappReady) return false
+
+    return true
+  }).map((c) => ({
+    provider: c.provider,
+    category: c.category,
+    name: c.name,
+    description: c.description,
+    fields: [], // owners never enter API keys
+    premiumOnly: !!c.premiumOnly,
+    setupSteps: c.setupSteps || [],
+    docsUrl: null,
+    webhookUrl: null,
+    requiresPlatformAi: !!c.requiresPlatformAi,
+    planGate: c.planGate || null,
+    planAllowed: true,
+    platformManaged: true,
+    oauth: false,
+    oauthAvailable: false,
+  }))
+
+  const visibleProviders = new Set(catalog.map((c) => c.provider))
+  const visibleConnections = connections.filter((c) => visibleProviders.has(c.provider))
 
   return NextResponse.json({
     success: true,
     data: {
-      catalog: INTEGRATION_CATALOG.map((c) => {
-        const planAllowed =
-          c.planGate === "whatsappEnabled"
-            ? !!limits.whatsappEnabled
-            : c.planGate === "twilioSmsEnabled"
-              ? !!limits.twilioSmsEnabled
-              : true
-        return {
-          provider: c.provider,
-          category: c.category,
-          name: c.name,
-          description: c.description,
-          fields: c.fields.map((f) => ({
-            key: f.key,
-            label: f.label,
-            secret: !!f.secret,
-            placeholder: f.placeholder || "",
-            help: f.help || "",
-          })),
-          premiumOnly: !!c.premiumOnly,
-          setupSteps: c.setupSteps || [],
-          docsUrl: c.docsUrl || null,
-          webhookPath: c.webhookPath || null,
-          webhookUrl: c.webhookPath ? `${origin}${c.webhookPath}` : null,
-          requiresPlatformAi: !!c.requiresPlatformAi,
-          planGate: c.planGate || null,
-          planAllowed,
-          oauth: !!c.oauth,
-          oauthAvailable:
-            c.provider === "xero"
-              ? isXeroOAuthConfigured()
-              : c.provider === "google_calendar"
-                ? isGoogleCalendarOAuthConfigured()
-                : false,
-        }
-      }),
-      connections,
+      catalog,
+      connections: visibleConnections,
       prerequisites: {
+        // Internal flags only — UI must not surface “admin missing keys” messaging
         aiReady,
-        aiEnabled: isAIEnabled(aiConfig),
-        hasProviderKeys: hasAIProviderKeys(aiConfig),
-        aiAdminPath: "/admin/ai",
-        twilioWebhookUrl: `${origin}/api/webhooks/twilio-sms`,
+        twilioReady,
+        whatsappReady,
       },
       plan: {
         tier: limits.tier,
-        aiSupplyForecast: limits.aiSupplyForecast,
-        quickbooksEnabled: limits.quickbooksEnabled,
-        aiInsights: limits.aiInsights,
         whatsappEnabled: limits.whatsappEnabled,
         twilioSmsEnabled: limits.twilioSmsEnabled,
+        aiInsights: limits.aiInsights,
+        quickbooksEnabled: limits.quickbooksEnabled,
+      },
+      // Keep OAuth helpers available for future admin tooling (not shown to owners)
+      oauth: {
+        xero: isXeroOAuthConfigured(),
+        googleCalendar: isGoogleCalendarOAuthConfigured(),
+        xeroConnectAvailable: isXeroOAuthConfigured(),
       },
     },
   })
@@ -144,59 +151,81 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Unknown provider" }, { status: 400 })
   }
 
-  try {
-    if (action === "disconnect") {
-      await disconnectCompanyIntegration(companyId, provider, auth.tokenUser.userId)
-      await logAudit({
-        companyId,
-        userId: auth.tokenUser.userId,
-        action: "integration_disconnect",
-        entityType: "company",
-        entityId: companyId,
-        newValues: { provider },
-      })
-      return NextResponse.json({ success: true, message: `${catalog.name} disconnected` })
-    }
+  // Owners may only toggle owner-visible, platform-managed features
+  if (catalog.ownerVisible !== true) {
+    return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+  }
 
-    if (action === "enable" || action === "disable") {
+  try {
+    if (action === "enable" || action === "connect") {
       const plan = await assertMessagingPlan(companyId, provider)
-      if (action === "enable" && !plan.allowed) {
-        return NextResponse.json({ success: false, message: plan.message }, { status: 403 })
+      if (!plan.allowed) {
+        return NextResponse.json({ success: false, message: "Not available on your plan" }, { status: 403 })
       }
+
+      if (catalog.premiumOnly) {
+        const company = await prisma.company.findUnique({
+          where: { id: companyId },
+          select: { planTier: true },
+        })
+        const limits = await getPlanLimits(company?.planTier)
+        if (!limits.aiInsights) {
+          return NextResponse.json({ success: false, message: "Not available on your plan" }, { status: 403 })
+        }
+      }
+
+      if (provider === "whatsapp" && !(await isPlatformWhatsAppConfigured())) {
+        return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+      }
+      if (provider === "twilio_sms" && !(await isPlatformTwilioConfigured())) {
+        return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+      }
+      if (catalog.requiresPlatformAi) {
+        const aiConfig = await getAIConfig(companyId)
+        if (!isAIEnabled(aiConfig) || !hasAIProviderKeys(aiConfig)) {
+          return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+        }
+      }
+
       await setCompanyIntegrationEnabled({
         companyId,
         provider,
-        enabled: action === "enable",
+        enabled: true,
         userId: auth.tokenUser.userId,
       })
       await logAudit({
         companyId,
         userId: auth.tokenUser.userId,
-        action: action === "enable" ? "integration_enable" : "integration_disable",
+        action: "integration_enable",
         entityType: "company",
         entityId: companyId,
         newValues: { provider },
       })
-      return NextResponse.json({
-        success: true,
-        message:
-          action === "enable" ? `${catalog.name} enabled` : `${catalog.name} disabled (credentials kept)`,
-      })
+      return NextResponse.json({ success: true, message: `${catalog.name} turned on` })
     }
 
+    if (action === "disable" || action === "disconnect") {
+      await setCompanyIntegrationEnabled({
+        companyId,
+        provider,
+        enabled: false,
+        userId: auth.tokenUser.userId,
+      })
+      await logAudit({
+        companyId,
+        userId: auth.tokenUser.userId,
+        action: "integration_disable",
+        entityType: "company",
+        entityId: companyId,
+        newValues: { provider },
+      })
+      return NextResponse.json({ success: true, message: `${catalog.name} turned off` })
+    }
+
+    // Legacy admin tooling paths (sync / oauth) — not used by owner UI
     if (action === "oauth_start") {
       const redirect = String(body.redirect || "")
-      if (provider === "xero") {
-        if (!isXeroOAuthConfigured()) {
-          return NextResponse.json(
-            {
-              success: false,
-              message:
-                "Xero OAuth is not configured on the server. Set XERO_CLIENT_ID and XERO_CLIENT_SECRET, or paste credentials manually.",
-            },
-            { status: 503 }
-          )
-        }
+      if (provider === "xero" && isXeroOAuthConfigured()) {
         const { url } = buildXeroAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
@@ -204,17 +233,7 @@ export async function POST(request: NextRequest) {
         })
         return NextResponse.json({ success: true, data: { url } })
       }
-      if (provider === "google_calendar") {
-        if (!isGoogleCalendarOAuthConfigured()) {
-          return NextResponse.json(
-            {
-              success: false,
-              message:
-                "Google Calendar OAuth is not configured. Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, or paste a refresh token manually.",
-            },
-            { status: 503 }
-          )
-        }
+      if (provider === "google_calendar" && isGoogleCalendarOAuthConfigured()) {
         const { url } = buildGoogleCalendarAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
@@ -222,22 +241,20 @@ export async function POST(request: NextRequest) {
         })
         return NextResponse.json({ success: true, data: { url } })
       }
-      return NextResponse.json({ success: false, message: "OAuth not available for this provider" }, { status: 400 })
+      return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
     }
 
     if (action === "test_sync" || action === "sync") {
       const result = await runIntegrationSync(companyId, provider)
-      return NextResponse.json({
-        success: result.ok,
-        message: result.message,
-        data: result,
-      }, { status: result.ok ? 200 : 400 })
+      return NextResponse.json(
+        { success: result.ok, message: result.message, data: result },
+        { status: result.ok ? 200 : 400 }
+      )
     }
 
-    // connect
-    const plan = await assertMessagingPlan(companyId, provider)
-    if (!plan.allowed) {
-      return NextResponse.json({ success: false, message: plan.message }, { status: 403 })
+    // Manual connect with secrets blocked for owner-visible platform features
+    if (catalog.platformManaged) {
+      return NextResponse.json({ success: false, message: "Not available" }, { status: 400 })
     }
 
     await connectCompanyIntegration({
@@ -248,30 +265,10 @@ export async function POST(request: NextRequest) {
       userId: auth.tokenUser.userId,
     })
 
-    await logAudit({
-      companyId,
-      userId: auth.tokenUser.userId,
-      action: "integration_connect",
-      entityType: "company",
-      entityId: companyId,
-      newValues: { provider },
-    })
-
-    // Auto-run Hostaway import after connect
-    if (provider === "hostaway") {
-      const sync = await runIntegrationSync(companyId, provider)
-      return NextResponse.json({
-        success: true,
-        message: sync.ok
-          ? `${catalog.name} connected. ${sync.message}`
-          : `${catalog.name} connected, but sync failed: ${sync.message}`,
-      })
-    }
-
     return NextResponse.json({ success: true, message: `${catalog.name} connected` })
   } catch (e: any) {
     return NextResponse.json(
-      { success: false, message: e?.message || "Could not update integration" },
+      { success: false, message: e?.message || "Could not update" },
       { status: 400 }
     )
   }

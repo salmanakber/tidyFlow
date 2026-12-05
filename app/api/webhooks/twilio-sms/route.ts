@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { getAIConfig, isAIEnabled, hasAIProviderKeys, aiChat, parseJSONResponse } from "@/lib/ai"
 import { isIntegrationConnected } from "@/lib/company-integrations"
-import { findCompanyIdByTwilioTo, sendCompanySMS } from "@/lib/company-sms"
+import { findCompanyIdByClientPhone, sendCompanySMS } from "@/lib/platform-messaging"
 import { logAIUsage } from "@/lib/subscription"
 
 export const dynamic = "force-dynamic"
@@ -16,18 +16,15 @@ export async function POST(request: NextRequest) {
   try {
     const contentType = request.headers.get("content-type") || ""
     let From = ""
-    let To = ""
     let Body = ""
 
     if (contentType.includes("application/json")) {
       const json = await request.json().catch(() => ({}))
       From = String(json.From || json.from || "")
-      To = String(json.To || json.to || "")
       Body = String(json.Body || json.body || json.message || "")
     } else {
       const form = await request.formData().catch(() => null)
       From = String(form?.get("From") || "")
-      To = String(form?.get("To") || "")
       Body = String(form?.get("Body") || "")
     }
 
@@ -39,7 +36,8 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const companyId = await findCompanyIdByTwilioTo(To)
+    // Platform Twilio uses one shared number — resolve company from the client (From).
+    const companyId = await findCompanyIdByClientPhone(From)
     if (!companyId) {
       return new NextResponse("<Response></Response>", {
         status: 200,

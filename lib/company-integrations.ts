@@ -62,6 +62,10 @@ export type IntegrationCatalogItem = {
   requiresPlatformAi?: boolean
   planGate?: IntegrationPlanGate
   oauth?: boolean
+  /** Platform Admin configures API keys; company only enables the feature */
+  platformManaged?: boolean
+  /** Hide from company owner catalog (admin/platform only infrastructure) */
+  ownerVisible?: boolean
 }
 
 export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
@@ -71,6 +75,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     name: "Hostaway",
     description: "Sync short-term rental properties and reservations into TidyFlow jobs.",
     docsUrl: "https://api.hostaway.com/documentation",
+    ownerVisible: false,
     setupSteps: [
       "In Hostaway → Settings → API, create an API key for TidyFlow.",
       "Copy Account ID and API key into the fields below.",
@@ -118,46 +123,24 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
   {
     provider: "whatsapp",
     category: "messaging",
-    name: "WhatsApp Business",
-    description: "Send job updates, invoices, and review requests via WhatsApp Cloud API.",
-    docsUrl: "https://developers.facebook.com/docs/whatsapp/cloud-api",
+    name: "WhatsApp",
+    description: "Send job updates and client messages on WhatsApp.",
     planGate: "whatsappEnabled",
-    setupSteps: [
-      "Confirm your plan includes WhatsApp (Premium by default — toggle in Subscription Plans).",
-      "In Meta Business Suite, open your WhatsApp Cloud API app.",
-      "Copy Phone number ID, Business account ID, and a permanent access token.",
-      "Paste below, Connect, then use Enable/Disable to control outbound without deleting keys.",
-    ],
-    fields: [
-      {
-        key: "phoneNumberId",
-        label: "Phone number ID",
-        help: "Meta WhatsApp → API setup → Phone number ID",
-      },
-      { key: "businessAccountId", label: "Business account ID" },
-      { key: "accessToken", label: "Access token", secret: true },
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Turn on to send client messages via WhatsApp on your plan."],
+    fields: [],
   },
   {
     provider: "twilio_sms",
     category: "messaging",
-    name: "Twilio SMS",
-    description: "Company SMS for job alerts, ETAs, and support auto-replies.",
-    docsUrl: "https://console.twilio.com/",
-    webhookPath: "/api/webhooks/twilio-sms",
+    name: "SMS",
+    description: "Text clients for job alerts, ETAs, and support replies.",
     planGate: "twilioSmsEnabled",
-    setupSteps: [
-      "Confirm your plan includes Twilio SMS (Standard+ by default).",
-      "In Twilio Console, copy Account SID, Auth Token, and a From number.",
-      "Paste credentials below and Connect.",
-      "Set the number’s Messaging webhook (HTTP POST) to the webhook URL shown after connect.",
-      "Use Enable/Disable anytime without re-entering credentials.",
-    ],
-    fields: [
-      { key: "accountSid", label: "Account SID", help: "Twilio Console dashboard" },
-      { key: "authToken", label: "Auth token", secret: true },
-      { key: "fromNumber", label: "From number", placeholder: "+44…", help: "E.164 format" },
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Turn on to text clients from TidyFlow on your plan."],
+    fields: [],
   },
   {
     provider: "xero",
@@ -263,31 +246,25 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     provider: "booking_ai",
     category: "ai",
     name: "Booking assistant",
-    description: "Natural-language booking on your public page: quote + available slots.",
+    description: "Clients describe what they need on your booking page — we suggest the right service.",
     fields: [],
     premiumOnly: true,
     requiresPlatformAi: true,
-    setupSteps: [
-      "Ensure TidyFlow AI keys are configured (platform Admin → TidyFlow AI).",
-      "Enable this toggle for your company.",
-      "Clients see the assistant on your public booking page automatically.",
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Turn on to show the booking assistant on your public booking page."],
   },
   {
     provider: "support_ai",
     category: "ai",
     name: "Client support auto-replies",
-    description: "Auto answers for cleaner ETA, reschedule, and review recovery via SMS/WhatsApp.",
+    description: "Auto answers for cleaner ETA, reschedule, and review follow-ups.",
     fields: [],
     premiumOnly: true,
     requiresPlatformAi: true,
-    webhookPath: "/api/webhooks/twilio-sms",
-    setupSteps: [
-      "Ensure TidyFlow AI keys are configured (platform Admin → TidyFlow AI).",
-      "Connect Twilio SMS (or WhatsApp) with credentials above.",
-      "Enable this feature, then set Twilio inbound webhook to the URL shown on this page.",
-      "Use Auto-reply studio to draft/send a test before going live.",
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Turn on automatic replies when clients text about their booking."],
   },
 ]
 
@@ -428,9 +405,9 @@ export async function setCompanyIntegrationEnabled(opts: {
 
   const existing = await readStored(opts.companyId, opts.provider)
 
-  // Feature toggles with no credential fields (Booking AI / Support AI)
-  if (!existing && catalog.fields.length === 0) {
-    if (!opts.enabled) throw new Error("Nothing to disable — connect/enable first")
+  // Platform-managed / empty-field toggles — no company credentials
+  if (!existing && (catalog.fields.length === 0 || catalog.platformManaged)) {
+    if (!opts.enabled) return
     await connectCompanyIntegration({
       companyId: opts.companyId,
       provider: opts.provider,
@@ -440,7 +417,7 @@ export async function setCompanyIntegrationEnabled(opts: {
   }
 
   if (!existing) {
-    throw new Error("Save credentials first, then you can enable or disable this channel")
+    throw new Error("Not available")
   }
 
   // Messaging: require secrets before enable
