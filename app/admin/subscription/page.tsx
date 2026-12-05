@@ -25,6 +25,8 @@ interface PlanLimit {
   maxPdfGenerationsPerMonth: number
   googleSheetsEnabled: boolean
   quickbooksEnabled: boolean
+  whatsappEnabled: boolean
+  twilioSmsEnabled: boolean
 }
 
 interface CompanyRow {
@@ -153,6 +155,8 @@ export default function SubscriptionAdminPage() {
                     ["aiInvoiceAssist", "AI invoice assist"],
                     ["googleSheetsEnabled", "Google Sheets sync"],
                     ["quickbooksEnabled", "QuickBooks integration"],
+                    ["whatsappEnabled", "WhatsApp Business"],
+                    ["twilioSmsEnabled", "Twilio SMS"],
                   ] as const
                 ).map(([field, label]) => (
                   <label key={field} className="flex items-center gap-2 text-sm">

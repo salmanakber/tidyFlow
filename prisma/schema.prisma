@@ -1401,6 +1401,8 @@ model SubscriptionPlanLimit {
   maxPdfGenerationsPerMonth     Int @default(50) @map("max_pdf_generations_per_month")
   googleSheetsEnabled           Boolean @default(false) @map("google_sheets_enabled")
   quickbooksEnabled             Boolean @default(false) @map("quickbooks_enabled")
+  whatsappEnabled               Boolean @default(false) @map("whatsapp_enabled")
+  twilioSmsEnabled              Boolean @default(false) @map("twilio_sms_enabled")
   monthlyPrice                  Decimal @default(55.00) @map("monthly_price") @db.Decimal(10, 2)
   updatedAt            DateTime @updatedAt @map("updated_at")
 

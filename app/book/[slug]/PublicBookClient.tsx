@@ -131,6 +131,15 @@ export default function PublicBookPage() {
   const [trackUrl, setTrackUrl] = useState<string | null>(null)
   const [phase, setPhase] = useState<"when" | "details">("when")
   const [ready, setReady] = useState(false)
+  const [assistText, setAssistText] = useState("")
+  const [assistBusy, setAssistBusy] = useState(false)
+  const [assistResult, setAssistResult] = useState<{
+    summary?: string
+    suggestedServiceLabel?: string | null
+    clarifyingQuestions?: string[]
+    clientNotes?: string
+  } | null>(null)
+  const [assistHidden, setAssistHidden] = useState(false)
   const [previewOverride, setPreviewOverride] = useState<{
     primaryColor?: string
     accentColor?: string
@@ -140,6 +149,54 @@ export default function PublicBookPage() {
     description?: string
     logoUrl?: string | null
   } | null>(null)
+
+  const runBookingAssist = useCallback(async () => {
+    if (!slug || assistText.trim().length < 3) return
+    setAssistBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/assist`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: assistText.trim() }),
+      })
+      const json = await res.json()
+      if (!json.success) {
+        if (json.code === "BOOKING_AI_OFF") {
+          setAssistHidden(true)
+          return
+        }
+        throw new Error(json.message || "Assistant unavailable")
+      }
+      setAssistResult(json.data)
+      const label = json.data?.suggestedServiceLabel
+      const notes = json.data?.clientNotes
+      setAnswers((prev) => {
+        const next = { ...prev }
+        if (label) {
+          next.serviceType = label
+          const field = config?.formFields.find(
+            (f) => f.id === "serviceType" || f.type === "plan"
+          )
+          if (field) next[field.id] = label
+        }
+        if (notes) {
+          const notesField = config?.formFields.find(
+            (f) =>
+              /note|detail|message|describe/i.test(f.id) ||
+              /note|detail|message|describe/i.test(f.label || "")
+          )
+          if (notesField) next[notesField.id] = notes
+          else next.notes = notes
+        }
+        return next
+      })
+    } catch (e: any) {
+      setError(e.message || "Assistant unavailable")
+    } finally {
+      setAssistBusy(false)
+    }
+  }, [slug, assistText, config?.formFields])
 
   const duration = useMemo(() => {
     const svc = answers.serviceType
@@ -734,6 +791,72 @@ export default function PublicBookPage() {
               {error && (
                 <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
+                </div>
+              )}
+
+              {!assistHidden && (
+                <div
+                  className="mb-6 rounded-2xl border p-4 sm:p-5"
+                  style={{
+                    borderColor: rgba(theme.primary, 0.12),
+                    background: rgba(theme.primary, 0.03),
+                  }}
+                >
+                  <p
+                    className="mb-1 text-[10px] font-semibold tracking-[0.18em] uppercase"
+                    style={{ color: rgba(theme.text, 0.45) }}
+                  >
+                    Booking assistant
+                  </p>
+                  <p className="mb-3 text-sm" style={{ color: rgba(theme.text, 0.75) }}>
+                    Describe what you need — e.g. “3-bed flat, weekly, prefer mornings”
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      value={assistText}
+                      onChange={(e) => setAssistText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void runBookingAssist()
+                      }}
+                      placeholder="What would you like cleaned, and when?"
+                      className="h-11 flex-1 rounded-xl border px-3 text-sm outline-none"
+                      style={{
+                        borderColor: rgba(theme.primary, 0.15),
+                        background: "#fff",
+                        color: theme.text,
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={assistBusy || assistText.trim().length < 3}
+                      onClick={() => void runBookingAssist()}
+                      className="h-11 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-50"
+                      style={{ background: theme.accent || theme.primary }}
+                    >
+                      {assistBusy ? "Thinking…" : "Suggest"}
+                    </button>
+                  </div>
+                  {assistResult && (
+                    <div className="mt-3 space-y-2 text-sm" style={{ color: theme.text }}>
+                      {assistResult.summary ? (
+                        <p>
+                          <strong>Got it:</strong> {assistResult.summary}
+                        </p>
+                      ) : null}
+                      {assistResult.suggestedServiceLabel ? (
+                        <p>
+                          <strong>Suggested service:</strong> {assistResult.suggestedServiceLabel}
+                        </p>
+                      ) : null}
+                      {(assistResult.clarifyingQuestions || []).length > 0 ? (
+                        <ul className="list-disc space-y-1 pl-5 opacity-80">
+                          {assistResult.clarifyingQuestions!.map((q) => (
+                            <li key={q}>{q}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               )}
 

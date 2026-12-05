@@ -47,6 +47,8 @@ const NO_PLAN_LIMITS: PlanLimits = {
   maxPdfGenerationsPerMonth: 0,
   googleSheetsEnabled: false,
   quickbooksEnabled: false,
+  whatsappEnabled: false,
+  twilioSmsEnabled: false,
 };
 
 export interface PlanLimits {
@@ -69,6 +71,8 @@ export interface PlanLimits {
   maxPdfGenerationsPerMonth: number;
   googleSheetsEnabled: boolean;
   quickbooksEnabled: boolean;
+  whatsappEnabled: boolean;
+  twilioSmsEnabled: boolean;
 }
 
 export interface PlanUsageSnapshot {
@@ -86,6 +90,8 @@ export interface PlanUsageSnapshot {
     pdfGeneration: boolean;
     googleSheets: boolean;
     quickbooks: boolean;
+    whatsapp: boolean;
+    twilioSms: boolean;
   };
   planIncludes: {
     aiPhoto: boolean;
@@ -97,6 +103,8 @@ export interface PlanUsageSnapshot {
     aiInvoiceAssist: boolean;
     googleSheets: boolean;
     quickbooks: boolean;
+    whatsapp: boolean;
+    twilioSms: boolean;
   };
   remaining: {
     aiThisMonth: number;
@@ -155,6 +163,8 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     maxPdfGenerationsPerMonth: 20,
     googleSheetsEnabled: false,
     quickbooksEnabled: false,
+    whatsappEnabled: false,
+    twilioSmsEnabled: false,
   },
   STANDARD: {
     tier: 'STANDARD',
@@ -176,6 +186,8 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     maxPdfGenerationsPerMonth: 100,
     googleSheetsEnabled: true,
     quickbooksEnabled: false,
+    whatsappEnabled: false,
+    twilioSmsEnabled: true,
   },
   PREMIUM: {
     tier: 'PREMIUM',
@@ -197,6 +209,8 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     maxPdfGenerationsPerMonth: 99999,
     googleSheetsEnabled: true,
     quickbooksEnabled: true,
+    whatsappEnabled: true,
+    twilioSmsEnabled: true,
   },
 };
 
@@ -284,6 +298,10 @@ export async function getAllSubscriptionPlansForAdmin(): Promise<PlanLimits[]> {
         (row as { googleSheetsEnabled?: boolean }).googleSheetsEnabled ?? fallback.googleSheetsEnabled,
       quickbooksEnabled:
         (row as { quickbooksEnabled?: boolean }).quickbooksEnabled ?? fallback.quickbooksEnabled,
+      whatsappEnabled:
+        (row as { whatsappEnabled?: boolean }).whatsappEnabled ?? fallback.whatsappEnabled,
+      twilioSmsEnabled:
+        (row as { twilioSmsEnabled?: boolean }).twilioSmsEnabled ?? fallback.twilioSmsEnabled,
     };
   });
 }
@@ -322,6 +340,8 @@ export function serializePublicPricingPlan(plan: PlanLimits, trialDays?: number)
       aiInvoiceAssist: plan.aiInvoiceAssist,
       googleSheetsEnabled: plan.googleSheetsEnabled,
       quickbooksEnabled: plan.quickbooksEnabled,
+      whatsappEnabled: plan.whatsappEnabled,
+      twilioSmsEnabled: plan.twilioSmsEnabled,
     },
     ...(trialDays !== undefined ? { trialDays } : {}),
   };
@@ -361,6 +381,8 @@ export async function upsertSubscriptionPlanTier(
       googleSheetsEnabled:
         fields.googleSheetsEnabled !== undefined ? !!fields.googleSheetsEnabled : false,
       quickbooksEnabled: fields.quickbooksEnabled !== undefined ? !!fields.quickbooksEnabled : false,
+      whatsappEnabled: fields.whatsappEnabled !== undefined ? !!fields.whatsappEnabled : false,
+      twilioSmsEnabled: fields.twilioSmsEnabled !== undefined ? !!fields.twilioSmsEnabled : false,
     },
     update: {
       ...(fields.label !== undefined ? { label: String(fields.label) } : {}),
@@ -401,6 +423,12 @@ export async function upsertSubscriptionPlanTier(
         : {}),
       ...(fields.quickbooksEnabled !== undefined
         ? { quickbooksEnabled: !!fields.quickbooksEnabled }
+        : {}),
+      ...(fields.whatsappEnabled !== undefined
+        ? { whatsappEnabled: !!fields.whatsappEnabled }
+        : {}),
+      ...(fields.twilioSmsEnabled !== undefined
+        ? { twilioSmsEnabled: !!fields.twilioSmsEnabled }
         : {}),
       ...(fields.monthlyPrice !== undefined ? { monthlyPrice: Number(fields.monthlyPrice) } : {}),
     },
@@ -446,6 +474,10 @@ export async function getPlanLimits(tier?: string | null): Promise<PlanLimits> {
       (row as { googleSheetsEnabled?: boolean }).googleSheetsEnabled ?? fallback.googleSheetsEnabled,
     quickbooksEnabled:
       (row as { quickbooksEnabled?: boolean }).quickbooksEnabled ?? fallback.quickbooksEnabled,
+    whatsappEnabled:
+      (row as { whatsappEnabled?: boolean }).whatsappEnabled ?? fallback.whatsappEnabled,
+    twilioSmsEnabled:
+      (row as { twilioSmsEnabled?: boolean }).twilioSmsEnabled ?? fallback.twilioSmsEnabled,
   };
 }
 
@@ -799,6 +831,32 @@ export async function requireQuickBooksFeature(companyId: number) {
   return { allowed: true };
 }
 
+export async function requireWhatsAppFeature(companyId: number) {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) return sub;
+  const plan = await getCompanyPlan(companyId);
+  if (!plan?.limits.whatsappEnabled) {
+    return {
+      allowed: false,
+      message: `${plan?.limits.label ?? 'Your'} plan does not include WhatsApp Business. Upgrade to enable.`,
+    };
+  }
+  return { allowed: true };
+}
+
+export async function requireTwilioSmsFeature(companyId: number) {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) return sub;
+  const plan = await getCompanyPlan(companyId);
+  if (!plan?.limits.twilioSmsEnabled) {
+    return {
+      allowed: false,
+      message: `${plan?.limits.label ?? 'Your'} plan does not include Twilio SMS. Upgrade to enable.`,
+    };
+  }
+  return { allowed: true };
+}
+
 export async function logAIUsage(companyId: number, feature: string) {
   await prisma.aIUsageLog.create({ data: { companyId, feature } }).catch(() => {});
 
@@ -887,6 +945,8 @@ export async function getPlanUsageSnapshot(companyId: number): Promise<PlanUsage
       pdfGeneration: !pdfAtLimit && subscriptionActive,
       googleSheets: limits.googleSheetsEnabled && subscriptionActive,
       quickbooks: limits.quickbooksEnabled && subscriptionActive,
+      whatsapp: limits.whatsappEnabled && subscriptionActive,
+      twilioSms: limits.twilioSmsEnabled && subscriptionActive,
     },
     planIncludes: {
       aiPhoto: limits.aiPhotoAnalysis,
@@ -898,6 +958,8 @@ export async function getPlanUsageSnapshot(companyId: number): Promise<PlanUsage
       aiInvoiceAssist: limits.aiInvoiceAssist,
       googleSheets: limits.googleSheetsEnabled,
       quickbooks: limits.quickbooksEnabled,
+      whatsapp: limits.whatsappEnabled,
+      twilioSms: limits.twilioSmsEnabled,
     },
     remaining: {
       aiThisMonth: Math.max(0, limits.aiRequestsPerMonth - aiUsed),

@@ -14,6 +14,7 @@ import {
   OpsSkeleton,
   OpsPrimaryButton,
 } from "@/components/ops/OpsChrome"
+import CopilotProposePanel from "@/components/ops/CopilotProposePanel"
 import { OpsDrawer, OpsSecondaryButton } from "@/components/ops/OpsForm"
 import {
   ChevronLeft,
@@ -710,6 +711,8 @@ function RotaContent() {
           </div>
         }
       />
+
+      <CopilotProposePanel onApplied={loadRota} />
 
       {/* Lifecycle + tools */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-control-border bg-white px-3 py-2.5 dark:border-control-darkBorder dark:bg-control-darkCard">

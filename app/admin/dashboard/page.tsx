@@ -39,6 +39,7 @@ import {
 import { JobStatusBadge } from "@/components/ops/JobInspectorDrawer"
 import OpsNeedsMeBrief, { buildNeedsMeItems, type NeedsMeItem } from "@/components/ops/OpsNeedsMeBrief"
 import DashboardWidget from "@/components/ops/DashboardWidget"
+import StaffingInsightsPanel from "@/components/ops/StaffingInsightsPanel"
 import {
   useDashboardLayout,
   DASHBOARD_WIDGET_LABELS,
@@ -581,6 +582,8 @@ export default function AdminDashboard() {
 
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
         {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
+
+        <StaffingInsightsPanel />
 
         {layout.editMode && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 font-mono text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import axios from "axios"
-import { Copy, ExternalLink, LogIn, X } from "lucide-react"
+import { Check, Copy, LogIn, X } from "lucide-react"
 
 type Props = {
   companyId: number
@@ -27,8 +27,8 @@ type ImpersonatePayload = {
 }
 
 /**
- * Platform admin: create a one-time login-as-company link.
- * Browsers cannot force Incognito — we open a new tab and guide the admin to use Private mode.
+ * Platform admin: create a one-time login-as-company URL.
+ * Never opens a tab — copy/paste into Incognito only, so the admin session stays intact.
  */
 export default function LoginAsCompanyButton({
   companyId,
@@ -40,13 +40,22 @@ export default function LoginAsCompanyButton({
   const [error, setError] = useState("")
   const [payload, setPayload] = useState<ImpersonatePayload | null>(null)
   const [copied, setCopied] = useState(false)
-  const [popupBlocked, setPopupBlocked] = useState(false)
+
+  const copyText = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+      return true
+    } catch {
+      return false
+    }
+  }
 
   const createLink = async () => {
     setLoading(true)
     setError("")
     setCopied(false)
-    setPopupBlocked(false)
     try {
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
       const res = await axios.post(
@@ -54,35 +63,21 @@ export default function LoginAsCompanyButton({
         {},
         { headers: { Authorization: `Bearer ${token}` } }
       )
-      if (!res.data?.success || !res.data?.data?.url) {
+      if (!res.data?.success || !res.data?.data?.path) {
         throw new Error(res.data?.message || "Could not create login link")
       }
       const data = res.data.data as ImpersonatePayload
-      // Prefer same-origin so local/dev doesn't jump to production APP_URL
-      const sameOriginUrl = data.path
-        ? `${window.location.origin}${data.path}`
-        : data.url
+      const sameOriginUrl = `${window.location.origin}${data.path}`
       const normalized = { ...data, url: sameOriginUrl }
       setPayload(normalized)
-
-      // Attempt new window (cannot force Incognito via web APIs)
-      const win = window.open(sameOriginUrl, "_blank", "noopener,noreferrer")
-      if (!win) setPopupBlocked(true)
+      const ok = await copyText(sameOriginUrl)
+      if (!ok) {
+        setError("Link ready — select it and copy manually (clipboard blocked).")
+      }
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Failed to create login link")
     } finally {
       setLoading(false)
-    }
-  }
-
-  const copyLink = async () => {
-    if (!payload?.url) return
-    try {
-      await navigator.clipboard.writeText(payload.url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setError("Could not copy — select the link manually.")
     }
   }
 
@@ -97,7 +92,7 @@ export default function LoginAsCompanyButton({
         type="button"
         onClick={() => void createLink()}
         disabled={loading}
-        title="Login as this company (open in Incognito)"
+        title="Generate a login URL to paste in Incognito"
         className={
           className ||
           (compact
@@ -106,7 +101,7 @@ export default function LoginAsCompanyButton({
         }
       >
         <LogIn size={compact ? 13 : 14} />
-        {loading ? "Preparing…" : compact ? "Login as" : "Login as company"}
+        {loading ? "Generating…" : compact ? "Login URL" : "Get login URL"}
       </button>
 
       {(payload || error) && (
@@ -115,10 +110,10 @@ export default function LoginAsCompanyButton({
             <div className="flex items-start justify-between border-b border-control-border px-5 py-4 dark:border-navy-800">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                  Secure access
+                  Copy only · no auto-open
                 </p>
                 <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">
-                  Login as {companyName || payload?.company?.name || "company"}
+                  Login URL · {companyName || payload?.company?.name || "company"}
                 </h2>
               </div>
               <button
@@ -142,64 +137,57 @@ export default function LoginAsCompanyButton({
 
               {payload && (
                 <>
+                  {copied && (
+                    <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+                      <Check size={16} />
+                      Link copied to clipboard
+                    </div>
+                  )}
+
                   <p className="text-sm text-slate-600 dark:text-slate-300">
-                    You will enter the workspace as{" "}
+                    Signs in as{" "}
                     <strong className="text-navy-900 dark:text-white">{asName}</strong> (
-                    {payload.asUser.role}) — no password needed.
+                    {payload.asUser.role}). Paste only in an Incognito/Private window — never open
+                    it in this browser profile.
                   </p>
 
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
                     <p className="text-sm font-bold text-amber-950 dark:text-amber-200">
-                      Open this in an Incognito / Private window
+                      How to use
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-amber-900/80 dark:text-amber-200/80">
-                      Browsers do not allow websites to force Incognito. Use a private window so your
-                      admin session is not replaced in this profile.
-                    </p>
-                    <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs text-amber-950 dark:text-amber-100">
+                    <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
                       <li>
-                        Open Incognito: <kbd className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+Shift+N</kbd>{" "}
-                        (Chrome) or <kbd className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px]">Cmd+Shift+N</kbd>{" "}
-                        (Mac) / Safari Private
+                        Open Incognito:{" "}
+                        <kbd className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px]">
+                          Ctrl+Shift+N
+                        </kbd>{" "}
+                        /{" "}
+                        <kbd className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-[10px]">
+                          Cmd+Shift+N
+                        </kbd>
                       </li>
-                      <li>Paste the copied link into that window</li>
-                      <li>You land in the company dashboard automatically</li>
+                      <li>Paste the URL in that window and press Enter</li>
+                      <li>Company workspace opens; your admin tab stays logged in</li>
                     </ol>
                   </div>
 
-                  {popupBlocked && (
-                    <p className="text-xs font-medium text-amber-800">
-                      Pop-up was blocked — copy the link and open it in Incognito instead.
-                    </p>
-                  )}
-
                   <div className="rounded-lg border border-control-border bg-slate-50 p-3 dark:border-navy-800 dark:bg-navy-950">
                     <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      One-time link · expires in {payload.expiresInSeconds}s
+                      One-time URL · expires in {payload.expiresInSeconds}s
                     </p>
-                    <p className="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    <p className="break-all font-mono text-[11px] text-slate-700 dark:text-slate-300 select-all">
                       {payload.url}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void copyLink()}
-                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
-                    >
-                      <Copy size={14} />
-                      {copied ? "Copied" : "Copy link for Incognito"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => window.open(payload.url, "_blank", "noopener,noreferrer")}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-control-border px-3 text-xs font-bold text-navy-900 hover:border-amber-500 dark:border-navy-700 dark:text-white"
-                    >
-                      <ExternalLink size={14} />
-                      Open in new tab
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copyText(payload.url)}
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-amber-600 text-sm font-bold text-white hover:bg-amber-700"
+                  >
+                    <Copy size={16} />
+                    {copied ? "Copied" : "Copy login URL"}
+                  </button>
                 </>
               )}
             </div>
