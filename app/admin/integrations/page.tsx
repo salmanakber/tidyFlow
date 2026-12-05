@@ -12,10 +12,12 @@ import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import {
   ExternalLink,
   Loader2,
+  Lock,
   PlugZap,
   ShieldCheck,
 } from "lucide-react"
 import SupportAutoReplyStudio from "@/components/ops/SupportAutoReplyStudio"
+import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
 
 type CatalogItem = {
   provider: string
@@ -23,6 +25,8 @@ type CatalogItem = {
   name: string
   description: string
   premiumOnly?: boolean
+  minPlanTier?: string | null
+  planAllowed?: boolean
   oauth?: boolean
   oauthAvailable?: boolean
 }
@@ -128,12 +132,15 @@ export default function IntegrationsPage() {
   const [toast, setToast] = useState("")
   const [savingProvider, setSavingProvider] = useState<string | null>(null)
   const [qbWorking, setQbWorking] = useState(false)
+  const [qbAllowed, setQbAllowed] = useState(true)
 
   const connMap = useMemo(() => {
     const m = new Map<string, Connection>()
     connections.forEach((c) => m.set(c.provider, c))
     return m
   }, [connections])
+
+  const billingHref = wsHref("billing")
 
   const load = useCallback(async () => {
     try {
@@ -147,6 +154,7 @@ export default function IntegrationsPage() {
       if (hub.data?.success) {
         setCatalog(hub.data.data.catalog || [])
         setConnections(hub.data.data.connections || [])
+        setQbAllowed(hub.data.data.plan?.quickbooksEnabled !== false)
       } else {
         setError(hub.data?.message || "Could not load integrations")
       }
@@ -332,19 +340,37 @@ export default function IntegrationsPage() {
         <section className="space-y-3">
           <div>
             <h2 className="text-sm font-bold text-navy-900 dark:text-white">Core tools</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Always available for your workspace</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Google Sheets on every plan · QuickBooks on Standard &amp; Premium
+            </p>
           </div>
           <div className="overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.05)] dark:border-navy-800 dark:bg-control-darkCard">
             {/* QB */}
-            <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-navy-800">
+            <div
+              className={`flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-navy-800 ${
+                !qbAllowed && !qbConnected ? "opacity-90" : ""
+              }`}
+            >
               <div className="flex items-start gap-4">
-                <ProviderLogo provider="quickbooks" />
+                <div className={!qbAllowed && !qbConnected ? "relative" : undefined}>
+                  <ProviderLogo provider="quickbooks" />
+                  {!qbAllowed && !qbConnected ? (
+                    <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-navy-900 text-amber-300 ring-2 ring-white dark:ring-control-darkCard">
+                      <Lock size={10} strokeWidth={2.5} />
+                    </span>
+                  ) : null}
+                </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-bold text-navy-900 dark:text-white">
                       QuickBooks Online
                     </h3>
                     <StatusPill on={qbConnected} />
+                    {!qbAllowed ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">
+                        Standard+
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1 max-w-xl text-sm text-slate-500">
                     Sync invoices and payroll vendors with your QuickBooks company.
@@ -359,6 +385,8 @@ export default function IntegrationsPage() {
                 >
                   Disconnect
                 </button>
+              ) : !qbAllowed ? (
+                <PlanUpgradeLock featureName="QuickBooks Online" billingHref={billingHref} />
               ) : (
                 <button
                   type="button"
@@ -419,6 +447,7 @@ export default function IntegrationsPage() {
                   const on = connMap.get(item.provider)?.status === "connected"
                   const busy = savingProvider === item.provider
                   const isOauth = !!item.oauth
+                  const locked = item.planAllowed === false && !on
                   return (
                     <div
                       key={item.provider}
@@ -426,18 +455,31 @@ export default function IntegrationsPage() {
                         idx < section.items.length - 1
                           ? "border-b border-slate-100 dark:border-navy-800"
                           : ""
-                      } ${on ? "bg-gradient-to-r from-amber-50/40 to-transparent dark:from-amber-950/15" : ""}`}
+                      } ${on ? "bg-gradient-to-r from-amber-50/40 to-transparent dark:from-amber-950/15" : ""} ${
+                        locked ? "bg-slate-50/40 dark:bg-navy-950/20" : ""
+                      }`}
                     >
                       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div className="flex min-w-0 flex-1 items-start gap-4">
-                          <ProviderLogo provider={item.provider} />
+                          <div className={locked ? "relative" : undefined}>
+                            <ProviderLogo provider={item.provider} />
+                            {locked ? (
+                              <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-navy-900 text-amber-300 ring-2 ring-white dark:ring-control-darkCard">
+                                <Lock size={10} strokeWidth={2.5} />
+                              </span>
+                            ) : null}
+                          </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="text-base font-bold text-navy-900 dark:text-white">
                                 {item.name}
                               </h3>
                               <StatusPill on={on} />
-                              {item.premiumOnly ? (
+                              {locked ? (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">
+                                  Standard+
+                                </span>
+                              ) : item.premiumOnly ? (
                                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
                                   Premium
                                 </span>
@@ -450,7 +492,9 @@ export default function IntegrationsPage() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2 lg:pt-1">
-                          {isOauth ? (
+                          {locked ? (
+                            <PlanUpgradeLock featureName={item.name} billingHref={billingHref} />
+                          ) : isOauth ? (
                             on ? (
                               <button
                                 type="button"

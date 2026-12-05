@@ -7,6 +7,34 @@ export function isAssignedPlanTier(tier?: string | null): tier is PlanTier {
   return ['STARTUP', 'STANDARD', 'PREMIUM'].includes(String(tier || '').toUpperCase());
 }
 
+const PLAN_RANK: Record<PlanTier, number> = { STARTUP: 1, STANDARD: 2, PREMIUM: 3 };
+
+/** True when company tier is at least the required tier (e.g. STANDARD+). */
+export function isPlanAtLeast(current?: string | null, required: PlanTier = 'STANDARD'): boolean {
+  const cur = String(current || '').toUpperCase() as PlanTier;
+  if (!isAssignedPlanTier(cur)) return false;
+  return PLAN_RANK[cur] >= PLAN_RANK[required];
+}
+
+export async function requireStandardPlusFeature(
+  companyId: number,
+  featureLabel = 'This integration'
+) {
+  const sub = await requireActiveSubscription({ companyId, role: 'OWNER' });
+  if (!sub.allowed) return sub;
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: { planTier: true },
+  });
+  if (!isPlanAtLeast(company?.planTier, 'STANDARD')) {
+    return {
+      allowed: false,
+      message: `${featureLabel} needs Standard or Premium. Upgrade to unlock.`,
+    };
+  }
+  return { allowed: true };
+}
+
 /** Whether the company currently has access (paid, Apple, or free trial). */
 export function isCompanySubscriptionEntitled(company: {
   subscriptionStatus?: string | null;
@@ -161,7 +189,8 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     aiInvoiceAssist: false,
     maxPhotoVerificationsPerMonth: 30,
     maxPdfGenerationsPerMonth: 20,
-    googleSheetsEnabled: false,
+    // Startup: Sheets only among Core accounting/AI connect tools
+    googleSheetsEnabled: true,
     quickbooksEnabled: false,
     whatsappEnabled: false,
     twilioSmsEnabled: false,
@@ -185,7 +214,7 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     maxPhotoVerificationsPerMonth: 200,
     maxPdfGenerationsPerMonth: 100,
     googleSheetsEnabled: true,
-    quickbooksEnabled: false,
+    quickbooksEnabled: true,
     whatsappEnabled: false,
     twilioSmsEnabled: true,
   },

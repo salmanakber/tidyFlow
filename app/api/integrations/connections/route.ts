@@ -12,6 +12,8 @@ import {
 import {
   requireActiveSubscription,
   getPlanLimits,
+  isPlanAtLeast,
+  requireStandardPlusFeature,
   requireWhatsAppFeature,
   requireTwilioSmsFeature,
 } from "@/lib/subscription"
@@ -67,14 +69,16 @@ export async function GET(request: NextRequest) {
   ])
 
   const aiReady = isAIEnabled(aiConfig) && hasAIProviderKeys(aiConfig)
+  const tier = company?.planTier
 
-  // Owners only see ready features — never “missing API key” copy.
+  // Owners see ready features. Plan-locked tools (Xero, Booking AI, …) stay visible with planAllowed=false.
   const catalog = INTEGRATION_CATALOG.filter((c) => {
     if (c.ownerVisible !== true) return false
 
     if (c.planGate === "whatsappEnabled" && !limits.whatsappEnabled) return false
     if (c.planGate === "twilioSmsEnabled" && !limits.twilioSmsEnabled) return false
-    if (c.premiumOnly && !limits.aiInsights) return false
+    // Premium-only AI that isn't minPlan-gated: hide below Premium insights
+    if (c.premiumOnly && !c.minPlanTier && !limits.aiInsights) return false
 
     if (c.provider === "whatsapp" && !whatsappReady) return false
     if (c.provider === "twilio_sms" && !twilioReady) return false
@@ -89,6 +93,8 @@ export async function GET(request: NextRequest) {
     const oauthAvailable =
       (c.provider === "xero" && xeroReady) ||
       (c.provider === "google_calendar" && gcalReady)
+    const minTier = c.minPlanTier || (c.premiumOnly ? "PREMIUM" : null)
+    const planAllowed = minTier ? isPlanAtLeast(tier, minTier) : true
     return {
       provider: c.provider,
       category: c.category,
@@ -96,15 +102,16 @@ export async function GET(request: NextRequest) {
       description: c.description,
       fields: [],
       premiumOnly: !!c.premiumOnly,
+      minPlanTier: minTier,
       setupSteps: c.setupSteps || [],
       docsUrl: null,
       webhookUrl: null,
       requiresPlatformAi: !!c.requiresPlatformAi,
       planGate: c.planGate || null,
-      planAllowed: true,
+      planAllowed,
       platformManaged: true,
       oauth: isOauth,
-      oauthAvailable: isOauth ? oauthAvailable : false,
+      oauthAvailable: isOauth ? oauthAvailable && planAllowed : false,
     }
   })
 
@@ -129,6 +136,7 @@ export async function GET(request: NextRequest) {
         twilioSmsEnabled: limits.twilioSmsEnabled,
         aiInsights: limits.aiInsights,
         quickbooksEnabled: limits.quickbooksEnabled,
+        googleSheetsEnabled: limits.googleSheetsEnabled,
       },
       oauth: {
         xero: xeroReady,
@@ -176,6 +184,10 @@ export async function POST(request: NextRequest) {
     if (action === "oauth_start") {
       const redirect = String(body.redirect || "")
       if (provider === "xero" && isXeroOAuthConfigured()) {
+        const gate = await requireStandardPlusFeature(companyId, "Xero")
+        if (!gate.allowed) {
+          return NextResponse.json({ success: false, message: gate.message }, { status: 403 })
+        }
         const { url, redirectUri } = buildXeroAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
@@ -208,7 +220,21 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, message: "Not available on your plan" }, { status: 403 })
       }
 
-      if (catalog.premiumOnly) {
+      if (catalog.minPlanTier) {
+        const company = await prisma.company.findUnique({
+          where: { id: companyId },
+          select: { planTier: true },
+        })
+        if (!isPlanAtLeast(company?.planTier, catalog.minPlanTier)) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: `${catalog.name} needs Standard or Premium. Upgrade to unlock.`,
+            },
+            { status: 403 }
+          )
+        }
+      } else if (catalog.premiumOnly) {
         const company = await prisma.company.findUnique({
           where: { id: companyId },
           select: { planTier: true },

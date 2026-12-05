@@ -55,6 +55,8 @@ export type IntegrationCatalogItem = {
   description: string
   fields: Array<{ key: string; label: string; secret?: boolean; placeholder?: string; help?: string }>
   premiumOnly?: boolean
+  /** Minimum plan to connect (shown locked below this tier) */
+  minPlanTier?: "STANDARD" | "PREMIUM"
   /** Shown in connect drawer — product setup, not marketing fluff */
   setupSteps?: string[]
   docsUrl?: string
@@ -151,6 +153,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     oauth: true,
     platformManaged: true,
     ownerVisible: true,
+    minPlanTier: "STANDARD",
     setupSteps: ["Connect your Xero organisation with one click — no API keys to enter."],
     fields: [],
   },
@@ -238,7 +241,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     name: "Booking assistant",
     description: "Clients describe what they need on your booking page — we suggest the right service.",
     fields: [],
-    premiumOnly: true,
+    premiumOnly: false,
+    minPlanTier: "STANDARD",
     requiresPlatformAi: true,
     platformManaged: true,
     ownerVisible: true,
