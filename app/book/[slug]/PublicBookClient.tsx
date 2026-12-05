@@ -133,6 +133,10 @@ export default function PublicBookPage() {
   const [trackUrl, setTrackUrl] = useState<string | null>(null)
   const [phase, setPhase] = useState<"when" | "details">("when")
   const [ready, setReady] = useState(false)
+  const [fieldWarn, setFieldWarn] = useState<{
+    title: string
+    message: string
+  } | null>(null)
   type AssistPayload = {
     summary?: string
     suggestedServiceId?: string | null
@@ -471,10 +475,50 @@ export default function PublicBookPage() {
     return cells
   }, [month, days])
 
+  function isAnswerFilled(field: BookingFormField, value: string | undefined) {
+    const v = String(value || "").trim()
+    if (field.type === "checkbox") {
+      return v === "yes" || v === "true"
+    }
+    return v.length > 0
+  }
+
+  function warnMissingFields(missing: BookingFormField[]) {
+    const first = missing[0]
+    const labels = missing.map((f) => f.label).slice(0, 3)
+    const extra = missing.length > 3 ? ` +${missing.length - 3} more` : ""
+    setFieldWarn({
+      title: "Almost there",
+      message: `Please fill ${labels.join(", ")}${extra} to send your request.`,
+    })
+    window.setTimeout(() => setFieldWarn(null), 5200)
+
+    if (first) {
+      const el = document.getElementById(`bk-field-${first.id}`)
+      el?.scrollIntoView({ behavior: "smooth", block: "center" })
+      window.setTimeout(() => {
+        const focusable = el?.querySelector(
+          "input, textarea, select, button"
+        ) as HTMLElement | null
+        focusable?.focus?.()
+      }, 320)
+    }
+  }
+
   async function submit() {
     if (!config || (!selectedSlot && config.showCalendar)) return
+
+    const requiredFields = (config.formFields || []).filter((f) => f.required && f.enabled !== false)
+    const missing = requiredFields.filter((f) => !isAnswerFilled(f, answers[f.id]))
+    if (missing.length > 0) {
+      if (phase !== "details") setPhase("details")
+      window.setTimeout(() => warnMissingFields(missing), phase !== "details" ? 120 : 0)
+      return
+    }
+
     setSubmitting(true)
     setError(null)
+    setFieldWarn(null)
     try {
       const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}`, {
         method: "POST",
@@ -1193,7 +1237,8 @@ export default function PublicBookPage() {
                     return (
                       <div
                         key={field.id}
-                        className={`bk-rise-${Math.min(idx + 2, 4)} block`}
+                        id={`bk-field-${field.id}`}
+                        className={`bk-rise-${Math.min(idx + 2, 4)} block scroll-mt-24`}
                       >
                         <span
                           className="mb-1.5 block text-[10px] font-semibold tracking-[0.16em] uppercase"
@@ -1535,6 +1580,56 @@ export default function PublicBookPage() {
             </a>
           </footer>
         </main>
+
+      {/* Required-field warning — top right */}
+      {fieldWarn ? (
+        <div
+          className="fixed right-3 top-3 z-[90] w-[min(100vw-1.5rem,22rem)] overflow-hidden rounded-2xl border shadow-2xl sm:right-5 sm:top-5"
+          style={{
+            borderColor: rgba("#f59e0b", 0.35),
+            background: "rgba(255,255,255,0.98)",
+            boxShadow: `0 24px 60px ${rgba(theme.primary, 0.22)}`,
+            animation: "bkWarnIn 0.28s cubic-bezier(0.16,1,0.3,1)",
+          }}
+          role="alert"
+        >
+          <style>{`
+            @keyframes bkWarnIn {
+              from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+              to { opacity: 1; transform: none; }
+            }
+          `}</style>
+          <div
+            className="flex items-start gap-3 px-4 py-3.5"
+            style={{
+              background: `linear-gradient(135deg, ${rgba("#f59e0b", 0.12)}, ${rgba(theme.primary, 0.06)})`,
+            }}
+          >
+            <span
+              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-black text-white"
+              style={{ background: theme.accent || "#f59e0b" }}
+            >
+              !
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold" style={{ color: theme.text }}>
+                {fieldWarn.title}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: theme.text, opacity: 0.72 }}>
+                {fieldWarn.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="rounded-lg px-2 py-1 text-xs font-bold opacity-50 hover:opacity-100"
+              onClick={() => setFieldWarn(null)}
+              aria-label="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Floating AI chatbot */}
       {!done && !assistHidden && (

@@ -775,11 +775,11 @@ export default function JobInspectorDrawer({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setShowNotesSuggest((v) => !v)}
+                      onClick={() => setShowNotesSuggest(true)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
                     >
                       <Sparkles size={11} />
-                      {showNotesSuggest ? "Hide suggestion" : "Suggest from history"}
+                      Suggest from history
                     </button>
                   </div>
                   <textarea
@@ -789,31 +789,31 @@ export default function JobInspectorDrawer({
                     className={`${fieldCls} resize-none`}
                     placeholder="Access codes, special instructions…"
                   />
-                  {showNotesSuggest ? (
-                    <TaskSuggestionsPanel
-                      taskId={task?.id}
-                      propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
-                      title={form.title}
-                      description={form.description}
-                      scheduledDate={
-                        form.scheduledDate
-                          ? new Date(form.scheduledDate).toISOString()
-                          : undefined
-                      }
-                      onApplyChecklist={(items) => {
-                        setForm((f) => ({
-                          ...f,
-                          description: [
-                            f.description?.trim(),
-                            "Checklist:",
-                            ...items.map((x) => `• ${x}`),
-                          ]
-                            .filter(Boolean)
-                            .join("\n"),
-                        }))
-                      }}
-                    />
-                  ) : null}
+                  <TaskSuggestionsPanel
+                    open={showNotesSuggest}
+                    onClose={() => setShowNotesSuggest(false)}
+                    taskId={task?.id}
+                    propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
+                    title={form.title}
+                    description={form.description}
+                    scheduledDate={
+                      form.scheduledDate
+                        ? new Date(form.scheduledDate).toISOString()
+                        : undefined
+                    }
+                    onApplyChecklist={(items) => {
+                      setForm((f) => ({
+                        ...f,
+                        description: [
+                          f.description?.trim(),
+                          "Checklist:",
+                          ...items.map((x) => `• ${x}`),
+                        ]
+                          .filter(Boolean)
+                          .join("\n"),
+                      }))
+                    }}
+                  />
                 </div>
 
                 {canShowClientReview && task && (

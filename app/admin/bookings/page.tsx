@@ -3,7 +3,7 @@
 /**
  * Bookings — premium calendar + grid views for active booking requests.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import AdminLayout from "@/components/AdminLayout"
 import {
@@ -88,6 +88,37 @@ function sameDay(a: Date, b: Date) {
   return dayKey(a) === dayKey(b)
 }
 
+function mondayOf(d: Date) {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  const dow = (x.getDay() + 6) % 7
+  x.setDate(x.getDate() - dow)
+  return x
+}
+
+/** ~4 months of weeks as cards (16 weeks). */
+function buildWeekCards(anchor: Date, weekCount = 16) {
+  const start = mondayOf(anchor)
+  const cards: { start: Date; end: Date; key: string; label: string }[] = []
+  for (let i = 0; i < weekCount; i++) {
+    const ws = new Date(start)
+    ws.setDate(start.getDate() + i * 7)
+    const we = new Date(ws)
+    we.setDate(ws.getDate() + 6)
+    const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }
+    cards.push({
+      start: ws,
+      end: we,
+      key: dayKey(ws),
+      label: `${ws.toLocaleDateString(undefined, opts)} – ${we.toLocaleDateString(undefined, {
+        ...opts,
+        year: we.getFullYear() !== ws.getFullYear() ? "numeric" : undefined,
+      })}`,
+    })
+  }
+  return cards
+}
+
 function bookingDay(b: Booking) {
   if (!b.requestedStart) return null
   const d = new Date(b.requestedStart)
@@ -159,10 +190,15 @@ function Content() {
   const [selected, setSelected] = useState<Booking | null>(null)
   const [filter, setFilter] = useState<"active" | "all" | "pending">("active")
   const [view, setView] = useState<ViewMode>("month")
-  const [weekAnchor, setWeekAnchor] = useState(() => new Date())
+  const [weekAnchor, setWeekAnchor] = useState(() => {
+    const d = new Date()
+    d.setMonth(d.getMonth() - 1)
+    return mondayOf(d)
+  })
   const [searchQ, setSearchQ] = useState("")
   const [serviceFilter, setServiceFilter] = useState("all")
   const [fullscreen, setFullscreen] = useState(false)
+  const fsRef = useRef<HTMLDivElement | null>(null)
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month])
   const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, {
@@ -170,33 +206,20 @@ function Content() {
     year: "numeric",
   })
 
-  const weekDays = useMemo(() => {
-    const start = new Date(weekAnchor)
-    const dow = (start.getDay() + 6) % 7
-    start.setDate(start.getDate() - dow)
-    start.setHours(0, 0, 0, 0)
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start)
-      d.setDate(start.getDate() + i)
-      return d
-    })
-  }, [weekAnchor])
+  const weekCards = useMemo(() => buildWeekCards(weekAnchor, 16), [weekAnchor])
 
-  const weekLabel = useMemo(() => {
-    const a = weekDays[0]
-    const b = weekDays[6]
-    if (!a || !b) return ""
-    const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }
-    return `${a.toLocaleDateString(undefined, opts)} – ${b.toLocaleDateString(undefined, {
-      ...opts,
-      year: "numeric",
-    })}`
-  }, [weekDays])
+  const weekRangeLabel = useMemo(() => {
+    const a = weekCards[0]?.start
+    const b = weekCards[weekCards.length - 1]?.end
+    if (!a || !b) return "Weekly"
+    const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }
+    return `${a.toLocaleDateString(undefined, opts)} – ${b.toLocaleDateString(undefined, opts)}`
+  }, [weekCards])
 
   const range = useMemo(() => {
     if (view === "week") {
-      const start = weekDays[0]
-      const end = weekDays[6]
+      const start = weekCards[0]?.start
+      const end = weekCards[weekCards.length - 1]?.end
       return {
         from: start ? start.toISOString() : undefined,
         to: end
@@ -212,7 +235,7 @@ function Content() {
         ? new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59).toISOString()
         : undefined,
     }
-  }, [view, weeks, weekDays])
+  }, [view, weeks, weekCards])
 
   const load = useCallback(async () => {
     try {
@@ -240,29 +263,37 @@ function Content() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (fullscreen) {
-          setFullscreen(false)
-          return
-        }
-        if (dayModal) {
-          setDayModal(null)
-          setSelected(null)
-        }
+      if (e.key === "Escape" && dayModal && !document.fullscreenElement) {
+        setDayModal(null)
+        setSelected(null)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [dayModal, fullscreen])
+  }, [dayModal])
 
   useEffect(() => {
-    if (!fullscreen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.body.style.overflow = prev
+    const onFs = () => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener("fullscreenchange", onFs)
+    return () => document.removeEventListener("fullscreenchange", onFs)
+  }, [])
+
+  const toggleBrowserFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+        return
+      }
+      const el = fsRef.current
+      if (el?.requestFullscreen) {
+        await el.requestFullscreen()
+      } else {
+        setFullscreen((v) => !v)
+      }
+    } catch {
+      setFullscreen((v) => !v)
     }
-  }, [fullscreen])
+  }
 
   const byDay = useMemo(() => {
     const map = new Map<string, Booking[]>()
@@ -313,10 +344,11 @@ function Content() {
   }
 
   const shiftWeek = (delta: number) => {
+    // Move the 16-week window by ~4 weeks (one month chunk)
     setWeekAnchor((prev) => {
       const d = new Date(prev)
-      d.setDate(d.getDate() + delta * 7)
-      return d
+      d.setDate(d.getDate() + delta * 28)
+      return mondayOf(d)
     })
   }
 
@@ -399,9 +431,10 @@ function Content() {
 
   const calendarShell = (
       <div
+        ref={fsRef}
         className={`overflow-hidden bg-white dark:bg-control-darkCard ${
           fullscreen
-            ? "flex h-full flex-col rounded-none border-0 shadow-none"
+            ? "flex h-full min-h-screen flex-col rounded-none border-0 shadow-none"
             : "rounded-2xl border border-slate-200/90 shadow-[0_1px_0_rgba(15,23,42,0.04),0_12px_40px_-24px_rgba(15,23,42,0.35)] dark:border-navy-800"
         }`}
       >
@@ -419,8 +452,8 @@ function Content() {
                 >
                   <ChevronLeft size={16} />
                 </button>
-                <h2 className="min-w-[11rem] px-1 text-center text-[15px] font-semibold tracking-tight text-navy-900 dark:text-white">
-                  {view === "week" ? weekLabel : monthLabel}
+                <h2 className="min-w-[11rem] max-w-[18rem] px-1 text-center text-[15px] font-semibold tracking-tight text-navy-900 dark:text-white">
+                  {view === "week" ? weekRangeLabel : monthLabel}
                 </h2>
                 <button
                   type="button"
@@ -437,7 +470,9 @@ function Content() {
                   const n = new Date()
                   setYear(n.getFullYear())
                   setMonth(n.getMonth())
-                  setWeekAnchor(n)
+                  const a = new Date(n)
+                  a.setMonth(a.getMonth() - 1)
+                  setWeekAnchor(mondayOf(a))
                 }}
                 className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
               >
@@ -450,7 +485,7 @@ function Content() {
                 {(
                   [
                     { id: "month" as const, label: "Month", icon: CalendarDays },
-                    { id: "week" as const, label: "Week", icon: CalendarRange },
+                    { id: "week" as const, label: "Weekly", icon: CalendarRange },
                     { id: "grid" as const, label: "Grid", icon: LayoutGrid },
                   ] as const
                 ).map((v) => {
@@ -499,9 +534,9 @@ function Content() {
 
               <button
                 type="button"
-                onClick={() => setFullscreen((v) => !v)}
+                onClick={() => void toggleBrowserFullscreen()}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
-                title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen calendar"}
+                title={fullscreen ? "Exit fullscreen (Esc)" : "Browser fullscreen"}
               >
                 {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
                 {fullscreen ? "Exit" : "Fullscreen"}
@@ -629,61 +664,91 @@ function Content() {
           </div>
         ) : view === "week" ? (
           <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-7 md:gap-2">
-              {weekDays.map((d) => {
-                const k = dayKey(d)
-                const isToday = sameDay(d, now)
-                const list = visibleByDay.get(k) || []
+            <p className="mb-3 text-xs text-slate-500">
+              Each card is one week across ~4 months ({weekCards.length} weeks). Click a booking for
+              details.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {weekCards.map((card) => {
+                const list: Booking[] = []
+                for (let i = 0; i < 7; i++) {
+                  const d = new Date(card.start)
+                  d.setDate(card.start.getDate() + i)
+                  list.push(...(visibleByDay.get(dayKey(d)) || []))
+                }
+                list.sort(
+                  (a, b) =>
+                    new Date(a.requestedStart || 0).getTime() -
+                    new Date(b.requestedStart || 0).getTime()
+                )
+                const containsToday =
+                  now.getTime() >= card.start.getTime() &&
+                  now.getTime() <=
+                    new Date(
+                      card.end.getFullYear(),
+                      card.end.getMonth(),
+                      card.end.getDate(),
+                      23,
+                      59,
+                      59
+                    ).getTime()
                 return (
                   <div
-                    key={k}
-                    className={`flex min-h-[12rem] flex-col rounded-2xl border p-2.5 ${
-                      isToday
-                        ? "border-amber-300/80 bg-amber-50/40 ring-1 ring-amber-400/20 dark:border-amber-700/50 dark:bg-amber-950/20"
+                    key={card.key}
+                    className={`flex min-h-[14rem] flex-col overflow-hidden rounded-2xl border ${
+                      containsToday
+                        ? "border-amber-300/80 bg-gradient-to-b from-amber-50/70 to-white ring-1 ring-amber-400/25 dark:border-amber-700/50 dark:from-amber-950/25 dark:to-navy-950"
                         : "border-slate-200/90 bg-white dark:border-navy-800 dark:bg-navy-950"
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => openDay(d)}
-                      className="mb-2 flex w-full items-center justify-between text-left"
-                    >
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 dark:border-navy-800">
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          {d.toLocaleDateString(undefined, { weekday: "short" })}
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                          Week
                         </p>
-                        <p
-                          className={`text-lg font-extrabold ${
-                            isToday ? "text-amber-700 dark:text-amber-300" : "text-navy-900 dark:text-white"
-                          }`}
-                        >
-                          {d.getDate()}
+                        <p className="text-sm font-extrabold text-navy-900 dark:text-white">
+                          {card.label}
                         </p>
                       </div>
-                      {list.length > 0 ? (
-                        <span className="rounded-full bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                          {list.length}
-                        </span>
-                      ) : null}
-                    </button>
-                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                          list.length
+                            ? "bg-navy-950 text-amber-300"
+                            : "bg-slate-100 text-slate-400 dark:bg-navy-900"
+                        }`}
+                      >
+                        {list.length}
+                      </span>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2.5">
                       {list.length === 0 ? (
-                        <p className="mt-4 text-center text-[11px] text-slate-400">No bookings</p>
+                        <p className="my-auto py-6 text-center text-[11px] text-slate-400">
+                          No bookings this week
+                        </p>
                       ) : (
                         list.map((b) => {
                           const tone = statusTone(b.status)
+                          const day = b.requestedStart
+                            ? new Date(b.requestedStart).toLocaleDateString(undefined, {
+                                weekday: "short",
+                                month: "short",
+                                day: "numeric",
+                              })
+                            : ""
                           return (
                             <button
                               key={b.id}
                               type="button"
                               onClick={() => openBooking(b)}
-                              className={`relative rounded-xl border p-2 text-left transition hover:shadow-sm ${tone.chip}`}
+                              className={`relative rounded-xl border p-2.5 text-left transition hover:shadow-sm ${tone.chip}`}
                             >
                               <span
                                 className={`absolute inset-y-0 left-0 w-0.5 rounded-l-xl bg-gradient-to-b ${tone.bar}`}
                               />
-                              <p className="pl-1.5 text-[10px] font-bold">{timeLabel(b.requestedStart)}</p>
-                              <p className="truncate pl-1.5 text-xs font-semibold">{b.guestName}</p>
+                              <p className="pl-1.5 text-[10px] font-bold opacity-70">{day}</p>
+                              <p className="pl-1.5 text-xs font-bold">
+                                {timeLabel(b.requestedStart)} · {b.guestName}
+                              </p>
                               <p className="truncate pl-1.5 text-[10px] opacity-70">
                                 {b.serviceType || "Booking"}
                               </p>
@@ -767,60 +832,41 @@ function Content() {
 
   return (
     <>
-      {!fullscreen ? (
-        <div className="space-y-5">
-          <OpsPageHeader
-            eyebrow="Navigate"
-            title="Bookings"
-            subtitle="Month, week, and grid — approve requests or open fullscreen focus mode"
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <OpsRefreshButton onClick={() => void load()} loading={loading} />
-                <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
-                  <CalendarHeart size={14} /> Booking page
-                </OpsPrimaryButton>
-              </div>
-            }
-          />
+      <div className="space-y-5">
+        {!fullscreen ? (
+          <>
+            <OpsPageHeader
+              eyebrow="Navigate"
+              title="Bookings"
+              subtitle="Month, weekly cards (~4 months), and grid — fullscreen hides browser chrome"
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  <OpsRefreshButton onClick={() => void load()} loading={loading} />
+                  <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
+                    <CalendarHeart size={14} /> Booking page
+                  </OpsPrimaryButton>
+                </div>
+              }
+            />
 
-          {toast ? <OpsFlash ok text={toast} onClose={() => setToast("")} /> : null}
-          {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
+            {toast ? <OpsFlash ok text={toast} onClose={() => setToast("")} /> : null}
+            {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <OpsKpi label="In view" value={stats.total} />
-            <OpsKpi label="Pending" value={stats.pending} />
-            <OpsKpi label="Converted" value={stats.converted} />
-            <OpsKpi label="Upcoming" value={stats.upcoming} />
-          </div>
-
-          {calendarShell}
-        </div>
-      ) : (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-slate-50 dark:bg-navy-950">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 dark:border-navy-800 dark:bg-navy-950">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700">
-                Fullscreen
-              </p>
-              <p className="text-sm font-bold text-navy-900 dark:text-white">Bookings calendar</p>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <OpsKpi label="In view" value={stats.total} />
+              <OpsKpi label="Pending" value={stats.pending} />
+              <OpsKpi label="Converted" value={stats.converted} />
+              <OpsKpi label="Upcoming" value={stats.upcoming} />
             </div>
-            <button
-              type="button"
-              onClick={() => setFullscreen(false)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
-            >
-              <Minimize2 size={14} /> Esc · Close
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-hidden">{calendarShell}</div>
-        </div>
-      )}
+          </>
+        ) : null}
+
+        {calendarShell}
+      </div>
 
       {dayModal ? (
         <div
-          className={`fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 ${
-            fullscreen ? "z-[110]" : "z-[80]"
-          }`}
+          className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
           role="dialog"
           aria-modal
         >
