@@ -16,7 +16,7 @@ import { getCompanyCurrency } from '@/lib/company-config';
 import { UserRole } from '@prisma/client';
 
 const COMPLETED_STATUSES = ['SUBMITTED', 'QA_REVIEW', 'APPROVED', 'COMPLETED', 'ARCHIVED'];
-
+// test route
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
   if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
