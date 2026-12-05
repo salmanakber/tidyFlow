@@ -131,18 +131,35 @@ export default function PublicBookPage() {
   const [trackUrl, setTrackUrl] = useState<string | null>(null)
   const [phase, setPhase] = useState<"when" | "details">("when")
   const [ready, setReady] = useState(false)
-  const [assistText, setAssistText] = useState("")
-  const [assistBusy, setAssistBusy] = useState(false)
-  const [assistResult, setAssistResult] = useState<{
+  type AssistPayload = {
     summary?: string
     suggestedServiceId?: string | null
     suggestedServiceLabel?: string | null
     estimatedDurationMinutes?: number
     clarifyingQuestions?: string[]
     clientNotes?: string
-  } | null>(null)
+  }
+  type ChatMsg = {
+    id: string
+    role: "user" | "assistant" | "system"
+    text?: string
+    payload?: AssistPayload
+  }
+
+  const [assistOpen, setAssistOpen] = useState(false)
+  const [assistText, setAssistText] = useState("")
+  const [assistBusy, setAssistBusy] = useState(false)
+  const [assistResult, setAssistResult] = useState<AssistPayload | null>(null)
   const [assistApplied, setAssistApplied] = useState(false)
   const [assistHidden, setAssistHidden] = useState(false)
+  const [assistHint, setAssistHint] = useState("")
+  const [chatMessages, setChatMessages] = useState<ChatMsg[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      text: "Hi! Tell me what you need cleaned — I’ll suggest a service and fill your booking for you.",
+    },
+  ])
   const [previewOverride, setPreviewOverride] = useState<{
     primaryColor?: string
     accentColor?: string
@@ -154,17 +171,15 @@ export default function PublicBookPage() {
   } | null>(null)
 
   const applyAssistToForm = useCallback(
-    (data: {
-      suggestedServiceId?: string | null
-      suggestedServiceLabel?: string | null
-      clientNotes?: string
-      clarifyingQuestions?: string[]
-      extraNote?: string
-    }) => {
-      const label =
-        data.suggestedServiceLabel ||
-        config?.serviceOptions.find((s) => s.id === data.suggestedServiceId)?.label ||
-        null
+    (data: AssistPayload & { extraNote?: string }) => {
+      const matched =
+        config?.serviceOptions.find(
+          (s) =>
+            s.id === data.suggestedServiceId ||
+            s.label === data.suggestedServiceLabel ||
+            s.label.toLowerCase() === String(data.suggestedServiceLabel || "").toLowerCase()
+        ) || null
+      const label = matched?.label || data.suggestedServiceLabel || null
       const baseNotes = String(data.clientNotes || "").trim()
       const extra = String(data.extraNote || "").trim()
       const notes = [baseNotes, extra].filter(Boolean).join(extra ? "\n" : "")
@@ -177,17 +192,21 @@ export default function PublicBookPage() {
             (f) => f.id === "serviceType" || f.type === "plan"
           )
           if (field) next[field.id] = label
-          // Also match by service option id if form stores ids
-          const byId = config?.serviceOptions.find(
-            (s) => s.id === data.suggestedServiceId || s.label === label
-          )
-          if (byId && field) next[field.id] = byId.label
+          // Keep select/radio options in sync if they use labels
+          for (const f of config?.formFields || []) {
+            if (
+              (f.type === "select" || f.type === "dropdown" || f.type === "radio" || f.type === "plan") &&
+              (f.options || []).some((o) => o === label)
+            ) {
+              next[f.id] = label
+            }
+          }
         }
         if (notes) {
           const notesField = config?.formFields.find(
             (f) =>
-              /note|detail|message|describe/i.test(f.id) ||
-              /note|detail|message|describe/i.test(f.label || "")
+              /note|detail|message|describe|outdoor|special/i.test(f.id) ||
+              /note|detail|message|describe|special/i.test(f.label || "")
           )
           if (notesField) next[notesField.id] = notes
           else next.notes = notes
@@ -199,33 +218,84 @@ export default function PublicBookPage() {
     [config?.formFields, config?.serviceOptions]
   )
 
+  const continueFromAssist = useCallback(() => {
+    if (assistResult) applyAssistToForm(assistResult)
+    setAssistHint("")
+    setAssistOpen(false)
+
+    // No calendar → details form
+    if (!config?.showCalendar) {
+      setPhase("details")
+      return
+    }
+
+    // Already picked a slot → details (where service selection is visible)
+    if (selectedSlot) {
+      setPhase("details")
+      requestAnimationFrame(() => {
+        document.getElementById("booking-details")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      })
+      return
+    }
+
+    // Need a day/time first — scroll to schedule (don't no-op on phase "when")
+    setPhase("when")
+    setAssistHint("Pick a day and time below, then continue — your service is already selected.")
+    requestAnimationFrame(() => {
+      document.getElementById("booking-schedule")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    })
+  }, [assistResult, applyAssistToForm, config?.showCalendar, selectedSlot])
+
   const runBookingAssist = useCallback(async () => {
-    if (!slug || assistText.trim().length < 3) return
+    const message = assistText.trim()
+    if (!slug || message.length < 3 || assistBusy) return
     setAssistBusy(true)
     setAssistApplied(false)
+    setAssistHint("")
     setError(null)
+    setAssistText("")
+    const userId = `u-${Date.now()}`
+    setChatMessages((m) => [...m, { id: userId, role: "user", text: message }])
     try {
       const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/assist`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: assistText.trim() }),
+        body: JSON.stringify({ message }),
       })
       const json = await res.json()
       if (!json.success) {
         if (json.code === "BOOKING_AI_OFF") {
           setAssistHidden(true)
+          setAssistOpen(false)
           return
         }
         throw new Error(json.message || "Assistant unavailable")
       }
-      setAssistResult(json.data)
-      applyAssistToForm(json.data || {})
+      const data = (json.data || {}) as AssistPayload
+      setAssistResult(data)
+      applyAssistToForm(data)
+      setChatMessages((m) => [
+        ...m,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: data.summary || "Here’s what I suggest for your booking.",
+          payload: data,
+        },
+      ])
     } catch (e: any) {
-      setError(e.message || "Assistant unavailable")
+      setChatMessages((m) => [
+        ...m,
+        {
+          id: `e-${Date.now()}`,
+          role: "system",
+          text: e.message || "Assistant unavailable — you can still book with the form.",
+        },
+      ])
     } finally {
       setAssistBusy(false)
     }
-  }, [slug, assistText, applyAssistToForm])
+  }, [slug, assistText, assistBusy, applyAssistToForm])
 
   const pickAssistService = (label: string, id?: string) => {
     if (!assistResult) return
@@ -594,6 +664,34 @@ export default function PublicBookPage() {
           background: #fff;
           transition: all 0.15s;
         }
+        @keyframes bkFabPulse {
+          0%, 100% { box-shadow: 0 12px 32px ${rgba(theme.primary, 0.35)}, 0 0 0 0 ${rgba(theme.accent, 0.35)}; }
+          50% { box-shadow: 0 16px 40px ${rgba(theme.primary, 0.45)}, 0 0 0 14px ${rgba(theme.accent, 0)}; }
+        }
+        @keyframes bkFabGlow {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.04); }
+        }
+        @keyframes bkChatIn {
+          from { opacity: 0; transform: translateY(18px) scale(0.96); }
+          to { opacity: 1; transform: none; }
+        }
+        @keyframes bkTyping {
+          0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+          40% { opacity: 1; transform: translateY(-3px); }
+        }
+        @keyframes bkSpark {
+          0%, 100% { opacity: 0.55; transform: rotate(0deg) scale(1); }
+          50% { opacity: 1; transform: rotate(12deg) scale(1.08); }
+        }
+        .bk-ai-fab {
+          animation: bkFabPulse 2.4s ease-in-out infinite, bkFabGlow 2.4s ease-in-out infinite;
+        }
+        .bk-ai-fab-icon { animation: bkSpark 2.8s ease-in-out infinite; }
+        .bk-ai-panel { animation: bkChatIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .bk-ai-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: bkTyping 1.1s infinite; }
+        .bk-ai-dot:nth-child(2) { animation-delay: 0.15s; }
+        .bk-ai-dot:nth-child(3) { animation-delay: 0.3s; }
         .bk-slot-sel {
           background: ${theme.accent};
           border-color: transparent;
@@ -843,194 +941,27 @@ export default function PublicBookPage() {
                 </div>
               )}
 
-              {!assistHidden && (
+              {assistHint && phase === "when" ? (
                 <div
-                  className="mb-6 overflow-hidden rounded-2xl border"
+                  className="mb-5 rounded-2xl border px-4 py-3 text-sm"
                   style={{
-                    borderColor: rgba(theme.primary, 0.14),
-                    background: `linear-gradient(165deg, ${rgba(theme.primary, 0.06)} 0%, #fff 42%)`,
-                    boxShadow: `0 18px 40px ${rgba(theme.primary, 0.06)}`,
+                    borderColor: rgba(theme.accent || theme.primary, 0.28),
+                    background: rgba(theme.accent || theme.primary, 0.08),
+                    color: theme.text,
                   }}
                 >
-                  <div className="border-b px-4 py-3 sm:px-5" style={{ borderColor: rgba(theme.primary, 0.08) }}>
-                    <p
-                      className="text-[10px] font-semibold tracking-[0.18em] uppercase"
-                      style={{ color: rgba(theme.text, 0.45) }}
-                    >
-                      Booking assistant
-                    </p>
-                    <p className="mt-1 text-sm font-medium" style={{ color: theme.text }}>
-                      Tell us what you need — we’ll pick a service and prep your booking.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4 p-4 sm:p-5">
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        value={assistText}
-                        onChange={(e) => setAssistText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void runBookingAssist()
-                        }}
-                        placeholder='e.g. “Clean my basement this week”'
-                        className="h-12 flex-1 rounded-xl border px-3.5 text-sm outline-none"
-                        style={{
-                          borderColor: rgba(theme.primary, 0.16),
-                          background: "#fff",
-                          color: theme.text,
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={assistBusy || assistText.trim().length < 3}
-                        onClick={() => void runBookingAssist()}
-                        className="h-12 rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50"
-                        style={{ background: theme.accent || theme.primary }}
-                      >
-                        {assistBusy ? "Thinking…" : "Help me book"}
-                      </button>
-                    </div>
-
-                    {assistResult ? (
-                      <div className="space-y-4">
-                        {assistResult.summary ? (
-                          <p className="text-sm leading-relaxed" style={{ color: rgba(theme.text, 0.8) }}>
-                            <span className="font-semibold" style={{ color: theme.text }}>
-                              Got it —{" "}
-                            </span>
-                            {assistResult.summary}
-                            {assistApplied ? (
-                              <span
-                                className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                                style={{
-                                  background: rgba(theme.accent || theme.primary, 0.12),
-                                  color: theme.accent || theme.primary,
-                                }}
-                              >
-                                Applied to form
-                              </span>
-                            ) : null}
-                          </p>
-                        ) : null}
-
-                        {(config?.serviceOptions || []).length > 0 ? (
-                          <div>
-                            <p
-                              className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em]"
-                              style={{ color: rgba(theme.text, 0.45) }}
-                            >
-                              Choose service
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {(config?.serviceOptions || []).map((svc) => {
-                                const selected =
-                                  answers.serviceType === svc.label ||
-                                  assistResult.suggestedServiceLabel === svc.label ||
-                                  assistResult.suggestedServiceId === svc.id
-                                return (
-                                  <button
-                                    key={svc.id}
-                                    type="button"
-                                    onClick={() => pickAssistService(svc.label, svc.id)}
-                                    className="rounded-full border px-3.5 py-2 text-xs font-semibold transition"
-                                    style={
-                                      selected
-                                        ? {
-                                            borderColor: theme.accent || theme.primary,
-                                            background: theme.accent || theme.primary,
-                                            color: "#fff",
-                                            boxShadow: `0 8px 20px ${rgba(theme.accent || theme.primary, 0.28)}`,
-                                          }
-                                        : {
-                                            borderColor: rgba(theme.primary, 0.14),
-                                            background: "#fff",
-                                            color: theme.text,
-                                          }
-                                    }
-                                  >
-                                    {svc.label}
-                                    <span className="ml-1 opacity-70">· {svc.durationMinutes}m</span>
-                                  </button>
-                                )
-                              })}
-                            </div>
-                            {assistResult.estimatedDurationMinutes ? (
-                              <p className="mt-2 text-xs" style={{ color: rgba(theme.text, 0.55) }}>
-                                Suggested time ~{assistResult.estimatedDurationMinutes} minutes
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : assistResult.suggestedServiceLabel ? (
-                          <p className="text-sm" style={{ color: theme.text }}>
-                            <strong>Suggested:</strong> {assistResult.suggestedServiceLabel}
-                          </p>
-                        ) : null}
-
-                        {(assistResult.clarifyingQuestions || []).length > 0 ? (
-                          <div>
-                            <p
-                              className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em]"
-                              style={{ color: rgba(theme.text, 0.45) }}
-                            >
-                              Tap to add details (optional)
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {assistResult.clarifyingQuestions!.map((q) => {
-                                const added = String(assistResult.clientNotes || "").includes(q)
-                                return (
-                                  <button
-                                    key={q}
-                                    type="button"
-                                    onClick={() => appendAssistDetail(q)}
-                                    className="max-w-full rounded-xl border px-3 py-2 text-left text-xs leading-snug transition"
-                                    style={
-                                      added
-                                        ? {
-                                            borderColor: rgba(theme.accent || theme.primary, 0.35),
-                                            background: rgba(theme.accent || theme.primary, 0.08),
-                                            color: theme.text,
-                                          }
-                                        : {
-                                            borderColor: rgba(theme.primary, 0.12),
-                                            background: "#fff",
-                                            color: rgba(theme.text, 0.78),
-                                          }
-                                    }
-                                  >
-                                    {added ? "✓ " : "+ "}
-                                    {q}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          <p className="text-xs" style={{ color: rgba(theme.text, 0.5) }}>
-                            Service and notes are filled for you — pick a day below to finish.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (assistResult) applyAssistToForm(assistResult)
-                              if (config?.showCalendar) setPhase("when")
-                              else setPhase("details")
-                            }}
-                            className="h-10 rounded-xl px-4 text-xs font-bold text-white"
-                            style={{ background: theme.accent || theme.primary }}
-                          >
-                            Continue booking
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
+                  <strong style={{ color: theme.accent || theme.primary }}>Almost there — </strong>
+                  {assistHint}
+                  {assistApplied && answers.serviceType ? (
+                    <span className="mt-1 block text-xs opacity-70">
+                      Selected service: {answers.serviceType}
+                    </span>
+                  ) : null}
                 </div>
-              )}
+              ) : null}
 
               {phase === "when" && config.showCalendar && (
-                <div className="space-y-7">
+                <div id="booking-schedule" className="space-y-7 scroll-mt-6">
                   <p className="text-sm leading-relaxed" style={{ color: theme.text, opacity: 0.72 }}>
                     {liveDescription}
                   </p>
@@ -1129,7 +1060,10 @@ export default function PublicBookPage() {
                             <button
                               key={s.start}
                               type="button"
-                              onClick={() => setSelectedSlot(s)}
+                              onClick={() => {
+                                setSelectedSlot(s)
+                                setAssistHint("")
+                              }}
                               className={`bk-slot ${
                                 selectedSlot?.start === s.start ? "bk-slot-sel" : ""
                               }`}
@@ -1143,7 +1077,10 @@ export default function PublicBookPage() {
                         <button
                           type="button"
                           className="bk-cta mt-7 w-full py-3.5 text-sm sm:w-auto sm:px-10"
-                          onClick={() => setPhase("details")}
+                          onClick={() => {
+                            setAssistHint("")
+                            setPhase("details")
+                          }}
                         >
                           Continue with {selectionLabel}
                         </button>
@@ -1154,7 +1091,7 @@ export default function PublicBookPage() {
               )}
 
               {phase === "details" && (
-                <div className="space-y-5">
+                <div id="booking-details" className="space-y-5 scroll-mt-6">
                   {selectionLabel && (
                     <div
                       className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3"
@@ -1535,6 +1472,288 @@ export default function PublicBookPage() {
             </a>
           </footer>
         </main>
+
+      {/* Floating AI chatbot */}
+      {!done && !assistHidden && (
+        <div className="pointer-events-none fixed bottom-5 right-4 z-[80] flex flex-col items-end gap-3 sm:bottom-7 sm:right-7">
+          {assistOpen ? (
+            <div
+              className="bk-ai-panel pointer-events-auto flex w-[min(100vw-1.5rem,380px)] flex-col overflow-hidden rounded-[24px] border shadow-2xl"
+              style={{
+                borderColor: rgba(theme.primary, 0.12),
+                background: "rgba(255,255,255,0.97)",
+                height: "min(72vh, 560px)",
+                boxShadow: `0 28px 80px ${rgba(theme.primary, 0.22)}`,
+              }}
+            >
+              <div
+                className="relative flex items-center gap-3 px-4 py-3.5 text-white"
+                style={{
+                  background: `linear-gradient(135deg, ${theme.primary} 0%, ${rgba(theme.primary, 0.82)} 55%, ${theme.accent || theme.primary} 140%)`,
+                }}
+              >
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-2xl"
+                  style={{ background: "rgba(255,255,255,0.16)" }}
+                >
+                  <svg className="bk-ai-fab-icon" width="20" height="20" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"
+                      fill="#fff"
+                      opacity="0.95"
+                    />
+                    <path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" fill="#fff" opacity="0.7" />
+                  </svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold tracking-tight">Booking AI</p>
+                  <p className="text-[11px] opacity-80">Describe the job — we’ll set up your request</p>
+                </div>
+                <button
+                  type="button"
+                  className="rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white/90 hover:bg-white/10"
+                  onClick={() => setAssistOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-3 overflow-y-auto px-3.5 py-3.5">
+                {chatMessages.map((msg) => {
+                  const isUser = msg.role === "user"
+                  const payload = msg.payload
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                          isUser ? "rounded-br-md" : "rounded-bl-md"
+                        }`}
+                        style={
+                          isUser
+                            ? {
+                                background: theme.primary,
+                                color: "#fff",
+                              }
+                            : msg.role === "system"
+                              ? {
+                                  background: rgba("#ef4444", 0.08),
+                                  color: "#b91c1c",
+                                  border: `1px solid ${rgba("#ef4444", 0.2)}`,
+                                }
+                              : {
+                                  background: rgba(theme.primary, 0.05),
+                                  color: theme.text,
+                                  border: `1px solid ${rgba(theme.primary, 0.08)}`,
+                                }
+                        }
+                      >
+                        {msg.text}
+                        {payload ? (
+                          <div className="mt-3 space-y-3">
+                            {(config?.serviceOptions || []).length > 0 ? (
+                              <div>
+                                <p
+                                  className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em]"
+                                  style={{ color: rgba(theme.text, 0.45) }}
+                                >
+                                  Service
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(config?.serviceOptions || []).map((svc) => {
+                                    const selected =
+                                      answers.serviceType === svc.label ||
+                                      assistResult?.suggestedServiceLabel === svc.label ||
+                                      assistResult?.suggestedServiceId === svc.id
+                                    return (
+                                      <button
+                                        key={svc.id}
+                                        type="button"
+                                        onClick={() => pickAssistService(svc.label, svc.id)}
+                                        className="rounded-full border px-2.5 py-1.5 text-[11px] font-semibold"
+                                        style={
+                                          selected
+                                            ? {
+                                                borderColor: theme.accent || theme.primary,
+                                                background: theme.accent || theme.primary,
+                                                color: "#fff",
+                                              }
+                                            : {
+                                                borderColor: rgba(theme.primary, 0.14),
+                                                background: "#fff",
+                                                color: theme.text,
+                                              }
+                                        }
+                                      >
+                                        {svc.label}
+                                        <span className="opacity-70"> · {svc.durationMinutes}m</span>
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
+
+                            {(payload.clarifyingQuestions || []).length > 0 ? (
+                              <div>
+                                <p
+                                  className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em]"
+                                  style={{ color: rgba(theme.text, 0.45) }}
+                                >
+                                  Add details
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {payload.clarifyingQuestions!.map((q) => {
+                                    const added = String(assistResult?.clientNotes || "").includes(q)
+                                    return (
+                                      <button
+                                        key={q}
+                                        type="button"
+                                        onClick={() => appendAssistDetail(q)}
+                                        className="rounded-xl border px-2.5 py-1.5 text-left text-[11px] leading-snug"
+                                        style={
+                                          added
+                                            ? {
+                                                borderColor: rgba(theme.accent || theme.primary, 0.35),
+                                                background: rgba(theme.accent || theme.primary, 0.1),
+                                              }
+                                            : {
+                                                borderColor: rgba(theme.primary, 0.12),
+                                                background: "#fff",
+                                              }
+                                        }
+                                      >
+                                        {added ? "✓ " : "+ "}
+                                        {q}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              onClick={continueFromAssist}
+                              className="h-10 w-full rounded-xl text-xs font-bold text-white"
+                              style={{ background: theme.accent || theme.primary }}
+                            >
+                              {selectedSlot || !config?.showCalendar
+                                ? "Continue to details"
+                                : "Apply & pick a time"}
+                            </button>
+                            {assistApplied ? (
+                              <p className="text-[10px] font-semibold uppercase tracking-wide opacity-55">
+                                Applied to booking form
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                })}
+
+                {assistBusy ? (
+                  <div className="flex justify-start">
+                    <div
+                      className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-md px-3.5 py-2.5"
+                      style={{
+                        background: rgba(theme.primary, 0.05),
+                        color: theme.primary,
+                        border: `1px solid ${rgba(theme.primary, 0.08)}`,
+                      }}
+                    >
+                      <span className="bk-ai-dot" />
+                      <span className="bk-ai-dot" />
+                      <span className="bk-ai-dot" />
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div
+                className="border-t p-3"
+                style={{ borderColor: rgba(theme.primary, 0.08), background: "#fff" }}
+              >
+                <div className="flex items-end gap-2">
+                  <textarea
+                    value={assistText}
+                    onChange={(e) => setAssistText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault()
+                        void runBookingAssist()
+                      }
+                    }}
+                    rows={1}
+                    placeholder="e.g. outdoor patio clean this week"
+                    className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl border px-3 py-2.5 text-sm outline-none"
+                    style={{
+                      borderColor: rgba(theme.primary, 0.14),
+                      color: theme.text,
+                      background: rgba(theme.primary, 0.02),
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={assistBusy || assistText.trim().length < 3}
+                    onClick={() => void runBookingAssist()}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white disabled:opacity-40"
+                    style={{ background: theme.accent || theme.primary }}
+                    aria-label="Send"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M5 12h12M13 6l6 6-6 6"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className={`bk-ai-fab pointer-events-auto flex h-14 items-center gap-2.5 rounded-full px-4 text-white sm:h-16 sm:px-5 ${
+              assistOpen ? "pr-4" : ""
+            }`}
+            style={{
+              background: `linear-gradient(135deg, ${theme.primary}, ${theme.accent || theme.primary})`,
+            }}
+            onClick={() => setAssistOpen((o) => !o)}
+            aria-label={assistOpen ? "Close booking AI" : "Open booking AI"}
+          >
+            <span
+              className="flex h-9 w-9 items-center justify-center rounded-full"
+              style={{ background: "rgba(255,255,255,0.18)" }}
+            >
+              {assistOpen ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M6 6l12 12M18 6L6 18" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg className="bk-ai-fab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"
+                    fill="#fff"
+                  />
+                </svg>
+              )}
+            </span>
+            {!assistOpen ? (
+              <span className="pr-1 text-sm font-bold tracking-tight">Ask AI</span>
+            ) : null}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

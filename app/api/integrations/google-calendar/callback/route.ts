@@ -1,16 +1,32 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getPublicWebOrigin } from "@/lib/domains"
 import { connectCompanyIntegration } from "@/lib/company-integrations"
-import { isGoogleCalendarOAuthConfigured, readOAuthState } from "@/lib/integration-oauth"
+import {
+  getGoogleCalendarClientId,
+  getGoogleCalendarClientSecret,
+  getGoogleCalendarRedirectUri,
+  getOAuthAppOrigin,
+  isGoogleCalendarOAuthConfigured,
+  readOAuthState,
+} from "@/lib/integration-oauth"
 
 export const dynamic = "force-dynamic"
 
 export async function GET(request: NextRequest) {
-  const origin = getPublicWebOrigin().replace(/\/+$/, "")
+  const appOrigin = getOAuthAppOrigin()
   const code = request.nextUrl.searchParams.get("code")
+  const oauthError = request.nextUrl.searchParams.get("error")
   const stateRaw = request.nextUrl.searchParams.get("state") || ""
   const state = readOAuthState(stateRaw)
-  const fallback = `${origin}/admin/integrations`
+  const fallback = `${appOrigin}/admin/integrations`
+
+  if (oauthError) {
+    console.error(
+      "Google Calendar OAuth provider error:",
+      oauthError,
+      request.nextUrl.searchParams.get("error_description")
+    )
+    return NextResponse.redirect(`${fallback}?gcal=error`)
+  }
 
   if (!code || !state?.companyId || !isGoogleCalendarOAuthConfigured()) {
     return NextResponse.redirect(`${fallback}?gcal=error`)
@@ -18,10 +34,9 @@ export async function GET(request: NextRequest) {
 
   const companyId = Number(state.companyId)
   const redirect = String(state.redirect || "")
-  const redirectUri = `${origin}/api/integrations/google-calendar/callback`
-  const clientId = process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_OAUTH_CLIENT_ID || ""
-  const clientSecret =
-    process.env.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET || ""
+  const redirectUri = getGoogleCalendarRedirectUri()
+  const clientId = getGoogleCalendarClientId()
+  const clientSecret = getGoogleCalendarClientSecret()
 
   try {
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -35,7 +50,10 @@ export async function GET(request: NextRequest) {
         grant_type: "authorization_code",
       }),
     })
-    if (!tokenRes.ok) throw new Error(`Google token ${tokenRes.status}`)
+    if (!tokenRes.ok) {
+      const body = await tokenRes.text()
+      throw new Error(`Google token ${tokenRes.status}: ${body.slice(0, 200)}`)
+    }
     const token = (await tokenRes.json()) as { refresh_token?: string; access_token?: string }
 
     await connectCompanyIntegration({
@@ -56,7 +74,7 @@ export async function GET(request: NextRequest) {
       userId: Number(state.userId) || undefined,
     })
 
-    const dest = redirect || fallback
+    const dest = redirect.startsWith("http") ? redirect : fallback
     const sep = dest.includes("?") ? "&" : "?"
     return NextResponse.redirect(`${dest}${sep}gcal=connected`)
   } catch (e) {

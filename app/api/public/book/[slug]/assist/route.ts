@@ -88,8 +88,8 @@ ${services || "- general: General clean (~90m)"}
 Return ONLY JSON:
 {"summary":"friendly one-line paraphrase","suggestedServiceId":"id or null","suggestedServiceLabel":"exact service label from list","estimatedDurationMinutes":number,"clarifyingQuestions":["short optional detail chips"],"clientNotes":"notes to prefill the booking form","urgency":"normal|soon|flexible"}
 Rules:
-- Match the closest service id/label from the list when possible.
-- clarifyingQuestions are optional detail chips the client can tap (max 3). Write them as short phrases like "About 800 sq ft" or "Need furniture moved" — not long interview questions.
+- Match the closest service id/label from the list when possible (e.g. outdoor/patio/garden → outdoor or exterior clean if listed; otherwise nearest general/standard and note outdoor in clientNotes).
+- clarifyingQuestions are optional detail chips the client can tap (max 3). Write them as short phrases like "Patio & deck" or "Need pressure wash" — not long interview questions.
 - clientNotes should be a clean booking note from what they said.`,
         },
         { role: "user", content: message },

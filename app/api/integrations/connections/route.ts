@@ -26,6 +26,8 @@ import { runIntegrationSync } from "@/lib/pms-sync"
 import {
   buildGoogleCalendarAuthUrl,
   buildXeroAuthUrl,
+  getGoogleCalendarRedirectUri,
+  getXeroRedirectUri,
   isGoogleCalendarOAuthConfigured,
   isXeroOAuthConfigured,
 } from "@/lib/integration-oauth"
@@ -132,6 +134,10 @@ export async function GET(request: NextRequest) {
         xero: xeroReady,
         googleCalendar: gcalReady,
         xeroConnectAvailable: xeroReady,
+        redirectUris: {
+          xero: getXeroRedirectUri(),
+          googleCalendar: getGoogleCalendarRedirectUri(),
+        },
       },
     },
   })
@@ -170,20 +176,20 @@ export async function POST(request: NextRequest) {
     if (action === "oauth_start") {
       const redirect = String(body.redirect || "")
       if (provider === "xero" && isXeroOAuthConfigured()) {
-        const { url } = buildXeroAuthUrl({
+        const { url, redirectUri } = buildXeroAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
           redirect,
         })
-        return NextResponse.json({ success: true, data: { url } })
+        return NextResponse.json({ success: true, data: { url, redirectUri } })
       }
       if (provider === "google_calendar" && isGoogleCalendarOAuthConfigured()) {
-        const { url } = buildGoogleCalendarAuthUrl({
+        const { url, redirectUri } = buildGoogleCalendarAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
           redirect,
         })
-        return NextResponse.json({ success: true, data: { url } })
+        return NextResponse.json({ success: true, data: { url, redirectUri } })
       }
       return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
     }
