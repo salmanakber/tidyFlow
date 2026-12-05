@@ -67,12 +67,12 @@ export async function generateTaskPDF(
         };
       }
     } else if (task.photos.length === 0) {
-      return {
-        success: false,
-        error: `No photos available for PDF generation`,
-        generatedAt: new Date(),
-      };
-    }
+        return {
+          success: false,
+          error: `No photos available for PDF generation`,
+          generatedAt: new Date(),
+        };
+      }
 
     const sortPhotos = (list: Photo[]) =>
       [...list].sort((a, b) => {
@@ -192,8 +192,8 @@ export async function generateTaskPDF(
       const out: { photo: Photo; buffer: Buffer | null; sectionIndex: number }[] = [];
       for (let i = 0; i < photos.length; i++) {
         const photo = photos[i];
-        const buffer = await fetchImageBuffer(photo.url);
-        if (!buffer) {
+          const buffer = await fetchImageBuffer(photo.url);
+          if (!buffer) {
           console.error(`Failed to fetch photo ${i + 1} (${photo.photoType}) from URL: ${photo.url}`);
         }
         out.push({ photo, buffer, sectionIndex: i + 1 });
@@ -227,7 +227,7 @@ export async function generateTaskPDF(
       pdfType,
       generatedAt: new Date(),
     });
-
+    
     // Generate checksum for immutable storage
     const checksum = await generateImmutableChecksum(pdfBuffer);
     

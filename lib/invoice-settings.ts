@@ -237,22 +237,58 @@ export async function upsertCompanyInvoiceSettings(
   return toSettingsDTO(saved, company?.name);
 }
 
+/**
+ * Allocate the next invoice number for a company.
+ * invoice_number is globally unique, so we:
+ *  - lock the settings row
+ *  - use a company-scoped prefix when still on the shared default "INV-"
+ *  - skip any number that already exists (counter drift / cross-company clashes)
+ */
 export async function allocateInvoiceNumber(companyId: number): Promise<string> {
   return prisma.$transaction(async (tx) => {
     let settings = await tx.companyInvoiceSettings.findUnique({ where: { companyId } });
     if (!settings) {
       settings = await tx.companyInvoiceSettings.create({
-        data: { companyId },
+        data: { companyId, invoicePrefix: `INV-${companyId}-` },
+      });
+    } else {
+      // Lock row so concurrent drafts don't reuse the same sequence value
+      await tx.$executeRaw`
+        SELECT id FROM company_invoice_settings WHERE company_id = ${companyId} FOR UPDATE
+      `;
+      settings = await tx.companyInvoiceSettings.findUniqueOrThrow({ where: { companyId } });
+    }
+
+    let prefix = settings.invoicePrefix || 'INV-';
+    // Shared default prefix collides across companies under the global unique constraint
+    if (prefix === 'INV-') {
+      prefix = `INV-${companyId}-`;
+      await tx.companyInvoiceSettings.update({
+        where: { companyId },
+        data: { invoicePrefix: prefix },
       });
     }
-    const num = settings.nextInvoiceNumber;
-    const prefix = settings.invoicePrefix || 'INV-';
-    await tx.companyInvoiceSettings.update({
-      where: { companyId },
-      data: { nextInvoiceNumber: num + 1 },
-    });
+
     const year = new Date().getFullYear();
-    return `${prefix}${year}-${String(num).padStart(4, '0')}`;
+    let num = Math.max(1, settings.nextInvoiceNumber || 1);
+
+    for (let i = 0; i < 200; i++) {
+      const candidate = `${prefix}${year}-${String(num).padStart(4, '0')}`;
+      const taken = await tx.clientInvoice.findUnique({
+        where: { invoiceNumber: candidate },
+        select: { id: true },
+      });
+      if (!taken) {
+        await tx.companyInvoiceSettings.update({
+          where: { companyId },
+          data: { nextInvoiceNumber: num + 1, invoicePrefix: prefix },
+        });
+        return candidate;
+      }
+      num += 1;
+    }
+
+    throw new Error('Could not allocate a unique invoice number. Try again.');
   });
 }
 
@@ -282,13 +318,25 @@ export async function allocatePayrollNumber(companyId: number): Promise<string> 
   return prisma.$transaction(async (tx) => {
     let settings = await tx.companyInvoiceSettings.findUnique({ where: { companyId } });
     if (!settings) {
-      settings = await tx.companyInvoiceSettings.create({ data: { companyId } });
+      settings = await tx.companyInvoiceSettings.create({
+        data: { companyId, payrollPrefix: `PAY-${companyId}-` },
+      });
+    } else {
+      await tx.$executeRaw`
+        SELECT id FROM company_invoice_settings WHERE company_id = ${companyId} FOR UPDATE
+      `;
+      settings = await tx.companyInvoiceSettings.findUniqueOrThrow({ where: { companyId } });
     }
-    const num = (settings as { nextPayrollNumber?: number }).nextPayrollNumber ?? 1;
-    const prefix = (settings as { payrollPrefix?: string }).payrollPrefix || 'PAY-';
+
+    let prefix = (settings as { payrollPrefix?: string }).payrollPrefix || 'PAY-';
+    if (prefix === 'PAY-') {
+      prefix = `PAY-${companyId}-`;
+    }
+
+    const num = Math.max(1, (settings as { nextPayrollNumber?: number }).nextPayrollNumber ?? 1);
     await tx.companyInvoiceSettings.update({
       where: { companyId },
-      data: { nextPayrollNumber: num + 1 } as any,
+      data: { nextPayrollNumber: num + 1, payrollPrefix: prefix } as any,
     });
     const year = new Date().getFullYear();
     return `${prefix}${year}-${String(num).padStart(4, '0')}`;

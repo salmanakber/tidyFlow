@@ -242,7 +242,6 @@ export async function POST(request: NextRequest) {
               Math.round((totals.subtotal + totals.subtotal * (Number(taxRate) / 100)) * 100) / 100,
           }
         : totals;
-    const invoiceNumber = await generateInvoiceNumber(companyId);
     const currency = await getCompanyCurrency(companyId);
 
     const name =
@@ -253,41 +252,65 @@ export async function POST(request: NextRequest) {
     const phone = clientPhone || primaryTask.property.clientPhone || null;
     const address = clientAddress || primaryTask.property.address;
 
-    const invoice = await prisma.clientInvoice.create({
-      data: {
-        companyId,
-        taskId: uniqueTaskIds.length === 1 ? primaryTask.id : primaryTask.id,
-        propertyId: primaryTask.propertyId,
-        invoiceNumber,
-        clientName: name,
-        clientEmail: email,
-        clientPhone: phone,
-        clientAddress: address,
-        lineItems: JSON.stringify(lineItems),
-        subtotal,
-        taxRate: resolvedTaxRate,
-        taxAmount,
-        totalAmount,
-        currency,
-        notes:
-          notes ||
-          (uniqueTaskIds.length > 1
-            ? `Period invoice for ${uniqueTaskIds.length} jobs (#${uniqueTaskIds.join(', #')})`
-            : null),
-        dueDate: dueDate ? new Date(dueDate) : new Date(Date.now() + 14 * 86400000),
-        aiGenerated: !!canUseAI,
-        createdById: auth.tokenUser.userId,
-        status: 'draft',
-        invoiceTasks: {
-          create: uniqueTaskIds.map((id) => ({ taskId: id })),
-        },
-      },
-      include: {
-        company: { select: { name: true } },
-        task: { select: { title: true } },
-        invoiceTasks: { select: { taskId: true } },
-      },
-    });
+    // Retry on rare invoice_number races (global unique + concurrent drafts)
+    let invoice: any = null;
+    let lastCreateError: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const invoiceNumber = await generateInvoiceNumber(companyId);
+        invoice = await prisma.clientInvoice.create({
+          data: {
+            companyId,
+            taskId: uniqueTaskIds.length === 1 ? primaryTask.id : primaryTask.id,
+            propertyId: primaryTask.propertyId,
+            invoiceNumber,
+            clientName: name,
+            clientEmail: email,
+            clientPhone: phone,
+            clientAddress: address,
+            lineItems: JSON.stringify(lineItems),
+            subtotal,
+            taxRate: resolvedTaxRate,
+            taxAmount,
+            totalAmount,
+            currency,
+            notes:
+              notes ||
+              (uniqueTaskIds.length > 1
+                ? `Period invoice for ${uniqueTaskIds.length} jobs (#${uniqueTaskIds.join(', #')})`
+                : null),
+            dueDate: dueDate ? new Date(dueDate) : new Date(Date.now() + 14 * 86400000),
+            aiGenerated: !!canUseAI,
+            createdById: auth.tokenUser.userId,
+            status: 'draft',
+            invoiceTasks: {
+              create: uniqueTaskIds.map((id) => ({ taskId: id })),
+            },
+          },
+          include: {
+            company: { select: { name: true } },
+            task: { select: { title: true } },
+            invoiceTasks: { select: { taskId: true } },
+          },
+        });
+        break;
+      } catch (e: any) {
+        lastCreateError = e;
+        const isDup =
+          e?.code === 'P2002' &&
+          (Array.isArray(e?.meta?.target)
+            ? e.meta.target.includes('invoice_number')
+            : String(e?.meta?.target || '').includes('invoice_number'));
+        if (!isDup) throw e;
+      }
+    }
+    if (!invoice) {
+      console.error('Client invoice number allocation failed after retries:', lastCreateError);
+      return NextResponse.json(
+        { success: false, message: 'Could not allocate a unique invoice number. Please try again.' },
+        { status: 409 }
+      );
+    }
 
     const pdfUrl = await generateClientInvoicePDF({
       id: invoice.id,
