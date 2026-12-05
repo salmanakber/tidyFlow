@@ -34,12 +34,12 @@ export function readOAuthState(state: string): Record<string, unknown> | null {
   }
 }
 
-/** API host — where /api/integrations/*/callback lives */
+// API host — OAuth callback routes live under /api/integrations/.../callback
 export function getOAuthCallbackOrigin() {
   return getApiOrigin().replace(/\/+$/, "")
 }
 
-/** App host — admin UI after OAuth completes */
+// App host — admin UI after OAuth completes
 export function getOAuthAppOrigin() {
   return getAppOrigin().replace(/\/+$/, "")
 }
