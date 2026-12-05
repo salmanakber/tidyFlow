@@ -149,16 +149,10 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     description: "Sync client invoices and payments to Xero (UK/EU accounting).",
     docsUrl: "https://developer.xero.com/",
     oauth: true,
-    setupSteps: [
-      "Prefer Connect with Xero (OAuth) when platform Xero app credentials are configured.",
-      "Or paste Client ID / Client secret / Tenant ID manually.",
-      "After connect, run Sync to verify.",
-    ],
-    fields: [
-      { key: "clientId", label: "Client ID (manual)" },
-      { key: "clientSecret", label: "Client secret (manual)", secret: true },
-      { key: "tenantId", label: "Tenant ID (optional)" },
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Connect your Xero organisation with one click — no API keys to enter."],
+    fields: [],
   },
   {
     provider: "freeagent",
@@ -179,14 +173,10 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     description: "Push assigned jobs to a Google Calendar for owners and managers.",
     docsUrl: "https://console.cloud.google.com/",
     oauth: true,
-    setupSteps: [
-      "Prefer Connect with Google (OAuth) when platform Google OAuth is configured.",
-      "Or paste Calendar ID + refresh token manually.",
-    ],
-    fields: [
-      { key: "calendarId", label: "Calendar ID", placeholder: "primary or calendar email" },
-      { key: "refreshToken", label: "OAuth refresh token (manual)", secret: true },
-    ],
+    platformManaged: true,
+    ownerVisible: true,
+    setupSteps: ["Connect Google Calendar with one click — no API keys to enter."],
+    fields: [],
   },
   {
     provider: "outlook_calendar",

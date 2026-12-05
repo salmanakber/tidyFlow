@@ -135,10 +135,13 @@ export default function PublicBookPage() {
   const [assistBusy, setAssistBusy] = useState(false)
   const [assistResult, setAssistResult] = useState<{
     summary?: string
+    suggestedServiceId?: string | null
     suggestedServiceLabel?: string | null
+    estimatedDurationMinutes?: number
     clarifyingQuestions?: string[]
     clientNotes?: string
   } | null>(null)
+  const [assistApplied, setAssistApplied] = useState(false)
   const [assistHidden, setAssistHidden] = useState(false)
   const [previewOverride, setPreviewOverride] = useState<{
     primaryColor?: string
@@ -150,9 +153,56 @@ export default function PublicBookPage() {
     logoUrl?: string | null
   } | null>(null)
 
+  const applyAssistToForm = useCallback(
+    (data: {
+      suggestedServiceId?: string | null
+      suggestedServiceLabel?: string | null
+      clientNotes?: string
+      clarifyingQuestions?: string[]
+      extraNote?: string
+    }) => {
+      const label =
+        data.suggestedServiceLabel ||
+        config?.serviceOptions.find((s) => s.id === data.suggestedServiceId)?.label ||
+        null
+      const baseNotes = String(data.clientNotes || "").trim()
+      const extra = String(data.extraNote || "").trim()
+      const notes = [baseNotes, extra].filter(Boolean).join(extra ? "\n" : "")
+
+      setAnswers((prev) => {
+        const next = { ...prev }
+        if (label) {
+          next.serviceType = label
+          const field = config?.formFields.find(
+            (f) => f.id === "serviceType" || f.type === "plan"
+          )
+          if (field) next[field.id] = label
+          // Also match by service option id if form stores ids
+          const byId = config?.serviceOptions.find(
+            (s) => s.id === data.suggestedServiceId || s.label === label
+          )
+          if (byId && field) next[field.id] = byId.label
+        }
+        if (notes) {
+          const notesField = config?.formFields.find(
+            (f) =>
+              /note|detail|message|describe/i.test(f.id) ||
+              /note|detail|message|describe/i.test(f.label || "")
+          )
+          if (notesField) next[notesField.id] = notes
+          else next.notes = notes
+        }
+        return next
+      })
+      setAssistApplied(true)
+    },
+    [config?.formFields, config?.serviceOptions]
+  )
+
   const runBookingAssist = useCallback(async () => {
     if (!slug || assistText.trim().length < 3) return
     setAssistBusy(true)
+    setAssistApplied(false)
     setError(null)
     try {
       const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/assist`, {
@@ -169,34 +219,33 @@ export default function PublicBookPage() {
         throw new Error(json.message || "Assistant unavailable")
       }
       setAssistResult(json.data)
-      const label = json.data?.suggestedServiceLabel
-      const notes = json.data?.clientNotes
-      setAnswers((prev) => {
-        const next = { ...prev }
-        if (label) {
-          next.serviceType = label
-          const field = config?.formFields.find(
-            (f) => f.id === "serviceType" || f.type === "plan"
-          )
-          if (field) next[field.id] = label
-        }
-        if (notes) {
-          const notesField = config?.formFields.find(
-            (f) =>
-              /note|detail|message|describe/i.test(f.id) ||
-              /note|detail|message|describe/i.test(f.label || "")
-          )
-          if (notesField) next[notesField.id] = notes
-          else next.notes = notes
-        }
-        return next
-      })
+      applyAssistToForm(json.data || {})
     } catch (e: any) {
       setError(e.message || "Assistant unavailable")
     } finally {
       setAssistBusy(false)
     }
-  }, [slug, assistText, config?.formFields])
+  }, [slug, assistText, applyAssistToForm])
+
+  const pickAssistService = (label: string, id?: string) => {
+    if (!assistResult) return
+    const next = {
+      ...assistResult,
+      suggestedServiceLabel: label,
+      suggestedServiceId: id || assistResult.suggestedServiceId,
+    }
+    setAssistResult(next)
+    applyAssistToForm(next)
+  }
+
+  const appendAssistDetail = (detail: string) => {
+    if (!assistResult) return
+    const existing = String(assistResult.clientNotes || "").trim()
+    const nextNotes = existing.includes(detail) ? existing : [existing, detail].filter(Boolean).join("\n")
+    const next = { ...assistResult, clientNotes: nextNotes }
+    setAssistResult(next)
+    applyAssistToForm(next)
+  }
 
   const duration = useMemo(() => {
     const svc = answers.serviceType
@@ -796,67 +845,187 @@ export default function PublicBookPage() {
 
               {!assistHidden && (
                 <div
-                  className="mb-6 rounded-2xl border p-4 sm:p-5"
+                  className="mb-6 overflow-hidden rounded-2xl border"
                   style={{
-                    borderColor: rgba(theme.primary, 0.12),
-                    background: rgba(theme.primary, 0.03),
+                    borderColor: rgba(theme.primary, 0.14),
+                    background: `linear-gradient(165deg, ${rgba(theme.primary, 0.06)} 0%, #fff 42%)`,
+                    boxShadow: `0 18px 40px ${rgba(theme.primary, 0.06)}`,
                   }}
                 >
-                  <p
-                    className="mb-1 text-[10px] font-semibold tracking-[0.18em] uppercase"
-                    style={{ color: rgba(theme.text, 0.45) }}
-                  >
-                    Booking assistant
-                  </p>
-                  <p className="mb-3 text-sm" style={{ color: rgba(theme.text, 0.75) }}>
-                    Describe what you need — e.g. “3-bed flat, weekly, prefer mornings”
-                  </p>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      value={assistText}
-                      onChange={(e) => setAssistText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void runBookingAssist()
-                      }}
-                      placeholder="What would you like cleaned, and when?"
-                      className="h-11 flex-1 rounded-xl border px-3 text-sm outline-none"
-                      style={{
-                        borderColor: rgba(theme.primary, 0.15),
-                        background: "#fff",
-                        color: theme.text,
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={assistBusy || assistText.trim().length < 3}
-                      onClick={() => void runBookingAssist()}
-                      className="h-11 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-50"
-                      style={{ background: theme.accent || theme.primary }}
+                  <div className="border-b px-4 py-3 sm:px-5" style={{ borderColor: rgba(theme.primary, 0.08) }}>
+                    <p
+                      className="text-[10px] font-semibold tracking-[0.18em] uppercase"
+                      style={{ color: rgba(theme.text, 0.45) }}
                     >
-                      {assistBusy ? "Thinking…" : "Suggest"}
-                    </button>
+                      Booking assistant
+                    </p>
+                    <p className="mt-1 text-sm font-medium" style={{ color: theme.text }}>
+                      Tell us what you need — we’ll pick a service and prep your booking.
+                    </p>
                   </div>
-                  {assistResult && (
-                    <div className="mt-3 space-y-2 text-sm" style={{ color: theme.text }}>
-                      {assistResult.summary ? (
-                        <p>
-                          <strong>Got it:</strong> {assistResult.summary}
-                        </p>
-                      ) : null}
-                      {assistResult.suggestedServiceLabel ? (
-                        <p>
-                          <strong>Suggested service:</strong> {assistResult.suggestedServiceLabel}
-                        </p>
-                      ) : null}
-                      {(assistResult.clarifyingQuestions || []).length > 0 ? (
-                        <ul className="list-disc space-y-1 pl-5 opacity-80">
-                          {assistResult.clarifyingQuestions!.map((q) => (
-                            <li key={q}>{q}</li>
-                          ))}
-                        </ul>
-                      ) : null}
+
+                  <div className="space-y-4 p-4 sm:p-5">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        value={assistText}
+                        onChange={(e) => setAssistText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void runBookingAssist()
+                        }}
+                        placeholder='e.g. “Clean my basement this week”'
+                        className="h-12 flex-1 rounded-xl border px-3.5 text-sm outline-none"
+                        style={{
+                          borderColor: rgba(theme.primary, 0.16),
+                          background: "#fff",
+                          color: theme.text,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={assistBusy || assistText.trim().length < 3}
+                        onClick={() => void runBookingAssist()}
+                        className="h-12 rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50"
+                        style={{ background: theme.accent || theme.primary }}
+                      >
+                        {assistBusy ? "Thinking…" : "Help me book"}
+                      </button>
                     </div>
-                  )}
+
+                    {assistResult ? (
+                      <div className="space-y-4">
+                        {assistResult.summary ? (
+                          <p className="text-sm leading-relaxed" style={{ color: rgba(theme.text, 0.8) }}>
+                            <span className="font-semibold" style={{ color: theme.text }}>
+                              Got it —{" "}
+                            </span>
+                            {assistResult.summary}
+                            {assistApplied ? (
+                              <span
+                                className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                                style={{
+                                  background: rgba(theme.accent || theme.primary, 0.12),
+                                  color: theme.accent || theme.primary,
+                                }}
+                              >
+                                Applied to form
+                              </span>
+                            ) : null}
+                          </p>
+                        ) : null}
+
+                        {(config?.serviceOptions || []).length > 0 ? (
+                          <div>
+                            <p
+                              className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em]"
+                              style={{ color: rgba(theme.text, 0.45) }}
+                            >
+                              Choose service
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {(config?.serviceOptions || []).map((svc) => {
+                                const selected =
+                                  answers.serviceType === svc.label ||
+                                  assistResult.suggestedServiceLabel === svc.label ||
+                                  assistResult.suggestedServiceId === svc.id
+                                return (
+                                  <button
+                                    key={svc.id}
+                                    type="button"
+                                    onClick={() => pickAssistService(svc.label, svc.id)}
+                                    className="rounded-full border px-3.5 py-2 text-xs font-semibold transition"
+                                    style={
+                                      selected
+                                        ? {
+                                            borderColor: theme.accent || theme.primary,
+                                            background: theme.accent || theme.primary,
+                                            color: "#fff",
+                                            boxShadow: `0 8px 20px ${rgba(theme.accent || theme.primary, 0.28)}`,
+                                          }
+                                        : {
+                                            borderColor: rgba(theme.primary, 0.14),
+                                            background: "#fff",
+                                            color: theme.text,
+                                          }
+                                    }
+                                  >
+                                    {svc.label}
+                                    <span className="ml-1 opacity-70">· {svc.durationMinutes}m</span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                            {assistResult.estimatedDurationMinutes ? (
+                              <p className="mt-2 text-xs" style={{ color: rgba(theme.text, 0.55) }}>
+                                Suggested time ~{assistResult.estimatedDurationMinutes} minutes
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : assistResult.suggestedServiceLabel ? (
+                          <p className="text-sm" style={{ color: theme.text }}>
+                            <strong>Suggested:</strong> {assistResult.suggestedServiceLabel}
+                          </p>
+                        ) : null}
+
+                        {(assistResult.clarifyingQuestions || []).length > 0 ? (
+                          <div>
+                            <p
+                              className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em]"
+                              style={{ color: rgba(theme.text, 0.45) }}
+                            >
+                              Tap to add details (optional)
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {assistResult.clarifyingQuestions!.map((q) => {
+                                const added = String(assistResult.clientNotes || "").includes(q)
+                                return (
+                                  <button
+                                    key={q}
+                                    type="button"
+                                    onClick={() => appendAssistDetail(q)}
+                                    className="max-w-full rounded-xl border px-3 py-2 text-left text-xs leading-snug transition"
+                                    style={
+                                      added
+                                        ? {
+                                            borderColor: rgba(theme.accent || theme.primary, 0.35),
+                                            background: rgba(theme.accent || theme.primary, 0.08),
+                                            color: theme.text,
+                                          }
+                                        : {
+                                            borderColor: rgba(theme.primary, 0.12),
+                                            background: "#fff",
+                                            color: rgba(theme.text, 0.78),
+                                          }
+                                    }
+                                  >
+                                    {added ? "✓ " : "+ "}
+                                    {q}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs" style={{ color: rgba(theme.text, 0.5) }}>
+                            Service and notes are filled for you — pick a day below to finish.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (assistResult) applyAssistToForm(assistResult)
+                              if (config?.showCalendar) setPhase("when")
+                              else setPhase("details")
+                            }}
+                            className="h-10 rounded-xl px-4 text-xs font-bold text-white"
+                            style={{ background: theme.accent || theme.primary }}
+                          >
+                            Continue booking
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               )}
 

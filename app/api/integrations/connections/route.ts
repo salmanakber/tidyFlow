@@ -4,6 +4,7 @@ import { requireAuth, resolveCompanyIdAsync, isManagerPlusRole } from "@/lib/rba
 import {
   INTEGRATION_CATALOG,
   connectCompanyIntegration,
+  disconnectCompanyIntegration,
   listCompanyIntegrations,
   setCompanyIntegrationEnabled,
   type IntegrationProvider,
@@ -53,6 +54,8 @@ export async function GET(request: NextRequest) {
     where: { id: companyId },
     select: { planTier: true },
   })
+  const xeroReady = isXeroOAuthConfigured()
+  const gcalReady = isGoogleCalendarOAuthConfigured()
   const [connections, limits, aiConfig, twilioReady, whatsappReady] = await Promise.all([
     listCompanyIntegrations(companyId),
     getPlanLimits(company?.planTier),
@@ -63,7 +66,7 @@ export async function GET(request: NextRequest) {
 
   const aiReady = isAIEnabled(aiConfig) && hasAIProviderKeys(aiConfig)
 
-  // Company owners only see plan features that are fully ready — never "missing API key" copy.
+  // Owners only see ready features — never “missing API key” copy.
   const catalog = INTEGRATION_CATALOG.filter((c) => {
     if (c.ownerVisible !== true) return false
 
@@ -73,27 +76,35 @@ export async function GET(request: NextRequest) {
 
     if (c.provider === "whatsapp" && !whatsappReady) return false
     if (c.provider === "twilio_sms" && !twilioReady) return false
+    if (c.provider === "xero" && !xeroReady) return false
+    if (c.provider === "google_calendar" && !gcalReady) return false
     if (c.requiresPlatformAi && !aiReady) return false
     if (c.provider === "support_ai" && !twilioReady && !whatsappReady) return false
 
     return true
-  }).map((c) => ({
-    provider: c.provider,
-    category: c.category,
-    name: c.name,
-    description: c.description,
-    fields: [], // owners never enter API keys
-    premiumOnly: !!c.premiumOnly,
-    setupSteps: c.setupSteps || [],
-    docsUrl: null,
-    webhookUrl: null,
-    requiresPlatformAi: !!c.requiresPlatformAi,
-    planGate: c.planGate || null,
-    planAllowed: true,
-    platformManaged: true,
-    oauth: false,
-    oauthAvailable: false,
-  }))
+  }).map((c) => {
+    const isOauth = !!c.oauth
+    const oauthAvailable =
+      (c.provider === "xero" && xeroReady) ||
+      (c.provider === "google_calendar" && gcalReady)
+    return {
+      provider: c.provider,
+      category: c.category,
+      name: c.name,
+      description: c.description,
+      fields: [],
+      premiumOnly: !!c.premiumOnly,
+      setupSteps: c.setupSteps || [],
+      docsUrl: null,
+      webhookUrl: null,
+      requiresPlatformAi: !!c.requiresPlatformAi,
+      planGate: c.planGate || null,
+      planAllowed: true,
+      platformManaged: true,
+      oauth: isOauth,
+      oauthAvailable: isOauth ? oauthAvailable : false,
+    }
+  })
 
   const visibleProviders = new Set(catalog.map((c) => c.provider))
   const visibleConnections = connections.filter((c) => visibleProviders.has(c.provider))
@@ -104,10 +115,11 @@ export async function GET(request: NextRequest) {
       catalog,
       connections: visibleConnections,
       prerequisites: {
-        // Internal flags only — UI must not surface “admin missing keys” messaging
         aiReady,
         twilioReady,
         whatsappReady,
+        xeroReady,
+        googleCalendarReady: gcalReady,
       },
       plan: {
         tier: limits.tier,
@@ -116,11 +128,10 @@ export async function GET(request: NextRequest) {
         aiInsights: limits.aiInsights,
         quickbooksEnabled: limits.quickbooksEnabled,
       },
-      // Keep OAuth helpers available for future admin tooling (not shown to owners)
       oauth: {
-        xero: isXeroOAuthConfigured(),
-        googleCalendar: isGoogleCalendarOAuthConfigured(),
-        xeroConnectAvailable: isXeroOAuthConfigured(),
+        xero: xeroReady,
+        googleCalendar: gcalReady,
+        xeroConnectAvailable: xeroReady,
       },
     },
   })
@@ -151,13 +162,41 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Unknown provider" }, { status: 400 })
   }
 
-  // Owners may only toggle owner-visible, platform-managed features
   if (catalog.ownerVisible !== true) {
     return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
   }
 
   try {
+    if (action === "oauth_start") {
+      const redirect = String(body.redirect || "")
+      if (provider === "xero" && isXeroOAuthConfigured()) {
+        const { url } = buildXeroAuthUrl({
+          companyId,
+          userId: auth.tokenUser.userId,
+          redirect,
+        })
+        return NextResponse.json({ success: true, data: { url } })
+      }
+      if (provider === "google_calendar" && isGoogleCalendarOAuthConfigured()) {
+        const { url } = buildGoogleCalendarAuthUrl({
+          companyId,
+          userId: auth.tokenUser.userId,
+          redirect,
+        })
+        return NextResponse.json({ success: true, data: { url } })
+      }
+      return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+    }
+
     if (action === "enable" || action === "connect") {
+      // OAuth providers must connect via oauth_start
+      if (catalog.oauth) {
+        return NextResponse.json(
+          { success: false, message: "Use Connect to authorize this account" },
+          { status: 400 }
+        )
+      }
+
       const plan = await assertMessagingPlan(companyId, provider)
       if (!plan.allowed) {
         return NextResponse.json({ success: false, message: "Not available on your plan" }, { status: 403 })
@@ -204,7 +243,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, message: `${catalog.name} turned on` })
     }
 
-    if (action === "disable" || action === "disconnect") {
+    if (action === "disable") {
       await setCompanyIntegrationEnabled({
         companyId,
         provider,
@@ -222,26 +261,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, message: `${catalog.name} turned off` })
     }
 
-    // Legacy admin tooling paths (sync / oauth) — not used by owner UI
-    if (action === "oauth_start") {
-      const redirect = String(body.redirect || "")
-      if (provider === "xero" && isXeroOAuthConfigured()) {
-        const { url } = buildXeroAuthUrl({
-          companyId,
-          userId: auth.tokenUser.userId,
-          redirect,
-        })
-        return NextResponse.json({ success: true, data: { url } })
-      }
-      if (provider === "google_calendar" && isGoogleCalendarOAuthConfigured()) {
-        const { url } = buildGoogleCalendarAuthUrl({
-          companyId,
-          userId: auth.tokenUser.userId,
-          redirect,
-        })
-        return NextResponse.json({ success: true, data: { url } })
-      }
-      return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+    if (action === "disconnect") {
+      await disconnectCompanyIntegration(companyId, provider, auth.tokenUser.userId)
+      await logAudit({
+        companyId,
+        userId: auth.tokenUser.userId,
+        action: "integration_disconnect",
+        entityType: "company",
+        entityId: companyId,
+        newValues: { provider },
+      })
+      return NextResponse.json({ success: true, message: `${catalog.name} disconnected` })
     }
 
     if (action === "test_sync" || action === "sync") {
@@ -252,7 +282,6 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Manual connect with secrets blocked for owner-visible platform features
     if (catalog.platformManaged) {
       return NextResponse.json({ success: false, message: "Not available" }, { status: 400 })
     }

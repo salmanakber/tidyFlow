@@ -86,8 +86,11 @@ export async function POST(request: NextRequest, context: Ctx) {
 Available services:
 ${services || "- general: General clean (~90m)"}
 Return ONLY JSON:
-{"summary":"one line paraphrase","suggestedServiceId":"id or null","suggestedServiceLabel":"string","estimatedDurationMinutes":number,"clarifyingQuestions":["..."],"clientNotes":"notes to prefill","urgency":"normal|soon|flexible"}
-Match the closest service id when possible. Keep questions short (max 3).`,
+{"summary":"friendly one-line paraphrase","suggestedServiceId":"id or null","suggestedServiceLabel":"exact service label from list","estimatedDurationMinutes":number,"clarifyingQuestions":["short optional detail chips"],"clientNotes":"notes to prefill the booking form","urgency":"normal|soon|flexible"}
+Rules:
+- Match the closest service id/label from the list when possible.
+- clarifyingQuestions are optional detail chips the client can tap (max 3). Write them as short phrases like "About 800 sq ft" or "Need furniture moved" — not long interview questions.
+- clientNotes should be a clean booking note from what they said.`,
         },
         { role: "user", content: message },
       ],
