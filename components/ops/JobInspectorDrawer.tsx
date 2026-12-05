@@ -416,10 +416,21 @@ export default function JobInspectorDrawer({
     }
   }, [open, task, tab])
 
+  const [formError, setFormError] = useState("")
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.title.trim() || !form.propertyId) {
-      onError("Title and property are required")
+    setFormError("")
+    if (!form.title.trim() && !form.propertyId) {
+      setFormError("Job title and property are required")
+      return
+    }
+    if (!form.title.trim()) {
+      setFormError("Job title is required")
+      return
+    }
+    if (!form.propertyId) {
+      setFormError("Please select a property")
       return
     }
     try {
@@ -449,7 +460,9 @@ export default function JobInspectorDrawer({
       onSaved()
       onClose()
     } catch (err: any) {
-      onError(err.response?.data?.message || "Could not save job")
+      const msg = err.response?.data?.message || "Could not save job"
+      setFormError(msg)
+      onError(msg)
     } finally {
       setSaving(false)
     }
@@ -654,12 +667,17 @@ export default function JobInspectorDrawer({
             ))}
         </div>
 
-        <form onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+        <form noValidate onSubmit={save} className="flex min-h-0 flex-1 flex-col">
           <div className="@container flex-1 overflow-y-auto text-sm">
             <div className="mx-auto w-full max-w-[56rem] space-y-4 px-3 py-3 sm:px-5 sm:py-5">
             {shareFlash && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
                 {shareFlash}
+              </div>
+            )}
+            {formError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                {formError}
               </div>
             )}
             {tab === "details" && (

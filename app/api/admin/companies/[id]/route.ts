@@ -182,7 +182,17 @@ export async function PATCH(
     }
 
     const body = await request.json()
-    const { name, basePrice, subscriptionStatus, isTrialActive, trialEndsAt, assignUser, billingRecordUpdates } = body
+    const {
+      name,
+      basePrice,
+      subscriptionStatus,
+      isTrialActive,
+      trialEndsAt,
+      planTier,
+      bypassBilling,
+      assignUser,
+      billingRecordUpdates,
+    } = body
 
     // Handle user assignment if provided
     if (assignUser) {
@@ -256,6 +266,25 @@ export async function PATCH(
     if (subscriptionStatus !== undefined) updateData.subscriptionStatus = subscriptionStatus
     if (isTrialActive !== undefined) updateData.isTrialActive = isTrialActive
     if (trialEndsAt !== undefined) updateData.trialEndsAt = trialEndsAt ? new Date(trialEndsAt) : null
+
+    if (planTier !== undefined) {
+      const tier = String(planTier).toUpperCase()
+      if (!["STARTUP", "STANDARD", "PREMIUM"].includes(tier)) {
+        return NextResponse.json({ success: false, error: "Invalid plan tier" }, { status: 400 })
+      }
+      updateData.planTier = tier
+      updateData.pendingPlanTier = null
+      updateData.pendingPlanEffectiveAt = null
+    }
+
+    // Complimentary / billing bypass — grant active access without Stripe
+    if (bypassBilling === true) {
+      updateData.subscriptionStatus = "active"
+      updateData.isTrialActive = false
+      updateData.trialEndsAt = null
+      updateData.pendingPlanTier = null
+      updateData.pendingPlanEffectiveAt = null
+    }
 
     const company = await prisma.company.update({
       where: { id: companyId },

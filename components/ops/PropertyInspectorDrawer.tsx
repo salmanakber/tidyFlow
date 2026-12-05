@@ -197,8 +197,16 @@ export default function PropertyInspectorDrawer({
 
   const save = async () => {
     if (!propertyId) return
-    setSaving(true)
     setError("")
+    if (!form.address.trim()) {
+      setError("Address is required")
+      return
+    }
+    if (!form.propertyType) {
+      setError("Please select a property type")
+      return
+    }
+    setSaving(true)
     try {
       const res = await adminPatch(`/api/properties/${propertyId}`, {
         clientName: form.clientName.trim() || form.name.trim() || null,

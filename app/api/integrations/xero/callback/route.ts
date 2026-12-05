@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { connectCompanyIntegration } from "@/lib/company-integrations"
 import {
   getOAuthAppOrigin,
+  getXeroClientId,
+  getXeroClientSecret,
   getXeroRedirectUri,
   isXeroOAuthConfigured,
   readOAuthState,
@@ -22,27 +24,36 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${fallback}?xero=error`)
   }
 
-  if (!code || !state?.companyId || !isXeroOAuthConfigured()) {
+  const companyId = Number(state?.c ?? state?.companyId)
+  const userId = Number(state?.u ?? state?.userId)
+  const redirect = String(state?.r ?? state?.redirect ?? "")
+  const codeVerifier =
+    typeof state?.v === "string"
+      ? state.v
+      : typeof state?.codeVerifier === "string"
+        ? state.codeVerifier
+        : ""
+
+  if (!code || !companyId || !isXeroOAuthConfigured()) {
     return NextResponse.redirect(`${fallback}?xero=error`)
   }
 
-  const companyId = Number(state.companyId)
-  const redirect = String(state.redirect || "")
   const redirectUri = getXeroRedirectUri()
+  const clientId = getXeroClientId()
+  const clientSecret = getXeroClientSecret()
 
   try {
     const tokenRes = await fetch("https://identity.xero.com/connect/token", {
       method: "POST",
       headers: {
-        Authorization: `Basic ${Buffer.from(
-          `${process.env.XERO_CLIENT_ID}:${process.env.XERO_CLIENT_SECRET}`
-        ).toString("base64")}`,
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code,
         redirect_uri: redirectUri,
+        ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
       }),
     })
     if (!tokenRes.ok) {
@@ -65,8 +76,8 @@ export async function GET(request: NextRequest) {
       companyId,
       provider: "xero",
       secrets: {
-        clientId: process.env.XERO_CLIENT_ID || "",
-        clientSecret: process.env.XERO_CLIENT_SECRET || "",
+        clientId,
+        clientSecret,
         tenantId,
         refreshToken: token.refresh_token || "",
         accessToken: token.access_token || "",
@@ -76,7 +87,7 @@ export async function GET(request: NextRequest) {
         tenantId,
         connectedVia: "oauth",
       },
-      userId: Number(state.userId) || undefined,
+      userId: userId || undefined,
     })
 
     const dest = redirect.startsWith("http") ? redirect : fallback

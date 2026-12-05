@@ -10,8 +10,6 @@ import {
 } from "@/components/ops/OpsChrome"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import {
-  Check,
-  Copy,
   ExternalLink,
   Loader2,
   PlugZap,
@@ -119,42 +117,10 @@ function StatusPill({ on }: { on: boolean }) {
   )
 }
 
-function CopyUri({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
-  if (!value) return null
-  return (
-    <div className="mt-3 rounded-xl bg-slate-50/90 p-3 ring-1 ring-slate-200/70 dark:bg-navy-950/50 dark:ring-navy-800">
-      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <div className="flex items-start gap-2">
-        <code className="flex-1 break-all font-mono text-[11px] leading-relaxed text-navy-900 dark:text-slate-200">
-          {value}
-        </code>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(value)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1600)
-            } catch {
-              /* ignore */
-            }
-          }}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-navy-900 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
-        >
-          {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export default function IntegrationsPage() {
   const { href: wsHref } = useCompanyWorkspace()
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
   const [connections, setConnections] = useState<Connection[]>([])
-  const [redirectUris, setRedirectUris] = useState<{ xero?: string; googleCalendar?: string }>({})
   const [qb, setQb] = useState<any>(null)
   const [sheets, setSheets] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -181,7 +147,6 @@ export default function IntegrationsPage() {
       if (hub.data?.success) {
         setCatalog(hub.data.data.catalog || [])
         setConnections(hub.data.data.connections || [])
-        setRedirectUris(hub.data.data.oauth?.redirectUris || {})
       } else {
         setError(hub.data?.message || "Could not load integrations")
       }
@@ -202,9 +167,7 @@ export default function IntegrationsPage() {
       window.history.replaceState({}, "", window.location.pathname)
     }
     if (params.get("gcal") === "error" || params.get("xero") === "error") {
-      setError(
-        "Connection failed. Confirm the redirect URI in your provider console matches exactly, then try again."
-      )
+      setError("We couldn’t finish connecting that account. Please try again in a moment.")
       window.history.replaceState({}, "", window.location.pathname)
     }
   }, [load])
@@ -344,8 +307,8 @@ export default function IntegrationsPage() {
                 Integrations
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                Connect the tools your team already uses. Messaging and AI run on the platform —
-                accounting and calendars connect with one secure OAuth click.
+                Connect the tools your team already uses. Messaging and AI are ready on the
+                platform — link accounting and calendars in one secure click.
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/15">
@@ -456,12 +419,6 @@ export default function IntegrationsPage() {
                   const on = connMap.get(item.provider)?.status === "connected"
                   const busy = savingProvider === item.provider
                   const isOauth = !!item.oauth
-                  const uri =
-                    item.provider === "xero"
-                      ? redirectUris.xero
-                      : item.provider === "google_calendar"
-                        ? redirectUris.googleCalendar
-                        : ""
                   return (
                     <div
                       key={item.provider}
@@ -489,12 +446,6 @@ export default function IntegrationsPage() {
                             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500">
                               {item.description}
                             </p>
-                            {isOauth && !on && uri ? (
-                              <CopyUri
-                                label="Authorized redirect URI (must match provider console exactly)"
-                                value={uri}
-                              />
-                            ) : null}
                           </div>
                         </div>
 

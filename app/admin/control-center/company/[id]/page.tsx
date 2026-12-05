@@ -118,7 +118,10 @@ export default function CompanyDetailPage() {
   const [company, setCompany] = useState<CompanyDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
   const [showEditModal, setShowEditModal] = useState(false)
+  const [assignPlan, setAssignPlan] = useState("PREMIUM")
+  const [assigningPlan, setAssigningPlan] = useState(false)
 
   const loadCompany = async () => {
     try {
@@ -128,12 +131,45 @@ export default function CompanyDetailPage() {
       const response = await axios.get(`/api/admin/companies/${companyId}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-      if (response.data.success) setCompany(response.data.data)
-      else setError(response.data.error || "Failed to load company")
+      if (response.data.success) {
+        setCompany(response.data.data)
+        const tier = String(response.data.data.planTier || "PREMIUM").toUpperCase()
+        setAssignPlan(["STARTUP", "STANDARD", "PREMIUM"].includes(tier) ? tier : "PREMIUM")
+      } else setError(response.data.error || "Failed to load company")
     } catch (e: any) {
       setError(e.response?.data?.error || "Failed to load company")
     } finally {
       setLoading(false)
+    }
+  }
+
+  const grantPlan = async () => {
+    if (!company) return
+    setAssigningPlan(true)
+    setError("")
+    try {
+      const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+      const response = await axios.patch(
+        `/api/admin/companies/${company.id}`,
+        {
+          planTier: assignPlan,
+          bypassBilling: true,
+          subscriptionStatus: "active",
+          isTrialActive: false,
+          trialEndsAt: null,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
+      if (!response.data.success) {
+        setError(response.data.error || "Failed to assign plan")
+        return
+      }
+      setToast(`${assignPlan.charAt(0)}${assignPlan.slice(1).toLowerCase()} plan granted — no billing required`)
+      await loadCompany()
+    } catch (e: any) {
+      setError(e.response?.data?.error || e.message || "Failed to assign plan")
+    } finally {
+      setAssigningPlan(false)
     }
   }
 
@@ -160,7 +196,7 @@ export default function CompanyDetailPage() {
     )
   }
 
-  if (error || !company) {
+  if (!company) {
     return (
       <AdminLayout>
         <div className="space-y-4">
@@ -201,6 +237,11 @@ export default function CompanyDetailPage() {
               </div>
             }
           />
+
+          {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
+          {error && !loading && (
+            <OpsFlash ok={false} text={error} onClose={() => setError("")} />
+          )}
 
           {company.isTrialActive && (
             <OpsCard className="border-amber-200 bg-amber-50/70 dark:border-amber-900/50 dark:bg-amber-950/20">
@@ -358,7 +399,11 @@ export default function CompanyDetailPage() {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <OpsCard className="lg:col-span-2">
-              <h2 className="mb-4 text-sm font-bold text-navy-900 dark:text-white">Subscription</h2>
+              <h2 className="mb-1 text-sm font-bold text-navy-900 dark:text-white">Subscription</h2>
+              <p className="mb-4 text-xs text-slate-500">
+                Current access for this company. Assign any plan as admin — they get full features with no
+                Stripe charge.
+              </p>
               <div className="space-y-3">
                 <Row label="Status" value={<OpsBadge status={company.subscriptionStatus} />} />
                 <Row label="Plan tier" value={company.planTier || "—"} />
@@ -375,6 +420,35 @@ export default function CompanyDetailPage() {
                 <Row label="Created" value={formatDate(company.createdAt)} />
                 <Row label="Updated" value={formatDate(company.updatedAt)} />
               </div>
+
+              {hasPermission(PERMISSIONS.COMPANIES_EDIT) && (
+                <div className="mt-5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    Assign plan (admin)
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                    Pick Startup, Standard, or Premium. Access activates immediately without billing.
+                  </p>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <select
+                      value={assignPlan}
+                      onChange={(e) => setAssignPlan(e.target.value)}
+                      className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm font-semibold dark:border-navy-700 dark:bg-navy-950 sm:max-w-[200px]"
+                    >
+                      <option value="STARTUP">Startup</option>
+                      <option value="STANDARD">Standard</option>
+                      <option value="PREMIUM">Premium</option>
+                    </select>
+                    <OpsPrimaryButton
+                      type="button"
+                      disabled={assigningPlan}
+                      onClick={() => void grantPlan()}
+                    >
+                      {assigningPlan ? "Assigning…" : "Assign plan"}
+                    </OpsPrimaryButton>
+                  </div>
+                </div>
+              )}
             </OpsCard>
 
             <OpsCard>
@@ -539,7 +613,9 @@ function EditCompanyModal({
   const [formData, setFormData] = useState({
     name: company.name,
     basePrice: company.basePrice.toString(),
+    planTier: (company.planTier || "STANDARD").toUpperCase(),
     subscriptionStatus: company.subscriptionStatus,
+    bypassBilling: true,
     isTrialActive: company.isTrialActive,
     trialDays: company.trialEndsAt
       ? Math.max(
@@ -571,9 +647,11 @@ function EditCompanyModal({
         {
           name: formData.name,
           basePrice: parseFloat(formData.basePrice),
-          subscriptionStatus: formData.subscriptionStatus,
-          isTrialActive: formData.isTrialActive,
-          trialEndsAt: trialEndsAt?.toISOString(),
+          planTier: formData.planTier,
+          subscriptionStatus: formData.bypassBilling ? "active" : formData.subscriptionStatus,
+          bypassBilling: formData.bypassBilling,
+          isTrialActive: formData.bypassBilling ? false : formData.isTrialActive,
+          trialEndsAt: formData.bypassBilling ? null : trialEndsAt?.toISOString(),
         },
         { headers: { Authorization: `Bearer ${token}` } }
       )
@@ -671,6 +749,18 @@ function EditCompanyModal({
 
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Plan</span>
+              <select
+                value={formData.planTier}
+                onChange={(e) => setFormData({ ...formData, planTier: e.target.value })}
+                className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+              >
+                <option value="STARTUP">Startup</option>
+                <option value="STANDARD">Standard</option>
+                <option value="PREMIUM">Premium</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Base price</span>
               <input
                 type="number"
@@ -680,30 +770,57 @@ function EditCompanyModal({
                 className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
               />
             </label>
-            <label className="block space-y-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-              <select
-                value={formData.subscriptionStatus}
-                onChange={(e) => setFormData({ ...formData, subscriptionStatus: e.target.value })}
-                className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
-              >
-                <option value="active">Active</option>
-                <option value="trialing">Trialing</option>
-                <option value="inactive">Inactive</option>
-                <option value="unpaid">Unpaid</option>
-                <option value="incomplete">Incomplete</option>
-                <option value="past_due">Past Due</option>
-                <option value="canceled">Canceled</option>
-              </select>
-            </label>
           </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
+            <select
+              value={formData.subscriptionStatus}
+              onChange={(e) => setFormData({ ...formData, subscriptionStatus: e.target.value })}
+              disabled={formData.bypassBilling}
+              className="h-10 w-full rounded-lg border border-control-border bg-white px-3 text-sm disabled:opacity-50 dark:border-navy-700 dark:bg-navy-950"
+            >
+              <option value="active">Active</option>
+              <option value="trialing">Trialing</option>
+              <option value="inactive">Inactive</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="incomplete">Incomplete</option>
+              <option value="past_due">Past Due</option>
+              <option value="canceled">Canceled</option>
+            </select>
+          </label>
+
+          <label className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+            <input
+              type="checkbox"
+              checked={formData.bypassBilling}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  bypassBilling: e.target.checked,
+                  subscriptionStatus: e.target.checked ? "active" : formData.subscriptionStatus,
+                  isTrialActive: e.target.checked ? false : formData.isTrialActive,
+                })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <span>
+              <span className="block text-sm font-bold text-navy-900 dark:text-white">
+                Grant plan without charging
+              </span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                Activates the selected plan (including Premium) immediately — no Stripe payment.
+              </span>
+            </span>
+          </label>
 
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
               checked={formData.isTrialActive}
+              disabled={formData.bypassBilling}
               onChange={(e) => setFormData({ ...formData, isTrialActive: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+              className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 disabled:opacity-50"
             />
             <span className="text-sm font-medium text-navy-900 dark:text-white">Enable trial</span>
           </label>

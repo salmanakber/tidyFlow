@@ -88,6 +88,7 @@ function Content() {
   const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [formError, setFormError] = useState("")
   const [toast, setToast] = useState("")
   const [tab, setTab] = useState("all")
   const [page, setPage] = useState(1)
@@ -161,8 +162,17 @@ function Content() {
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError("")
     if (!form.propertyType) {
-      setError("Please select a property type")
+      setFormError("Please select a property type")
+      return
+    }
+    if (!form.name.trim()) {
+      setFormError("Property name is required")
+      return
+    }
+    if (!form.address.trim()) {
+      setFormError("Address is required")
       return
     }
     try {
@@ -188,10 +198,11 @@ function Content() {
         setToast("Property created")
         setShowForm(false)
         setForm(emptyForm)
+        setFormError("")
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setFormError(res.data?.message || "Failed")
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to create property")
+      setFormError(err.response?.data?.message || "Failed to create property")
     } finally {
       setSaving(false)
     }
@@ -304,8 +315,13 @@ function Content() {
               </div>
             </div>
 
-            <form onSubmit={create} className="flex min-h-0 flex-1 flex-col">
+            <form noValidate onSubmit={create} className="flex min-h-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+                {formError ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700">
+                    {formError}
+                  </div>
+                ) : null}
                 <div>
                   <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Property type <span className="text-red-500">*</span>
@@ -462,7 +478,7 @@ function Content() {
                 >
                   Cancel
                 </button>
-                <OpsPrimaryButton type="submit" disabled={saving || !form.propertyType}>
+                <OpsPrimaryButton type="submit" disabled={saving}>
                   {saving ? (
                     <Loader2 className="animate-spin" size={14} />
                   ) : (

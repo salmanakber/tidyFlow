@@ -18,7 +18,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { companyId, planTier } = body;
+  const { companyId, planTier, bypassBilling, subscriptionStatus } = body;
   if (!companyId || !planTier) {
     return NextResponse.json({ success: false, message: 'companyId and planTier required' }, { status: 400 });
   }
@@ -28,10 +28,32 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ success: false, message: 'Invalid plan tier' }, { status: 400 });
   }
 
+  const data: Record<string, unknown> = {
+    planTier: tier,
+    pendingPlanTier: null,
+    pendingPlanEffectiveAt: null,
+  };
+
+  // Admin complimentary access — skip Stripe; company is treated as entitled
+  if (bypassBilling === true) {
+    data.subscriptionStatus = 'active';
+    data.isTrialActive = false;
+    data.trialEndsAt = null;
+  } else if (subscriptionStatus) {
+    data.subscriptionStatus = String(subscriptionStatus);
+  }
+
   const company = await prisma.company.update({
     where: { id: Number(companyId) },
-    data: { planTier: tier },
-    select: { id: true, name: true, planTier: true },
+    data,
+    select: {
+      id: true,
+      name: true,
+      planTier: true,
+      subscriptionStatus: true,
+      isTrialActive: true,
+      trialEndsAt: true,
+    },
   });
 
   return NextResponse.json({ success: true, data: company });
