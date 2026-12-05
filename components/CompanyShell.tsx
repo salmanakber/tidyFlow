@@ -228,6 +228,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   const [aiAsk, setAiAsk] = useState<ParsedCommand[]>([])
   const [aiAskLoading, setAiAskLoading] = useState(false)
   const [aiAskUsed, setAiAskUsed] = useState(false)
+  const [bookingBadges, setBookingBadges] = useState({ pending: 0, upcoming: 0 })
   const cmdInputRef = useRef<HTMLInputElement>(null)
   const headerSearchRef = useRef<HTMLInputElement>(null)
   const { status: liveStatus } = useOpsRealtime(() => {}, !loading && !!user)
@@ -351,6 +352,33 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       }
     })()
   }, [router])
+
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    const loadBadges = async () => {
+      try {
+        const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+        if (!token) return
+        const res = await axios.get("/api/booking-requests?summary=1", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (cancelled || !res.data?.success) return
+        setBookingBadges({
+          pending: Number(res.data.data?.pending || 0),
+          upcoming: Number(res.data.data?.upcoming || 0),
+        })
+      } catch {
+        /* ignore */
+      }
+    }
+    void loadBadges()
+    const t = window.setInterval(loadBadges, 60000)
+    return () => {
+      cancelled = true
+      window.clearInterval(t)
+    }
+  }, [user, pathname])
 
   const navigation = useMemo(() => {
     if (!user) return []
@@ -680,6 +708,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                 {group.items.map((item) => {
                   const to = wsHref(item.page)
                   const active = pathname === to || pathname?.startsWith(to + "/")
+                  const isBookings = item.page === "bookings"
                   return (
                     <Link
                       key={item.page}
@@ -694,11 +723,60 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           : "text-slate-300 hover:bg-navy-900 hover:text-white"
                       }`}
                     >
-                      <item.icon
-                        size={16}
-                        className={active ? "text-white" : "text-slate-400"}
-                      />
-                      <span className={sidebarCollapsed ? "lg:hidden" : ""}>{item.name}</span>
+                      <span className="relative shrink-0">
+                        <item.icon
+                          size={16}
+                          className={active ? "text-white" : "text-slate-400"}
+                        />
+                        {isBookings && sidebarCollapsed && (bookingBadges.pending > 0 || bookingBadges.upcoming > 0) ? (
+                          <span className="absolute -right-1.5 -top-1.5 hidden h-2 w-2 rounded-full bg-amber-400 ring-2 ring-navy-950 lg:block" />
+                        ) : null}
+                      </span>
+                      <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+                        {item.name}
+                      </span>
+                      {isBookings && !sidebarCollapsed ? (
+                        <span className="ml-auto flex shrink-0 items-center gap-1">
+                          {bookingBadges.pending > 0 ? (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+                                active
+                                  ? "bg-white/25 text-white"
+                                  : "bg-amber-500/20 text-amber-300"
+                              }`}
+                              title="Pending bookings"
+                            >
+                              {bookingBadges.pending > 99 ? "99+" : bookingBadges.pending}
+                            </span>
+                          ) : null}
+                          {bookingBadges.upcoming > 0 ? (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+                                active
+                                  ? "bg-sky-300/30 text-white"
+                                  : "bg-sky-500/20 text-sky-300"
+                              }`}
+                              title="Upcoming bookings"
+                            >
+                              {bookingBadges.upcoming > 99 ? "99+" : bookingBadges.upcoming}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                      {isBookings && sidebarCollapsed ? (
+                        <span className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
+                          {bookingBadges.pending > 0 ? (
+                            <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                              {bookingBadges.pending > 99 ? "99+" : bookingBadges.pending}
+                            </span>
+                          ) : null}
+                          {bookingBadges.upcoming > 0 ? (
+                            <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">
+                              {bookingBadges.upcoming > 99 ? "99+" : bookingBadges.upcoming}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </Link>
                   )
                 })}

@@ -18,6 +18,28 @@ export async function GET(request: NextRequest) {
   const from = searchParams.get("from")
   const to = searchParams.get("to")
   const activeOnly = searchParams.get("active") === "1"
+  const summaryOnly = searchParams.get("summary") === "1"
+
+  // Lightweight counts for sidebar badges
+  if (summaryOnly) {
+    const now = new Date()
+    const [pending, upcoming] = await Promise.all([
+      prisma.bookingRequest.count({
+        where: { companyId, status: "pending" },
+      }),
+      prisma.bookingRequest.count({
+        where: {
+          companyId,
+          status: { in: ["pending", "approved", "converted"] },
+          requestedStart: { gte: now },
+        },
+      }),
+    ])
+    return NextResponse.json({
+      success: true,
+      data: { pending, upcoming, total: pending + upcoming },
+    })
+  }
 
   const where: any = { companyId }
   if (status) {
@@ -36,6 +58,16 @@ export async function GET(request: NextRequest) {
       const d = new Date(to)
       if (!Number.isNaN(d.getTime())) where.requestedStart.lte = d
     }
+  }
+
+  const q = String(searchParams.get("q") || "").trim()
+  if (q) {
+    where.OR = [
+      { guestName: { contains: q, mode: "insensitive" } },
+      { guestEmail: { contains: q, mode: "insensitive" } },
+      { serviceType: { contains: q, mode: "insensitive" } },
+      { address: { contains: q, mode: "insensitive" } },
+    ]
   }
 
   const bookings = await prisma.bookingRequest.findMany({

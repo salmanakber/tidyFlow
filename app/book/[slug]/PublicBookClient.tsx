@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
 } from "react"
@@ -121,6 +122,7 @@ export default function PublicBookPage() {
   const [slots, setSlots] = useState<Slot[]>([])
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null)
+  const timeSectionRef = useRef<HTMLDivElement | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [wantsRecurring, setWantsRecurring] = useState(false)
   const [recurringPattern, setRecurringPattern] = useState<
@@ -657,12 +659,37 @@ export default function PublicBookPage() {
         }
         .bk-slot {
           border-radius: 999px;
-          border: 1px solid ${rgba(theme.primary, 0.12)};
-          padding: 0.55rem 1rem;
-          font-size: 0.8125rem;
-          font-weight: 600;
+          border: 1px solid ${rgba(theme.primary, 0.18)};
+          padding: 0.65rem 1.1rem;
+          font-size: 0.875rem;
+          font-weight: 650;
           background: #fff;
           transition: all 0.15s;
+          box-shadow: 0 1px 0 ${rgba(theme.primary, 0.04)};
+        }
+        .bk-slot:hover {
+          border-color: ${rgba(theme.accent || theme.primary, 0.45)};
+          background: ${rgba(theme.accent || theme.primary, 0.08)};
+          transform: translateY(-1px);
+        }
+        .bk-times {
+          border-radius: 1.35rem;
+          border: 1.5px solid ${rgba(theme.accent || theme.primary, 0.28)};
+          background:
+            linear-gradient(180deg, ${rgba(theme.accent || theme.primary, 0.1)} 0%, ${rgba(theme.primary, 0.03)} 100%),
+            #fff;
+          box-shadow:
+            0 0 0 4px ${rgba(theme.accent || theme.primary, 0.08)},
+            0 18px 40px -24px ${rgba(theme.primary, 0.35)};
+          scroll-margin-top: 5.5rem;
+        }
+        .bk-sticky-next {
+          position: sticky;
+          bottom: 0;
+          z-index: 40;
+          margin-top: 1.25rem;
+          padding: 0.85rem 0 0.25rem;
+          background: linear-gradient(180deg, transparent 0%, ${theme.background || "#fff"} 28%);
         }
         @keyframes bkFabPulse {
           0%, 100% { box-shadow: 0 12px 32px ${rgba(theme.primary, 0.35)}, 0 0 0 0 ${rgba(theme.accent, 0.35)}; }
@@ -1025,7 +1052,16 @@ export default function PublicBookPage() {
                           key={cell.date}
                           type="button"
                           disabled={!cell.available}
-                          onClick={() => setSelectedDate(cell.date)}
+                          onClick={() => {
+                            setSelectedDate(cell.date)
+                            setSelectedSlot(null)
+                            window.setTimeout(() => {
+                              timeSectionRef.current?.scrollIntoView({
+                                behavior: "smooth",
+                                block: "start",
+                              })
+                            }, 80)
+                          }}
                           className={`bk-day ${
                             selectedDate === cell.date
                               ? "bk-day-sel"
@@ -1041,13 +1077,34 @@ export default function PublicBookPage() {
                   </div>
 
                   {selectedDate && (
-                    <div className="bk-rise-3 border-t pt-6" style={{ borderColor: rgba(theme.primary, 0.08) }}>
-                      <p
-                        className="mb-3 text-[10px] font-semibold tracking-[0.18em] uppercase"
-                        style={{ color: rgba(theme.text, 0.4) }}
-                      >
-                        Available times
-                      </p>
+                    <div
+                      ref={timeSectionRef}
+                      id="booking-times"
+                      className="bk-times bk-rise-3 mt-2 space-y-4 p-4 sm:p-5"
+                    >
+                      <div className="flex flex-wrap items-end justify-between gap-2">
+                        <div>
+                          <p
+                            className="text-[10px] font-bold tracking-[0.18em] uppercase"
+                            style={{ color: theme.accent || theme.primary }}
+                          >
+                            Pick a time
+                          </p>
+                          <h3
+                            className="bk-display mt-1 text-xl sm:text-2xl"
+                            style={{ color: theme.text }}
+                          >
+                            Available times
+                          </h3>
+                        </div>
+                        <p className="text-xs font-semibold opacity-50">
+                          {new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, {
+                            weekday: "short",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </p>
+                      </div>
                       {slotsLoading ? (
                         <p className="text-sm opacity-40">Finding openings…</p>
                       ) : slots.length === 0 ? (
@@ -1055,7 +1112,7 @@ export default function PublicBookPage() {
                           No openings this day — try another.
                         </p>
                       ) : (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-2.5">
                           {slots.map((s) => (
                             <button
                               key={s.start}
@@ -1073,17 +1130,23 @@ export default function PublicBookPage() {
                           ))}
                         </div>
                       )}
-                      {selectedSlot && (
-                        <button
-                          type="button"
-                          className="bk-cta mt-7 w-full py-3.5 text-sm sm:w-auto sm:px-10"
-                          onClick={() => {
-                            setAssistHint("")
-                            setPhase("details")
-                          }}
-                        >
-                          Continue with {selectionLabel}
-                        </button>
+                      {selectedSlot ? (
+                        <div className="bk-sticky-next">
+                          <button
+                            type="button"
+                            className="bk-cta w-full py-3.5 text-sm shadow-lg sm:px-10"
+                            onClick={() => {
+                              setAssistHint("")
+                              setPhase("details")
+                            }}
+                          >
+                            Continue with {selectionLabel}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-xs font-medium opacity-45">
+                          Select a time above to continue
+                        </p>
                       )}
                     </div>
                   )}
@@ -1475,14 +1538,20 @@ export default function PublicBookPage() {
 
       {/* Floating AI chatbot */}
       {!done && !assistHidden && (
-        <div className="pointer-events-none fixed bottom-5 right-4 z-[80] flex flex-col items-end gap-3 sm:bottom-7 sm:right-7">
+        <div
+          className={`pointer-events-none fixed z-[80] flex flex-col items-end gap-2.5 ${
+            selectedSlot && phase === "when"
+              ? "bottom-[5.25rem] right-3 sm:bottom-7 sm:right-6"
+              : "bottom-4 right-3 sm:bottom-6 sm:right-6"
+          }`}
+        >
           {assistOpen ? (
             <div
-              className="bk-ai-panel pointer-events-auto flex w-[min(100vw-1.5rem,380px)] flex-col overflow-hidden rounded-[24px] border shadow-2xl"
+              className="bk-ai-panel pointer-events-auto flex w-[min(100vw-1.75rem,340px)] flex-col overflow-hidden rounded-[22px] border shadow-2xl"
               style={{
                 borderColor: rgba(theme.primary, 0.12),
                 background: "rgba(255,255,255,0.97)",
-                height: "min(72vh, 560px)",
+                height: "min(64vh, 480px)",
                 boxShadow: `0 28px 80px ${rgba(theme.primary, 0.22)}`,
               }}
             >
@@ -1722,25 +1791,24 @@ export default function PublicBookPage() {
 
           <button
             type="button"
-            className={`bk-ai-fab pointer-events-auto flex h-14 items-center gap-2.5 rounded-full px-4 text-white sm:h-16 sm:px-5 ${
-              assistOpen ? "pr-4" : ""
-            }`}
+            className="bk-ai-fab pointer-events-auto flex h-11 items-center gap-1.5 rounded-full px-3 text-white sm:h-12 sm:gap-2 sm:px-3.5"
             style={{
               background: `linear-gradient(135deg, ${theme.primary}, ${theme.accent || theme.primary})`,
             }}
             onClick={() => setAssistOpen((o) => !o)}
             aria-label={assistOpen ? "Close booking AI" : "Open booking AI"}
+            title="Ask AI"
           >
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-full"
+              className="flex h-7 w-7 items-center justify-center rounded-full sm:h-8 sm:w-8"
               style={{ background: "rgba(255,255,255,0.18)" }}
             >
               {assistOpen ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                   <path d="M6 6l12 12M18 6L6 18" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
                 </svg>
               ) : (
-                <svg className="bk-ai-fab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <svg className="bk-ai-fab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none">
                   <path
                     d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"
                     fill="#fff"
@@ -1749,7 +1817,7 @@ export default function PublicBookPage() {
               )}
             </span>
             {!assistOpen ? (
-              <span className="pr-1 text-sm font-bold tracking-tight">Ask AI</span>
+              <span className="hidden pr-0.5 text-xs font-bold tracking-tight sm:inline">Ask AI</span>
             ) : null}
           </button>
         </div>

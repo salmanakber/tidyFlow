@@ -3,7 +3,7 @@
 /**
  * Bookings — premium calendar + grid views for active booking requests.
  */
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import AdminLayout from "@/components/AdminLayout"
 import {
@@ -20,6 +20,7 @@ import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import {
   CalendarDays,
   CalendarHeart,
+  CalendarRange,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -28,6 +29,9 @@ import {
   LayoutGrid,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
+  Search,
   User,
   X,
 } from "lucide-react"
@@ -50,7 +54,7 @@ type Booking = {
   task?: { id: number; title?: string; status?: string } | null
 }
 
-type ViewMode = "calendar" | "grid"
+type ViewMode = "month" | "week" | "grid"
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MAX_VISIBLE = 3
@@ -154,7 +158,11 @@ function Content() {
   const [dayModal, setDayModal] = useState<string | null>(null)
   const [selected, setSelected] = useState<Booking | null>(null)
   const [filter, setFilter] = useState<"active" | "all" | "pending">("active")
-  const [view, setView] = useState<ViewMode>("calendar")
+  const [view, setView] = useState<ViewMode>("month")
+  const [weekAnchor, setWeekAnchor] = useState(() => new Date())
+  const [searchQ, setSearchQ] = useState("")
+  const [serviceFilter, setServiceFilter] = useState("all")
+  const [fullscreen, setFullscreen] = useState(false)
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month])
   const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, {
@@ -162,7 +170,40 @@ function Content() {
     year: "numeric",
   })
 
+  const weekDays = useMemo(() => {
+    const start = new Date(weekAnchor)
+    const dow = (start.getDay() + 6) % 7
+    start.setDate(start.getDate() - dow)
+    start.setHours(0, 0, 0, 0)
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start)
+      d.setDate(start.getDate() + i)
+      return d
+    })
+  }, [weekAnchor])
+
+  const weekLabel = useMemo(() => {
+    const a = weekDays[0]
+    const b = weekDays[6]
+    if (!a || !b) return ""
+    const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }
+    return `${a.toLocaleDateString(undefined, opts)} – ${b.toLocaleDateString(undefined, {
+      ...opts,
+      year: "numeric",
+    })}`
+  }, [weekDays])
+
   const range = useMemo(() => {
+    if (view === "week") {
+      const start = weekDays[0]
+      const end = weekDays[6]
+      return {
+        from: start ? start.toISOString() : undefined,
+        to: end
+          ? new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59).toISOString()
+          : undefined,
+      }
+    }
     const start = weeks[0]?.[0]
     const end = weeks[weeks.length - 1]?.[6]
     return {
@@ -171,7 +212,7 @@ function Content() {
         ? new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59).toISOString()
         : undefined,
     }
-  }, [weeks])
+  }, [view, weeks, weekDays])
 
   const load = useCallback(async () => {
     try {
@@ -198,16 +239,30 @@ function Content() {
   }, [load])
 
   useEffect(() => {
-    if (!dayModal) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setDayModal(null)
-        setSelected(null)
+        if (fullscreen) {
+          setFullscreen(false)
+          return
+        }
+        if (dayModal) {
+          setDayModal(null)
+          setSelected(null)
+        }
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [dayModal])
+  }, [dayModal, fullscreen])
+
+  useEffect(() => {
+    if (!fullscreen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [fullscreen])
 
   const byDay = useMemo(() => {
     const map = new Map<string, Booking[]>()
@@ -227,16 +282,6 @@ function Content() {
     return map
   }, [bookings])
 
-  const sortedBookings = useMemo(
-    () =>
-      [...bookings].sort(
-        (a, b) =>
-          new Date(a.requestedStart || 0).getTime() -
-          new Date(b.requestedStart || 0).getTime()
-      ),
-    [bookings]
-  )
-
   const stats = useMemo(() => {
     const pending = bookings.filter((b) => b.status === "pending").length
     const converted = bookings.filter((b) =>
@@ -249,7 +294,6 @@ function Content() {
     return { total: bookings.length, pending, converted, upcoming }
   }, [bookings])
 
-  const dayBookings = dayModal ? byDay.get(dayModal) || [] : []
   const upcomingFromDay = useMemo(() => {
     if (!dayModal) return []
     const start = new Date(dayModal + "T00:00:00").getTime()
@@ -267,6 +311,55 @@ function Content() {
     setYear(d.getFullYear())
     setMonth(d.getMonth())
   }
+
+  const shiftWeek = (delta: number) => {
+    setWeekAnchor((prev) => {
+      const d = new Date(prev)
+      d.setDate(d.getDate() + delta * 7)
+      return d
+    })
+  }
+
+  const serviceOptions = useMemo(() => {
+    const set = new Set<string>()
+    for (const b of bookings) {
+      if (b.serviceType) set.add(b.serviceType)
+    }
+    return Array.from(set).sort()
+  }, [bookings])
+
+  const visibleBookings = useMemo(() => {
+    const q = searchQ.trim().toLowerCase()
+    return bookings.filter((b) => {
+      if (serviceFilter !== "all" && b.serviceType !== serviceFilter) return false
+      if (!q) return true
+      const hay = [b.guestName, b.guestEmail, b.serviceType, b.address, b.property?.address]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+      return hay.includes(q)
+    })
+  }, [bookings, serviceFilter, searchQ])
+
+  const visibleByDay = useMemo(() => {
+    const map = new Map<string, Booking[]>()
+    for (const b of visibleBookings) {
+      const k = bookingDay(b)
+      if (!k) continue
+      if (!map.has(k)) map.set(k, [])
+      map.get(k)!.push(b)
+    }
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          new Date(a.requestedStart || 0).getTime() -
+          new Date(b.requestedStart || 0).getTime()
+      )
+    }
+    return map
+  }, [visibleBookings])
+
+  const dayBookings = dayModal ? visibleByDay.get(dayModal) || [] : []
 
   const bookingAction = async (id: number, action: "approve" | "reject") => {
     try {
@@ -304,33 +397,14 @@ function Content() {
     setSelected(b)
   }
 
-  return (
-    <div className="space-y-5">
-      <OpsPageHeader
-        eyebrow="Navigate"
-        title="Bookings"
-        subtitle="Calendar and grid of active requests — approve, reject, or drill into a day"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <OpsRefreshButton onClick={() => void load()} loading={loading} />
-            <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
-              <CalendarHeart size={14} /> Booking page
-            </OpsPrimaryButton>
-          </div>
-        }
-      />
-
-      {toast ? <OpsFlash ok text={toast} onClose={() => setToast("")} /> : null}
-      {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="In view" value={stats.total} />
-        <OpsKpi label="Pending" value={stats.pending} />
-        <OpsKpi label="Converted" value={stats.converted} />
-        <OpsKpi label="Upcoming" value={stats.upcoming} />
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_0_rgba(15,23,42,0.04),0_12px_40px_-24px_rgba(15,23,42,0.35)] dark:border-navy-800 dark:bg-control-darkCard">
+  const calendarShell = (
+      <div
+        className={`overflow-hidden bg-white dark:bg-control-darkCard ${
+          fullscreen
+            ? "flex h-full flex-col rounded-none border-0 shadow-none"
+            : "rounded-2xl border border-slate-200/90 shadow-[0_1px_0_rgba(15,23,42,0.04),0_12px_40px_-24px_rgba(15,23,42,0.35)] dark:border-navy-800"
+        }`}
+      >
         {/* Toolbar */}
         <div className="relative overflow-hidden border-b border-slate-100 dark:border-navy-800">
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/[0.03] via-transparent to-amber-500/[0.06] dark:from-navy-950 dark:to-amber-500/5" />
@@ -339,20 +413,20 @@ function Content() {
               <div className="flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
                 <button
                   type="button"
-                  onClick={() => shiftMonth(-1)}
+                  onClick={() => (view === "week" ? shiftWeek(-1) : shiftMonth(-1))}
                   className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
-                  aria-label="Previous month"
+                  aria-label="Previous"
                 >
                   <ChevronLeft size={16} />
                 </button>
                 <h2 className="min-w-[11rem] px-1 text-center text-[15px] font-semibold tracking-tight text-navy-900 dark:text-white">
-                  {monthLabel}
+                  {view === "week" ? weekLabel : monthLabel}
                 </h2>
                 <button
                   type="button"
-                  onClick={() => shiftMonth(1)}
+                  onClick={() => (view === "week" ? shiftWeek(1) : shiftMonth(1))}
                   className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
-                  aria-label="Next month"
+                  aria-label="Next"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -363,6 +437,7 @@ function Content() {
                   const n = new Date()
                   setYear(n.getFullYear())
                   setMonth(n.getMonth())
+                  setWeekAnchor(n)
                 }}
                 className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
               >
@@ -374,7 +449,8 @@ function Content() {
               <div className="flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
                 {(
                   [
-                    { id: "calendar" as const, label: "Calendar", icon: CalendarDays },
+                    { id: "month" as const, label: "Month", icon: CalendarDays },
+                    { id: "week" as const, label: "Week", icon: CalendarRange },
                     { id: "grid" as const, label: "Grid", icon: LayoutGrid },
                   ] as const
                 ).map((v) => {
@@ -420,16 +496,54 @@ function Content() {
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setFullscreen((v) => !v)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
+                title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen calendar"}
+              >
+                {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                {fullscreen ? "Exit" : "Fullscreen"}
+              </button>
             </div>
+          </div>
+
+          {/* Advanced filters */}
+          <div className="relative flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-2.5 dark:border-navy-800">
+            <div className="relative min-w-[12rem] flex-1">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search guest, email, service…"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs font-medium outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 dark:border-navy-700 dark:bg-navy-950"
+              />
+            </div>
+            <select
+              value={serviceFilter}
+              onChange={(e) => setServiceFilter(e.target.value)}
+              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
+            >
+              <option value="all">All services</option>
+              {serviceOptions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-20">
+          <div className="flex flex-1 justify-center py-20">
             <OpsLoader message="Loading bookings…" />
           </div>
-        ) : view === "calendar" ? (
-          <div className="p-3 sm:p-5">
+        ) : view === "month" ? (
+          <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
             <div className="mb-2 grid grid-cols-7 gap-1.5">
               {WEEKDAYS.map((d) => (
                 <div
@@ -445,7 +559,7 @@ function Content() {
                 const k = dayKey(d)
                 const inMonth = d.getMonth() === month
                 const isToday = sameDay(d, now)
-                const list = byDay.get(k) || []
+                const list = visibleByDay.get(k) || []
                 const visible = list.slice(0, MAX_VISIBLE)
                 const more = list.length - visible.length
                 return (
@@ -507,19 +621,89 @@ function Content() {
                 )
               })}
             </div>
-            {!loading && bookings.length === 0 ? (
+            {!loading && visibleBookings.length === 0 ? (
               <div className="mt-4">
-                <OpsEmpty message="No bookings in this month for the selected filter" />
+                <OpsEmpty message="No bookings for the selected filters" />
               </div>
             ) : null}
           </div>
+        ) : view === "week" ? (
+          <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-7 md:gap-2">
+              {weekDays.map((d) => {
+                const k = dayKey(d)
+                const isToday = sameDay(d, now)
+                const list = visibleByDay.get(k) || []
+                return (
+                  <div
+                    key={k}
+                    className={`flex min-h-[12rem] flex-col rounded-2xl border p-2.5 ${
+                      isToday
+                        ? "border-amber-300/80 bg-amber-50/40 ring-1 ring-amber-400/20 dark:border-amber-700/50 dark:bg-amber-950/20"
+                        : "border-slate-200/90 bg-white dark:border-navy-800 dark:bg-navy-950"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openDay(d)}
+                      className="mb-2 flex w-full items-center justify-between text-left"
+                    >
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          {d.toLocaleDateString(undefined, { weekday: "short" })}
+                        </p>
+                        <p
+                          className={`text-lg font-extrabold ${
+                            isToday ? "text-amber-700 dark:text-amber-300" : "text-navy-900 dark:text-white"
+                          }`}
+                        >
+                          {d.getDate()}
+                        </p>
+                      </div>
+                      {list.length > 0 ? (
+                        <span className="rounded-full bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                          {list.length}
+                        </span>
+                      ) : null}
+                    </button>
+                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+                      {list.length === 0 ? (
+                        <p className="mt-4 text-center text-[11px] text-slate-400">No bookings</p>
+                      ) : (
+                        list.map((b) => {
+                          const tone = statusTone(b.status)
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => openBooking(b)}
+                              className={`relative rounded-xl border p-2 text-left transition hover:shadow-sm ${tone.chip}`}
+                            >
+                              <span
+                                className={`absolute inset-y-0 left-0 w-0.5 rounded-l-xl bg-gradient-to-b ${tone.bar}`}
+                              />
+                              <p className="pl-1.5 text-[10px] font-bold">{timeLabel(b.requestedStart)}</p>
+                              <p className="truncate pl-1.5 text-xs font-semibold">{b.guestName}</p>
+                              <p className="truncate pl-1.5 text-[10px] opacity-70">
+                                {b.serviceType || "Booking"}
+                              </p>
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         ) : (
-          <div className="p-3 sm:p-5">
-            {sortedBookings.length === 0 ? (
-              <OpsEmpty message="No bookings in this month for the selected filter" />
+          <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
+            {visibleBookings.length === 0 ? (
+              <OpsEmpty message="No bookings for the selected filters" />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {sortedBookings.map((b) => {
+                {visibleBookings.map((b) => {
                   const tone = statusTone(b.status)
                   const when = b.requestedStart
                     ? new Date(b.requestedStart).toLocaleString(undefined, {
@@ -579,10 +763,64 @@ function Content() {
           </div>
         )}
       </div>
+  )
+
+  return (
+    <>
+      {!fullscreen ? (
+        <div className="space-y-5">
+          <OpsPageHeader
+            eyebrow="Navigate"
+            title="Bookings"
+            subtitle="Month, week, and grid — approve requests or open fullscreen focus mode"
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <OpsRefreshButton onClick={() => void load()} loading={loading} />
+                <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
+                  <CalendarHeart size={14} /> Booking page
+                </OpsPrimaryButton>
+              </div>
+            }
+          />
+
+          {toast ? <OpsFlash ok text={toast} onClose={() => setToast("")} /> : null}
+          {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <OpsKpi label="In view" value={stats.total} />
+            <OpsKpi label="Pending" value={stats.pending} />
+            <OpsKpi label="Converted" value={stats.converted} />
+            <OpsKpi label="Upcoming" value={stats.upcoming} />
+          </div>
+
+          {calendarShell}
+        </div>
+      ) : (
+        <div className="fixed inset-0 z-[100] flex flex-col bg-slate-50 dark:bg-navy-950">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 dark:border-navy-800 dark:bg-navy-950">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700">
+                Fullscreen
+              </p>
+              <p className="text-sm font-bold text-navy-900 dark:text-white">Bookings calendar</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFullscreen(false)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
+            >
+              <Minimize2 size={14} /> Esc · Close
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">{calendarShell}</div>
+        </div>
+      )}
 
       {dayModal ? (
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+          className={`fixed inset-0 flex items-end justify-center sm:items-center sm:p-6 ${
+            fullscreen ? "z-[110]" : "z-[80]"
+          }`}
           role="dialog"
           aria-modal
         >
@@ -690,11 +928,11 @@ function Content() {
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   )
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
+function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
       {children}

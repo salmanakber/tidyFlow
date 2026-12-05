@@ -730,11 +730,11 @@ export default function JobInspectorDrawer({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setShowAssignSuggest((v) => !v)}
+                      onClick={() => setShowAssignSuggest(true)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
                     >
                       <Sparkles size={11} />
-                      {showAssignSuggest ? "Hide suggestion" : "Suggest cleaner"}
+                      Suggest cleaner
                     </button>
                   </div>
                   <SearchableSelect
@@ -747,27 +747,26 @@ export default function JobInspectorDrawer({
                     searchPlaceholder="Search cleaner name or email…"
                     emptyMessage="No cleaners match"
                   />
-                  {showAssignSuggest ? (
-                    <SmartAssignPanel
-                      autoSuggest={false}
-                      taskId={task?.id}
-                      propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
-                      scheduledDate={
-                        form.scheduledDate
-                          ? new Date(form.scheduledDate).toISOString()
-                          : undefined
-                      }
-                      selectedUserId={form.assignedUserId}
-                      onSelect={(userId) => {
-                        setForm((f) => ({
-                          ...f,
-                          assignedUserId: String(userId),
-                          status:
-                            f.status === "PLANNED" || f.status === "DRAFT" ? "ASSIGNED" : f.status,
-                        }))
-                      }}
-                    />
-                  ) : null}
+                  <SmartAssignPanel
+                    open={showAssignSuggest}
+                    onClose={() => setShowAssignSuggest(false)}
+                    taskId={task?.id}
+                    propertyId={form.propertyId ? parseInt(form.propertyId, 10) : undefined}
+                    scheduledDate={
+                      form.scheduledDate
+                        ? new Date(form.scheduledDate).toISOString()
+                        : undefined
+                    }
+                    selectedUserId={form.assignedUserId}
+                    onSelect={(userId) => {
+                      setForm((f) => ({
+                        ...f,
+                        assignedUserId: String(userId),
+                        status:
+                          f.status === "PLANNED" || f.status === "DRAFT" ? "ASSIGNED" : f.status,
+                      }))
+                    }}
+                  />
                 </div>
                 <div className="space-y-2 @[36rem]:col-span-2">
                   <div className="flex items-end justify-between gap-2">
