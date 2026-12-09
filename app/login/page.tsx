@@ -3,22 +3,20 @@
 import { Suspense, useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import axios from "axios"
-import Link from "next/link"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
 import { configureAdminApiClient } from "@/lib/admin-api-client"
-import {
-  AuthDivider,
-  AuthError,
-  AuthLink,
-  AuthScreen,
-  AUTH,
-  authAccentBtn,
-  authGhostBtn,
-  authInputStyle,
-  authLabelStyle,
-  authPrimaryBtn,
-} from "@/components/auth/AuthScreen"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
+import {
+  BrandDivider,
+  BrandError,
+  BrandFullscreen,
+  BrandLink,
+  brandGhostBtn,
+  brandInput,
+  brandLabel,
+  brandPrimaryBtn,
+} from "@/components/auth/BrandFullscreen"
 import {
   CUSTOMER_TOKEN_KEY,
   CUSTOMER_USER_KEY,
@@ -382,19 +380,19 @@ function LoginPageInner() {
   const android = getAndroidPlayStoreUrl()
 
   return (
-    <AuthScreen
-      brandEyebrow="Operations workspace"
-      brandTitle={
+    <BrandFullscreen
+      eyebrow="Operations workspace"
+      title={
         <>
           Run jobs, team
           <br />
-          &amp; live GPS.
+          &amp; live GPS
         </>
       }
-      brandBody="Dispatch cleaners, approve hours, and manage your company — the same ops stack your mobile team already uses."
-      brandFooter={
+      body="Dispatch cleaners, approve hours, and manage your company — the same ops stack your mobile team already uses."
+      sideExtra={
         <>
-          <ul className="auth-checklist">
+          <ul className="tf-fs-checks">
             {["Smart assign", "Live tracking", "Payroll & invoices"].map((item) => (
               <li key={item}>
                 <i>✓</i>
@@ -402,11 +400,20 @@ function LoginPageInner() {
               </li>
             ))}
           </ul>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, marginTop: 24, border: `1px solid ${AUTH.line}`, background: AUTH.line }}>
-            <a href={ios} target="_blank" rel="noreferrer" style={{ ...authGhostBtn, background: AUTH.panel, border: "none", borderRadius: 0 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 1,
+              marginTop: 22,
+              border: "1px solid rgba(255,255,255,0.2)",
+              background: "rgba(255,255,255,0.2)",
+            }}
+          >
+            <a href={ios} target="_blank" rel="noreferrer" style={{ ...brandGhostBtn, background: "rgba(255,255,255,0.08)", color: "#fff", border: "none" }}>
               App Store
             </a>
-            <a href={android} target="_blank" rel="noreferrer" style={{ ...authGhostBtn, background: AUTH.panel, border: "none", borderRadius: 0 }}>
+            <a href={android} target="_blank" rel="noreferrer" style={{ ...brandGhostBtn, background: "rgba(255,255,255,0.08)", color: "#fff", border: "none" }}>
               Google Play
             </a>
           </div>
@@ -419,24 +426,26 @@ function LoginPageInner() {
           : mode === "otp"
             ? `We emailed a code to ${email || "your inbox"}.`
             : mode === "forgot"
-              ? "We’ll send a one-time code to reset your password."
+              ? "We'll send a one-time code to reset your password."
               : "Enter the code from your email and choose a new password."
       }
-      topLeft={<AuthLink href="/subscribe/startup">Start free trial</AuthLink>}
       topRight={
         <>
-          New here? <AuthLink href="/subscribe">Compare plans</AuthLink>
+          <BrandLink href="/subscribe/startup">Start free trial</BrandLink>
+          <span>
+            New here? <BrandLink href="/subscribe">Compare plans</BrandLink>
+          </span>
         </>
       }
     >
-      <AuthError>{error}</AuthError>
+      <BrandError>{error}</BrandError>
       {info ? (
         <div
           style={{
             padding: "12px 14px",
-            border: `1px solid ${AUTH.line}`,
+            border: `1px solid ${T.border}`,
             background: "#ECFDF5",
-            color: AUTH.ok,
+            color: "#065F46",
             fontSize: 13,
             fontWeight: 600,
           }}
@@ -449,20 +458,12 @@ function LoginPageInner() {
         <>
           <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
             <label>
-              <span style={authLabelStyle}>Email</span>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                style={authInputStyle}
-                placeholder="you@company.com"
-              />
+              <span style={brandLabel}>Email</span>
+              <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} placeholder="you@company.com" />
             </label>
             <label>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={authLabelStyle}>Password</span>
+                <span style={brandLabel}>Password</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -473,7 +474,7 @@ function LoginPageInner() {
                   style={{
                     border: "none",
                     background: "transparent",
-                    color: AUTH.accent,
+                    color: T.amberDeep,
                     fontSize: 12,
                     fontWeight: 800,
                     cursor: "pointer",
@@ -484,54 +485,33 @@ function LoginPageInner() {
                   Forgot password?
                 </button>
               </div>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                style={authInputStyle}
-              />
+              <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required style={brandInput} />
             </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: AUTH.inkMid }}>
-              <input
-                id="remember"
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}>
+              <input id="remember" type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
               Remember me
             </label>
-            <button type="submit" disabled={loading} style={{ ...authPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
+            <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
               {loading ? "Signing in…" : "Sign in"}
             </button>
           </form>
-          <AuthDivider />
+          <BrandDivider />
           <GoogleSignInButton portal="admin" next="/login" label="Continue with Google" />
-          <p style={{ margin: 0, fontSize: 13, color: AUTH.inkMid, textAlign: "center" }}>
-            New here? <AuthLink href="/subscribe/startup">Start free trial</AuthLink>
+          <p style={{ margin: 0, fontSize: 13, color: T.inkMid, textAlign: "center" }}>
+            New here? <BrandLink href="/subscribe/startup">Start free trial</BrandLink>
             {" · "}
-            <AuthLink href="/account/login">Create account only</AuthLink>
+            <BrandLink href="/account/login">Create account only</BrandLink>
           </p>
         </>
       )}
 
       {mode === "otp" && (
         <form onSubmit={handleOtpSubmit} style={{ display: "grid", gap: 12 }}>
-          <div
-            style={{
-              padding: "12px 14px",
-              border: `1px solid ${AUTH.line}`,
-              background: AUTH.accentSoft,
-              color: AUTH.accentInk,
-              fontSize: 13,
-              fontWeight: 600,
-            }}
-          >
+          <div style={{ padding: "12px 14px", border: `1px solid ${T.border}`, background: T.amberSoft, color: T.navyDeep, fontSize: 13, fontWeight: 600 }}>
             Code sent to <strong>{email}</strong>. Expires in about 10 minutes.
           </div>
           <label>
-            <span style={authLabelStyle}>One-time code</span>
+            <span style={brandLabel}>One-time code</span>
             <input
               type="text"
               inputMode="numeric"
@@ -543,7 +523,7 @@ function LoginPageInner() {
               minLength={4}
               maxLength={8}
               style={{
-                ...authInputStyle,
+                ...brandInput,
                 textAlign: "center",
                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                 fontSize: 24,
@@ -552,19 +532,10 @@ function LoginPageInner() {
               }}
             />
           </label>
-          <button
-            type="submit"
-            disabled={loading || otp.trim().length < 4}
-            style={{ ...authAccentBtn, opacity: loading || otp.trim().length < 4 ? 0.7 : 1 }}
-          >
+          <button type="submit" disabled={loading || otp.trim().length < 4} style={{ ...brandPrimaryBtn, opacity: loading || otp.trim().length < 4 ? 0.7 : 1 }}>
             {loading ? "Verifying…" : "Verify & continue"}
           </button>
-          <button
-            type="button"
-            disabled={resendingOtp}
-            onClick={() => void resendLoginOtp()}
-            style={{ ...authGhostBtn, width: "100%" }}
-          >
+          <button type="button" disabled={resendingOtp} onClick={() => void resendLoginOtp()} style={{ ...brandGhostBtn, width: "100%" }}>
             {resendingOtp ? "Sending…" : "Resend code"}
           </button>
           <button
@@ -575,7 +546,7 @@ function LoginPageInner() {
               setError("")
               setInfo("")
             }}
-            style={{ border: "none", background: "transparent", color: AUTH.inkMid, fontWeight: 700, cursor: "pointer" }}
+            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
           >
             Back to sign in
           </button>
@@ -585,16 +556,10 @@ function LoginPageInner() {
       {mode === "forgot" && (
         <form onSubmit={handleForgot} style={{ display: "grid", gap: 12 }}>
           <label>
-            <span style={authLabelStyle}>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              style={authInputStyle}
-            />
+            <span style={brandLabel}>Email</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} />
           </label>
-          <button type="submit" disabled={loading} style={{ ...authAccentBtn, opacity: loading ? 0.7 : 1 }}>
+          <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
             {loading ? "Sending…" : "Send reset code"}
           </button>
           <button
@@ -604,7 +569,7 @@ function LoginPageInner() {
               setError("")
               setInfo("")
             }}
-            style={{ border: "none", background: "transparent", color: AUTH.inkMid, fontWeight: 700, cursor: "pointer" }}
+            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
           >
             Back to sign in
           </button>
@@ -614,32 +579,18 @@ function LoginPageInner() {
       {mode === "reset" && (
         <form onSubmit={handleReset} style={{ display: "grid", gap: 12 }}>
           <label>
-            <span style={authLabelStyle}>Email</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={authInputStyle} />
+            <span style={brandLabel}>Email</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} />
           </label>
           <label>
-            <span style={authLabelStyle}>Reset code</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              required
-              style={authInputStyle}
-            />
+            <span style={brandLabel}>Reset code</span>
+            <input type="text" inputMode="numeric" value={otp} onChange={(e) => setOtp(e.target.value)} required style={brandInput} />
           </label>
           <label>
-            <span style={authLabelStyle}>New password</span>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              style={authInputStyle}
-            />
+            <span style={brandLabel}>New password</span>
+            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} style={brandInput} />
           </label>
-          <button type="submit" disabled={loading} style={{ ...authAccentBtn, opacity: loading ? 0.7 : 1 }}>
+          <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
             {loading ? "Updating…" : "Update password"}
           </button>
           <button
@@ -649,15 +600,16 @@ function LoginPageInner() {
               setError("")
               setInfo("")
             }}
-            style={{ border: "none", background: "transparent", color: AUTH.inkMid, fontWeight: 700, cursor: "pointer" }}
+            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
           >
             Back to sign in
           </button>
         </form>
       )}
-    </AuthScreen>
+    </BrandFullscreen>
   )
 }
+
 
 export default function LoginPage() {
   return (

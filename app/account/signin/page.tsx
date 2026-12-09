@@ -2,18 +2,18 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
 import { getCustomerToken, storeCustomerSession, clearAdminSession } from "@/lib/customer-account"
 import {
-  AuthDivider,
-  AuthError,
-  AuthLink,
-  AuthScreen,
-  AUTH,
-  authInputStyle,
-  authLabelStyle,
-  authPrimaryBtn,
-} from "@/components/auth/AuthScreen"
+  BrandDivider,
+  BrandError,
+  BrandFullscreen,
+  BrandLink,
+  brandInput,
+  brandLabel,
+  brandNavyBtn,
+} from "@/components/auth/BrandFullscreen"
 
 export default function CustomerAccountSignInPage() {
   const [email, setEmail] = useState("")
@@ -71,18 +71,18 @@ export default function CustomerAccountSignInPage() {
   }
 
   return (
-    <AuthScreen
-      brandEyebrow="Billing access"
-      brandTitle={
+    <BrandFullscreen
+      eyebrow="Billing access"
+      title={
         <>
           Manage plan,
           <br />
-          usage &amp; invoices.
+          usage &amp; invoices
         </>
       }
-      brandBody="Sign in to change plans, open the Stripe portal, and download invoices for your company."
-      brandFooter={
-        <ul className="auth-checklist">
+      body="Sign in to change plans, open Stripe, and download invoices for your company."
+      sideExtra={
+        <ul className="tf-fs-checks">
           {["Plan upgrades & downgrades", "Usage limits", "Invoice history"].map((item) => (
             <li key={item}>
               <i>✓</i>
@@ -92,50 +92,37 @@ export default function CustomerAccountSignInPage() {
         </ul>
       }
       formTitle="Sign in"
-      formSubtitle="Prefer one sign-in for everything? Use the main Sign in page."
-      topLeft={<AuthLink href="/login">Main sign in</AuthLink>}
+      formSubtitle={
+        <>
+          Prefer one sign-in for everything? <BrandLink href="/login">Go to Sign in</BrandLink>
+        </>
+      }
       topRight={
         <>
-          New here? <AuthLink href="/subscribe/startup">Start free trial</AuthLink>
+          New here? <BrandLink href="/subscribe/startup">Start free trial</BrandLink>
         </>
       }
     >
-      <AuthError>{error}</AuthError>
-
+      <BrandError>{error}</BrandError>
       <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-        <label>
-          <span style={authLabelStyle}>Email</span>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={authInputStyle}
-            autoComplete="email"
-          />
-        </label>
-        <label>
-          <span style={authLabelStyle}>Password</span>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={authInputStyle}
-            autoComplete="current-password"
-          />
-        </label>
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: AUTH.inkMid }}>
+        <div>
+          <label style={brandLabel}>Email</label>
+          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={brandInput} autoComplete="email" />
+        </div>
+        <div>
+          <label style={brandLabel}>Password</label>
+          <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} style={brandInput} autoComplete="current-password" />
+        </div>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}>
           <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
           Keep me signed in
         </label>
-        <button type="submit" disabled={loading} style={{ ...authPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
+        <button type="submit" disabled={loading} style={{ ...brandNavyBtn, opacity: loading ? 0.7 : 1 }}>
           {loading ? "Signing in…" : "Sign in"}
         </button>
       </form>
-
-      <AuthDivider />
+      <BrandDivider />
       <GoogleSignInButton portal="customer" next="/account/billing" label="Sign in with Google" />
-    </AuthScreen>
+    </BrandFullscreen>
   )
 }

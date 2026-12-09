@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { normalizePublicPlanSlug, planSlugToTier } from '@/lib/app-store-links';
 import {
   getPublicPlanScopeItems,
+  SUBSCRIBE_THEME as T,
   type PublicPlanPayload,
 } from '@/lib/public-plan-scope';
 import { evaluatePassword } from '@/lib/password-policy';
@@ -13,17 +14,15 @@ import GoogleSignInButton from '@/components/GoogleSignInButton';
 import { getCustomerUserEmail, storeCustomerSession } from '@/lib/customer-account';
 import { isCustomerLoggedIn, startCustomerCheckout } from '@/lib/customer-checkout';
 import {
-  AuthDivider,
-  AuthError,
-  AuthLink,
-  AuthScreen,
-  AUTH,
-  authAccentBtn,
-  authGhostBtn,
-  authInputStyle,
-  authLabelStyle,
-  authPrimaryBtn,
-} from '@/components/auth/AuthScreen';
+  BrandDivider,
+  BrandError,
+  BrandFullscreen,
+  BrandLink,
+  brandGhostBtn,
+  brandInput,
+  brandLabel,
+  brandPrimaryBtn,
+} from '@/components/auth/BrandFullscreen';
 
 export default function PublicSubscribePlanPage() {
   const params = useParams<{ plan: string }>();
@@ -171,17 +170,17 @@ export default function PublicSubscribePlanPage() {
 
   if (!slug || !tier) {
     return (
-      <AuthScreen
-        brandEyebrow="Plans"
-        brandTitle="Plan not found"
-        brandBody="Use /subscribe/startup, /subscribe/standard, or /subscribe/premium."
+      <BrandFullscreen
+        eyebrow="Plans"
+        title="Plan not found"
+        body="Use /subscribe/startup, /subscribe/standard, or /subscribe/premium."
         formTitle="Choose a plan"
-        topLeft={<AuthLink href="/subscribe">All plans</AuthLink>}
+        topRight={<BrandLink href="/subscribe">All plans</BrandLink>}
       >
-        <Link href="/subscribe" style={authPrimaryBtn}>
+        <Link href="/subscribe" style={brandPrimaryBtn}>
           View all plans
         </Link>
-      </AuthScreen>
+      </BrandFullscreen>
     );
   }
 
@@ -190,9 +189,9 @@ export default function PublicSubscribePlanPage() {
   const price = Number(plan?.monthlyPrice || 0).toFixed(0);
 
   return (
-    <AuthScreen
-      brandEyebrow={loadingPlan ? 'Loading plan' : `${plan?.label || ''} plan`}
-      brandTitle={
+    <BrandFullscreen
+      eyebrow={loadingPlan ? 'Loading plan' : `${plan?.label || ''} plan`}
+      title={
         loggedIn ? (
           <>Continue with {plan?.label || 'this'} plan</>
         ) : (
@@ -203,19 +202,17 @@ export default function PublicSubscribePlanPage() {
           </>
         )
       }
-      brandBody={
+      body={
         loggedIn
           ? `Signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Continue checkout for this company — no new account.`
           : 'Create your account and start without a card. Same email works on web and the mobile app.'
       }
-      brandFooter={
+      sideExtra={
         plan ? (
           <>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <span style={{ fontSize: 40, fontWeight: 900, letterSpacing: '-0.04em', color: AUTH.ink }}>
-                ${price}
-              </span>
-              <span style={{ fontSize: 14, color: AUTH.inkMid, fontWeight: 600 }}>/ month</span>
+              <span style={{ fontSize: 40, fontWeight: 900, letterSpacing: '-0.04em' }}>${price}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.65)' }}>/ month</span>
             </div>
             {hasTrial ? (
               <p
@@ -223,8 +220,8 @@ export default function PublicSubscribePlanPage() {
                   margin: '12px 0 0',
                   display: 'inline-block',
                   padding: '8px 12px',
-                  background: AUTH.accentSoft,
-                  color: AUTH.accentInk,
+                  background: T.amber,
+                  color: T.navyDeep,
                   fontSize: 12,
                   fontWeight: 800,
                   letterSpacing: '0.04em',
@@ -234,16 +231,16 @@ export default function PublicSubscribePlanPage() {
                 {trialDays}-day free trial · no card to start
               </p>
             ) : null}
-            <div className="auth-stat-row">
+            <div className="tf-fs-stats">
               {limits.map((item) => (
-                <div key={item.id} className="auth-stat">
+                <div key={item.id} className="tf-fs-stat">
                   <span>{item.label}</span>
                   <strong>{item.value}</strong>
                 </div>
               ))}
             </div>
             {featureLabels.length ? (
-              <ul className="auth-checklist" style={{ marginTop: 20 }}>
+              <ul className="tf-fs-checks" style={{ marginTop: 18 }}>
                 {featureLabels.map((label) => (
                   <li key={label}>
                     <i>✓</i>
@@ -263,29 +260,31 @@ export default function PublicSubscribePlanPage() {
             ? 'No second account — this continues Stripe for your company.'
             : 'Already have an account? Sign in first.'
       }
-      topLeft={<AuthLink href="/subscribe">All plans</AuthLink>}
       topRight={
         loggedIn ? (
-          <AuthLink href="/account/billing">Billing dashboard</AuthLink>
+          <BrandLink href="/account/billing">Billing dashboard</BrandLink>
         ) : (
           <>
-            Already have an account? <AuthLink href="/login">Sign in</AuthLink>
+            <BrandLink href="/subscribe">All plans</BrandLink>
+            <span>
+              Already have an account? <BrandLink href="/login">Sign in</BrandLink>
+            </span>
           </>
         )
       }
     >
       {loggedIn === null ? (
-        <p style={{ margin: 0, color: AUTH.inkMid, fontSize: 14 }}>Checking your account…</p>
+        <p style={{ margin: 0, color: T.inkMid, fontSize: 14 }}>Checking your account…</p>
       ) : loggedIn ? (
         <>
-          <AuthError>{error}</AuthError>
+          <BrandError>{error}</BrandError>
           {hasTrial ? (
-            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, color: AUTH.ink }}>
+            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, color: T.ink }}>
               <input
                 type="checkbox"
                 checked={useTrial}
                 onChange={(e) => setUseTrial(e.target.checked)}
-                style={{ marginTop: 3, accentColor: AUTH.accent }}
+                style={{ marginTop: 3, accentColor: T.amberDeep }}
               />
               Include a {trialDays}-day free trial
             </label>
@@ -294,26 +293,26 @@ export default function PublicSubscribePlanPage() {
             type="button"
             disabled={submitting || !plan}
             onClick={() => void continueLoggedInCheckout(useTrial)}
-            style={{ ...authAccentBtn, opacity: submitting || !plan ? 0.7 : 1 }}
+            style={{ ...brandPrimaryBtn, opacity: submitting || !plan ? 0.7 : 1 }}
           >
             {submitting ? 'Opening Stripe…' : 'Continue to Stripe'}
           </button>
-          <Link href="/account/billing" style={{ ...authGhostBtn, width: '100%' }}>
+          <Link href="/account/billing" style={{ ...brandGhostBtn, width: '100%' }}>
             Back to billing
           </Link>
         </>
       ) : (
         <>
-          <AuthError>
+          <BrandError>
             {error ? (
               <>
                 {error}{' '}
-                <Link href="/login" style={{ color: AUTH.ink, fontWeight: 800 }}>
+                <Link href="/login" style={{ color: T.navy, fontWeight: 800 }}>
                   Sign in
                 </Link>
               </>
             ) : null}
-          </AuthError>
+          </BrandError>
 
           <GoogleSignInButton
             portal="customer"
@@ -323,87 +322,38 @@ export default function PublicSubscribePlanPage() {
             next="/account/billing"
             label="Continue with Google"
           />
-          <AuthDivider label="or email" />
+          <BrandDivider label="or email" />
 
           <form onSubmit={onSubmit} style={{ display: 'grid', gap: 12 }}>
-            <div className="auth-field-grid">
-              <Field
-                label="First name"
-                value={form.firstName}
-                onChange={(v) => setForm((s) => ({ ...s, firstName: v }))}
-                autoComplete="given-name"
-              />
-              <Field
-                label="Last name"
-                value={form.lastName}
-                onChange={(v) => setForm((s) => ({ ...s, lastName: v }))}
-                autoComplete="family-name"
-              />
+            <div className="tf-fs-grid-2">
+              <Field label="First name" value={form.firstName} onChange={(v) => setForm((s) => ({ ...s, firstName: v }))} autoComplete="given-name" />
+              <Field label="Last name" value={form.lastName} onChange={(v) => setForm((s) => ({ ...s, lastName: v }))} autoComplete="family-name" />
             </div>
-            <Field
-              label="Company"
-              required
-              value={form.companyName}
-              onChange={(v) => setForm((s) => ({ ...s, companyName: v }))}
-              autoComplete="organization"
-            />
-            <Field
-              label="Work email"
-              type="email"
-              required
-              value={form.email}
-              onChange={(v) => setForm((s) => ({ ...s, email: v }))}
-              autoComplete="email"
-            />
-            <div className="auth-field-grid">
-              <Field
-                label="Password"
-                type="password"
-                required
-                value={form.password}
-                onChange={(v) => setForm((s) => ({ ...s, password: v }))}
-                autoComplete="new-password"
-              />
-              <Field
-                label="Confirm"
-                type="password"
-                required
-                value={form.confirmPassword}
-                onChange={(v) => setForm((s) => ({ ...s, confirmPassword: v }))}
-                autoComplete="new-password"
-              />
+            <Field label="Company" required value={form.companyName} onChange={(v) => setForm((s) => ({ ...s, companyName: v }))} autoComplete="organization" />
+            <Field label="Work email" type="email" required value={form.email} onChange={(v) => setForm((s) => ({ ...s, email: v }))} autoComplete="email" />
+            <div className="tf-fs-grid-2">
+              <Field label="Password" type="password" required value={form.password} onChange={(v) => setForm((s) => ({ ...s, password: v }))} autoComplete="new-password" />
+              <Field label="Confirm" type="password" required value={form.confirmPassword} onChange={(v) => setForm((s) => ({ ...s, confirmPassword: v }))} autoComplete="new-password" />
             </div>
 
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ ...authLabelStyle, marginBottom: 0 }}>Password strength</span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: passwordCheck.valid ? AUTH.ok : AUTH.accent,
-                  }}
-                >
+                <span style={{ ...brandLabel, marginBottom: 0 }}>Password strength</span>
+                <span style={{ fontSize: 11, fontWeight: 800, color: passwordCheck.valid ? T.emerald : T.amberDeep }}>
                   {passwordCheck.valid ? 'Strong' : form.password ? `${passwordCheck.score}/5` : '—'}
                 </span>
               </div>
-              <div style={{ height: 4, background: AUTH.line }}>
+              <div style={{ height: 4, background: T.border }}>
                 <div
                   style={{
                     height: '100%',
                     width: `${(passwordCheck.score / 5) * 100}%`,
-                    background: passwordCheck.valid
-                      ? AUTH.ok
-                      : passwordCheck.score >= 3
-                        ? AUTH.accent
-                        : AUTH.danger,
+                    background: passwordCheck.valid ? T.emerald : passwordCheck.score >= 3 ? T.amber : T.rose,
                   }}
                 />
               </div>
               {form.confirmPassword && !passwordsMatch ? (
-                <p style={{ margin: '6px 0 0', fontSize: 12, color: AUTH.danger, fontWeight: 700 }}>
-                  Passwords do not match
-                </p>
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: T.rose, fontWeight: 700 }}>Passwords do not match</p>
               ) : null}
             </div>
 
@@ -414,8 +364,8 @@ export default function PublicSubscribePlanPage() {
                   gap: 10,
                   alignItems: 'flex-start',
                   padding: '12px 14px',
-                  border: `1px solid ${AUTH.line}`,
-                  background: AUTH.accentSoft,
+                  border: `1px solid ${T.border}`,
+                  background: T.amberSoft,
                   cursor: 'pointer',
                 }}
               >
@@ -423,11 +373,11 @@ export default function PublicSubscribePlanPage() {
                   type="checkbox"
                   checked={useTrial}
                   onChange={(e) => setUseTrial(e.target.checked)}
-                  style={{ marginTop: 2, accentColor: AUTH.accent }}
+                  style={{ marginTop: 2, accentColor: T.amberDeep }}
                 />
-                <span style={{ fontSize: 13, color: AUTH.ink, lineHeight: 1.4 }}>
+                <span style={{ fontSize: 13, color: T.ink, lineHeight: 1.4 }}>
                   <strong>{trialDays}-day free trial</strong>
-                  <span style={{ color: AUTH.inkMid }}> · no card required</span>
+                  <span style={{ color: T.inkMid }}> · no card required</span>
                 </span>
               </label>
             ) : null}
@@ -436,7 +386,7 @@ export default function PublicSubscribePlanPage() {
               type="submit"
               disabled={submitting || !plan || !passwordReady}
               style={{
-                ...authAccentBtn,
+                ...brandPrimaryBtn,
                 opacity: submitting || !plan || !passwordReady ? 0.7 : 1,
                 pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
               }}
@@ -456,7 +406,7 @@ export default function PublicSubscribePlanPage() {
                 style={{
                   border: 'none',
                   background: 'transparent',
-                  color: AUTH.inkMid,
+                  color: T.inkMid,
                   fontSize: 13,
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -470,7 +420,7 @@ export default function PublicSubscribePlanPage() {
           </form>
         </>
       )}
-    </AuthScreen>
+    </BrandFullscreen>
   );
 }
 
@@ -491,14 +441,14 @@ function Field({
 }) {
   return (
     <label style={{ display: 'grid', gap: 0 }}>
-      <span style={authLabelStyle}>{label}</span>
+      <span style={brandLabel}>{label}</span>
       <input
         type={type}
         required={required}
         value={value}
         autoComplete={autoComplete}
         onChange={(e) => onChange(e.target.value)}
-        style={authInputStyle}
+        style={brandInput}
       />
     </label>
   );

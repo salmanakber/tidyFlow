@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import axios from "axios"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import {
   clearAdminSession,
   clearCustomerSession,
@@ -11,7 +12,7 @@ import {
   storeAdminSession,
 } from "@/lib/customer-account"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
-import { AUTH } from "@/components/auth/AuthScreen"
+import { ghostBtn } from "@/components/account/accountUi"
 
 type AccountPage = "billing" | "settings"
 
@@ -45,7 +46,7 @@ export default function AccountChrome({
   const [role, setRole] = useState(String(stored?.role || "").toUpperCase())
   const [openingWorkspace, setOpeningWorkspace] = useState(false)
   const [workspaceError, setWorkspaceError] = useState("")
-  const [showMore, setShowMore] = useState(false)
+  const [showMoreActions, setShowMoreActions] = useState(false)
 
   useEffect(() => {
     const token = getAccountAccessToken()
@@ -67,8 +68,6 @@ export default function AccountChrome({
   const canOpenWorkspace = !role || WORKSPACE_ROLES.has(role)
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
-  const initials = `${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()
-  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
 
   const openWorkspace = async () => {
     const token = getAccountAccessToken()
@@ -99,7 +98,9 @@ export default function AccountChrome({
       if (company?.id) localStorage.setItem("selectedCompanyId", String(company.id))
       window.location.href = path || "/login"
     } catch (e: any) {
-      setWorkspaceError(e.response?.data?.message || e.message || "Could not open workspace")
+      setWorkspaceError(
+        e.response?.data?.message || e.message || "Could not open workspace"
+      )
     } finally {
       setOpeningWorkspace(false)
     }
@@ -116,265 +117,311 @@ export default function AccountChrome({
     window.location.href = "/login"
   }
 
-  return (
-    <main className="acct-shell">
-      <style dangerouslySetInnerHTML={{ __html: ACCT_CSS }} />
+  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
+  const headerSub = subtitle || displayName
 
-      <header className="acct-top">
-        <div className="acct-top-inner">
-          <div className="acct-identity">
-            <Link href="/account/settings" className="acct-avatar" aria-label="Settings">
-              {profileImage ? <img src={profileImage} alt="" /> : <span>{initials}</span>}
+  return (
+    <main className="tf-account">
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+        .tf-account {
+          min-height: 100vh;
+          min-height: 100dvh;
+          background: ${T.canvas};
+          font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+          color: ${T.ink};
+          display: flex;
+          flex-direction: column;
+        }
+        .tf-account-bar {
+          background: linear-gradient(165deg, ${T.navyDeep} 0%, ${T.navy} 55%, ${T.navyMid} 100%);
+          border-bottom: 3px solid ${T.amber};
+          padding: 16px 18px 0;
+        }
+        .tf-account-bar-top {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 16px;
+          flex-wrap: wrap;
+          padding-bottom: 14px;
+        }
+        .tf-account-brand {
+          display: flex;
+          align-items: flex-start;
+          gap: 14px;
+          min-width: 0;
+        }
+        .tf-account-brand img {
+          width: 44px;
+          height: 44px;
+          object-fit: contain;
+          background: rgba(255,255,255,0.08);
+          border: 1px solid rgba(245,158,11,0.35);
+          padding: 4px;
+          flex-shrink: 0;
+        }
+        .tf-account-title {
+          margin: 4px 0 0;
+          font-size: clamp(20px, 4vw, 26px);
+          font-weight: 900;
+          letter-spacing: -0.03em;
+          color: #fff;
+          line-height: 1.15;
+        }
+        .tf-account-sub {
+          margin: 6px 0 0;
+          font-size: 13px;
+          color: rgba(255,255,255,0.72);
+          word-break: break-word;
+        }
+        .tf-account-eyebrow {
+          margin: 0;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: ${T.amber};
+        }
+        .tf-account-wordmark {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 900;
+          color: #fff;
+        }
+        .tf-account-wordmark span { color: ${T.amber}; }
+        .tf-account-nav {
+          display: flex;
+          gap: 0;
+          border-top: 1px solid rgba(255,255,255,0.12);
+        }
+        .tf-account-nav a {
+          flex: 1;
+          text-align: center;
+          padding: 12px 10px;
+          font-size: 13px;
+          font-weight: 800;
+          color: rgba(255,255,255,0.65);
+          text-decoration: none;
+          border-bottom: 3px solid transparent;
+        }
+        .tf-account-nav a.is-active {
+          color: #fff;
+          border-bottom-color: ${T.amber};
+        }
+        .tf-account-go {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 1px;
+          background: ${T.border};
+          border-bottom: 1px solid ${T.border};
+        }
+        @media (min-width: 600px) {
+          .tf-account-go {
+            grid-template-columns: 1fr 1fr 1fr;
+          }
+        }
+        .tf-account-go-cell {
+          background: #fff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 52px;
+          padding: 10px 14px;
+          font-size: 13px;
+          font-weight: 800;
+          text-decoration: none;
+          border: none;
+          cursor: pointer;
+          color: ${T.ink};
+          box-sizing: border-box;
+          width: 100%;
+        }
+        .tf-account-go-cell.is-amber {
+          background: ${T.amberDeep};
+          color: #fff;
+        }
+        .tf-account-go-cell.is-navy {
+          background: ${T.navy};
+          color: #fff;
+        }
+        .tf-account-go-cell:disabled {
+          opacity: 0.7;
+          cursor: wait;
+        }
+        .tf-account-more {
+          padding: 12px 18px;
+          border-bottom: 1px solid ${T.border};
+          background: #fff;
+        }
+        .tf-account-more-toggle {
+          border: none;
+          background: transparent;
+          color: ${T.inkMid};
+          font-size: 12px;
+          font-weight: 700;
+          padding: 0;
+          cursor: pointer;
+          text-align: left;
+        }
+        .tf-account-actions {
+          display: none;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-top: 12px;
+        }
+        .tf-account-actions.is-open {
+          display: flex;
+        }
+        .tf-account-actions > * {
+          flex: 1 1 calc(50% - 4px);
+          justify-content: center;
+        }
+        .tf-account-body {
+          flex: 1;
+          padding: 18px;
+          width: 100%;
+          max-width: 980px;
+          margin: 0 auto;
+          box-sizing: border-box;
+        }
+        .tf-account-avatar-link {
+          text-decoration: none;
+          flex-shrink: 0;
+        }
+        .tf-account-avatar {
+          width: 44px;
+          height: 44px;
+          object-fit: cover;
+          border: 2px solid rgba(245,158,11,0.45);
+          background: ${T.amberSoft};
+          color: ${T.navy};
+          display: grid;
+          place-items: center;
+          font-weight: 800;
+          font-size: 14px;
+        }
+      `,
+        }}
+      />
+
+      <header className="tf-account-bar">
+        <div className="tf-account-bar-top">
+          <div className="tf-account-brand">
+            <Link href="/account/settings" className="tf-account-avatar-link" aria-label="Open settings">
+              {profileImage ? (
+                <img src={profileImage} alt="" className="tf-account-avatar" style={{ padding: 0 }} />
+              ) : (
+                <span className="tf-account-avatar">
+                  {`${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()}
+                </span>
+              )}
             </Link>
             <div style={{ minWidth: 0 }}>
-              <p className="acct-eyebrow">TidyFlow account</p>
-              <h1 className="acct-title">{title}</h1>
-              <p className="acct-sub">{subtitle || displayName}</p>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/logot-transparent.png"
+                  alt=""
+                  width={32}
+                  height={32}
+                  style={{
+                    objectFit: "contain",
+                    background: "rgba(255,255,255,0.08)",
+                    border: "1px solid rgba(245,158,11,0.35)",
+                    padding: 3,
+                  }}
+                />
+                <p className="tf-account-wordmark">
+                  Tidy<span>Flow</span>
+                </p>
+              </div>
+              <p className="tf-account-eyebrow">Account</p>
+              <h1 className="tf-account-title">{title}</h1>
+              <p className="tf-account-sub">{headerSub}</p>
             </div>
           </div>
-
-          <nav className="acct-nav">
-            <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
-            <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
-          </nav>
         </div>
+
+        <nav className="tf-account-nav" aria-label="Account sections">
+          <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
+          <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
+        </nav>
       </header>
 
-      <div className="acct-go">
+      <div className="tf-account-go">
         {canOpenWorkspace ? (
-          <button type="button" className="acct-go-primary" disabled={openingWorkspace} onClick={openWorkspace}>
+          <button
+            type="button"
+            className="tf-account-go-cell is-amber"
+            disabled={openingWorkspace}
+            onClick={openWorkspace}
+          >
             {openingWorkspace ? "Opening…" : "Open web dashboard"}
           </button>
         ) : (
-          <Link href="/login" className="acct-go-primary">
+          <Link href="/login" className="tf-account-go-cell is-amber">
             Open web dashboard
           </Link>
         )}
-        <a href={ios} target="_blank" rel="noreferrer" className="acct-go-secondary">
+        <a
+          href={ios || "#"}
+          target="_blank"
+          rel="noreferrer"
+          className="tf-account-go-cell is-navy"
+          aria-disabled={!ios}
+          onClick={(e) => {
+            if (!ios) e.preventDefault()
+          }}
+        >
           App Store
         </a>
-        <a href={android} target="_blank" rel="noreferrer" className="acct-go-secondary">
+        <a
+          href={android || "#"}
+          target="_blank"
+          rel="noreferrer"
+          className="tf-account-go-cell is-navy"
+          aria-disabled={!android}
+          onClick={(e) => {
+            if (!android) e.preventDefault()
+          }}
+        >
           Google Play
         </a>
       </div>
 
-      {workspaceError ? <p className="acct-error">{workspaceError}</p> : null}
+      {workspaceError ? (
+        <p style={{ margin: 0, padding: "10px 18px", color: "#b91c1c", fontSize: 12, fontWeight: 600, background: "#fff" }}>
+          {workspaceError}
+        </p>
+      ) : null}
 
-      <div className="acct-actions-bar">
-        <button type="button" className="acct-more" onClick={() => setShowMore((v) => !v)}>
-          {showMore ? "Hide actions" : "More actions"}
+      <div className="tf-account-more">
+        <button
+          type="button"
+          className="tf-account-more-toggle"
+          onClick={() => setShowMoreActions((v) => !v)}
+        >
+          {showMoreActions ? "Hide more actions ▲" : "More actions ▼"}
         </button>
-        <div className={`acct-actions${showMore ? " is-open" : ""}`}>
+        <div className={`tf-account-actions${showMoreActions ? " is-open" : ""}`}>
           {extraActions}
-          <button type="button" onClick={signOut} className="acct-signout">
+          <button type="button" onClick={signOut} style={{ ...ghostBtn, width: "100%", border: `1px solid ${T.border}` }}>
             Sign out
           </button>
         </div>
       </div>
 
-      <div className="acct-body">{children}</div>
+      <div className="tf-account-body">{children}</div>
     </main>
   )
 }
 
 function NavLink({ href, label, current }: { href: string; label: string; current: boolean }) {
   return (
-    <Link href={href} className={`acct-nav-link${current ? " is-current" : ""}`}>
+    <Link href={href} className={current ? "is-active" : undefined}>
       {label}
     </Link>
   )
 }
-
-const ACCT_CSS = `
-  .acct-shell {
-    min-height: 100vh;
-    min-height: 100dvh;
-    background: ${AUTH.bg};
-    color: ${AUTH.ink};
-    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-  }
-  .acct-top {
-    background: ${AUTH.panel};
-    border-bottom: 1px solid ${AUTH.line};
-  }
-  .acct-top-inner {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 18px 16px 0;
-    display: grid;
-    gap: 14px;
-  }
-  .acct-identity {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-  }
-  .acct-avatar {
-    width: 48px;
-    height: 48px;
-    flex-shrink: 0;
-    border: 1px solid ${AUTH.line};
-    background: ${AUTH.panelAlt};
-    color: ${AUTH.ink};
-    display: grid;
-    place-items: center;
-    font-weight: 800;
-    text-decoration: none;
-    overflow: hidden;
-  }
-  .acct-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .acct-eyebrow {
-    margin: 0;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: ${AUTH.accent};
-  }
-  .acct-title {
-    margin: 4px 0 0;
-    font-size: 22px;
-    font-weight: 900;
-    letter-spacing: -0.03em;
-    line-height: 1.15;
-  }
-  .acct-sub {
-    margin: 4px 0 0;
-    font-size: 13px;
-    color: ${AUTH.inkMid};
-    word-break: break-word;
-  }
-  .acct-nav {
-    display: flex;
-    gap: 0;
-    border-top: 1px solid ${AUTH.line};
-  }
-  .acct-nav-link {
-    padding: 12px 16px;
-    font-size: 13px;
-    font-weight: 800;
-    color: ${AUTH.inkMid};
-    text-decoration: none;
-    border-bottom: 2px solid transparent;
-  }
-  .acct-nav-link.is-current {
-    color: ${AUTH.ink};
-    border-bottom-color: ${AUTH.accent};
-  }
-  .acct-go {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 0 16px;
-    display: grid;
-    grid-template-columns: 1.2fr 1fr 1fr;
-    gap: 1px;
-    background: ${AUTH.line};
-    border: 1px solid ${AUTH.line};
-    border-top: none;
-  }
-  .acct-go-primary,
-  .acct-go-secondary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    padding: 12px 10px;
-    font-size: 13px;
-    font-weight: 800;
-    text-decoration: none;
-    border: none;
-    cursor: pointer;
-    text-align: center;
-  }
-  .acct-go-primary {
-    background: ${AUTH.accent};
-    color: ${AUTH.ink};
-  }
-  .acct-go-primary:disabled { opacity: 0.65; cursor: wait; }
-  .acct-go-secondary {
-    background: ${AUTH.panel};
-    color: ${AUTH.ink};
-  }
-  .acct-error {
-    max-width: 1100px;
-    margin: 10px auto 0;
-    padding: 0 16px;
-    color: ${AUTH.danger};
-    font-size: 12px;
-    font-weight: 700;
-  }
-  .acct-actions-bar {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 12px 16px 0;
-  }
-  .acct-more {
-    border: none;
-    background: transparent;
-    color: ${AUTH.inkMid};
-    font-size: 12px;
-    font-weight: 800;
-    cursor: pointer;
-    padding: 0;
-  }
-  .acct-actions {
-    display: none;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .acct-actions.is-open { display: flex; }
-  .acct-actions > * {
-    flex: 1 1 calc(50% - 4px);
-    min-height: 42px;
-    justify-content: center;
-  }
-  .acct-signout {
-    border: 1px solid ${AUTH.line};
-    background: ${AUTH.panel};
-    color: ${AUTH.inkMid};
-    font-weight: 700;
-    font-size: 13px;
-    padding: 10px 14px;
-    cursor: pointer;
-  }
-  .acct-body {
-    max-width: 1100px;
-    margin: 0 auto;
-    padding: 16px 16px 48px;
-    display: grid;
-    gap: 14px;
-  }
-  @media (min-width: 820px) {
-    .acct-top-inner {
-      padding: 22px 24px 0;
-      grid-template-columns: 1fr auto;
-      align-items: end;
-    }
-    .acct-title { font-size: 28px; }
-    .acct-go {
-      padding: 0 24px;
-      grid-template-columns: 1.4fr 1fr 1fr;
-    }
-    .acct-actions-bar {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 16px 24px 0;
-    }
-    .acct-more { display: none; }
-    .acct-actions {
-      display: flex !important;
-      margin-top: 0;
-      justify-content: flex-end;
-    }
-    .acct-actions > * { flex: 0 0 auto; }
-    .acct-body { padding: 20px 24px 56px; gap: 16px; }
-  }
-`

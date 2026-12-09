@@ -3,19 +3,18 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import axios from "axios"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
 import { getCustomerToken, storeCustomerSession, clearAdminSession } from "@/lib/customer-account"
 import {
-  AuthDivider,
-  AuthError,
-  AuthLink,
-  AuthScreen,
-  AUTH,
-  authAccentBtn,
-  authInputStyle,
-  authLabelStyle,
-  authPrimaryBtn,
-} from "@/components/auth/AuthScreen"
+  BrandDivider,
+  BrandError,
+  BrandFullscreen,
+  BrandLink,
+  brandInput,
+  brandLabel,
+  brandPrimaryBtn,
+} from "@/components/auth/BrandFullscreen"
 
 const REF_KEY = "tidyflow_referral_code"
 
@@ -113,22 +112,34 @@ export default function CustomerAccountRegisterPage() {
   }
 
   return (
-    <AuthScreen
-      brandEyebrow="Create account"
-      brandTitle={
+    <BrandFullscreen
+      eyebrow="Create account"
+      title={
         <>
           One account for
           <br />
-          billing &amp; the field.
+          billing &amp; the field
         </>
       }
-      brandBody="Set up your company, then run jobs from the same login on web and mobile. Prefer a plan first? Start the Startup trial."
-      brandFooter={
+      body="Same login for web and the TidyFlow mobile app. Prefer a plan first? Start with Startup."
+      sideExtra={
         <>
-          <Link href="/subscribe/startup" style={{ ...authAccentBtn, display: "inline-block", width: "auto", paddingInline: 18 }}>
-            Start Startup free trial
+          <Link
+            href="/subscribe/startup"
+            style={{
+              display: "inline-block",
+              padding: "12px 16px",
+              background: T.amber,
+              color: T.navyDeep,
+              fontWeight: 800,
+              fontSize: 14,
+              textDecoration: "none",
+              borderRadius: 0,
+            }}
+          >
+            Start Startup free trial →
           </Link>
-          <ul className="auth-checklist" style={{ marginTop: 24 }}>
+          <ul className="tf-fs-checks" style={{ marginTop: 22 }}>
             {["Web dashboard + mobile app", "Choose a plan anytime", "Google sign-up supported"].map((item) => (
               <li key={item}>
                 <i>✓</i>
@@ -140,100 +151,65 @@ export default function CustomerAccountRegisterPage() {
       }
       formTitle="Sign up"
       formSubtitle="Create an account without picking a plan yet."
-      topLeft={<AuthLink href="/subscribe">Compare plans</AuthLink>}
       topRight={
         <>
-          Already have an account? <AuthLink href="/login">Sign in</AuthLink>
+          <BrandLink href="/subscribe">Compare plans</BrandLink>
+          <span>
+            Already have an account? <BrandLink href="/login">Sign in</BrandLink>
+          </span>
         </>
       }
     >
-      <AuthError>{error}</AuthError>
+      <BrandError>{error}</BrandError>
 
       {referralCode ? (
         <div
           style={{
             padding: "10px 12px",
-            border: `1px solid ${AUTH.line}`,
-            background: AUTH.accentSoft,
+            border: `1px solid ${T.border}`,
+            background: T.amberSoft,
             fontSize: 12,
-            color: AUTH.inkMid,
+            color: T.inkMid,
           }}
         >
-          Partner referral applied: <strong style={{ color: AUTH.ink }}>{referralCode}</strong>
+          Partner referral applied: <strong style={{ color: T.ink }}>{referralCode}</strong>
         </div>
       ) : null}
 
       <GoogleSignInButton portal="customer" next="/account/billing" label="Sign up with Google" />
-      <AuthDivider label="or email" />
+      <BrandDivider label="or email" />
 
       <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-        <div className="auth-field-grid">
+        <div className="tf-fs-grid-2">
           <div>
-            <label style={authLabelStyle}>First name</label>
-            <input
-              required
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              style={authInputStyle}
-              autoComplete="given-name"
-            />
+            <label style={brandLabel}>First name</label>
+            <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} style={brandInput} autoComplete="given-name" />
           </div>
           <div>
-            <label style={authLabelStyle}>Last name</label>
-            <input
-              required
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              style={authInputStyle}
-              autoComplete="family-name"
-            />
+            <label style={brandLabel}>Last name</label>
+            <input required value={lastName} onChange={(e) => setLastName(e.target.value)} style={brandInput} autoComplete="family-name" />
           </div>
         </div>
-
         <div>
-          <label style={authLabelStyle}>Company (optional)</label>
-          <input
-            value={companyName}
-            onChange={(e) => setCompanyName(e.target.value)}
-            style={authInputStyle}
-            autoComplete="organization"
-          />
+          <label style={brandLabel}>Company (optional)</label>
+          <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} style={brandInput} autoComplete="organization" />
         </div>
-
         <div>
-          <label style={authLabelStyle}>Work email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={authInputStyle}
-            autoComplete="email"
-          />
+          <label style={brandLabel}>Work email</label>
+          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={brandInput} autoComplete="email" />
         </div>
-
         <div>
-          <label style={authLabelStyle}>Password</label>
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={authInputStyle}
-            autoComplete="new-password"
-          />
+          <label style={brandLabel}>Password</label>
+          <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} style={brandInput} autoComplete="new-password" />
         </div>
-
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: AUTH.inkMid }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}>
           <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
           Keep me signed in
         </label>
-
-        <button type="submit" disabled={loading} style={{ ...authPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
+        <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
           {loading ? "Creating account…" : "Create account"}
         </button>
       </form>
-    </AuthScreen>
+    </BrandFullscreen>
   )
 }

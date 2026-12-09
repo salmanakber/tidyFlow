@@ -3,9 +3,9 @@ import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 
 export const accountCard: CSSProperties = {
   background: T.surface,
-  border: `1px solid #D5DEE8`,
+  border: `1px solid ${T.border}`,
   borderRadius: 0,
-  padding: 18,
+  padding: 20,
   boxShadow: "none",
 }
 
@@ -19,12 +19,12 @@ export const accountLabel: CSSProperties = {
 
 export const accountInput: CSSProperties = {
   width: "100%",
-  padding: "12px 14px",
+  padding: "11px 12px",
   borderRadius: 0,
-  border: `1px solid #D5DEE8`,
+  border: `1px solid ${T.border}`,
   background: "#fff",
   color: T.ink,
-  fontSize: 15,
+  fontSize: 14,
   outline: "none",
   boxSizing: "border-box",
 }
@@ -32,41 +32,44 @@ export const accountInput: CSSProperties = {
 export const primaryBtn: CSSProperties = {
   border: "none",
   borderRadius: 0,
-  padding: "11px 14px",
+  padding: "10px 14px",
   background: T.navy,
   color: "#fff",
-  fontWeight: 800,
+  fontWeight: 700,
   fontSize: 13,
   cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
+  boxShadow: "none",
 }
 
 export const secondaryBtn: CSSProperties = {
-  border: `1px solid #D5DEE8`,
+  border: `1px solid ${T.border}`,
   borderRadius: 0,
-  padding: "11px 14px",
+  padding: "10px 14px",
   background: T.surface,
   color: T.ink,
-  fontWeight: 700,
+  fontWeight: 600,
   fontSize: 13,
   cursor: "pointer",
   textDecoration: "none",
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
+  boxShadow: "none",
 }
 
 export const ghostBtn: CSSProperties = {
   border: "none",
   borderRadius: 0,
-  padding: "11px 14px",
+  padding: "10px 14px",
   background: "transparent",
   color: T.inkMid,
-  fontWeight: 700,
+  fontWeight: 600,
   fontSize: 13,
   cursor: "pointer",
+  boxShadow: "none",
 }
 
 export const ACCOUNT_CURRENCIES = [
