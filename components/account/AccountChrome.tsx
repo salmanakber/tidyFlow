@@ -11,6 +11,7 @@ import {
   getCustomerUser,
   storeAdminSession,
 } from "@/lib/customer-account"
+import AppDownloadBanner from "@/components/AppDownloadBanner"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
 import { ghostBtn } from "@/components/account/accountUi"
 
@@ -117,310 +118,342 @@ export default function AccountChrome({
     window.location.href = "/login"
   }
 
+  const initials = `${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()
   const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
-  const headerSub = subtitle || displayName
 
   return (
-    <main className="tf-account">
+    <main className="account-shell">
       <style
         dangerouslySetInnerHTML={{
           __html: `
-        .tf-account {
+        .account-shell {
           min-height: 100vh;
-          min-height: 100dvh;
-          background: ${T.canvas};
+          background:
+            radial-gradient(900px 380px at 12% -10%, rgba(245,158,11,0.18), transparent 55%),
+            radial-gradient(700px 320px at 100% 0%, rgba(15,39,68,0.08), transparent 50%),
+            ${T.canvas};
           font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-          color: ${T.ink};
+          padding: 12px 12px 110px;
+          box-sizing: border-box;
+        }
+        .account-wrap { max-width: 980px; margin: 0 auto; width: 100%; }
+        .account-header {
           display: flex;
           flex-direction: column;
+          gap: 12px;
+          margin-bottom: 14px;
+          padding: 14px 14px 12px;
+          border-radius: 18px;
+          border: 1px solid ${T.border};
+          background: rgba(255,255,255,0.92);
+          box-shadow: 0 14px 32px rgba(15,39,68,0.05);
         }
-        .tf-account-bar {
-          background: linear-gradient(165deg, ${T.navyDeep} 0%, ${T.navy} 55%, ${T.navyMid} 100%);
-          border-bottom: 3px solid ${T.amber};
-          padding: 16px 18px 0;
-        }
-        .tf-account-bar-top {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 16px;
-          flex-wrap: wrap;
-          padding-bottom: 14px;
-        }
-        .tf-account-brand {
-          display: flex;
-          align-items: flex-start;
-          gap: 14px;
-          min-width: 0;
-        }
-        .tf-account-brand img {
-          width: 44px;
-          height: 44px;
-          object-fit: contain;
-          background: rgba(255,255,255,0.08);
-          border: 1px solid rgba(245,158,11,0.35);
-          padding: 4px;
-          flex-shrink: 0;
-        }
-        .tf-account-title {
-          margin: 4px 0 0;
-          font-size: clamp(20px, 4vw, 26px);
-          font-weight: 900;
-          letter-spacing: -0.03em;
-          color: #fff;
-          line-height: 1.15;
-        }
-        .tf-account-sub {
-          margin: 6px 0 0;
-          font-size: 13px;
-          color: rgba(255,255,255,0.72);
-          word-break: break-word;
-        }
-        .tf-account-eyebrow {
-          margin: 0;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 0.14em;
-          text-transform: uppercase;
-          color: ${T.amber};
-        }
-        .tf-account-wordmark {
-          margin: 0;
-          font-size: 15px;
-          font-weight: 900;
-          color: #fff;
-        }
-        .tf-account-wordmark span { color: ${T.amber}; }
-        .tf-account-nav {
-          display: flex;
-          gap: 0;
-          border-top: 1px solid rgba(255,255,255,0.12);
-        }
-        .tf-account-nav a {
-          flex: 1;
-          text-align: center;
-          padding: 12px 10px;
-          font-size: 13px;
-          font-weight: 800;
-          color: rgba(255,255,255,0.65);
-          text-decoration: none;
-          border-bottom: 3px solid transparent;
-        }
-        .tf-account-nav a.is-active {
-          color: #fff;
-          border-bottom-color: ${T.amber};
-        }
-        .tf-account-go {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 1px;
-          background: ${T.border};
-          border-bottom: 1px solid ${T.border};
-        }
-        @media (min-width: 600px) {
-          .tf-account-go {
-            grid-template-columns: 1fr 1fr 1fr;
-          }
-        }
-        .tf-account-go-cell {
-          background: #fff;
+        .account-identity {
           display: flex;
           align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+        .account-avatar {
+          width: 44px;
+          height: 44px;
+          border-radius: 14px;
+          object-fit: cover;
+          border: 2px solid ${T.border};
+          background: linear-gradient(145deg, ${T.amberSoft}, #fff);
+          color: ${T.navy};
+          display: grid;
+          place-items: center;
+          font-weight: 800;
+          font-size: 15px;
+          flex-shrink: 0;
+        }
+        .account-title {
+          font-size: 20px;
+          font-weight: 800;
+          color: ${T.ink};
+          margin: 2px 0 0;
+          line-height: 1.2;
+          letter-spacing: -0.02em;
+        }
+        .account-sub {
+          margin: 4px 0 0;
+          font-size: 12px;
+          color: ${T.inkMid};
+          word-break: break-word;
+        }
+        .account-nav {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .account-go {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .account-go-btn {
+          display: inline-flex;
+          align-items: center;
           justify-content: center;
-          min-height: 52px;
-          padding: 10px 14px;
+          gap: 6px;
+          min-height: 46px;
+          border-radius: 12px;
+          padding: 10px 12px;
           font-size: 13px;
           font-weight: 800;
           text-decoration: none;
           border: none;
           cursor: pointer;
-          color: ${T.ink};
-          box-sizing: border-box;
-          width: 100%;
+          text-align: center;
         }
-        .tf-account-go-cell.is-amber {
-          background: ${T.amberDeep};
-          color: #fff;
+        .account-go-primary {
+          background: ${T.amber};
+          color: ${T.navyDeep};
+          box-shadow: 0 8px 18px rgba(217, 119, 6, 0.22);
         }
-        .tf-account-go-cell.is-navy {
+        .account-go-primary:disabled { opacity: 0.65; cursor: wait; }
+        .account-go-secondary {
           background: ${T.navy};
           color: #fff;
         }
-        .tf-account-go-cell:disabled {
-          opacity: 0.7;
-          cursor: wait;
-        }
-        .tf-account-more {
-          padding: 12px 18px;
-          border-bottom: 1px solid ${T.border};
-          background: #fff;
-        }
-        .tf-account-more-toggle {
+        .account-more-toggle {
           border: none;
           background: transparent;
           color: ${T.inkMid};
           font-size: 12px;
           font-weight: 700;
-          padding: 0;
+          padding: 4px 0;
           cursor: pointer;
           text-align: left;
         }
-        .tf-account-actions {
+        .account-actions {
           display: none;
           flex-wrap: wrap;
           gap: 8px;
-          margin-top: 12px;
         }
-        .tf-account-actions.is-open {
+        .account-actions.is-open {
           display: flex;
         }
-        .tf-account-actions > * {
+        .account-actions > * {
           flex: 1 1 calc(50% - 4px);
           justify-content: center;
+          min-height: 40px;
         }
-        .tf-account-body {
-          flex: 1;
-          padding: 18px;
-          width: 100%;
-          max-width: 980px;
-          margin: 0 auto;
-          box-sizing: border-box;
-        }
-        .tf-account-avatar-link {
-          text-decoration: none;
-          flex-shrink: 0;
-        }
-        .tf-account-avatar {
-          width: 44px;
-          height: 44px;
-          object-fit: cover;
-          border: 2px solid rgba(245,158,11,0.45);
-          background: ${T.amberSoft};
-          color: ${T.navy};
-          display: grid;
-          place-items: center;
-          font-weight: 800;
-          font-size: 14px;
+        .account-body { display: grid; gap: 14px; }
+        .account-desktop-actions { display: none; }
+        @media (min-width: 720px) {
+          .account-shell { padding: 28px 16px 120px; }
+          .account-header {
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+          }
+          .account-title { font-size: 26px; }
+          .account-avatar { width: 56px; height: 56px; font-size: 16px; }
+          .account-go { display: none; }
+          .account-more-toggle { display: none; }
+          .account-actions { display: none !important; }
+          .account-quick-access { display: none; }
+          .account-desktop-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            width: auto;
+          }
+          .account-desktop-actions > * { flex: 0 0 auto; }
+          .account-nav { margin-top: 10px; }
         }
       `,
         }}
       />
-
-      <header className="tf-account-bar">
-        <div className="tf-account-bar-top">
-          <div className="tf-account-brand">
-            <Link href="/account/settings" className="tf-account-avatar-link" aria-label="Open settings">
-              {profileImage ? (
-                <img src={profileImage} alt="" className="tf-account-avatar" style={{ padding: 0 }} />
-              ) : (
-                <span className="tf-account-avatar">
-                  {`${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()}
-                </span>
-              )}
-            </Link>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/assets/logot-transparent.png"
-                  alt=""
-                  width={32}
-                  height={32}
-                  style={{
-                    objectFit: "contain",
-                    background: "rgba(255,255,255,0.08)",
-                    border: "1px solid rgba(245,158,11,0.35)",
-                    padding: 3,
-                  }}
-                />
-                <p className="tf-account-wordmark">
-                  Tidy<span>Flow</span>
+      <div className="account-wrap">
+        <header className="account-header">
+          <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+            <div className="account-identity">
+              <Link href="/account/settings" aria-label="Open settings" style={{ textDecoration: "none" }}>
+                {profileImage ? (
+                  <img src={profileImage} alt="" className="account-avatar" />
+                ) : (
+                  <span className="account-avatar">{initials}</span>
+                )}
+              </Link>
+              <div style={{ minWidth: 0 }}>
+                <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.5, color: T.amberDeep, margin: 0 }}>
+                  TIDYFLOW ACCOUNT
                 </p>
+                <h1 className="account-title">{title}</h1>
+                <p className="account-sub">{subtitle || displayName}</p>
               </div>
-              <p className="tf-account-eyebrow">Account</p>
-              <h1 className="tf-account-title">{title}</h1>
-              <p className="tf-account-sub">{headerSub}</p>
             </div>
+            <nav className="account-nav">
+              <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
+              <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
+            </nav>
+            {workspaceError ? (
+              <p style={{ margin: "10px 0 0", color: "#b91c1c", fontSize: 12, fontWeight: 600 }}>
+                {workspaceError}
+              </p>
+            ) : null}
+          </div>
+
+          {/* Mobile: two clear destinations */}
+          <div className="account-go">
+            {canOpenWorkspace ? (
+              <button
+                type="button"
+                className="account-go-btn account-go-primary"
+                disabled={openingWorkspace}
+                onClick={openWorkspace}
+              >
+                {openingWorkspace ? "Opening…" : "Web dashboard"}
+              </button>
+            ) : (
+              <Link href="/login" className="account-go-btn account-go-primary">
+                Web dashboard
+              </Link>
+            )}
+            <a
+              href={ios || android}
+              target="_blank"
+              rel="noreferrer"
+              className="account-go-btn account-go-secondary"
+              onClick={(e) => {
+                // Prefer letting user pick via sticky banner if both exist
+                if (ios && android) {
+                  e.preventDefault()
+                  const el = document.getElementById("account-get-app")
+                  el?.scrollIntoView({ behavior: "smooth", block: "center" })
+                }
+              }}
+            >
+              Get mobile app
+            </a>
+          </div>
+
+          <button
+            type="button"
+            className="account-more-toggle"
+            onClick={() => setShowMoreActions((v) => !v)}
+          >
+            {showMoreActions ? "Hide more actions ▲" : "More actions · payment, refresh, sign out ▼"}
+          </button>
+
+          <div className={`account-actions${showMoreActions ? " is-open" : ""}`}>
+            {extraActions}
+            <button type="button" onClick={signOut} style={ghostBtn}>
+              Sign out
+            </button>
+          </div>
+
+          {/* Desktop actions stay in the header */}
+          <div className="account-desktop-actions">
+            {canOpenWorkspace && (
+              <button
+                type="button"
+                className="account-go-btn account-go-primary"
+                style={{ minHeight: 42, padding: "10px 14px" }}
+                disabled={openingWorkspace}
+                onClick={openWorkspace}
+              >
+                {openingWorkspace ? "Opening…" : "Open web app"}
+              </button>
+            )}
+            {extraActions}
+            <button type="button" onClick={signOut} style={ghostBtn}>
+              Sign out
+            </button>
+          </div>
+        </header>
+
+        <div
+          id="account-get-app"
+          className="account-quick-access"
+          style={{
+            marginBottom: 14,
+            padding: "14px 14px",
+            borderRadius: 16,
+            border: `1px solid ${T.border}`,
+            background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
+            color: "#fff",
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.1, color: T.amber }}>
+            QUICK ACCESS
+          </p>
+          <p style={{ margin: "6px 0 12px", fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>
+            Jump into the web dashboard or download the mobile app
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <a
+              href={ios}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 42,
+                borderRadius: 10,
+                background: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.22)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 13,
+                textDecoration: "none",
+              }}
+            >
+              App Store
+            </a>
+            <a
+              href={android}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 42,
+                borderRadius: 10,
+                background: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.22)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 13,
+                textDecoration: "none",
+              }}
+            >
+              Google Play
+            </a>
           </div>
         </div>
 
-        <nav className="tf-account-nav" aria-label="Account sections">
-          <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
-          <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
-        </nav>
-      </header>
-
-      <div className="tf-account-go">
-        {canOpenWorkspace ? (
-          <button
-            type="button"
-            className="tf-account-go-cell is-amber"
-            disabled={openingWorkspace}
-            onClick={openWorkspace}
-          >
-            {openingWorkspace ? "Opening…" : "Open web dashboard"}
-          </button>
-        ) : (
-          <Link href="/login" className="tf-account-go-cell is-amber">
-            Open web dashboard
-          </Link>
-        )}
-        <a
-          href={ios || "#"}
-          target="_blank"
-          rel="noreferrer"
-          className="tf-account-go-cell is-navy"
-          aria-disabled={!ios}
-          onClick={(e) => {
-            if (!ios) e.preventDefault()
-          }}
-        >
-          App Store
-        </a>
-        <a
-          href={android || "#"}
-          target="_blank"
-          rel="noreferrer"
-          className="tf-account-go-cell is-navy"
-          aria-disabled={!android}
-          onClick={(e) => {
-            if (!android) e.preventDefault()
-          }}
-        >
-          Google Play
-        </a>
+        <div className="account-body">{children}</div>
       </div>
-
-      {workspaceError ? (
-        <p style={{ margin: 0, padding: "10px 18px", color: "#b91c1c", fontSize: 12, fontWeight: 600, background: "#fff" }}>
-          {workspaceError}
-        </p>
-      ) : null}
-
-      <div className="tf-account-more">
-        <button
-          type="button"
-          className="tf-account-more-toggle"
-          onClick={() => setShowMoreActions((v) => !v)}
-        >
-          {showMoreActions ? "Hide more actions ▲" : "More actions ▼"}
-        </button>
-        <div className={`tf-account-actions${showMoreActions ? " is-open" : ""}`}>
-          {extraActions}
-          <button type="button" onClick={signOut} style={{ ...ghostBtn, width: "100%", border: `1px solid ${T.border}` }}>
-            Sign out
-          </button>
-        </div>
-      </div>
-
-      <div className="tf-account-body">{children}</div>
+      <AppDownloadBanner variant="sticky" />
     </main>
   )
 }
 
 function NavLink({ href, label, current }: { href: string; label: string; current: boolean }) {
   return (
-    <Link href={href} className={current ? "is-active" : undefined}>
+    <Link
+      href={href}
+      style={{
+        textDecoration: "none",
+        fontSize: 13,
+        fontWeight: 700,
+        padding: "7px 12px",
+        borderRadius: 999,
+        border: `1px solid ${current ? T.navy : T.border}`,
+        background: current ? T.navy : T.surface,
+        color: current ? "#fff" : T.inkMid,
+      }}
+    >
       {label}
     </Link>
   )

@@ -3,20 +3,10 @@
 import { Suspense, useState, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import axios from "axios"
+import Link from "next/link"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
+import AppDownloadBanner from "@/components/AppDownloadBanner"
 import { configureAdminApiClient } from "@/lib/admin-api-client"
-import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
-import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
-import {
-  BrandDivider,
-  BrandError,
-  BrandFullscreen,
-  BrandLink,
-  brandGhostBtn,
-  brandInput,
-  brandLabel,
-  brandPrimaryBtn,
-} from "@/components/auth/BrandFullscreen"
 import {
   CUSTOMER_TOKEN_KEY,
   CUSTOMER_USER_KEY,
@@ -367,249 +357,357 @@ function LoginPageInner() {
     }
   }
 
-  const formTitle =
-    mode === "login"
-      ? "Sign in"
-      : mode === "otp"
-        ? "Enter code"
-        : mode === "forgot"
-          ? "Reset password"
-          : "Set new password"
-
-  const ios = getIosAppStoreUrl()
-  const android = getAndroidPlayStoreUrl()
-
   return (
-    <BrandFullscreen
-      eyebrow="Operations workspace"
-      title={
-        <>
-          Run jobs, team
-          <br />
-          &amp; live GPS
-        </>
-      }
-      body="Dispatch cleaners, approve hours, and manage your company — the same ops stack your mobile team already uses."
-      sideExtra={
-        <>
-          <ul className="tf-fs-checks">
-            {["Smart assign", "Live tracking", "Payroll & invoices"].map((item) => (
-              <li key={item}>
-                <i>✓</i>
-                {item}
-              </li>
-            ))}
-          </ul>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 1,
-              marginTop: 22,
-              border: "1px solid rgba(255,255,255,0.2)",
-              background: "rgba(255,255,255,0.2)",
-            }}
-          >
-            <a href={ios} target="_blank" rel="noreferrer" style={{ ...brandGhostBtn, background: "rgba(255,255,255,0.08)", color: "#fff", border: "none" }}>
-              App Store
-            </a>
-            <a href={android} target="_blank" rel="noreferrer" style={{ ...brandGhostBtn, background: "rgba(255,255,255,0.08)", color: "#fff", border: "none" }}>
-              Google Play
-            </a>
-          </div>
-        </>
-      }
-      formTitle={formTitle}
-      formSubtitle={
-        mode === "login"
-          ? "Use your work email for the web dashboard and billing."
-          : mode === "otp"
-            ? `We emailed a code to ${email || "your inbox"}.`
-            : mode === "forgot"
-              ? "We'll send a one-time code to reset your password."
-              : "Enter the code from your email and choose a new password."
-      }
-      topRight={
-        <>
-          <BrandLink href="/subscribe/startup">Start free trial</BrandLink>
-          <span>
-            New here? <BrandLink href="/subscribe">Compare plans</BrandLink>
-          </span>
-        </>
-      }
-    >
-      <BrandError>{error}</BrandError>
-      {info ? (
-        <div
-          style={{
-            padding: "12px 14px",
-            border: `1px solid ${T.border}`,
-            background: "#ECFDF5",
-            color: "#065F46",
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        >
-          {info}
-        </div>
-      ) : null}
+    <div className="relative min-h-screen overflow-hidden bg-[#F7F4EF]">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-24 top-0 h-80 w-80 rounded-full bg-amber-300/30 blur-3xl" />
+        <div className="absolute -right-16 bottom-0 h-96 w-96 rounded-full bg-navy-900/10 blur-3xl" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.55),transparent_40%)]" />
+      </div>
 
-      {mode === "login" && (
-        <>
-          <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-            <label>
-              <span style={brandLabel}>Email</span>
-              <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} placeholder="you@company.com" />
-            </label>
-            <label>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={brandLabel}>Password</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("")
-                    setInfo("")
-                    setMode("forgot")
-                  }}
-                  style={{
-                    border: "none",
-                    background: "transparent",
-                    color: T.amberDeep,
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: "pointer",
-                    padding: 0,
-                    marginBottom: 6,
-                  }}
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required style={brandInput} />
-            </label>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}>
-              <input id="remember" type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
-              Remember me
-            </label>
-            <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
-              {loading ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <BrandDivider />
-          <GoogleSignInButton portal="admin" next="/login" label="Continue with Google" />
-          <p style={{ margin: 0, fontSize: 13, color: T.inkMid, textAlign: "center" }}>
-            New here? <BrandLink href="/subscribe/startup">Start free trial</BrandLink>
-            {" · "}
-            <BrandLink href="/account/login">Create account only</BrandLink>
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col justify-center px-4 py-10 lg:grid lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-8">
+        <div className="mb-8 lg:mb-0">
+          <div className="mb-6 max-w-md">
+            <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-700">
+              Get the mobile app
+            </p>
+            <AppDownloadBanner variant="loginHero" />
+          </div>
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">
+            Operations workspace
           </p>
-        </>
-      )}
-
-      {mode === "otp" && (
-        <form onSubmit={handleOtpSubmit} style={{ display: "grid", gap: 12 }}>
-          <div style={{ padding: "12px 14px", border: `1px solid ${T.border}`, background: T.amberSoft, color: T.navyDeep, fontSize: 13, fontWeight: 600 }}>
-            Code sent to <strong>{email}</strong>. Expires in about 10 minutes.
+          <h1 className="mt-3 max-w-md text-3xl font-black tracking-tight text-navy-950 sm:text-4xl xl:text-5xl">
+            Run jobs, team &amp; live GPS in one place.
+          </h1>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-slate-600">
+            Sign in to dispatch cleaners, approve hours, and manage your company — the same ops
+            stack your mobile team already uses.
+          </p>
+          <div className="mt-8 hidden flex-wrap gap-3 text-xs font-semibold text-slate-500 sm:flex">
+            <span className="rounded-full border border-amber-200 bg-white/80 px-3 py-1.5">
+              Smart assign
+            </span>
+            <span className="rounded-full border border-amber-200 bg-white/80 px-3 py-1.5">
+              Live tracking
+            </span>
+            <span className="rounded-full border border-amber-200 bg-white/80 px-3 py-1.5">
+              Payroll &amp; invoices
+            </span>
           </div>
-          <label>
-            <span style={brandLabel}>One-time code</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\s/g, ""))}
-              required
-              minLength={4}
-              maxLength={8}
-              style={{
-                ...brandInput,
-                textAlign: "center",
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                fontSize: 24,
-                fontWeight: 800,
-                letterSpacing: "0.28em",
-              }}
-            />
-          </label>
-          <button type="submit" disabled={loading || otp.trim().length < 4} style={{ ...brandPrimaryBtn, opacity: loading || otp.trim().length < 4 ? 0.7 : 1 }}>
-            {loading ? "Verifying…" : "Verify & continue"}
-          </button>
-          <button type="button" disabled={resendingOtp} onClick={() => void resendLoginOtp()} style={{ ...brandGhostBtn, width: "100%" }}>
-            {resendingOtp ? "Sending…" : "Resend code"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login")
-              setOtp("")
-              setError("")
-              setInfo("")
-            }}
-            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
-          >
-            Back to sign in
-          </button>
-        </form>
-      )}
+        </div>
 
-      {mode === "forgot" && (
-        <form onSubmit={handleForgot} style={{ display: "grid", gap: 12 }}>
-          <label>
-            <span style={brandLabel}>Email</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} />
-          </label>
-          <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
-            {loading ? "Sending…" : "Send reset code"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login")
-              setError("")
-              setInfo("")
-            }}
-            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
-          >
-            Back to sign in
-          </button>
-        </form>
-      )}
+        <div className="mx-auto w-full max-w-md">
+          <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/90 shadow-[0_30px_80px_rgba(15,39,68,0.12)] backdrop-blur">
+            <div className="border-b border-slate-100 bg-navy-950 px-6 py-5 text-white">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-white/10 ring-1 ring-amber-400/40">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/logot-transparent.png"
+                    alt="TidyFlow"
+                    className="h-10 w-10 object-contain"
+                    onError={(e) => {
+                      ;(e.target as HTMLImageElement).src = "/assets/new-icon.png"
+                    }}
+                  />
+                </div>
+                <div>
+                  <p className="text-lg font-black tracking-tight">
+                    Tidy<span className="text-amber-400">Flow</span>
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    {mode === "login"
+                      ? "Company workspace sign-in"
+                      : mode === "otp"
+                        ? "Enter the code from your email"
+                        : mode === "forgot"
+                          ? "Reset your password"
+                          : "Enter the code from your email"}
+                  </p>
+                </div>
+              </div>
+            </div>
 
-      {mode === "reset" && (
-        <form onSubmit={handleReset} style={{ display: "grid", gap: 12 }}>
-          <label>
-            <span style={brandLabel}>Email</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={brandInput} />
-          </label>
-          <label>
-            <span style={brandLabel}>Reset code</span>
-            <input type="text" inputMode="numeric" value={otp} onChange={(e) => setOtp(e.target.value)} required style={brandInput} />
-          </label>
-          <label>
-            <span style={brandLabel}>New password</span>
-            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} style={brandInput} />
-          </label>
-          <button type="submit" disabled={loading} style={{ ...brandPrimaryBtn, opacity: loading ? 0.7 : 1 }}>
-            {loading ? "Updating…" : "Update password"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login")
-              setError("")
-              setInfo("")
-            }}
-            style={{ border: "none", background: "transparent", color: T.inkMid, fontWeight: 700, cursor: "pointer" }}
-          >
-            Back to sign in
-          </button>
-        </form>
-      )}
-    </BrandFullscreen>
+            <div className="p-6 sm:p-8">
+              {error && (
+                <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  {error}
+                </div>
+              )}
+              {info && (
+                <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                  {info}
+                </div>
+              )}
+
+              {mode === "login" && (
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Email
+                    </span>
+                    <input
+                      id="email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="you@company.com"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Password
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError("")
+                          setInfo("")
+                          setMode("forgot")
+                        }}
+                        className="text-[11px] font-bold text-amber-700 hover:text-amber-800"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <input
+                      id="password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="Enter your password"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2 text-sm text-slate-600">
+                    <input
+                      id="remember"
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                    />
+                    Remember me
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-bold text-white shadow-amber-glow transition hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {loading ? "Signing in…" : "Sign in to workspace"}
+                  </button>
+                </form>
+              )}
+
+              {mode === "otp" && (
+                <form onSubmit={handleOtpSubmit} className="space-y-4">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    Code sent to <span className="font-bold">{email}</span>. It expires in about 10
+                    minutes.
+                  </div>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      One-time code
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\s/g, ""))}
+                      required
+                      minLength={4}
+                      maxLength={8}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="••••••"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={loading || otp.trim().length < 4}
+                    className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-bold text-white shadow-amber-glow transition hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {loading ? "Verifying…" : "Verify & continue"}
+                  </button>
+                  <div className="flex flex-col gap-2 text-center text-sm">
+                    <button
+                      type="button"
+                      disabled={resendingOtp}
+                      onClick={() => void resendLoginOtp()}
+                      className="font-semibold text-amber-700 hover:text-amber-800 disabled:opacity-50"
+                    >
+                      {resendingOtp ? "Sending…" : "Resend code"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("login")
+                        setOtp("")
+                        setError("")
+                        setInfo("")
+                      }}
+                      className="font-semibold text-slate-600 hover:text-navy-900"
+                    >
+                      Back to sign in
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {mode === "forgot" && (
+                <form onSubmit={handleForgot} className="space-y-4">
+                  <p className="text-sm text-slate-600">
+                    Enter your work email and we&apos;ll send a one-time code to reset your password.
+                  </p>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Email
+                    </span>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="you@company.com"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-bold text-white shadow-amber-glow transition hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {loading ? "Sending…" : "Send reset code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login")
+                      setError("")
+                      setInfo("")
+                    }}
+                    className="w-full text-center text-sm font-semibold text-slate-600 hover:text-navy-900"
+                  >
+                    Back to sign in
+                  </button>
+                </form>
+              )}
+
+              {mode === "reset" && (
+                <form onSubmit={handleReset} className="space-y-4">
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Email
+                    </span>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Reset code
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="6-digit code"
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      New password
+                    </span>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-navy-900 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                      placeholder="At least 8 characters"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-bold text-white shadow-amber-glow transition hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {loading ? "Updating…" : "Update password"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login")
+                      setError("")
+                      setInfo("")
+                    }}
+                    className="w-full text-center text-sm font-semibold text-slate-600 hover:text-navy-900"
+                  >
+                    Back to sign in
+                  </button>
+                </form>
+              )}
+
+              {mode === "login" && (
+                <>
+                  <div className="mt-5">
+                    <div className="mb-4 flex items-center gap-3 text-xs text-slate-400">
+                      <span className="h-px flex-1 bg-slate-200" />
+                      or
+                      <span className="h-px flex-1 bg-slate-200" />
+                    </div>
+                    <GoogleSignInButton portal="admin" next="/login" label="Continue with Google" />
+                  </div>
+
+                  <div className="mt-6 space-y-2 text-center text-sm text-slate-600">
+                    <p>
+                      New here?{" "}
+                      <Link
+                        href="/subscribe/startup"
+                        className="font-bold text-amber-700 hover:text-amber-800"
+                      >
+                        Start free trial
+                      </Link>
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Or{" "}
+                      <Link href="/subscribe" className="font-semibold text-slate-600 underline-offset-2 hover:underline">
+                        compare plans
+                      </Link>
+                      {" · "}
+                      <Link
+                        href="/account/login"
+                        className="font-semibold text-slate-600 underline-offset-2 hover:underline"
+                      >
+                        create account only
+                      </Link>
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
-
 
 export default function LoginPage() {
   return (

@@ -514,9 +514,8 @@ export default function CustomerBillingPage() {
             style={{
               marginBottom: 16,
               padding: "12px 14px",
-              borderRadius: 0,
+              borderRadius: 12,
               background: "#FEF3C7",
-              boxShadow: "none",
               border: `1px solid ${T.border}`,
               color: T.ink,
               fontSize: 13,
@@ -560,7 +559,7 @@ export default function CustomerBillingPage() {
                       style={{
                         marginTop: 16,
                         padding: "12px 14px",
-                        borderRadius: 0,
+                        borderRadius: 12,
                         background: "rgba(245,158,11,0.2)",
                         border: "1px solid rgba(245,158,11,0.45)",
                       }}
@@ -587,7 +586,7 @@ export default function CustomerBillingPage() {
                       style={{
                         marginTop: 12,
                         padding: "10px 12px",
-                        borderRadius: 0,
+                        borderRadius: 10,
                         background: "rgba(255,255,255,0.1)",
                         fontSize: 13,
                       }}
@@ -602,7 +601,7 @@ export default function CustomerBillingPage() {
                       style={{
                         marginTop: 12,
                         padding: "10px 12px",
-                        borderRadius: 0,
+                        borderRadius: 10,
                         background: "rgba(255,255,255,0.1)",
                         fontSize: 13,
                       }}
@@ -764,9 +763,7 @@ export default function CustomerBillingPage() {
                         style={{
                           ...card,
                           borderColor: isCurrent ? T.amber : isPending ? "#93C5FD" : T.border,
-                          boxShadow: "none",
-                          outline: isCurrent ? `2px solid ${T.amber}` : undefined,
-                          outlineOffset: isCurrent ? -2 : undefined,
+                          boxShadow: isCurrent ? "0 10px 28px rgba(245,158,11,0.15)" : card.boxShadow,
                         }}
                       >
                         {(isCurrent || isPending) && (
@@ -775,7 +772,7 @@ export default function CustomerBillingPage() {
                               display: "inline-block",
                               marginBottom: 10,
                               padding: "3px 8px",
-                              borderRadius: 0,
+                              borderRadius: 999,
                               fontSize: 11,
                               fontWeight: 700,
                               background: isCurrent ? T.amberSoft : "#DBEAFE",
@@ -924,7 +921,7 @@ export default function CustomerBillingPage() {
                                   ...statusStyle(r.status),
                                   display: "inline-block",
                                   padding: "2px 8px",
-                                  borderRadius: 0,
+                                  borderRadius: 999,
                                   fontSize: 12,
                                   fontWeight: 600,
                                   textTransform: "capitalize",
@@ -990,7 +987,7 @@ function UsageBar({
         style={{
           marginTop: 10,
           height: 8,
-          borderRadius: 0,
+          borderRadius: 999,
           background: "#F1EEE8",
           overflow: "hidden",
         }}
@@ -1082,44 +1079,41 @@ function UsageDashboard({
 }
 
 const card: CSSProperties = {
-  background: T.surface,
+  background: "rgba(255,255,255,0.96)",
   border: `1px solid ${T.border}`,
-  borderRadius: 0,
+  borderRadius: 18,
   padding: 20,
-  boxShadow: "none",
+  boxShadow: "0 12px 32px rgba(11,30,54,0.05)",
 }
 
 const tabBar: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-  gap: 1,
+  gap: 4,
   marginBottom: 14,
-  padding: 0,
-  borderRadius: 0,
-  background: T.border,
+  padding: 4,
+  borderRadius: 14,
+  background: "rgba(255,255,255,0.72)",
   border: `1px solid ${T.border}`,
-  boxShadow: "none",
 }
 
 const tabBtn: CSSProperties = {
-  border: "none",
-  background: T.surface,
-  borderRadius: 0,
+  border: "1px solid transparent",
+  background: "transparent",
+  borderRadius: 10,
   padding: "10px 6px",
   fontSize: 12,
   fontWeight: 700,
   color: T.inkMid,
   cursor: "pointer",
   textAlign: "center",
-  boxShadow: "none",
 }
 
 const tabBtnActive: CSSProperties = {
   background: T.navy,
   borderColor: T.navy,
   color: "#fff",
-  boxShadow: "none",
-  borderBottom: `3px solid ${T.amber}`,
+  boxShadow: "0 6px 16px rgba(15,39,68,0.18)",
 }
 
 const statLabel: CSSProperties = {
@@ -1149,7 +1143,7 @@ const td: CSSProperties = { padding: "14px 20px", color: T.ink, verticalAlign: "
 
 const primaryBtn: CSSProperties = {
   border: "none",
-  borderRadius: 0,
+  borderRadius: 10,
   padding: "10px 14px",
   background: T.navy,
   color: "#fff",
@@ -1158,12 +1152,11 @@ const primaryBtn: CSSProperties = {
   cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",
-  boxShadow: "none",
 }
 
 const secondaryBtn: CSSProperties = {
   border: `1px solid ${T.border}`,
-  borderRadius: 0,
+  borderRadius: 10,
   padding: "10px 14px",
   background: T.surface,
   color: T.ink,
@@ -1173,12 +1166,11 @@ const secondaryBtn: CSSProperties = {
   textDecoration: "none",
   display: "inline-flex",
   alignItems: "center",
-  boxShadow: "none",
 }
 
 const ghostBtn: CSSProperties = {
   border: "none",
-  borderRadius: 0,
+  borderRadius: 10,
   padding: "10px 14px",
   background: "transparent",
   color: T.inkMid,
@@ -1187,7 +1179,6 @@ const ghostBtn: CSSProperties = {
   cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",
-  boxShadow: "none",
 }
 
 const linkBtn: CSSProperties = {

@@ -1137,8 +1137,8 @@ export default function PublicBookPage() {
                           <h3
                             className="bk-display mt-1 text-xl sm:text-2xl"
                             style={{ color: theme.text }}
-                          >
-                            Available times
+                      >
+                        Available times
                           </h3>
                         </div>
                         <p className="text-xs font-semibold opacity-50">
@@ -1176,16 +1176,16 @@ export default function PublicBookPage() {
                       )}
                       {selectedSlot ? (
                         <div className="bk-sticky-next">
-                          <button
-                            type="button"
+                        <button
+                          type="button"
                             className="bk-cta w-full py-3.5 text-sm shadow-lg sm:px-10"
                             onClick={() => {
                               setAssistHint("")
                               setPhase("details")
                             }}
-                          >
-                            Continue with {selectionLabel}
-                          </button>
+                        >
+                          Continue with {selectionLabel}
+                        </button>
                         </div>
                       ) : (
                         <p className="text-xs font-medium opacity-45">
@@ -1618,7 +1618,7 @@ export default function PublicBookPage() {
               <p className="mt-1 text-xs leading-relaxed" style={{ color: theme.text, opacity: 0.72 }}>
                 {fieldWarn.message}
               </p>
-            </div>
+    </div>
             <button
               type="button"
               className="rounded-lg px-2 py-1 text-xs font-bold opacity-50 hover:opacity-100"
