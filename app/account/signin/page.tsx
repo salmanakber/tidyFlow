@@ -98,13 +98,13 @@ export default function CustomerAccountSignInPage() {
               marginBottom: 8,
             }}
           >
-            TIDYFLOW BILLING
+            TIDYFLOW
           </p>
           <h1 style={{ fontSize: 26, fontWeight: 800, color: T.ink, margin: 0 }}>
-            Customer sign in
+            Sign in
           </h1>
           <p style={{ marginTop: 8, fontSize: 14, color: T.inkMid, lineHeight: 1.45 }}>
-            Manage your plan, usage, invoices, and payment.
+            Access billing, plans, invoices, and payment for your account.
           </p>
         </div>
 
@@ -198,16 +198,16 @@ export default function CustomerAccountSignInPage() {
         </div>
 
         <p style={{ marginTop: 18, textAlign: "center", fontSize: 13, color: T.inkMid }}>
-          New customer?{" "}
-          <Link href="/account/login" style={linkStyle}>
-            Create account
+          New here?{" "}
+          <Link href="/subscribe/startup" style={linkStyle}>
+            Start free trial
           </Link>
         </p>
 
         <p style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: T.inkMid }}>
-          Company workspace?{" "}
+          Prefer one sign-in for everything?{" "}
           <Link href="/login" style={linkStyle}>
-            Ops sign in
+            Go to Sign in
           </Link>
         </p>
 

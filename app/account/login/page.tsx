@@ -11,8 +11,8 @@ import AppDownloadBanner from "@/components/AppDownloadBanner"
 const REF_KEY = "tidyflow_referral_code"
 
 /**
- * Customer registration only.
- * Existing customers sign in at /account/signin (billing) or /login (workspace).
+ * Fallback signup when someone lands here without choosing a plan.
+ * Preferred path: /subscribe → /subscribe/startup (or another plan).
  */
 export default function CustomerAccountRegisterPage() {
   const [email, setEmail] = useState("")
@@ -28,9 +28,8 @@ export default function CustomerAccountRegisterPage() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search)
-      // Legacy login links → billing sign-in
       if (params.get("mode") === "login" || params.get("signin") === "1") {
-        window.location.replace(`/account/signin${window.location.search}`)
+        window.location.replace(`/login${window.location.search}`)
         return
       }
 
@@ -100,7 +99,7 @@ export default function CustomerAccountRegisterPage() {
         return
       }
       setError("Account created, but sign-in failed. Please sign in.")
-      window.location.href = "/account/signin"
+      window.location.href = "/login"
     } catch (err: any) {
       setError(err.response?.data?.message || "Something went wrong")
     } finally {
@@ -193,9 +192,27 @@ export default function CustomerAccountRegisterPage() {
               maxWidth: 420,
             }}
           >
-            Set up billing, invite your team, and run jobs from the same account you use in the
-            mobile app. Nothing is charged until you pick a plan at checkout.
+            Prefer to pick a plan first? Start with Startup and begin your free trial in one step.
           </p>
+          <Link
+            href="/subscribe/startup"
+            style={{
+              display: "inline-flex",
+              marginTop: 22,
+              alignItems: "center",
+              gap: 8,
+              padding: "12px 16px",
+              borderRadius: 12,
+              background: T.amber,
+              color: T.navyDeep,
+              fontWeight: 800,
+              fontSize: 14,
+              textDecoration: "none",
+              boxShadow: "0 10px 24px rgba(217,119,6,0.25)",
+            }}
+          >
+            Start Startup free trial →
+          </Link>
           <ul
             style={{
               listStyle: "none",
@@ -206,8 +223,8 @@ export default function CustomerAccountRegisterPage() {
             }}
           >
             {[
-              "Owner account ready for billing & plan changes",
-              "Same login for web and the iPhone / Android app",
+              "Same login for web and the mobile app",
+              "Choose a plan anytime from billing",
               "Google sign-up supported",
             ].map((item) => (
               <li
@@ -248,6 +265,33 @@ export default function CustomerAccountRegisterPage() {
         </section>
 
         <section style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}>
+          <Link
+            href="/subscribe/startup"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              marginBottom: 14,
+              padding: "14px 16px",
+              borderRadius: 16,
+              border: `1px solid ${T.border}`,
+              background: T.amberSoft,
+              textDecoration: "none",
+              color: T.navyDeep,
+            }}
+          >
+            <div>
+              <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1, color: T.amberDeep }}>
+                RECOMMENDED
+              </p>
+              <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 800 }}>
+                Start free trial with Startup
+              </p>
+            </div>
+            <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
+          </Link>
+
           <div
             style={{
               background: T.surface,
@@ -274,13 +318,13 @@ export default function CustomerAccountRegisterPage() {
                   color: T.amber,
                 }}
               >
-                New customer
+                Create account
               </p>
               <h2 style={{ margin: "8px 0 0", fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em" }}>
-                Create your account
+                Sign up without a plan
               </h2>
               <p style={{ margin: "8px 0 0", fontSize: 13, color: "rgba(255,255,255,0.72)", lineHeight: 1.45 }}>
-                Then choose a plan and manage invoices from your billing dashboard.
+                Then pick Startup, Standard, or Premium from billing when you&apos;re ready.
               </p>
             </div>
 
@@ -452,18 +496,14 @@ export default function CustomerAccountRegisterPage() {
                 }}
               >
                 Already have an account?{" "}
-                <Link href="/account/signin" style={linkStyle}>
-                  Sign in to billing
-                </Link>
-                {" · "}
                 <Link href="/login" style={linkStyle}>
-                  Workspace login
+                  Sign in
                 </Link>
               </p>
 
               <p style={{ marginTop: 12, textAlign: "center", fontSize: 13 }}>
                 <Link href="/subscribe" style={{ ...linkStyle, color: T.amberDeep }}>
-                  View plans
+                  Compare all plans
                 </Link>
               </p>
             </div>

@@ -534,8 +534,14 @@ export default function PublicSubscribePlanPage() {
             <h2 style={{ margin: '0 0 6px', fontSize: 22, color: T.navy, fontWeight: 800, letterSpacing: -0.3 }}>
               Create your account
             </h2>
-            <p style={{ margin: '0 0 24px', color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 8px', color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
               You’ll use this email and password to sign in on the TidyFlow app. Start your free trial without a card.
+            </p>
+            <p style={{ margin: '0 0 20px', color: T.inkMid, fontSize: 13 }}>
+              Already have an account?{' '}
+              <Link href="/login" style={{ color: T.navy, fontWeight: 800, textDecoration: 'none' }}>
+                Sign in
+              </Link>
             </p>
 
             <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
@@ -845,7 +851,7 @@ const pageShell: CSSProperties = {
   minHeight: '100vh',
   background: `radial-gradient(1000px 400px at 50% 0%, ${T.amberSoft} 0%, transparent 100%), #FCFAF7`,
   fontFamily: 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
-  padding: '48px 16px 96px',
+  padding: '28px 14px 88px',
   boxSizing: 'border-box',
 };
 

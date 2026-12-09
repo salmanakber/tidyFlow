@@ -675,17 +675,27 @@ function LoginPageInner() {
                     <GoogleSignInButton portal="admin" next="/login" label="Continue with Google" />
                   </div>
 
-                  <div className="mt-6 space-y-3 text-center text-sm text-slate-600">
+                  <div className="mt-6 space-y-2 text-center text-sm text-slate-600">
                     <p>
                       New here?{" "}
-                      <Link href="/account/login" className="font-bold text-amber-700 hover:text-amber-800">
-                        Create an account
+                      <Link
+                        href="/subscribe/startup"
+                        className="font-bold text-amber-700 hover:text-amber-800"
+                      >
+                        Start free trial
                       </Link>
                     </p>
-                    <p>
-                      Managing subscription only?{" "}
-                      <Link href="/account/signin" className="font-bold text-amber-700 hover:text-amber-800">
-                        Billing sign in
+                    <p className="text-xs text-slate-500">
+                      Or{" "}
+                      <Link href="/subscribe" className="font-semibold text-slate-600 underline-offset-2 hover:underline">
+                        compare plans
+                      </Link>
+                      {" · "}
+                      <Link
+                        href="/account/login"
+                        className="font-semibold text-slate-600 underline-offset-2 hover:underline"
+                      >
+                        create account only
                       </Link>
                     </p>
                   </div>

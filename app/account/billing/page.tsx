@@ -1087,11 +1087,11 @@ const card: CSSProperties = {
 }
 
 const tabBar: CSSProperties = {
-  display: "flex",
-  gap: 6,
-  marginBottom: 18,
-  flexWrap: "wrap",
-  padding: 6,
+  display: "grid",
+  gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+  gap: 4,
+  marginBottom: 14,
+  padding: 4,
   borderRadius: 14,
   background: "rgba(255,255,255,0.72)",
   border: `1px solid ${T.border}`,
@@ -1101,11 +1101,12 @@ const tabBtn: CSSProperties = {
   border: "1px solid transparent",
   background: "transparent",
   borderRadius: 10,
-  padding: "9px 14px",
-  fontSize: 13,
-  fontWeight: 600,
+  padding: "10px 6px",
+  fontSize: 12,
+  fontWeight: 700,
   color: T.inkMid,
   cursor: "pointer",
+  textAlign: "center",
 }
 
 const tabBtnActive: CSSProperties = {

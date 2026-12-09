@@ -12,6 +12,7 @@ import {
   storeAdminSession,
 } from "@/lib/customer-account"
 import AppDownloadBanner from "@/components/AppDownloadBanner"
+import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
 import { ghostBtn } from "@/components/account/accountUi"
 
 type AccountPage = "billing" | "settings"
@@ -46,6 +47,7 @@ export default function AccountChrome({
   const [role, setRole] = useState(String(stored?.role || "").toUpperCase())
   const [openingWorkspace, setOpeningWorkspace] = useState(false)
   const [workspaceError, setWorkspaceError] = useState("")
+  const [showMoreActions, setShowMoreActions] = useState(false)
 
   useEffect(() => {
     const token = getAccountAccessToken()
@@ -65,6 +67,8 @@ export default function AccountChrome({
   }, [])
 
   const canOpenWorkspace = !role || WORKSPACE_ROLES.has(role)
+  const ios = getIosAppStoreUrl()
+  const android = getAndroidPlayStoreUrl()
 
   const openWorkspace = async () => {
     const token = getAccountAccessToken()
@@ -129,35 +133,31 @@ export default function AccountChrome({
             radial-gradient(700px 320px at 100% 0%, rgba(15,39,68,0.08), transparent 50%),
             ${T.canvas};
           font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-          padding: 18px 12px 120px;
+          padding: 12px 12px 110px;
           box-sizing: border-box;
         }
         .account-wrap { max-width: 980px; margin: 0 auto; width: 100%; }
         .account-header {
           display: flex;
-          flex-wrap: wrap;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 14px;
-          margin-bottom: 20px;
-          padding: 16px 18px;
-          border-radius: 20px;
+          flex-direction: column;
+          gap: 12px;
+          margin-bottom: 14px;
+          padding: 14px 14px 12px;
+          border-radius: 18px;
           border: 1px solid ${T.border};
-          background: rgba(255,255,255,0.88);
-          box-shadow: 0 18px 40px rgba(15,39,68,0.06);
-          backdrop-filter: blur(8px);
+          background: rgba(255,255,255,0.92);
+          box-shadow: 0 14px 32px rgba(15,39,68,0.05);
         }
         .account-identity {
           display: flex;
           align-items: center;
           gap: 12px;
           min-width: 0;
-          flex: 1 1 220px;
         }
         .account-avatar {
-          width: 48px;
-          height: 48px;
-          border-radius: 16px;
+          width: 44px;
+          height: 44px;
+          border-radius: 14px;
           object-fit: cover;
           border: 2px solid ${T.border};
           background: linear-gradient(145deg, ${T.amberSoft}, #fff);
@@ -165,45 +165,108 @@ export default function AccountChrome({
           display: grid;
           place-items: center;
           font-weight: 800;
-          font-size: 16px;
+          font-size: 15px;
           flex-shrink: 0;
         }
-        .account-title { font-size: 22px; font-weight: 800; color: ${T.ink}; margin: 4px 0 0; line-height: 1.2; letter-spacing: -0.02em; }
-        .account-sub { margin: 6px 0 0; font-size: 13px; color: ${T.inkMid}; word-break: break-word; }
-        .account-nav { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-        .account-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          width: 100%;
+        .account-title {
+          font-size: 20px;
+          font-weight: 800;
+          color: ${T.ink};
+          margin: 2px 0 0;
+          line-height: 1.2;
+          letter-spacing: -0.02em;
         }
-        .account-actions > * { flex: 1 1 auto; justify-content: center; min-height: 42px; }
-        .workspace-btn {
+        .account-sub {
+          margin: 4px 0 0;
+          font-size: 12px;
+          color: ${T.inkMid};
+          word-break: break-word;
+        }
+        .account-nav {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .account-go {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .account-go-btn {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
-          border: none;
+          gap: 6px;
+          min-height: 46px;
           border-radius: 12px;
-          padding: 10px 14px;
+          padding: 10px 12px;
           font-size: 13px;
           font-weight: 800;
-          background: ${T.amber};
-          color: ${T.navy};
+          text-decoration: none;
+          border: none;
           cursor: pointer;
-          box-shadow: 0 8px 20px rgba(217, 119, 6, 0.22);
+          text-align: center;
         }
-        .workspace-btn:disabled { opacity: 0.65; cursor: wait; }
-        .account-body {
-          display: grid;
-          gap: 16px;
+        .account-go-primary {
+          background: ${T.amber};
+          color: ${T.navyDeep};
+          box-shadow: 0 8px 18px rgba(217, 119, 6, 0.22);
         }
-        @media (min-width: 640px) {
-          .account-shell { padding: 32px 16px 120px; }
-          .account-title { font-size: 28px; }
-          .account-avatar { width: 56px; height: 56px; }
-          .account-actions { width: auto; }
-          .account-actions > * { flex: 0 0 auto; }
+        .account-go-primary:disabled { opacity: 0.65; cursor: wait; }
+        .account-go-secondary {
+          background: ${T.navy};
+          color: #fff;
+        }
+        .account-more-toggle {
+          border: none;
+          background: transparent;
+          color: ${T.inkMid};
+          font-size: 12px;
+          font-weight: 700;
+          padding: 4px 0;
+          cursor: pointer;
+          text-align: left;
+        }
+        .account-actions {
+          display: none;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .account-actions.is-open {
+          display: flex;
+        }
+        .account-actions > * {
+          flex: 1 1 calc(50% - 4px);
+          justify-content: center;
+          min-height: 40px;
+        }
+        .account-body { display: grid; gap: 14px; }
+        .account-desktop-actions { display: none; }
+        @media (min-width: 720px) {
+          .account-shell { padding: 28px 16px 120px; }
+          .account-header {
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            border-radius: 20px;
+            margin-bottom: 20px;
+          }
+          .account-title { font-size: 26px; }
+          .account-avatar { width: 56px; height: 56px; font-size: 16px; }
+          .account-go { display: none; }
+          .account-more-toggle { display: none; }
+          .account-actions { display: none !important; }
+          .account-quick-access { display: none; }
+          .account-desktop-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            width: auto;
+          }
+          .account-desktop-actions > * { flex: 0 0 auto; }
+          .account-nav { margin-top: 10px; }
         }
       `,
         }}
@@ -237,11 +300,63 @@ export default function AccountChrome({
               </p>
             ) : null}
           </div>
-          <div className="account-actions">
+
+          {/* Mobile: two clear destinations */}
+          <div className="account-go">
+            {canOpenWorkspace ? (
+              <button
+                type="button"
+                className="account-go-btn account-go-primary"
+                disabled={openingWorkspace}
+                onClick={openWorkspace}
+              >
+                {openingWorkspace ? "Opening…" : "Web dashboard"}
+              </button>
+            ) : (
+              <Link href="/login" className="account-go-btn account-go-primary">
+                Web dashboard
+              </Link>
+            )}
+            <a
+              href={ios || android}
+              target="_blank"
+              rel="noreferrer"
+              className="account-go-btn account-go-secondary"
+              onClick={(e) => {
+                // Prefer letting user pick via sticky banner if both exist
+                if (ios && android) {
+                  e.preventDefault()
+                  const el = document.getElementById("account-get-app")
+                  el?.scrollIntoView({ behavior: "smooth", block: "center" })
+                }
+              }}
+            >
+              Get mobile app
+            </a>
+          </div>
+
+          <button
+            type="button"
+            className="account-more-toggle"
+            onClick={() => setShowMoreActions((v) => !v)}
+          >
+            {showMoreActions ? "Hide more actions ▲" : "More actions · payment, refresh, sign out ▼"}
+          </button>
+
+          <div className={`account-actions${showMoreActions ? " is-open" : ""}`}>
+            {extraActions}
+            <button type="button" onClick={signOut} style={ghostBtn}>
+              Sign out
+            </button>
+          </div>
+
+          {/* Desktop actions stay in the header */}
+          <div className="account-desktop-actions">
             {canOpenWorkspace && (
               <button
                 type="button"
-                className="workspace-btn"
+                className="account-go-btn account-go-primary"
+                style={{ minHeight: 42, padding: "10px 14px" }}
                 disabled={openingWorkspace}
                 onClick={openWorkspace}
               >
@@ -254,6 +369,69 @@ export default function AccountChrome({
             </button>
           </div>
         </header>
+
+        <div
+          id="account-get-app"
+          className="account-quick-access"
+          style={{
+            marginBottom: 14,
+            padding: "14px 14px",
+            borderRadius: 16,
+            border: `1px solid ${T.border}`,
+            background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
+            color: "#fff",
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.1, color: T.amber }}>
+            QUICK ACCESS
+          </p>
+          <p style={{ margin: "6px 0 12px", fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>
+            Jump into the web dashboard or download the mobile app
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <a
+              href={ios}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 42,
+                borderRadius: 10,
+                background: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.22)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 13,
+                textDecoration: "none",
+              }}
+            >
+              App Store
+            </a>
+            <a
+              href={android}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                minHeight: 42,
+                borderRadius: 10,
+                background: "rgba(255,255,255,0.12)",
+                border: "1px solid rgba(255,255,255,0.22)",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: 13,
+                textDecoration: "none",
+              }}
+            >
+              Google Play
+            </a>
+          </div>
+        </div>
+
         <div className="account-body">{children}</div>
       </div>
       <AppDownloadBanner variant="sticky" />

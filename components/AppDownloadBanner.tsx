@@ -89,6 +89,7 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
   if (variant === "sticky") {
     return (
       <div
+        className="app-download-sticky"
         style={{
           position: "fixed",
           left: 0,
@@ -98,21 +99,32 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
           background: T.navyDeep,
           borderTop: "1px solid rgba(245,158,11,0.35)",
           boxShadow: "0 -12px 28px rgba(6,21,37,0.28)",
-          padding: "12px 16px calc(12px + env(safe-area-inset-bottom))",
+          padding: "10px 12px calc(10px + env(safe-area-inset-bottom))",
         }}
       >
-        <div
-          style={{
-            maxWidth: 960,
-            margin: "0 auto",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-          }}
-        >
-          <div>
+        <style>{`
+          .app-download-sticky .sticky-copy { display: none; }
+          .app-download-sticky .sticky-row {
+            display: flex;
+            gap: 8px;
+            max-width: 960px;
+            margin: 0 auto;
+          }
+          .app-download-sticky .sticky-row > a { flex: 1 1 0; min-width: 0; justify-content: center; }
+          @media (min-width: 720px) {
+            .app-download-sticky { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+            .app-download-sticky .sticky-copy { display: block; }
+            .app-download-sticky .sticky-row {
+              flex-wrap: wrap;
+              align-items: center;
+              justify-content: space-between;
+              gap: 12px;
+            }
+            .app-download-sticky .sticky-row > a { flex: 0 1 150px; }
+          }
+        `}</style>
+        <div className="sticky-row">
+          <div className="sticky-copy">
             <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber }}>
               GET THE APP
             </p>
