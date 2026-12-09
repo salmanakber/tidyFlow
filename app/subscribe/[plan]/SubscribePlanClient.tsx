@@ -1,4 +1,3 @@
-
 'use client';
 
 import { FormEvent, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -14,26 +13,6 @@ import { evaluatePassword } from '@/lib/password-policy';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
 import { getCustomerUserEmail, storeCustomerSession } from '@/lib/customer-account';
 import { isCustomerLoggedIn, startCustomerCheckout } from '@/lib/customer-checkout';
-import AppDownloadBanner from '@/components/AppDownloadBanner';
-
-function CheckIcon({ on = true }: { on?: boolean }) {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden style={{ flexShrink: 0 }}>
-      <circle cx="10" cy="10" r="9" fill={on ? T.amberSoft : '#F1EEE8'} />
-      {on ? (
-        <path
-          d="M6 10.2L8.6 12.8L14 7.4"
-          stroke={T.amberDeep}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : (
-        <path d="M7 7L13 13M13 7L7 13" stroke={T.inkFaint} strokeWidth="1.8" strokeLinecap="round" />
-      )}
-    </svg>
-  );
-}
 
 export default function PublicSubscribePlanPage() {
   const params = useParams<{ plan: string }>();
@@ -116,8 +95,11 @@ export default function PublicSubscribePlanPage() {
   }, [loggedIn, tier, loadingPlan, plan, canceled]);
 
   const scope = useMemo(() => (plan ? getPublicPlanScopeItems(plan) : []), [plan]);
-  const limits = scope.filter((s) => s.kind === 'limit');
-  const features = scope.filter((s) => s.kind === 'feature');
+  const limits = scope.filter((s) => s.kind === 'limit' && s.included).slice(0, 4);
+  const featureLabels = scope
+    .filter((s) => s.kind === 'feature' && s.included)
+    .slice(0, 5)
+    .map((s) => s.label);
 
   const submitSignup = async (opts: { skipCard?: boolean } = {}) => {
     if (!tier) return;
@@ -173,15 +155,19 @@ export default function PublicSubscribePlanPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if ((plan?.trialDays ?? 0) > 0 && useTrial) {
+      await submitSignup({ skipCard: true });
+      return;
+    }
     await submitSignup();
   };
 
   if (!slug || !tier) {
     return (
-      <main style={pageShell}>
-        <div className="responsive-panel" style={{ ...panel, maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <h1 style={{ margin: '0 0 12px', color: T.navy, fontSize: 24, fontWeight: 800 }}>Plan not found</h1>
-          <p style={{ color: T.inkMid, marginBottom: 24, fontSize: 14, lineHeight: 1.5 }}>
+      <main style={shell}>
+        <div style={{ ...card, maxWidth: 420, padding: 28, textAlign: 'center' }}>
+          <h1 style={{ margin: '0 0 10px', color: T.navy, fontSize: 22, fontWeight: 800 }}>Plan not found</h1>
+          <p style={{ color: T.inkMid, marginBottom: 18, fontSize: 14 }}>
             Use /subscribe/startup, /subscribe/standard, or /subscribe/premium.
           </p>
           <Link href="/subscribe" style={primaryBtn}>
@@ -192,601 +178,452 @@ export default function PublicSubscribePlanPage() {
     );
   }
 
+  const trialDays = plan?.trialDays ?? 0;
+  const hasTrial = trialDays > 0;
+
   return (
-    <main style={pageShell}>
-      {/* Scoped CSS to ensure responsiveness across grid systems, panels, and forms */}
+    <main style={shell}>
       <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes shimmer {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
+        .sp-shell {
+          width: 100%;
+          max-width: 980px;
         }
-        .skeleton-shimmer {
-          background: linear-gradient(90deg, #F3EFE9 25%, #EBE5DB 50%, #F3EFE9 75%);
-          background-size: 200% 100%;
-          animation: shimmer 1.6s infinite linear;
-        }
-        
-        /* Grid setup */
-        .subscribe-plan-grid {
+        .sp-card {
           display: grid;
           grid-template-columns: 1fr;
-          gap: 20px;
-          align-items: start;
-        }
-        @media (min-width: 860px) {
-          .subscribe-plan-grid {
-            grid-template-columns: 0.95fr 1.15fr;
-            gap: 28px;
-          }
-        }
-
-        /* Responsive Panel Padding */
-        .responsive-panel {
-          background: #FFF;
+          background: #fff;
           border: 1px solid ${T.border || '#E6E0D6'};
-          border-radius: 16px;
-          padding: 20px;
-          box-shadow: 0 12px 32px rgba(11,30,54,0.04);
-          transition: transform 0.2s ease, box-shadow 0.2s ease;
+          border-radius: 22px;
+          overflow: hidden;
+          box-shadow: 0 24px 60px rgba(11,30,54,0.10);
         }
-        @media (min-width: 640px) {
-          .responsive-panel {
-            padding: 32px;
-            border-radius: 24px;
-          }
+        .sp-plan {
+          background: linear-gradient(160deg, ${T.navyDeep} 0%, ${T.navyMid || T.navy} 100%);
+          color: #fff;
+          padding: 18px 18px 16px;
         }
-
-        /* Responsive Card Header */
-        .responsive-header {
-          padding: 28px 20px 24px;
+        .sp-form {
+          padding: 18px 18px 20px;
         }
-        @media (min-width: 640px) {
-          .responsive-header {
-            padding: 38px 32px 30px;
-          }
+        .sp-form-scroll {
+          display: grid;
+          gap: 10px;
         }
-
-        /* Input Controls */
-        .custom-input {
+        .sp-split {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .sp-input {
           width: 100%;
           box-sizing: border-box;
-          transition: border-color 0.15s ease, box-shadow 0.15s ease;
+          border: 1px solid ${T.border || '#E6E0D6'};
+          border-radius: 10px;
+          padding: 10px 12px;
+          font-size: 14px;
+          color: ${T.navy};
+          outline: none;
+          background: #fff;
         }
-        .custom-input:focus {
-          border-color: ${T.amberDeep} !important;
-          box-shadow: 0 0 0 4px ${T.amberSoft} !important;
+        .sp-input:focus {
+          border-color: ${T.amberDeep};
+          box-shadow: 0 0 0 3px ${T.amberSoft};
         }
-        .interactive-btn {
-          transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+        .sp-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
         }
-        .interactive-btn:hover {
-          filter: brightness(1.05);
-          transform: translateY(-1px);
-        }
-        .interactive-btn:active {
-          transform: translateY(0px);
-        }
-
-        /* Responsive step text styling to fit smaller screens */
-        .step-label {
+        .sp-chip {
           font-size: 11px;
           font-weight: 700;
-          letter-spacing: 0.1px;
+          padding: 5px 9px;
+          border-radius: 999px;
+          background: rgba(255,255,255,0.12);
+          border: 1px solid rgba(255,255,255,0.18);
+          color: rgba(255,255,255,0.92);
         }
-        @media (max-width: 440px) {
-          .step-label {
-            font-size: 9px;
-          }
-        }
-        
-        /* Line connecting steps */
-        .step-container {
-          position: relative;
-        }
-        .step-line-bg {
-          position: absolute;
-          top: 15px;
-          left: 12%;
-          right: 12%;
-          height: 2px;
-          background-color: ${T.border || '#E6E0D6'};
-          z-index: 1;
-        }
-        @media (max-width: 640px) {
-          .step-line-bg {
-            display: none;
-          }
-        }
-
-        /* Form double column responsive treatment */
-        .form-split {
+        .sp-limits {
           display: grid;
-          grid-template-columns: 1fr;
-          gap: 12px;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+          margin-top: 12px;
         }
-        @media (min-width: 480px) {
-          .form-split {
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
+        .sp-limit {
+          background: rgba(255,255,255,0.08);
+          border: 1px solid rgba(255,255,255,0.12);
+          border-radius: 12px;
+          padding: 10px 11px;
+        }
+        .sp-mobile-top {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 8px;
+        }
+        @media (min-width: 860px) {
+          .sp-card {
+            grid-template-columns: 0.92fr 1.18fr;
+            min-height: min(640px, calc(100vh - 48px));
           }
+          .sp-plan {
+            padding: 28px 26px;
+            display: flex;
+            flex-direction: column;
+          }
+          .sp-form {
+            padding: 26px 28px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+          }
+          .sp-form-scroll { gap: 11px; }
+          .sp-mobile-top { display: none; }
+        }
+        @media (max-width: 859px) {
+          .sp-plan .sp-desktop-only { display: none; }
         }
       `}} />
 
-      <div style={{ maxWidth: 1040, margin: '0 auto', width: '100%' }}>
-        
-        {/* Header Hero Area */}
-        <div style={{ textAlign: 'center', marginBottom: 36, color: T.navyDeep }}>
-          <p
-            style={{
-              margin: '0 0 10px',
-              display: 'inline-block',
-              background: T.amberSoft,
-              border: `1px solid ${T.border || '#E6E0D6'}`,
-              color: T.amberDeep,
-              borderRadius: 999,
-              padding: '5px 14px',
-              fontSize: 10,
-              fontWeight: 800,
-              letterSpacing: 1.2,
-              textTransform: 'uppercase',
-            }}
-          >
-            {loggedIn ? 'Upgrade this account' : 'Secure signup'}
-          </p>
-          <h1 style={{ margin: '0 0 12px', fontSize: 'clamp(26px, 4.5vw, 36px)', fontWeight: 800, letterSpacing: -0.8, color: T.navy, lineHeight: 1.2 }}>
-            {loggedIn ? `Continue with ${plan?.label || 'this'} plan` : 'Get started with TidyFlow'}
-          </h1>
-          <p style={{ margin: 0, color: T.inkMid, fontSize: 15, lineHeight: 1.55 }}>
-            {loggedIn
-              ? `You're already signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Continue to Stripe checkout — no new account is created.`
-              : 'Create your account and start free — no card required for the trial. Add payment later if you want to continue.'}
+      <div className="sp-shell">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+          <Link href="/subscribe" style={{ color: T.navy, fontWeight: 800, fontSize: 13, textDecoration: 'none' }}>
+            ← All plans
+          </Link>
+          <p style={{ margin: 0, fontSize: 13, color: T.inkMid }}>
+            Already have an account?{' '}
+            <Link href="/login" style={{ color: T.navy, fontWeight: 800, textDecoration: 'none' }}>
+              Sign in
+            </Link>
           </p>
         </div>
 
         {canceled ? (
           <div
             style={{
+              marginBottom: 12,
               background: T.amberSoft,
               border: `1px solid ${T.amber}`,
               color: T.navyDeep,
-              borderRadius: 14,
-              padding: '14px 18px',
-              marginBottom: 20,
+              borderRadius: 12,
+              padding: '10px 14px',
               fontSize: 13,
               fontWeight: 600,
-              boxShadow: '0 4px 12px rgba(217,119,6,0.05)',
             }}
           >
-            Checkout was canceled. You can continue to Stripe whenever you are ready.
+            Checkout was canceled. Continue whenever you are ready.
           </div>
         ) : null}
 
-        {/* Form & Plan layout Grid */}
-        <div className="subscribe-plan-grid">
-          
-          {/* Plan Scope Card */}
-          <section className="responsive-panel" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="sp-card">
+          <aside className="sp-plan">
             {loadingPlan ? (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div className="responsive-header" style={{ background: '#F9F7F3', borderRadius: '0 0 24px 24px' }}>
-                  <div className="skeleton-shimmer" style={{ width: '40%', height: 12, borderRadius: 4, marginBottom: 12 }} />
-                  <div className="skeleton-shimmer" style={{ width: '60%', height: 28, borderRadius: 6, marginBottom: 16 }} />
-                  <div className="skeleton-shimmer" style={{ width: '45%', height: 20, borderRadius: 12 }} />
-                </div>
-                <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  <div className="skeleton-shimmer" style={{ width: '100%', height: 16, borderRadius: 4 }} />
-                  <div className="skeleton-shimmer" style={{ width: '90%', height: 16, borderRadius: 4 }} />
-                  <div className="skeleton-shimmer" style={{ width: '95%', height: 16, borderRadius: 4 }} />
-                </div>
-              </div>
+              <p style={{ margin: 0, opacity: 0.75, fontSize: 14 }}>Loading plan…</p>
             ) : plan ? (
               <>
-                <div
-                  className="responsive-header"
-                  style={{
-                    background: `linear-gradient(145deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
-                    color: '#fff',
-                    borderRadius: '0 0 24px 24px',
-                    boxShadow: '0 4px 20px rgba(0,0,0,0.02)',
-                  }}
-                >
-                  <p style={{ margin: '0 0 8px', color: T.amber, fontSize: 10, fontWeight: 800, letterSpacing: 1.2 }}>
+                <div className="sp-mobile-top">
+                  <div>
+                    <p style={{ margin: 0, color: T.amber, fontSize: 10, fontWeight: 800, letterSpacing: 1.1 }}>
+                      {plan.label.toUpperCase()} PLAN
+                    </p>
+                    <p style={{ margin: '4px 0 0', fontSize: 28, fontWeight: 800, letterSpacing: -0.8 }}>
+                      ${Number(plan.monthlyPrice || 0).toFixed(0)}
+                      <span style={{ fontSize: 13, fontWeight: 600, opacity: 0.65 }}> /mo</span>
+                    </p>
+                  </div>
+                  {hasTrial ? (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: T.navyDeep,
+                        background: T.amber,
+                        borderRadius: 999,
+                        padding: '6px 10px',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {trialDays}-day trial
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="sp-desktop-only">
+                  <p style={{ margin: 0, color: T.amber, fontSize: 11, fontWeight: 800, letterSpacing: 1.2 }}>
                     {plan.label.toUpperCase()} PLAN
                   </p>
-                  <p style={{ margin: 0, fontSize: 38, fontWeight: 800, letterSpacing: -1.2, display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                    <span style={{ fontSize: 24, fontWeight: 700, transform: 'translateY(-6px)' }}>$</span>
-                    {Number(plan.monthlyPrice || 0).toFixed(0)}
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.6)', marginLeft: 2 }}> / month</span>
+                  <h1 style={{ margin: '10px 0 0', fontSize: 34, fontWeight: 800, letterSpacing: -1, lineHeight: 1.1 }}>
+                    Start free with {plan.label}
+                  </h1>
+                  <p style={{ margin: '10px 0 0', fontSize: 32, fontWeight: 800, letterSpacing: -1 }}>
+                    ${Number(plan.monthlyPrice || 0).toFixed(0)}
+                    <span style={{ fontSize: 14, fontWeight: 600, opacity: 0.6 }}> / month</span>
                   </p>
-                  {plan.trialDays ? (
+                  {hasTrial ? (
                     <p
                       style={{
                         margin: '14px 0 0',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
-                        background: 'rgba(245,158,11,0.16)',
+                        background: 'rgba(245,158,11,0.18)',
                         color: T.amber,
                         borderRadius: 999,
-                        padding: '4px 12px',
+                        padding: '5px 11px',
                         fontSize: 11,
                         fontWeight: 800,
-                        textTransform: 'uppercase',
-                        letterSpacing: 0.4,
                       }}
                     >
-                      <span style={{ width: 4, height: 4, borderRadius: 99, background: T.amber }} />
-                      {plan.trialDays}-day free trial available
+                      {trialDays}-day free trial · no card to start
                     </p>
                   ) : null}
-                </div>
 
-                <div style={{ padding: '24px 20px 28px' }}>
-                  <p style={sectionEyebrow}>Team capacity & allowances</p>
-                  <ul style={list}>
+                  <div className="sp-limits">
                     {limits.map((item) => (
-                      <li
-                        key={item.id}
-                        style={{
-                          ...row,
-                          opacity: item.included ? 1 : 0.5,
-                        }}
-                      >
-                        <CheckIcon on={item.included} />
-                        <span style={{ flex: 1, textDecoration: item.included ? 'none' : 'line-through', color: item.included ? T.ink : T.inkFaint }}>
-                          {item.label}
-                        </span>
-                        <strong style={{ color: item.included ? T.navy : T.inkFaint, fontSize: 13, fontWeight: 700 }}>
-                          {item.included ? item.value : '—'}
-                        </strong>
-                      </li>
+                      <div key={item.id} className="sp-limit">
+                        <p style={{ margin: 0, fontSize: 11, opacity: 0.7, fontWeight: 600 }}>{item.label}</p>
+                        <p style={{ margin: '4px 0 0', fontSize: 16, fontWeight: 800 }}>{item.value}</p>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
 
-                  <div style={{ margin: '20px 0 12px', borderTop: `1px dashed ${T.border || '#E6E0D6'}` }} />
-
-                  <p style={sectionEyebrow}>Everything included</p>
-                  <ul style={list}>
-                    {features.map((item) => (
-                      <li key={item.id} style={{ ...row, opacity: item.included ? 1 : 0.48 }}>
-                        <CheckIcon on={item.included} />
-                        <span style={{ color: item.included ? T.inkMid : T.inkFaint }}>{item.label}</span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <p style={{ margin: '20px 0 0', fontSize: 11, color: T.inkFaint, display: 'inline-block' }}>
-                    Shareable link: <code style={{ color: T.navy, background: '#FAF8F4', padding: '3px 6px', borderRadius: 4 }}>/subscribe/{slug}</code>
-                  </p>
+                  {featureLabels.length ? (
+                    <div style={{ marginTop: 'auto', paddingTop: 18 }}>
+                      <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 800, letterSpacing: 1, color: T.amber }}>
+                        INCLUDED
+                      </p>
+                      <div className="sp-chips">
+                        {featureLabels.map((label) => (
+                          <span key={label} className="sp-chip">
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </>
             ) : (
-              <div style={{ padding: 32, color: T.rose, fontWeight: 700 }}>{error || 'Plan unavailable'}</div>
+              <p style={{ margin: 0, color: '#FECACA', fontWeight: 700 }}>{error || 'Plan unavailable'}</p>
             )}
-          </section>
+          </aside>
 
-          {/* Checkout or upgrade */}
-          <section className="responsive-panel">
+          <section className="sp-form">
             {loggedIn === null ? (
               <p style={{ margin: 0, color: T.inkMid, fontSize: 14 }}>Checking your account…</p>
             ) : loggedIn ? (
-              <>
-                <h2 style={{ margin: '0 0 6px', fontSize: 22, color: T.navy, fontWeight: 800, letterSpacing: -0.3 }}>
-                  Upgrade your plan
-                </h2>
-                <p style={{ margin: '0 0 20px', color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
-                  Signed in as <strong style={{ color: T.navy }}>{signedInEmail || 'your account'}</strong>.
-                  This continues checkout for the existing company — you do not create a second account.
+              <div style={{ display: 'grid', gap: 12 }}>
+                <h2 style={{ margin: 0, fontSize: 22, color: T.navy, fontWeight: 800 }}>Upgrade your plan</h2>
+                <p style={{ margin: 0, color: T.inkMid, fontSize: 13, lineHeight: 1.45 }}>
+                  Signed in as <strong style={{ color: T.navy }}>{signedInEmail || 'your account'}</strong>. Continue to Stripe — no new account.
                 </p>
-                {(plan?.trialDays ?? 0) > 0 && (
-                  <label
-                    style={{
-                      display: 'flex',
-                      gap: 12,
-                      alignItems: 'flex-start',
-                      background: T.amberSoft,
-                      border: `1.5px solid rgba(217,119,6,0.18)`,
-                      borderRadius: 12,
-                      padding: '14px 14px',
-                      cursor: 'pointer',
-                      marginBottom: 16,
-                    }}
-                  >
+                {hasTrial && (
+                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, color: T.navy }}>
                     <input
                       type="checkbox"
                       checked={useTrial}
                       onChange={(e) => setUseTrial(e.target.checked)}
-                      style={{ marginTop: 3, accentColor: T.amberDeep, width: 15, height: 15, flexShrink: 0 }}
+                      style={{ marginTop: 2, accentColor: T.amberDeep }}
                     />
-                    <span style={{ fontSize: 13, color: T.navy, lineHeight: 1.45 }}>
-                      <strong>Include a {plan?.trialDays}-day free trial</strong>
-                      <br />
-                      <span style={{ color: T.inkMid, fontSize: 12 }}>
-                        Optional card at checkout · billed only after trial ends
-                      </span>
+                    <span>
+                      Include a {trialDays}-day free trial
                     </span>
                   </label>
                 )}
-                {error ? (
-                  <p style={{ margin: '0 0 14px', color: T.rose, fontSize: 13, fontWeight: 700 }}>{error}</p>
-                ) : null}
+                {error ? <p style={{ margin: 0, color: T.rose, fontSize: 13, fontWeight: 700 }}>{error}</p> : null}
                 <button
                   type="button"
                   disabled={submitting || !plan}
-                  className="interactive-btn"
                   onClick={() => void continueLoggedInCheckout(useTrial)}
-                  style={{
-                    ...primaryBtn,
-                    opacity: submitting || !plan ? 0.75 : 1,
-                    pointerEvents: submitting || !plan ? 'none' : 'auto',
-                  }}
+                  style={{ ...primaryBtn, opacity: submitting || !plan ? 0.7 : 1 }}
                 >
-                  {submitting ? 'Opening Stripe checkout…' : `Continue to Stripe${plan ? ` for ${plan.label}` : ''}`}
+                  {submitting ? 'Opening Stripe…' : `Continue to Stripe`}
                 </button>
-                <p style={{ margin: '16px 0 0', textAlign: 'center', fontSize: 13 }}>
-                  <Link href="/account/billing" style={{ color: T.navy, fontWeight: 800, textDecoration: 'none' }}>
-                    ← Back to dashboard
-                  </Link>
-                </p>
-              </>
-            ) : (
-            <>
-            <h2 style={{ margin: '0 0 6px', fontSize: 22, color: T.navy, fontWeight: 800, letterSpacing: -0.3 }}>
-              Create your account
-            </h2>
-            <p style={{ margin: '0 0 8px', color: T.inkMid, fontSize: 13, lineHeight: 1.5 }}>
-              You’ll use this email and password to sign in on the TidyFlow app. Start your free trial without a card.
-            </p>
-            <p style={{ margin: '0 0 20px', color: T.inkMid, fontSize: 13 }}>
-              Already have an account?{' '}
-              <Link href="/login" style={{ color: T.navy, fontWeight: 800, textDecoration: 'none' }}>
-                Sign in
-              </Link>
-            </p>
-
-            <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
-              <div className="form-split">
-                <Field
-                  label="First name"
-                  value={form.firstName}
-                  onChange={(v) => setForm((s) => ({ ...s, firstName: v }))}
-                />
-                <Field
-                  label="Last name"
-                  value={form.lastName}
-                  onChange={(v) => setForm((s) => ({ ...s, lastName: v }))}
-                />
+                <Link href="/account/billing" style={{ textAlign: 'center', color: T.navy, fontWeight: 800, fontSize: 13, textDecoration: 'none' }}>
+                  ← Back to dashboard
+                </Link>
               </div>
-              <Field
-                label="Company name"
-                required
-                value={form.companyName}
-                onChange={(v) => setForm((s) => ({ ...s, companyName: v }))}
-              />
-              <Field
-                label="Work email"
-                type="email"
-                required
-                value={form.email}
-                onChange={(v) => setForm((s) => ({ ...s, email: v }))}
-              />
-              <Field
-                label="Password"
-                type="password"
-                required
-                value={form.password}
-                onChange={(v) => setForm((s) => ({ ...s, password: v }))}
-                autoComplete="new-password"
-              />
-              <div
-                style={{
-                  background: '#FAF8F4',
-                  border: `1px solid ${T.border || '#E6E0D6'}`,
-                  borderRadius: 12,
-                  padding: '12px 14px',
-                  display: 'grid',
-                  gap: 8,
-                }}
-                aria-live="polite"
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11, fontWeight: 800, color: T.navy, letterSpacing: 0.4 }}>
-                    PASSWORD STRENGTH
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 800,
-                      color: passwordCheck.valid ? '#15803D' : T.amberDeep,
-                    }}
-                  >
-                    {passwordCheck.valid
-                      ? 'Strong'
-                      : form.password
-                        ? `${passwordCheck.score}/5`
-                        : 'Required'}
-                  </span>
+            ) : (
+              <div className="sp-form-scroll">
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 22, color: T.navy, fontWeight: 800, letterSpacing: -0.3 }}>
+                    Create your account
+                  </h2>
+                  <p style={{ margin: '6px 0 0', color: T.inkMid, fontSize: 13 }}>
+                    Same email for web and the mobile app.
+                  </p>
                 </div>
-                <div
-                  style={{
-                    height: 6,
-                    borderRadius: 999,
-                    background: '#EDE8DF',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${(passwordCheck.score / 5) * 100}%`,
-                      background: passwordCheck.valid
-                        ? '#22C55E'
-                        : passwordCheck.score >= 3
-                          ? T.amber
-                          : T.rose,
-                      transition: 'width 0.2s ease',
-                    }}
+
+                <GoogleSignInButton
+                  portal="customer"
+                  plan={slug || undefined}
+                  useTrial={useTrial}
+                  companyName={form.companyName}
+                  next="/account/billing"
+                  label="Continue with Google"
+                />
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.inkFaint, fontSize: 12 }}>
+                  <span style={{ flex: 1, height: 1, background: T.border || '#E6E0D6' }} />
+                  or email
+                  <span style={{ flex: 1, height: 1, background: T.border || '#E6E0D6' }} />
+                </div>
+
+                <form onSubmit={onSubmit} style={{ display: 'grid', gap: 10 }}>
+                  <div className="sp-split">
+                    <Field
+                      label="First name"
+                      value={form.firstName}
+                      onChange={(v) => setForm((s) => ({ ...s, firstName: v }))}
+                      autoComplete="given-name"
+                    />
+                    <Field
+                      label="Last name"
+                      value={form.lastName}
+                      onChange={(v) => setForm((s) => ({ ...s, lastName: v }))}
+                      autoComplete="family-name"
+                    />
+                  </div>
+                  <Field
+                    label="Company"
+                    required
+                    value={form.companyName}
+                    onChange={(v) => setForm((s) => ({ ...s, companyName: v }))}
+                    autoComplete="organization"
                   />
-                </div>
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
-                  {passwordCheck.checks.map((check) => (
-                    <li
-                      key={check.id}
+                  <Field
+                    label="Work email"
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(v) => setForm((s) => ({ ...s, email: v }))}
+                    autoComplete="email"
+                  />
+                  <div className="sp-split">
+                    <Field
+                      label="Password"
+                      type="password"
+                      required
+                      value={form.password}
+                      onChange={(v) => setForm((s) => ({ ...s, password: v }))}
+                      autoComplete="new-password"
+                    />
+                    <Field
+                      label="Confirm"
+                      type="password"
+                      required
+                      value={form.confirmPassword}
+                      onChange={(v) => setForm((s) => ({ ...s, confirmPassword: v }))}
+                      autoComplete="new-password"
+                      hint={
+                        form.confirmPassword
+                          ? passwordsMatch
+                            ? 'Match'
+                            : 'No match'
+                          : undefined
+                      }
+                      hintTone={form.confirmPassword ? (passwordsMatch ? 'ok' : 'error') : undefined}
+                    />
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: T.inkMid }}>Password strength</span>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: passwordCheck.valid ? '#15803D' : T.amberDeep }}>
+                        {passwordCheck.valid ? 'Strong' : form.password ? `${passwordCheck.score}/5` : '—'}
+                      </span>
+                    </div>
+                    <div style={{ height: 5, borderRadius: 999, background: '#EDE8DF', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${(passwordCheck.score / 5) * 100}%`,
+                          background: passwordCheck.valid
+                            ? '#22C55E'
+                            : passwordCheck.score >= 3
+                              ? T.amber
+                              : T.rose,
+                          transition: 'width 0.2s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {hasTrial ? (
+                    <label
                       style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontSize: 12,
-                        color: check.ok ? '#15803D' : T.inkMid,
-                        fontWeight: check.ok ? 700 : 500,
+                        gap: 10,
+                        alignItems: 'flex-start',
+                        background: T.amberSoft,
+                        border: `1px solid rgba(217,119,6,0.2)`,
+                        borderRadius: 10,
+                        padding: '10px 12px',
+                        cursor: 'pointer',
                       }}
                     >
-                      <span aria-hidden style={{ width: 14, textAlign: 'center' }}>
-                        {check.ok ? '✓' : '○'}
+                      <input
+                        type="checkbox"
+                        checked={useTrial}
+                        onChange={(e) => setUseTrial(e.target.checked)}
+                        style={{ marginTop: 2, accentColor: T.amberDeep }}
+                      />
+                      <span style={{ fontSize: 13, color: T.navy, lineHeight: 1.35 }}>
+                        <strong>{trialDays}-day free trial</strong>
+                        <span style={{ color: T.inkMid }}> · no card required</span>
                       </span>
-                      {check.label}
-                    </li>
-                  ))}
-                </ul>
+                    </label>
+                  ) : null}
+
+                  {error ? (
+                    <p style={{ margin: 0, color: T.rose, fontSize: 13, fontWeight: 700 }}>
+                      {error}{' '}
+                      <Link href="/login" style={{ color: T.navy, textDecoration: 'underline' }}>
+                        Sign in
+                      </Link>
+                    </p>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={submitting || !plan || !passwordReady}
+                    style={{
+                      ...primaryBtn,
+                      opacity: submitting || !plan || !passwordReady ? 0.7 : 1,
+                      pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
+                    }}
+                  >
+                    {submitting
+                      ? 'Starting…'
+                      : hasTrial && useTrial
+                        ? `Start ${trialDays}-day free trial`
+                        : 'Continue to payment'}
+                  </button>
+
+                  {hasTrial && useTrial ? (
+                    <button
+                      type="button"
+                      disabled={submitting || !plan || !passwordReady}
+                      onClick={() => void submitSignup()}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: T.inkMid,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Or continue with payment details →
+                    </button>
+                  ) : null}
+                </form>
               </div>
-              <Field
-                label="Confirm password"
-                type="password"
-                required
-                value={form.confirmPassword}
-                onChange={(v) => setForm((s) => ({ ...s, confirmPassword: v }))}
-                autoComplete="new-password"
-                hint={
-                  form.confirmPassword
-                    ? passwordsMatch
-                      ? 'Passwords match'
-                      : 'Passwords do not match'
-                    : undefined
-                }
-                hintTone={form.confirmPassword ? (passwordsMatch ? 'ok' : 'error') : undefined}
-              />
-
-              {(plan?.trialDays ?? 0) > 0 && (
-                <label
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    alignItems: 'flex-start',
-                    background: T.amberSoft,
-                    border: `1.5px solid rgba(217,119,6,0.18)`,
-                    borderRadius: 12,
-                    padding: '14px 14px',
-                    cursor: 'pointer',
-                    marginTop: 4,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={useTrial}
-                    onChange={(e) => setUseTrial(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: T.amberDeep, width: 15, height: 15, flexShrink: 0 }}
-                  />
-                  <span style={{ fontSize: 13, color: T.navy, lineHeight: 1.45 }}>
-                    <strong>Start with a {plan?.trialDays}-day free trial</strong>
-                    <br />
-                    <span style={{ color: T.inkMid, fontSize: 12 }}>
-                      No card required to start · add payment later to keep your plan
-                    </span>
-                  </span>
-                </label>
-              )}
-
-              {error ? (
-                <p style={{ margin: '4px 0 0', color: T.rose, fontSize: 13, fontWeight: 700 }}>
-                  {error}{' '}
-                  <Link href="/account/signin" style={{ color: T.navy, textDecoration: 'underline' }}>
-                    Customer sign in
-                  </Link>
-                </p>
-              ) : null}
-
-              {(plan?.trialDays ?? 0) > 0 && useTrial ? (
-                <button
-                  type="button"
-                  disabled={submitting || !plan || !passwordReady}
-                  className="interactive-btn"
-                  onClick={() => void submitSignup({ skipCard: true })}
-                  style={{
-                    ...primaryBtn,
-                    opacity: submitting || !plan || !passwordReady ? 0.75 : 1,
-                    pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
-                    marginTop: 8,
-                  }}
-                >
-                  {submitting
-                    ? 'Starting your free trial…'
-                    : `Skip card · start ${plan?.trialDays}-day free trial`}
-                </button>
-              ) : null}
-
-              <button
-                type="submit"
-                disabled={submitting || !plan || !passwordReady}
-                className="interactive-btn"
-                style={{
-                  ...((plan?.trialDays ?? 0) > 0 && useTrial ? secondaryBtn : primaryBtn),
-                  opacity: submitting || !plan || !passwordReady ? 0.75 : 1,
-                  pointerEvents: submitting || !plan || !passwordReady ? 'none' : 'auto',
-                  marginTop: (plan?.trialDays ?? 0) > 0 && useTrial ? 0 : 8,
-                }}
-              >
-                {submitting
-                  ? 'Opening secure checkout…'
-                  : (plan?.trialDays ?? 0) > 0 && useTrial
-                    ? 'Or continue with payment details'
-                    : 'Continue to secure payment'}
-              </button>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: T.inkFaint, fontSize: 12, marginTop: 4 }}>
-                <span style={{ flex: 1, height: 1, background: T.border || '#E6E0D6' }} />
-                or
-                <span style={{ flex: 1, height: 1, background: T.border || '#E6E0D6' }} />
-              </div>
-              <GoogleSignInButton
-                portal="customer"
-                plan={slug || undefined}
-                useTrial={useTrial}
-                companyName={form.companyName}
-                next="/account/billing"
-                label="Continue with Google"
-              />
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  color: T.inkMid,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  marginTop: 8,
-                }}
-              >
-                <span>No card for free trial</span>
-                <span>·</span>
-                <span>Cancel anytime</span>
-                <span>·</span>
-                <span>App download after</span>
-              </div>
-            </form>
-            </>
             )}
           </section>
         </div>
-
-        <AppDownloadBanner variant="compact" />
-        {/* Page Footer Navigation links */}
-        <p style={{ textAlign: 'center', marginTop: 32, color: T.inkMid, fontSize: 13 }}>
-          <Link href={loggedIn ? '/account/billing' : '/subscribe'} style={{ color: T.navy, fontWeight: 800, textDecoration: 'none' }}>
-            {loggedIn ? '← Back to dashboard' : '← All plans'}
-          </Link>
-        </p>
       </div>
     </main>
   );
@@ -812,30 +649,20 @@ function Field({
   autoComplete?: string;
 }) {
   return (
-    <label style={{ display: 'grid', gap: 6 }}>
-      <span style={{ fontSize: 12, fontWeight: 800, color: T.navy }}>{label}</span>
+    <label style={{ display: 'grid', gap: 4 }}>
+      <span style={{ fontSize: 11, fontWeight: 800, color: T.navy }}>{label}</span>
       <input
         type={type}
         required={required}
         value={value}
         autoComplete={autoComplete}
-        className="custom-input"
+        className="sp-input"
         onChange={(e) => onChange(e.target.value)}
-        style={{
-          border: `1px solid ${T.border || '#E6E0D6'}`,
-          borderRadius: 11,
-          padding: '12px 14px',
-          fontSize: 14,
-          color: T.navy,
-          outline: 'none',
-          background: '#fff',
-        }}
       />
       {hint ? (
         <span
           style={{
             fontSize: 11,
-            marginTop: -2,
             fontWeight: hintTone ? 700 : 500,
             color: hintTone === 'ok' ? '#15803D' : hintTone === 'error' ? T.rose : T.inkFaint,
           }}
@@ -847,16 +674,22 @@ function Field({
   );
 }
 
-const pageShell: CSSProperties = {
+const shell: CSSProperties = {
   minHeight: '100vh',
-  background: `radial-gradient(1000px 400px at 50% 0%, ${T.amberSoft} 0%, transparent 100%), #FCFAF7`,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  background: `radial-gradient(900px 360px at 50% 0%, ${T.amberSoft} 0%, transparent 55%), #FCFAF7`,
   fontFamily: 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
-  padding: '28px 14px 88px',
+  padding: '16px 14px',
   boxSizing: 'border-box',
 };
 
-const panel: CSSProperties = {
+const card: CSSProperties = {
   background: '#FFF',
+  border: `1px solid ${T.border || '#E6E0D6'}`,
+  borderRadius: 22,
+  boxShadow: '0 24px 60px rgba(11,30,54,0.10)',
 };
 
 const primaryBtn: CSSProperties = {
@@ -867,45 +700,11 @@ const primaryBtn: CSSProperties = {
   color: T.navyDeep,
   border: 'none',
   borderRadius: 12,
-  padding: '14px 18px',
+  padding: '12px 16px',
   fontWeight: 800,
   fontSize: 14,
   cursor: 'pointer',
   width: '100%',
   boxShadow: '0 8px 20px rgba(217,119,6,0.18)',
   boxSizing: 'border-box',
-};
-
-const secondaryBtn: CSSProperties = {
-  ...primaryBtn,
-  background: '#fff',
-  color: T.navy,
-  border: `1.5px solid ${T.border || '#E6E0D6'}`,
-  boxShadow: 'none',
-};
-
-const sectionEyebrow: CSSProperties = {
-  margin: '0 0 10px',
-  fontSize: 10,
-  fontWeight: 800,
-  letterSpacing: 1.1,
-  textTransform: 'uppercase',
-  color: T.amberDeep,
-};
-
-const list: CSSProperties = {
-  listStyle: 'none',
-  margin: 0,
-  padding: 0,
-  display: 'grid',
-  gap: 10,
-};
-
-const row: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  fontSize: 13,
-  color: T.inkMid,
-  fontWeight: 500,
 };
