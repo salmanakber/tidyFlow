@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from "next/link"
 import axios from "axios"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
+import { AUTH } from "@/components/auth/AuthScreen"
 import {
   clearAdminSession,
   clearCustomerSession,
@@ -535,9 +536,9 @@ export default function CustomerBillingPage() {
                 <div
                   style={{
                     ...card,
-                    background: `linear-gradient(135deg, ${T.navy}, ${T.navyMid})`,
+                    background: AUTH.ink,
                     color: "#fff",
-                    border: "none",
+                    border: `1px solid ${AUTH.ink}`,
                   }}
                 >
                   <p style={{ margin: 0, fontSize: 12, opacity: 0.75, fontWeight: 700, letterSpacing: 1 }}>
@@ -1079,41 +1080,41 @@ function UsageDashboard({
 }
 
 const card: CSSProperties = {
-  background: "rgba(255,255,255,0.96)",
-  border: `1px solid ${T.border}`,
-  borderRadius: 18,
-  padding: 20,
-  boxShadow: "0 12px 32px rgba(11,30,54,0.05)",
+  background: AUTH.panel,
+  border: `1px solid ${AUTH.line}`,
+  borderRadius: 0,
+  padding: 18,
+  boxShadow: "none",
 }
 
 const tabBar: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-  gap: 4,
+  gap: 1,
   marginBottom: 14,
-  padding: 4,
-  borderRadius: 14,
-  background: "rgba(255,255,255,0.72)",
-  border: `1px solid ${T.border}`,
+  padding: 0,
+  borderRadius: 0,
+  background: AUTH.line,
+  border: `1px solid ${AUTH.line}`,
 }
 
 const tabBtn: CSSProperties = {
-  border: "1px solid transparent",
-  background: "transparent",
-  borderRadius: 10,
-  padding: "10px 6px",
+  border: "none",
+  background: AUTH.panel,
+  borderRadius: 0,
+  padding: "12px 6px",
   fontSize: 12,
-  fontWeight: 700,
-  color: T.inkMid,
+  fontWeight: 800,
+  color: AUTH.inkMid,
   cursor: "pointer",
   textAlign: "center",
 }
 
 const tabBtnActive: CSSProperties = {
-  background: T.navy,
-  borderColor: T.navy,
+  background: AUTH.ink,
+  borderColor: AUTH.ink,
   color: "#fff",
-  boxShadow: "0 6px 16px rgba(15,39,68,0.18)",
+  boxShadow: "none",
 }
 
 const statLabel: CSSProperties = {
@@ -1143,11 +1144,11 @@ const td: CSSProperties = { padding: "14px 20px", color: T.ink, verticalAlign: "
 
 const primaryBtn: CSSProperties = {
   border: "none",
-  borderRadius: 10,
-  padding: "10px 14px",
-  background: T.navy,
+  borderRadius: 0,
+  padding: "11px 14px",
+  background: AUTH.ink,
   color: "#fff",
-  fontWeight: 700,
+  fontWeight: 800,
   fontSize: 13,
   cursor: "pointer",
   display: "inline-flex",
@@ -1155,12 +1156,12 @@ const primaryBtn: CSSProperties = {
 }
 
 const secondaryBtn: CSSProperties = {
-  border: `1px solid ${T.border}`,
-  borderRadius: 10,
-  padding: "10px 14px",
-  background: T.surface,
-  color: T.ink,
-  fontWeight: 600,
+  border: `1px solid ${AUTH.line}`,
+  borderRadius: 0,
+  padding: "11px 14px",
+  background: AUTH.panel,
+  color: AUTH.ink,
+  fontWeight: 700,
   fontSize: 13,
   cursor: "pointer",
   textDecoration: "none",
@@ -1170,11 +1171,11 @@ const secondaryBtn: CSSProperties = {
 
 const ghostBtn: CSSProperties = {
   border: "none",
-  borderRadius: 10,
-  padding: "10px 14px",
+  borderRadius: 0,
+  padding: "11px 14px",
   background: "transparent",
-  color: T.inkMid,
-  fontWeight: 600,
+  color: AUTH.inkMid,
+  fontWeight: 700,
   fontSize: 13,
   cursor: "pointer",
   display: "inline-flex",

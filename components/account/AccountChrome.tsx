@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import axios from "axios"
-import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import {
   clearAdminSession,
   clearCustomerSession,
@@ -11,9 +10,8 @@ import {
   getCustomerUser,
   storeAdminSession,
 } from "@/lib/customer-account"
-import AppDownloadBanner from "@/components/AppDownloadBanner"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
-import { ghostBtn } from "@/components/account/accountUi"
+import { AUTH } from "@/components/auth/AuthScreen"
 
 type AccountPage = "billing" | "settings"
 
@@ -47,7 +45,7 @@ export default function AccountChrome({
   const [role, setRole] = useState(String(stored?.role || "").toUpperCase())
   const [openingWorkspace, setOpeningWorkspace] = useState(false)
   const [workspaceError, setWorkspaceError] = useState("")
-  const [showMoreActions, setShowMoreActions] = useState(false)
+  const [showMore, setShowMore] = useState(false)
 
   useEffect(() => {
     const token = getAccountAccessToken()
@@ -69,6 +67,8 @@ export default function AccountChrome({
   const canOpenWorkspace = !role || WORKSPACE_ROLES.has(role)
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
+  const initials = `${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()
+  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
 
   const openWorkspace = async () => {
     const token = getAccountAccessToken()
@@ -99,9 +99,7 @@ export default function AccountChrome({
       if (company?.id) localStorage.setItem("selectedCompanyId", String(company.id))
       window.location.href = path || "/login"
     } catch (e: any) {
-      setWorkspaceError(
-        e.response?.data?.message || e.message || "Could not open workspace"
-      )
+      setWorkspaceError(e.response?.data?.message || e.message || "Could not open workspace")
     } finally {
       setOpeningWorkspace(false)
     }
@@ -118,343 +116,265 @@ export default function AccountChrome({
     window.location.href = "/login"
   }
 
-  const initials = `${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()
-  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
-
   return (
-    <main className="account-shell">
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-        .account-shell {
-          min-height: 100vh;
-          background:
-            radial-gradient(900px 380px at 12% -10%, rgba(245,158,11,0.18), transparent 55%),
-            radial-gradient(700px 320px at 100% 0%, rgba(15,39,68,0.08), transparent 50%),
-            ${T.canvas};
-          font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-          padding: 12px 12px 110px;
-          box-sizing: border-box;
-        }
-        .account-wrap { max-width: 980px; margin: 0 auto; width: 100%; }
-        .account-header {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          margin-bottom: 14px;
-          padding: 14px 14px 12px;
-          border-radius: 18px;
-          border: 1px solid ${T.border};
-          background: rgba(255,255,255,0.92);
-          box-shadow: 0 14px 32px rgba(15,39,68,0.05);
-        }
-        .account-identity {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          min-width: 0;
-        }
-        .account-avatar {
-          width: 44px;
-          height: 44px;
-          border-radius: 14px;
-          object-fit: cover;
-          border: 2px solid ${T.border};
-          background: linear-gradient(145deg, ${T.amberSoft}, #fff);
-          color: ${T.navy};
-          display: grid;
-          place-items: center;
-          font-weight: 800;
-          font-size: 15px;
-          flex-shrink: 0;
-        }
-        .account-title {
-          font-size: 20px;
-          font-weight: 800;
-          color: ${T.ink};
-          margin: 2px 0 0;
-          line-height: 1.2;
-          letter-spacing: -0.02em;
-        }
-        .account-sub {
-          margin: 4px 0 0;
-          font-size: 12px;
-          color: ${T.inkMid};
-          word-break: break-word;
-        }
-        .account-nav {
-          display: flex;
-          gap: 8px;
-          flex-wrap: wrap;
-        }
-        .account-go {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 8px;
-        }
-        .account-go-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          min-height: 46px;
-          border-radius: 12px;
-          padding: 10px 12px;
-          font-size: 13px;
-          font-weight: 800;
-          text-decoration: none;
-          border: none;
-          cursor: pointer;
-          text-align: center;
-        }
-        .account-go-primary {
-          background: ${T.amber};
-          color: ${T.navyDeep};
-          box-shadow: 0 8px 18px rgba(217, 119, 6, 0.22);
-        }
-        .account-go-primary:disabled { opacity: 0.65; cursor: wait; }
-        .account-go-secondary {
-          background: ${T.navy};
-          color: #fff;
-        }
-        .account-more-toggle {
-          border: none;
-          background: transparent;
-          color: ${T.inkMid};
-          font-size: 12px;
-          font-weight: 700;
-          padding: 4px 0;
-          cursor: pointer;
-          text-align: left;
-        }
-        .account-actions {
-          display: none;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-        .account-actions.is-open {
-          display: flex;
-        }
-        .account-actions > * {
-          flex: 1 1 calc(50% - 4px);
-          justify-content: center;
-          min-height: 40px;
-        }
-        .account-body { display: grid; gap: 14px; }
-        .account-desktop-actions { display: none; }
-        @media (min-width: 720px) {
-          .account-shell { padding: 28px 16px 120px; }
-          .account-header {
-            flex-direction: row;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 14px;
-            padding: 16px 18px;
-            border-radius: 20px;
-            margin-bottom: 20px;
-          }
-          .account-title { font-size: 26px; }
-          .account-avatar { width: 56px; height: 56px; font-size: 16px; }
-          .account-go { display: none; }
-          .account-more-toggle { display: none; }
-          .account-actions { display: none !important; }
-          .account-quick-access { display: none; }
-          .account-desktop-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            width: auto;
-          }
-          .account-desktop-actions > * { flex: 0 0 auto; }
-          .account-nav { margin-top: 10px; }
-        }
-      `,
-        }}
-      />
-      <div className="account-wrap">
-        <header className="account-header">
-          <div style={{ minWidth: 0, flex: "1 1 240px" }}>
-            <div className="account-identity">
-              <Link href="/account/settings" aria-label="Open settings" style={{ textDecoration: "none" }}>
-                {profileImage ? (
-                  <img src={profileImage} alt="" className="account-avatar" />
-                ) : (
-                  <span className="account-avatar">{initials}</span>
-                )}
-              </Link>
-              <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.5, color: T.amberDeep, margin: 0 }}>
-                  TIDYFLOW ACCOUNT
-                </p>
-                <h1 className="account-title">{title}</h1>
-                <p className="account-sub">{subtitle || displayName}</p>
-              </div>
+    <main className="acct-shell">
+      <style dangerouslySetInnerHTML={{ __html: ACCT_CSS }} />
+
+      <header className="acct-top">
+        <div className="acct-top-inner">
+          <div className="acct-identity">
+            <Link href="/account/settings" className="acct-avatar" aria-label="Settings">
+              {profileImage ? <img src={profileImage} alt="" /> : <span>{initials}</span>}
+            </Link>
+            <div style={{ minWidth: 0 }}>
+              <p className="acct-eyebrow">TidyFlow account</p>
+              <h1 className="acct-title">{title}</h1>
+              <p className="acct-sub">{subtitle || displayName}</p>
             </div>
-            <nav className="account-nav">
-              <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
-              <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
-            </nav>
-            {workspaceError ? (
-              <p style={{ margin: "10px 0 0", color: "#b91c1c", fontSize: 12, fontWeight: 600 }}>
-                {workspaceError}
-              </p>
-            ) : null}
           </div>
 
-          {/* Mobile: two clear destinations */}
-          <div className="account-go">
-            {canOpenWorkspace ? (
-              <button
-                type="button"
-                className="account-go-btn account-go-primary"
-                disabled={openingWorkspace}
-                onClick={openWorkspace}
-              >
-                {openingWorkspace ? "Opening…" : "Web dashboard"}
-              </button>
-            ) : (
-              <Link href="/login" className="account-go-btn account-go-primary">
-                Web dashboard
-              </Link>
-            )}
-            <a
-              href={ios || android}
-              target="_blank"
-              rel="noreferrer"
-              className="account-go-btn account-go-secondary"
-              onClick={(e) => {
-                // Prefer letting user pick via sticky banner if both exist
-                if (ios && android) {
-                  e.preventDefault()
-                  const el = document.getElementById("account-get-app")
-                  el?.scrollIntoView({ behavior: "smooth", block: "center" })
-                }
-              }}
-            >
-              Get mobile app
-            </a>
-          </div>
-
-          <button
-            type="button"
-            className="account-more-toggle"
-            onClick={() => setShowMoreActions((v) => !v)}
-          >
-            {showMoreActions ? "Hide more actions ▲" : "More actions · payment, refresh, sign out ▼"}
-          </button>
-
-          <div className={`account-actions${showMoreActions ? " is-open" : ""}`}>
-            {extraActions}
-            <button type="button" onClick={signOut} style={ghostBtn}>
-              Sign out
-            </button>
-          </div>
-
-          {/* Desktop actions stay in the header */}
-          <div className="account-desktop-actions">
-            {canOpenWorkspace && (
-              <button
-                type="button"
-                className="account-go-btn account-go-primary"
-                style={{ minHeight: 42, padding: "10px 14px" }}
-                disabled={openingWorkspace}
-                onClick={openWorkspace}
-              >
-                {openingWorkspace ? "Opening…" : "Open web app"}
-              </button>
-            )}
-            {extraActions}
-            <button type="button" onClick={signOut} style={ghostBtn}>
-              Sign out
-            </button>
-          </div>
-        </header>
-
-        <div
-          id="account-get-app"
-          className="account-quick-access"
-          style={{
-            marginBottom: 14,
-            padding: "14px 14px",
-            borderRadius: 16,
-            border: `1px solid ${T.border}`,
-            background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
-            color: "#fff",
-          }}
-        >
-          <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.1, color: T.amber }}>
-            QUICK ACCESS
-          </p>
-          <p style={{ margin: "6px 0 12px", fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>
-            Jump into the web dashboard or download the mobile app
-          </p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <a
-              href={ios}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: 42,
-                borderRadius: 10,
-                background: "rgba(255,255,255,0.12)",
-                border: "1px solid rgba(255,255,255,0.22)",
-                color: "#fff",
-                fontWeight: 800,
-                fontSize: 13,
-                textDecoration: "none",
-              }}
-            >
-              App Store
-            </a>
-            <a
-              href={android}
-              target="_blank"
-              rel="noreferrer"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                minHeight: 42,
-                borderRadius: 10,
-                background: "rgba(255,255,255,0.12)",
-                border: "1px solid rgba(255,255,255,0.22)",
-                color: "#fff",
-                fontWeight: 800,
-                fontSize: 13,
-                textDecoration: "none",
-              }}
-            >
-              Google Play
-            </a>
-          </div>
+          <nav className="acct-nav">
+            <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
+            <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
+          </nav>
         </div>
+      </header>
 
-        <div className="account-body">{children}</div>
+      <div className="acct-go">
+        {canOpenWorkspace ? (
+          <button type="button" className="acct-go-primary" disabled={openingWorkspace} onClick={openWorkspace}>
+            {openingWorkspace ? "Opening…" : "Open web dashboard"}
+          </button>
+        ) : (
+          <Link href="/login" className="acct-go-primary">
+            Open web dashboard
+          </Link>
+        )}
+        <a href={ios} target="_blank" rel="noreferrer" className="acct-go-secondary">
+          App Store
+        </a>
+        <a href={android} target="_blank" rel="noreferrer" className="acct-go-secondary">
+          Google Play
+        </a>
       </div>
-      <AppDownloadBanner variant="sticky" />
+
+      {workspaceError ? <p className="acct-error">{workspaceError}</p> : null}
+
+      <div className="acct-actions-bar">
+        <button type="button" className="acct-more" onClick={() => setShowMore((v) => !v)}>
+          {showMore ? "Hide actions" : "More actions"}
+        </button>
+        <div className={`acct-actions${showMore ? " is-open" : ""}`}>
+          {extraActions}
+          <button type="button" onClick={signOut} className="acct-signout">
+            Sign out
+          </button>
+        </div>
+      </div>
+
+      <div className="acct-body">{children}</div>
     </main>
   )
 }
 
 function NavLink({ href, label, current }: { href: string; label: string; current: boolean }) {
   return (
-    <Link
-      href={href}
-      style={{
-        textDecoration: "none",
-        fontSize: 13,
-        fontWeight: 700,
-        padding: "7px 12px",
-        borderRadius: 999,
-        border: `1px solid ${current ? T.navy : T.border}`,
-        background: current ? T.navy : T.surface,
-        color: current ? "#fff" : T.inkMid,
-      }}
-    >
+    <Link href={href} className={`acct-nav-link${current ? " is-current" : ""}`}>
       {label}
     </Link>
   )
 }
+
+const ACCT_CSS = `
+  .acct-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: ${AUTH.bg};
+    color: ${AUTH.ink};
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  }
+  .acct-top {
+    background: ${AUTH.panel};
+    border-bottom: 1px solid ${AUTH.line};
+  }
+  .acct-top-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 18px 16px 0;
+    display: grid;
+    gap: 14px;
+  }
+  .acct-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .acct-avatar {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border: 1px solid ${AUTH.line};
+    background: ${AUTH.panelAlt};
+    color: ${AUTH.ink};
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    text-decoration: none;
+    overflow: hidden;
+  }
+  .acct-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .acct-eyebrow {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: ${AUTH.accent};
+  }
+  .acct-title {
+    margin: 4px 0 0;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .acct-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: ${AUTH.inkMid};
+    word-break: break-word;
+  }
+  .acct-nav {
+    display: flex;
+    gap: 0;
+    border-top: 1px solid ${AUTH.line};
+  }
+  .acct-nav-link {
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    color: ${AUTH.inkMid};
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+  }
+  .acct-nav-link.is-current {
+    color: ${AUTH.ink};
+    border-bottom-color: ${AUTH.accent};
+  }
+  .acct-go {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 16px;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 1px;
+    background: ${AUTH.line};
+    border: 1px solid ${AUTH.line};
+    border-top: none;
+  }
+  .acct-go-primary,
+  .acct-go-secondary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 12px 10px;
+    font-size: 13px;
+    font-weight: 800;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+  }
+  .acct-go-primary {
+    background: ${AUTH.accent};
+    color: ${AUTH.ink};
+  }
+  .acct-go-primary:disabled { opacity: 0.65; cursor: wait; }
+  .acct-go-secondary {
+    background: ${AUTH.panel};
+    color: ${AUTH.ink};
+  }
+  .acct-error {
+    max-width: 1100px;
+    margin: 10px auto 0;
+    padding: 0 16px;
+    color: ${AUTH.danger};
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .acct-actions-bar {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px 16px 0;
+  }
+  .acct-more {
+    border: none;
+    background: transparent;
+    color: ${AUTH.inkMid};
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0;
+  }
+  .acct-actions {
+    display: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .acct-actions.is-open { display: flex; }
+  .acct-actions > * {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 42px;
+    justify-content: center;
+  }
+  .acct-signout {
+    border: 1px solid ${AUTH.line};
+    background: ${AUTH.panel};
+    color: ${AUTH.inkMid};
+    font-weight: 700;
+    font-size: 13px;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+  .acct-body {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px 16px 48px;
+    display: grid;
+    gap: 14px;
+  }
+  @media (min-width: 820px) {
+    .acct-top-inner {
+      padding: 22px 24px 0;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+    }
+    .acct-title { font-size: 28px; }
+    .acct-go {
+      padding: 0 24px;
+      grid-template-columns: 1.4fr 1fr 1fr;
+    }
+    .acct-actions-bar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px 0;
+    }
+    .acct-more { display: none; }
+    .acct-actions {
+      display: flex !important;
+      margin-top: 0;
+      justify-content: flex-end;
+    }
+    .acct-actions > * { flex: 0 0 auto; }
+    .acct-body { padding: 20px 24px 56px; gap: 16px; }
+  }
+`
