@@ -3,9 +3,10 @@ import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 
 export const accountCard: CSSProperties = {
   background: T.surface,
-  border: `1px solid ${T.border}`,
-  borderRadius: 16,
-  padding: 20,
+  border: `1px solid #D5DEE8`,
+  borderRadius: 0,
+  padding: 18,
+  boxShadow: "none",
 }
 
 export const accountLabel: CSSProperties = {
@@ -18,23 +19,23 @@ export const accountLabel: CSSProperties = {
 
 export const accountInput: CSSProperties = {
   width: "100%",
-  padding: "11px 12px",
-  borderRadius: 10,
-  border: `1px solid ${T.border}`,
+  padding: "12px 14px",
+  borderRadius: 0,
+  border: `1px solid #D5DEE8`,
   background: "#fff",
   color: T.ink,
-  fontSize: 14,
+  fontSize: 15,
   outline: "none",
   boxSizing: "border-box",
 }
 
 export const primaryBtn: CSSProperties = {
   border: "none",
-  borderRadius: 10,
-  padding: "10px 14px",
+  borderRadius: 0,
+  padding: "11px 14px",
   background: T.navy,
   color: "#fff",
-  fontWeight: 700,
+  fontWeight: 800,
   fontSize: 13,
   cursor: "pointer",
   display: "inline-flex",
@@ -43,12 +44,12 @@ export const primaryBtn: CSSProperties = {
 }
 
 export const secondaryBtn: CSSProperties = {
-  border: `1px solid ${T.border}`,
-  borderRadius: 10,
-  padding: "10px 14px",
+  border: `1px solid #D5DEE8`,
+  borderRadius: 0,
+  padding: "11px 14px",
   background: T.surface,
   color: T.ink,
-  fontWeight: 600,
+  fontWeight: 700,
   fontSize: 13,
   cursor: "pointer",
   textDecoration: "none",
@@ -59,11 +60,11 @@ export const secondaryBtn: CSSProperties = {
 
 export const ghostBtn: CSSProperties = {
   border: "none",
-  borderRadius: 10,
-  padding: "10px 14px",
+  borderRadius: 0,
+  padding: "11px 14px",
   background: "transparent",
   color: T.inkMid,
-  fontWeight: 600,
+  fontWeight: 700,
   fontSize: 13,
   cursor: "pointer",
 }

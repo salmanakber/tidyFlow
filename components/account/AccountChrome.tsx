@@ -128,12 +128,13 @@ export default function AccountChrome({
           __html: `
         .account-shell {
           min-height: 100vh;
+          min-height: 100dvh;
           background:
-            radial-gradient(900px 380px at 12% -10%, rgba(245,158,11,0.18), transparent 55%),
-            radial-gradient(700px 320px at 100% 0%, rgba(15,39,68,0.08), transparent 50%),
+            radial-gradient(900px 380px at 12% -10%, rgba(245,158,11,0.2), transparent 55%),
+            radial-gradient(700px 320px at 100% 0%, rgba(15,39,68,0.09), transparent 50%),
             ${T.canvas};
           font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-          padding: 12px 12px 110px;
+          padding: 10px 10px 120px;
           box-sizing: border-box;
         }
         .account-wrap { max-width: 980px; margin: 0 auto; width: 100%; }
@@ -141,12 +142,14 @@ export default function AccountChrome({
           display: flex;
           flex-direction: column;
           gap: 12px;
-          margin-bottom: 14px;
-          padding: 14px 14px 12px;
-          border-radius: 18px;
-          border: 1px solid ${T.border};
-          background: rgba(255,255,255,0.92);
-          box-shadow: 0 14px 32px rgba(15,39,68,0.05);
+          margin-bottom: 12px;
+          padding: 14px;
+          border-radius: 22px;
+          border: 1px solid rgba(255,255,255,0.7);
+          background:
+            linear-gradient(180deg, rgba(255,255,255,0.98), rgba(252,250,247,0.94));
+          box-shadow: 0 18px 40px rgba(15,39,68,0.08);
+          backdrop-filter: blur(10px);
         }
         .account-identity {
           display: flex;
@@ -155,11 +158,11 @@ export default function AccountChrome({
           min-width: 0;
         }
         .account-avatar {
-          width: 44px;
-          height: 44px;
-          border-radius: 14px;
+          width: 48px;
+          height: 48px;
+          border-radius: 16px;
           object-fit: cover;
-          border: 2px solid ${T.border};
+          border: 2px solid rgba(245,158,11,0.35);
           background: linear-gradient(145deg, ${T.amberSoft}, #fff);
           color: ${T.navy};
           display: grid;
@@ -167,14 +170,15 @@ export default function AccountChrome({
           font-weight: 800;
           font-size: 15px;
           flex-shrink: 0;
+          box-shadow: 0 8px 18px rgba(217,119,6,0.15);
         }
         .account-title {
-          font-size: 20px;
+          font-size: 21px;
           font-weight: 800;
           color: ${T.ink};
           margin: 2px 0 0;
-          line-height: 1.2;
-          letter-spacing: -0.02em;
+          line-height: 1.15;
+          letter-spacing: -0.03em;
         }
         .account-sub {
           margin: 4px 0 0;
@@ -197,8 +201,8 @@ export default function AccountChrome({
           align-items: center;
           justify-content: center;
           gap: 6px;
-          min-height: 46px;
-          border-radius: 12px;
+          min-height: 48px;
+          border-radius: 14px;
           padding: 10px 12px;
           font-size: 13px;
           font-weight: 800;
@@ -208,14 +212,15 @@ export default function AccountChrome({
           text-align: center;
         }
         .account-go-primary {
-          background: ${T.amber};
+          background: linear-gradient(135deg, ${T.amber}, ${T.amberDeep});
           color: ${T.navyDeep};
-          box-shadow: 0 8px 18px rgba(217, 119, 6, 0.22);
+          box-shadow: 0 10px 22px rgba(217, 119, 6, 0.28);
         }
         .account-go-primary:disabled { opacity: 0.65; cursor: wait; }
         .account-go-secondary {
-          background: ${T.navy};
+          background: linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid});
           color: #fff;
+          box-shadow: 0 10px 22px rgba(11,30,54,0.18);
         }
         .account-more-toggle {
           border: none;
@@ -238,10 +243,35 @@ export default function AccountChrome({
         .account-actions > * {
           flex: 1 1 calc(50% - 4px);
           justify-content: center;
-          min-height: 40px;
+          min-height: 42px;
+          border-radius: 12px !important;
         }
-        .account-body { display: grid; gap: 14px; }
+        .account-body { display: grid; gap: 12px; }
         .account-desktop-actions { display: none; }
+        .account-quick-access {
+          margin-bottom: 12px;
+          padding: 16px;
+          border-radius: 20px;
+          border: 1px solid rgba(245,158,11,0.25);
+          background:
+            radial-gradient(420px 180px at 100% 0%, rgba(245,158,11,0.22), transparent 55%),
+            linear-gradient(145deg, ${T.navyDeep}, ${T.navyMid});
+          color: #fff;
+          box-shadow: 0 16px 36px rgba(11,30,54,0.18);
+          position: relative;
+          overflow: hidden;
+        }
+        .account-quick-access::after {
+          content: "";
+          position: absolute;
+          width: 140px;
+          height: 140px;
+          right: -30px;
+          bottom: -40px;
+          border-radius: 40%;
+          border: 1px solid rgba(245,158,11,0.28);
+          pointer-events: none;
+        }
         @media (min-width: 720px) {
           .account-shell { padding: 28px 16px 120px; }
           .account-header {
@@ -250,8 +280,8 @@ export default function AccountChrome({
             justify-content: space-between;
             gap: 14px;
             padding: 16px 18px;
-            border-radius: 20px;
-            margin-bottom: 20px;
+            border-radius: 22px;
+            margin-bottom: 18px;
           }
           .account-title { font-size: 26px; }
           .account-avatar { width: 56px; height: 56px; font-size: 16px; }
@@ -265,7 +295,7 @@ export default function AccountChrome({
             gap: 8px;
             width: auto;
           }
-          .account-desktop-actions > * { flex: 0 0 auto; }
+          .account-desktop-actions > * { flex: 0 0 auto; border-radius: 12px !important; }
           .account-nav { margin-top: 10px; }
         }
       `,
@@ -370,25 +400,14 @@ export default function AccountChrome({
           </div>
         </header>
 
-        <div
-          id="account-get-app"
-          className="account-quick-access"
-          style={{
-            marginBottom: 14,
-            padding: "14px 14px",
-            borderRadius: 16,
-            border: `1px solid ${T.border}`,
-            background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
-            color: "#fff",
-          }}
-        >
-          <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.1, color: T.amber }}>
+        <div id="account-get-app" className="account-quick-access">
+          <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber, position: "relative", zIndex: 1 }}>
             QUICK ACCESS
           </p>
-          <p style={{ margin: "6px 0 12px", fontSize: 14, fontWeight: 700, lineHeight: 1.35 }}>
-            Jump into the web dashboard or download the mobile app
+          <p style={{ margin: "6px 0 12px", fontSize: 15, fontWeight: 800, lineHeight: 1.3, position: "relative", zIndex: 1 }}>
+            Open the web dashboard or get the mobile app
           </p>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, position: "relative", zIndex: 1 }}>
             <a
               href={ios}
               target="_blank"
@@ -397,8 +416,8 @@ export default function AccountChrome({
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
-                minHeight: 42,
-                borderRadius: 10,
+                minHeight: 44,
+                borderRadius: 12,
                 background: "rgba(255,255,255,0.12)",
                 border: "1px solid rgba(255,255,255,0.22)",
                 color: "#fff",
@@ -417,8 +436,8 @@ export default function AccountChrome({
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
-                minHeight: 42,
-                borderRadius: 10,
+                minHeight: 44,
+                borderRadius: 12,
                 background: "rgba(255,255,255,0.12)",
                 border: "1px solid rgba(255,255,255,0.22)",
                 color: "#fff",

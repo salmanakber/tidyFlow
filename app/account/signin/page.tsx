@@ -1,12 +1,18 @@
 "use client"
 
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import axios from "axios"
-import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import GoogleSignInButton from "@/components/GoogleSignInButton"
+import AuthSplitShell, {
+  AuthLink,
+  authAlertError,
+  authFieldLabel,
+  authInputClass,
+  authNavyBtn,
+} from "@/components/auth/AuthSplitShell"
 import { getCustomerToken, storeCustomerSession, clearAdminSession } from "@/lib/customer-account"
-import AppDownloadBanner from "@/components/AppDownloadBanner"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 
 /** Existing customer billing sign-in (plan, invoices, payment). */
 export default function CustomerAccountSignInPage() {
@@ -65,180 +71,87 @@ export default function CustomerAccountSignInPage() {
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        background: `radial-gradient(900px 380px at 50% -10%, ${T.amberSoft}, transparent 55%), ${T.canvas}`,
-        fontFamily:
-          "ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif",
-      }}
+    <AuthSplitShell
+      kicker="TIDYFLOW BILLING"
+      title="Welcome back"
+      subtitle="Sign in to manage your plan, invoices, and payment method — same login as the mobile app."
+      highlights={[
+        "Plans, invoices & Stripe portal",
+        "Upgrade or cancel anytime",
+        "Works across web and mobile",
+      ]}
+      topLeft={<AuthLink href="/subscribe">← Compare plans</AuthLink>}
+      topRight={
+        <span>
+          New here? <AuthLink href="/subscribe/startup">Start free trial</AuthLink>
+        </span>
+      }
+      formTitle="Sign in"
+      formSubtitle="Access billing for your TidyFlow account."
     >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 440,
-          background: T.surface,
-          borderRadius: 20,
-          border: `1px solid ${T.border}`,
-          boxShadow: "0 20px 50px rgba(11,30,54,0.08)",
-          padding: 28,
-        }}
-      >
-        <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <p
-            style={{
-              fontSize: 11,
-              fontWeight: 800,
-              letterSpacing: 1.6,
-              color: T.amberDeep,
-              marginBottom: 8,
-            }}
-          >
-            TIDYFLOW
-          </p>
-          <h1 style={{ fontSize: 26, fontWeight: 800, color: T.ink, margin: 0 }}>
-            Sign in
-          </h1>
-          <p style={{ marginTop: 8, fontSize: 14, color: T.inkMid, lineHeight: 1.45 }}>
-            Access billing, plans, invoices, and payment for your account.
-          </p>
-        </div>
+      {error ? <div style={authAlertError}>{error}</div> : null}
 
-        {error && (
-          <div
-            style={{
-              marginBottom: 16,
-              padding: "12px 14px",
-              borderRadius: 12,
-              background: "#FEF2F2",
-              border: "1px solid #FECACA",
-              color: "#991B1B",
-              fontSize: 13,
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14 }}>
-          <div>
-            <label style={labelStyle}>Email</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={inputStyle}
-              placeholder="you@company.com"
-              autoComplete="email"
-            />
-          </div>
-
-          <div>
-            <label style={labelStyle}>Password</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={inputStyle}
-              placeholder="Enter password"
-              autoComplete="current-password"
-            />
-          </div>
-
-          <label
-            style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}
-          >
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-            />
-            Keep me signed in
-          </label>
-
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              marginTop: 4,
-              border: "none",
-              borderRadius: 12,
-              padding: "13px 16px",
-              background: T.navy,
-              color: "#fff",
-              fontWeight: 700,
-              fontSize: 15,
-              cursor: loading ? "not-allowed" : "pointer",
-              opacity: loading ? 0.7 : 1,
-            }}
-          >
-            {loading ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
-
-        <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
-          <div
-            style={{ display: "flex", alignItems: "center", gap: 10, color: T.inkFaint, fontSize: 12 }}
-          >
-            <span style={{ flex: 1, height: 1, background: T.border }} />
-            or
-            <span style={{ flex: 1, height: 1, background: T.border }} />
-          </div>
-          <GoogleSignInButton
-            portal="customer"
-            next="/account/billing"
-            label="Sign in with Google"
+      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
+        <div>
+          <label style={authFieldLabel}>Email</label>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={authInputClass}
+            placeholder="you@company.com"
+            autoComplete="email"
           />
         </div>
 
-        <p style={{ marginTop: 18, textAlign: "center", fontSize: 13, color: T.inkMid }}>
-          New here?{" "}
-          <Link href="/subscribe/startup" style={linkStyle}>
-            Start free trial
-          </Link>
-        </p>
+        <div>
+          <label style={authFieldLabel}>Password</label>
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={authInputClass}
+            placeholder="Enter password"
+            autoComplete="current-password"
+          />
+        </div>
 
-        <p style={{ marginTop: 10, textAlign: "center", fontSize: 13, color: T.inkMid }}>
-          Prefer one sign-in for everything?{" "}
-          <Link href="/login" style={linkStyle}>
-            Go to Sign in
-          </Link>
-        </p>
+        <label
+          style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.inkMid }}
+        >
+          <input
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(e) => setRememberMe(e.target.checked)}
+          />
+          Keep me signed in
+        </label>
 
-        <AppDownloadBanner variant="compact" />
+        <button
+          type="submit"
+          disabled={loading}
+          style={{ ...authNavyBtn, opacity: loading ? 0.7 : 1, cursor: loading ? "not-allowed" : "pointer" }}
+        >
+          {loading ? "Signing in…" : "Sign in to billing"}
+        </button>
+      </form>
+
+      <div className="auth-split__divider">
+        <span />
+        or
+        <span />
       </div>
-    </main>
+
+      <GoogleSignInButton portal="customer" next="/account/billing" label="Sign in with Google" />
+
+      <p style={{ margin: 0, textAlign: "center", fontSize: 13, color: T.inkMid }}>
+        Prefer one sign-in for everything?{" "}
+        <Link href="/login" style={{ color: T.amberDeep, fontWeight: 800, textDecoration: "none" }}>
+          Go to workspace sign-in
+        </Link>
+      </p>
+    </AuthSplitShell>
   )
-}
-
-const labelStyle: CSSProperties = {
-  display: "block",
-  fontSize: 12,
-  fontWeight: 600,
-  color: T.inkMid,
-  marginBottom: 6,
-}
-
-const inputStyle: CSSProperties = {
-  width: "100%",
-  padding: "12px 14px",
-  borderRadius: 12,
-  border: `1px solid ${T.border}`,
-  background: T.surface,
-  color: T.ink,
-  fontSize: 14,
-  outline: "none",
-  boxSizing: "border-box",
-}
-
-const linkStyle: CSSProperties = {
-  color: T.amberDeep,
-  fontWeight: 700,
-  textDecoration: "none",
 }

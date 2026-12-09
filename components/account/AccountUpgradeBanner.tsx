@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
-import { primaryBtn, secondaryBtn } from "@/components/account/accountUi"
 
 export default function AccountUpgradeBanner({
   needsCheckout,
@@ -22,32 +21,48 @@ export default function AccountUpgradeBanner({
   return (
     <div
       style={{
-        marginBottom: 16,
-        padding: 18,
-        borderRadius: 16,
-        background: `linear-gradient(135deg, ${T.navy}, ${T.navyMid})`,
+        marginBottom: 4,
+        padding: 16,
+        borderRadius: 20,
+        background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid})`,
         color: "#fff",
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
         justifyContent: "space-between",
         gap: 14,
+        boxShadow: "0 16px 36px rgba(11,30,54,0.16)",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
-      <div style={{ maxWidth: 640 }}>
+      <div
+        aria-hidden
+        style={{
+          position: "absolute",
+          width: 180,
+          height: 180,
+          right: -40,
+          top: -60,
+          borderRadius: "50%",
+          background: "rgba(245,158,11,0.18)",
+          filter: "blur(24px)",
+        }}
+      />
+      <div style={{ maxWidth: 640, position: "relative", zIndex: 1 }}>
         <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber }}>
           {needsCheckout ? "CHOOSE A PLAN TO CONTINUE" : "YOU ARE ON A FREE TRIAL"}
         </p>
-        <h2 style={{ margin: "6px 0 0", fontSize: 18, fontWeight: 700 }}>
+        <h2 style={{ margin: "6px 0 0", fontSize: 18, fontWeight: 800, letterSpacing: "-0.02em" }}>
           {needsCheckout
             ? "No plan is selected yet"
             : `${currentLabel || "Your plan"} trial is active`}
         </h2>
         <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgba(255,255,255,0.82)" }}>
           {needsCheckout
-            ? "Pick Startup, Standard, or Premium when you are ready. Nothing is billed until you complete checkout. Trial days are applied at checkout when available."
+            ? "Pick Startup, Standard, or Premium when you are ready. Nothing is billed until you complete checkout."
             : trialDaysLeft > 0
-              ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left. Upgrade anytime to unlock a higher property or cleaner limit.`
+              ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left. Upgrade anytime to unlock higher limits.`
               : "Upgrade to keep access and unlock more properties, cleaners, and AI tools."}
         </p>
         <Link
@@ -69,11 +84,26 @@ export default function AccountUpgradeBanner({
         type="button"
         onClick={onChoosePlan}
         style={{
-          ...(needsCheckout ? { ...primaryBtn, background: T.amber, color: T.navy } : secondaryBtn),
+          position: "relative",
+          zIndex: 1,
           minWidth: 140,
           width: "100%",
           maxWidth: 280,
-          justifyContent: "center",
+          minHeight: 46,
+          border: "none",
+          borderRadius: 12,
+          padding: "11px 14px",
+          background: needsCheckout
+            ? `linear-gradient(135deg, ${T.amber}, ${T.amberDeep})`
+            : "rgba(255,255,255,0.12)",
+          color: needsCheckout ? T.navyDeep : "#fff",
+          borderWidth: needsCheckout ? undefined : 1,
+          borderStyle: needsCheckout ? undefined : "solid",
+          borderColor: needsCheckout ? undefined : "rgba(255,255,255,0.22)",
+          fontWeight: 800,
+          fontSize: 13,
+          cursor: "pointer",
+          boxShadow: needsCheckout ? "0 10px 22px rgba(217,119,6,0.28)" : "none",
         }}
       >
         {needsCheckout ? "Choose a plan" : "Upgrade"}

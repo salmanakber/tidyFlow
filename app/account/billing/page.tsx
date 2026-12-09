@@ -436,10 +436,15 @@ export default function CustomerBillingPage() {
     }
   }
 
+  const trialProgress =
+    onTrial && trialDaysConfig > 0
+      ? Math.max(0, Math.min(100, Math.round(((trialDaysConfig - trialDaysLeft) / trialDaysConfig) * 100)))
+      : 0
+
   return (
     <AccountChrome
       active="billing"
-      title="Account dashboard"
+      title="Billing & plans"
       subtitle={`${company?.name || "Your account"}${userEmail ? ` · ${userEmail}` : ""}`}
       extraActions={
         <>
@@ -462,6 +467,8 @@ export default function CustomerBillingPage() {
         </>
       }
     >
+        <style dangerouslySetInnerHTML={{ __html: BILLING_CSS }} />
+
         <AccountSetupModal
           open={showSetup}
           onClose={() => {
@@ -485,8 +492,7 @@ export default function CustomerBillingPage() {
           />
         ) : null}
 
-        {/* Tabs */}
-        <div style={tabBar}>
+        <div className="billing-tabs" style={tabBar}>
           {(
             [
               ["overview", "Overview"],
@@ -530,145 +536,130 @@ export default function CustomerBillingPage() {
         ) : (
           <>
             {tab === "overview" && (
-              <div style={{ display: "grid", gap: 16 }}>
-                {/* Trial / subscription hero */}
-                <div
-                  style={{
-                    ...card,
-                    background: `linear-gradient(135deg, ${T.navy}, ${T.navyMid})`,
-                    color: "#fff",
-                    border: "none",
-                  }}
-                >
-                  <p style={{ margin: 0, fontSize: 12, opacity: 0.75, fontWeight: 700, letterSpacing: 1 }}>
-                    {needsCheckout ? "PLAN" : "CURRENT PLAN"}
-                  </p>
-                  <h2 style={{ margin: "8px 0 0", fontSize: 26, fontWeight: 700 }}>
-                    {needsCheckout
-                      ? "No plan selected"
-                      : usage?.label || currentPlan?.label || currentTier || "No plan selected"}
-                  </h2>
-                  <p style={{ margin: "6px 0 0", fontSize: 15, opacity: 0.9 }}>
-                    {needsCheckout
-                      ? "Choose Startup, Standard, or Premium to start billing"
-                      : `${formatMoney(currentPlan?.monthlyPrice ?? company?.monthlyCost ?? 0)} / month`}
-                  </p>
+              <div className="billing-overview">
+                <div className="billing-hero">
+                  <div className="billing-hero__glow" aria-hidden />
+                  <div className="billing-hero__top">
+                    <div>
+                      <p className="billing-hero__kicker">
+                        {needsCheckout ? "PLAN STATUS" : "CURRENT PLAN"}
+                      </p>
+                      <h2 className="billing-hero__title">
+                        {needsCheckout
+                          ? "No plan selected"
+                          : usage?.label || currentPlan?.label || currentTier || "No plan selected"}
+                      </h2>
+                      <p className="billing-hero__price">
+                        {needsCheckout
+                          ? "Choose Startup, Standard, or Premium to start"
+                          : `${formatMoney(currentPlan?.monthlyPrice ?? company?.monthlyCost ?? 0)} / month`}
+                      </p>
+                    </div>
+
+                    {onTrial ? (
+                      <div className="billing-ring" aria-label="Trial progress">
+                        <svg viewBox="0 0 76 76" width="76" height="76">
+                          <circle cx="38" cy="38" r="30" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="7" />
+                          <circle
+                            cx="38"
+                            cy="38"
+                            r="30"
+                            fill="none"
+                            stroke={T.amber}
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                            strokeDasharray={`${Math.round(2 * Math.PI * 30 * (trialProgress / 100))} ${Math.round(2 * Math.PI * 30)}`}
+                            transform="rotate(-90 38 38)"
+                          />
+                        </svg>
+                        <div className="billing-ring__label">
+                          <strong>{trialDaysLeft}</strong>
+                          <span>days left</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="billing-status-pill">
+                        {(subscriptionStatus || "unknown").replace(/_/g, " ")}
+                      </div>
+                    )}
+                  </div>
 
                   {onTrial ? (
-                    <div
-                      style={{
-                        marginTop: 16,
-                        padding: "12px 14px",
-                        borderRadius: 12,
-                        background: "rgba(245,158,11,0.2)",
-                        border: "1px solid rgba(245,158,11,0.45)",
-                      }}
-                    >
+                    <div className="billing-hero__note">
                       <strong>Free trial active</strong>
-                      <div style={{ marginTop: 4, fontSize: 13, opacity: 0.95 }}>
+                      <span>
                         {trialDaysLeft > 0
-                          ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left · ends ${formatDate(company?.trialEndsAt)}`
-                          : `Trial ends ${formatDate(company?.trialEndsAt)}`}
-                        . Switching plans ends the trial and starts billing.
-                      </div>
+                          ? `Ends ${formatDate(company?.trialEndsAt)}. Switching plans ends the trial.`
+                          : `Trial ends ${formatDate(company?.trialEndsAt)}.`}
+                      </span>
                     </div>
-                  ) : (
-                    <p style={{ margin: "12px 0 0", fontSize: 13, opacity: 0.8 }}>
-                      Status: {subscriptionStatus || "unknown"}
-                      {currentSubscription?.nextBillingDate
-                        ? ` · Next billing ${formatDate(currentSubscription.nextBillingDate)}`
-                        : ""}
+                  ) : currentSubscription?.nextBillingDate ? (
+                    <p className="billing-hero__meta">
+                      Next billing {formatDate(currentSubscription.nextBillingDate)}
                     </p>
-                  )}
+                  ) : null}
 
                   {pendingTier ? (
-                    <div
-                      style={{
-                        marginTop: 12,
-                        padding: "10px 12px",
-                        borderRadius: 10,
-                        background: "rgba(255,255,255,0.1)",
-                        fontSize: 13,
-                      }}
-                    >
+                    <div className="billing-hero__meta-box">
                       Downgrade to {usage?.pendingPlanLabel || pendingTier} scheduled for{" "}
                       {formatDate(usage?.pendingPlanEffectiveAt || company?.pendingPlanEffectiveAt)}
                     </div>
                   ) : null}
 
                   {isCancelScheduled ? (
-                    <div
-                      style={{
-                        marginTop: 12,
-                        padding: "10px 12px",
-                        borderRadius: 10,
-                        background: "rgba(255,255,255,0.1)",
-                        fontSize: 13,
-                      }}
-                    >
+                    <div className="billing-hero__meta-box">
                       Cancellation scheduled for{" "}
                       {formatDate(
                         currentSubscription?.cancelEffectiveAt || currentSubscription?.nextBillingDate
                       )}
                       . You keep access until then.
                     </div>
-                  ) : canCancel ? (
+                  ) : null}
+
+                  <div className="billing-hero__actions">
+                    <button type="button" onClick={() => setTab("plans")} className="billing-hero__cta">
+                      {needsCheckout ? "Choose a plan" : "Upgrade / switch"}
+                    </button>
                     <button
                       type="button"
-                      onClick={cancelSubscription}
-                      disabled={canceling}
-                      style={{
-                        marginTop: 16,
-                        ...secondaryBtn,
-                        background: "rgba(255,255,255,0.08)",
-                        color: "#FECACA",
-                        borderColor: "rgba(254,202,202,0.45)",
-                      }}
+                      onClick={openPortal}
+                      disabled={portalLoading}
+                      className="billing-hero__ghost"
                     >
-                      {canceling ? "Canceling…" : onTrial ? "Cancel trial" : "Cancel subscription"}
+                      {portalLoading ? "Opening…" : "Manage payment"}
                     </button>
-                  ) : null}
+                  </div>
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-                    gap: 14,
-                  }}
-                >
-                  <div style={card}>
+                <div className="billing-stat-rail">
+                  <div className="billing-stat">
                     <p style={statLabel}>Paid total</p>
                     <p style={statValue}>{formatMoney(paidTotal)}</p>
                     <p style={statHint}>{summary.total_transactions} transactions</p>
                   </div>
-                  <div style={card}>
+                  <div className="billing-stat">
                     <p style={statLabel}>Failed payments</p>
                     <p style={statValue}>{summary.failed_payments}</p>
                     <p style={statHint}>Properties: {company?.propertyCount ?? 0}</p>
                   </div>
-                  <div style={card}>
+                  <div className="billing-stat">
                     <p style={statLabel}>Plan usage</p>
                     <p style={statValue}>
                       {usage?.usage?.properties?.current ?? company?.propertyCount ?? 0}
                       <span style={{ fontSize: 13, fontWeight: 500, color: T.inkMid }}>
-                        {" "}
-                        / {usage?.usage?.properties?.max ?? "—"} properties
+                        {" "}/ {usage?.usage?.properties?.max ?? "—"}
                       </span>
                     </p>
                     <p style={statHint}>
                       Cleaners {usage?.usage?.cleaners?.current ?? 0}/{usage?.usage?.cleaners?.max ?? "—"}
                     </p>
                     <button type="button" onClick={() => setTab("usage")} style={{ ...linkBtn, marginTop: 8 }}>
-                      View usage dashboard
+                      View usage →
                     </button>
                   </div>
-                  <div style={card}>
-                    <p style={statLabel}>Manage</p>
+                  <div className="billing-stat billing-stat--manage">
+                    <p style={statLabel}>Quick links</p>
                     <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                      <button type="button" onClick={() => setTab("plans")} style={primaryBtn}>
-                        {needsCheckout ? "Choose a plan" : "Upgrade / switch plan"}
-                      </button>
                       <Link href="/account/settings" style={secondaryBtn}>
                         Edit profile & company
                       </Link>
@@ -679,11 +670,7 @@ export default function CustomerBillingPage() {
                           disabled={canceling}
                           style={{ ...secondaryBtn, color: T.rose, borderColor: "#FECACA", background: "#FEF2F2" }}
                         >
-                          {canceling
-                            ? "Canceling…"
-                            : onTrial
-                              ? "Cancel trial"
-                              : "Cancel subscription"}
+                          {canceling ? "Canceling…" : onTrial ? "Cancel trial" : "Cancel subscription"}
                         </button>
                       ) : null}
                     </div>
@@ -874,86 +861,124 @@ export default function CustomerBillingPage() {
             )}
 
             {tab === "invoices" && (
-              <div style={{ ...card, padding: 0, overflow: "hidden" }}>
-                <div
-                  style={{
-                    padding: "16px 20px",
-                    borderBottom: `1px solid ${T.border}`,
-                    fontWeight: 700,
-                    color: T.ink,
-                  }}
-                >
-                  Billing history & invoices
-                </div>
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                    <thead>
-                      <tr style={{ textAlign: "left", color: T.inkFaint, background: "#FCFAF7" }}>
-                        <th style={th}>Date</th>
-                        <th style={th}>Status</th>
-                        <th style={th}>Amount</th>
-                        <th style={th}>Properties</th>
-                        <th style={th}>Invoice</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {records.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} style={{ padding: 36, textAlign: "center", color: T.inkMid }}>
-                            No billing records yet.{" "}
-                            <button type="button" onClick={() => setTab("plans")} style={linkBtn}>
-                              Choose a plan
-                            </button>
-                          </td>
-                        </tr>
-                      ) : (
-                        records.map((r) => (
-                          <tr key={r.id} style={{ borderTop: `1px solid ${T.border}` }}>
-                            <td style={td}>
-                              {formatDate(r.billingDate)}
+              <div className="billing-invoices">
+                <div className="billing-invoices__head">Billing history & invoices</div>
+
+                {records.length === 0 ? (
+                  <div className="billing-invoices__empty">
+                    No billing records yet.{" "}
+                    <button type="button" onClick={() => setTab("plans")} style={linkBtn}>
+                      Choose a plan
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="billing-invoice-cards">
+                      {records.map((r) => (
+                        <article key={r.id} className="billing-invoice-card">
+                          <div className="billing-invoice-card__top">
+                            <div>
+                              <p className="billing-invoice-card__date">{formatDate(r.billingDate)}</p>
                               {r.isTrialPeriod ? (
-                                <div style={{ fontSize: 12, color: T.amberDeep }}>Trial period</div>
+                                <span className="billing-invoice-card__trial">Trial period</span>
                               ) : null}
-                            </td>
-                            <td style={td}>
-                              <span
-                                style={{
-                                  ...statusStyle(r.status),
-                                  display: "inline-block",
-                                  padding: "2px 8px",
-                                  borderRadius: 999,
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  textTransform: "capitalize",
-                                }}
-                              >
-                                {r.status}
-                              </span>
-                            </td>
-                            <td style={{ ...td, fontWeight: 600 }}>
-                              {formatMoney(r.amountPaid || r.amountDue)}
-                            </td>
-                            <td style={td}>{r.propertyCount}</td>
-                            <td style={td}>
-                              <button
-                                type="button"
-                                onClick={() => openInvoice(r)}
-                                disabled={invoiceLoadingId === r.id}
-                                style={linkBtn}
-                              >
-                                {invoiceLoadingId === r.id
-                                  ? "Generating…"
-                                  : r.invoiceUrl
-                                    ? "View invoice"
-                                    : "Generate invoice"}
-                              </button>
-                            </td>
+                            </div>
+                            <span
+                              style={{
+                                ...statusStyle(r.status),
+                                display: "inline-block",
+                                padding: "3px 9px",
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textTransform: "capitalize",
+                              }}
+                            >
+                              {r.status}
+                            </span>
+                          </div>
+                          <div className="billing-invoice-card__amount">
+                            {formatMoney(r.amountPaid || r.amountDue)}
+                          </div>
+                          <div className="billing-invoice-card__meta">
+                            {r.propertyCount} properties
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openInvoice(r)}
+                            disabled={invoiceLoadingId === r.id}
+                            className="billing-invoice-card__btn"
+                          >
+                            {invoiceLoadingId === r.id
+                              ? "Generating…"
+                              : r.invoiceUrl
+                                ? "View invoice"
+                                : "Generate invoice"}
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+
+                    <div className="billing-invoice-table-wrap">
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                        <thead>
+                          <tr style={{ textAlign: "left", color: T.inkFaint, background: "#FCFAF7" }}>
+                            <th style={th}>Date</th>
+                            <th style={th}>Status</th>
+                            <th style={th}>Amount</th>
+                            <th style={th}>Properties</th>
+                            <th style={th}>Invoice</th>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                        </thead>
+                        <tbody>
+                          {records.map((r) => (
+                            <tr key={r.id} style={{ borderTop: `1px solid ${T.border}` }}>
+                              <td style={td}>
+                                {formatDate(r.billingDate)}
+                                {r.isTrialPeriod ? (
+                                  <div style={{ fontSize: 12, color: T.amberDeep }}>Trial period</div>
+                                ) : null}
+                              </td>
+                              <td style={td}>
+                                <span
+                                  style={{
+                                    ...statusStyle(r.status),
+                                    display: "inline-block",
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    textTransform: "capitalize",
+                                  }}
+                                >
+                                  {r.status}
+                                </span>
+                              </td>
+                              <td style={{ ...td, fontWeight: 600 }}>
+                                {formatMoney(r.amountPaid || r.amountDue)}
+                              </td>
+                              <td style={td}>{r.propertyCount}</td>
+                              <td style={td}>
+                                <button
+                                  type="button"
+                                  onClick={() => openInvoice(r)}
+                                  disabled={invoiceLoadingId === r.id}
+                                  style={linkBtn}
+                                >
+                                  {invoiceLoadingId === r.id
+                                    ? "Generating…"
+                                    : r.invoiceUrl
+                                      ? "View invoice"
+                                      : "Generate invoice"}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </>
@@ -1078,11 +1103,263 @@ function UsageDashboard({
   )
 }
 
+const BILLING_CSS = `
+  .billing-tabs {
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    backdrop-filter: blur(12px);
+  }
+  .billing-overview { display: grid; gap: 12px; }
+  .billing-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px;
+    padding: 18px 16px 16px;
+    background: linear-gradient(145deg, ${T.navyDeep} 0%, ${T.navy} 48%, ${T.navyMid} 100%);
+    color: #fff;
+    box-shadow: 0 20px 44px rgba(11,30,54,0.22);
+  }
+  .billing-hero__glow {
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    right: -60px;
+    top: -70px;
+    border-radius: 50%;
+    background: rgba(245,158,11,0.22);
+    filter: blur(30px);
+    pointer-events: none;
+  }
+  .billing-hero__top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .billing-hero__kicker {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: ${T.amber};
+  }
+  .billing-hero__title {
+    margin: 8px 0 0;
+    font-size: clamp(22px, 6vw, 28px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .billing-hero__price {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: rgba(255,255,255,0.82);
+  }
+  .billing-ring {
+    position: relative;
+    width: 76px;
+    height: 76px;
+    flex-shrink: 0;
+  }
+  .billing-ring__label {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    line-height: 1.05;
+  }
+  .billing-ring__label strong {
+    font-size: 18px;
+    font-weight: 800;
+  }
+  .billing-ring__label span {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.75;
+  }
+  .billing-status-pill {
+    flex-shrink: 0;
+    align-self: flex-start;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.18);
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: capitalize;
+  }
+  .billing-hero__note {
+    position: relative;
+    z-index: 1;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 14px;
+    background: rgba(245,158,11,0.18);
+    border: 1px solid rgba(245,158,11,0.35);
+    display: grid;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .billing-hero__note span { opacity: 0.92; font-size: 12.5px; }
+  .billing-hero__meta {
+    position: relative;
+    z-index: 1;
+    margin: 12px 0 0;
+    font-size: 13px;
+    opacity: 0.8;
+  }
+  .billing-hero__meta-box {
+    position: relative;
+    z-index: 1;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.1);
+    font-size: 13px;
+  }
+  .billing-hero__actions {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .billing-hero__cta,
+  .billing-hero__ghost {
+    min-height: 44px;
+    border-radius: 12px;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .billing-hero__cta {
+    border: none;
+    background: linear-gradient(135deg, ${T.amber}, ${T.amberDeep});
+    color: ${T.navyDeep};
+    box-shadow: 0 10px 22px rgba(217,119,6,0.28);
+  }
+  .billing-hero__ghost {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+  }
+  .billing-stat-rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(148px, 78%);
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  .billing-stat {
+    scroll-snap-align: start;
+    background: rgba(255,255,255,0.96);
+    border: 1px solid ${T.border};
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 12px 28px rgba(11,30,54,0.05);
+  }
+  .billing-invoices {
+    background: rgba(255,255,255,0.96);
+    border: 1px solid ${T.border};
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(11,30,54,0.05);
+  }
+  .billing-invoices__head {
+    padding: 14px 16px;
+    border-bottom: 1px solid ${T.border};
+    font-weight: 800;
+    color: ${T.ink};
+  }
+  .billing-invoices__empty {
+    padding: 36px 16px;
+    text-align: center;
+    color: ${T.inkMid};
+  }
+  .billing-invoice-cards {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+  }
+  .billing-invoice-card {
+    border: 1px solid ${T.border};
+    border-radius: 16px;
+    padding: 14px;
+    background: linear-gradient(180deg, #fff, #FCFAF7);
+  }
+  .billing-invoice-card__top {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .billing-invoice-card__date {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    color: ${T.ink};
+  }
+  .billing-invoice-card__trial {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: ${T.amberDeep};
+  }
+  .billing-invoice-card__amount {
+    margin-top: 10px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: ${T.ink};
+  }
+  .billing-invoice-card__meta {
+    margin-top: 4px;
+    font-size: 12px;
+    color: ${T.inkMid};
+  }
+  .billing-invoice-card__btn {
+    margin-top: 12px;
+    width: 100%;
+    min-height: 42px;
+    border: none;
+    border-radius: 12px;
+    background: ${T.navy};
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .billing-invoice-table-wrap { display: none; }
+  @media (min-width: 720px) {
+    .billing-stat-rail {
+      grid-auto-flow: unset;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-columns: unset;
+      overflow: visible;
+    }
+    .billing-hero { padding: 22px 22px 18px; }
+    .billing-hero__actions { max-width: 420px; }
+    .billing-invoice-cards { display: none; }
+    .billing-invoice-table-wrap { display: block; overflow-x: auto; }
+  }
+`
+
 const card: CSSProperties = {
   background: "rgba(255,255,255,0.96)",
   border: `1px solid ${T.border}`,
   borderRadius: 18,
-  padding: 20,
+  padding: 18,
   boxShadow: "0 12px 32px rgba(11,30,54,0.05)",
 }
 
@@ -1090,30 +1367,31 @@ const tabBar: CSSProperties = {
   display: "grid",
   gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
   gap: 4,
-  marginBottom: 14,
+  marginBottom: 12,
   padding: 4,
-  borderRadius: 14,
-  background: "rgba(255,255,255,0.72)",
+  borderRadius: 16,
+  background: "rgba(255,255,255,0.86)",
   border: `1px solid ${T.border}`,
+  boxShadow: "0 10px 24px rgba(11,30,54,0.05)",
 }
 
 const tabBtn: CSSProperties = {
   border: "1px solid transparent",
   background: "transparent",
-  borderRadius: 10,
-  padding: "10px 6px",
+  borderRadius: 12,
+  padding: "11px 6px",
   fontSize: 12,
-  fontWeight: 700,
+  fontWeight: 800,
   color: T.inkMid,
   cursor: "pointer",
   textAlign: "center",
 }
 
 const tabBtnActive: CSSProperties = {
-  background: T.navy,
+  background: `linear-gradient(135deg, ${T.navyDeep}, ${T.navy})`,
   borderColor: T.navy,
   color: "#fff",
-  boxShadow: "0 6px 16px rgba(15,39,68,0.18)",
+  boxShadow: "0 8px 18px rgba(15,39,68,0.2)",
 }
 
 const statLabel: CSSProperties = {
@@ -1143,7 +1421,7 @@ const td: CSSProperties = { padding: "14px 20px", color: T.ink, verticalAlign: "
 
 const primaryBtn: CSSProperties = {
   border: "none",
-  borderRadius: 10,
+  borderRadius: 12,
   padding: "10px 14px",
   background: T.navy,
   color: "#fff",
@@ -1156,7 +1434,7 @@ const primaryBtn: CSSProperties = {
 
 const secondaryBtn: CSSProperties = {
   border: `1px solid ${T.border}`,
-  borderRadius: 10,
+  borderRadius: 12,
   padding: "10px 14px",
   background: T.surface,
   color: T.ink,
@@ -1164,19 +1442,6 @@ const secondaryBtn: CSSProperties = {
   fontSize: 13,
   cursor: "pointer",
   textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-}
-
-const ghostBtn: CSSProperties = {
-  border: "none",
-  borderRadius: 10,
-  padding: "10px 14px",
-  background: "transparent",
-  color: T.inkMid,
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: "pointer",
   display: "inline-flex",
   alignItems: "center",
 }
