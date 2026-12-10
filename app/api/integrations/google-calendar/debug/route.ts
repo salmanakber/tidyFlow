@@ -29,9 +29,16 @@ import prisma from "@/lib/prisma"
 export const dynamic = "force-dynamic"
 
 function debugAllowed(role: UserRole): boolean {
+  // Explicit kill switch
+  if (process.env.ALLOW_INTEGRATION_DEBUG === "false") return false
   if (process.env.ALLOW_INTEGRATION_DEBUG === "true") return true
   if (process.env.NODE_ENV === "development") return true
-  return role === UserRole.DEVELOPER || role === UserRole.SUPER_ADMIN
+  // Company operators (OWNER / MANAGER / …) + platform roles — still auth + company scoped
+  return (
+    isManagerPlusRole(role) ||
+    role === UserRole.DEVELOPER ||
+    role === UserRole.SUPER_ADMIN
+  )
 }
 
 async function authorize(request: NextRequest) {
