@@ -419,13 +419,13 @@ export async function verifyGoogleCalendarConnection(companyId: number): Promise
     const label = json.summary ? ` (${json.summary})` : ""
     const pushMsg =
       push.synced > 0
-        ? ` Synced ${push.synced} job(s) that were missing events.`
+        ? ` Synced ${push.synced} scheduled job(s).`
         : push.failed > 0
-          ? ` Connection OK, but ${push.failed} job(s) still failed to sync — check server logs / reconnect.`
-          : " No pending jobs needed syncing."
+          ? ` Connected, but ${push.failed} job(s) could not sync. Check the error below or reconnect.`
+          : " All scheduled jobs are up to date."
     return {
       ok: push.failed === 0,
-      message: `Google Calendar connected${label}.${pushMsg}`,
+      message: `Google Calendar${label}: ${pushMsg}`,
     }
   } catch (error: any) {
     return { ok: false, message: error?.message || "Google Calendar check failed" }

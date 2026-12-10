@@ -181,8 +181,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     ownerVisible: true,
     setupSteps: [
       "Connect Google Calendar with one click — no API keys to enter.",
-      "Jobs with a scheduled time sync to the primary calendar. Cancelling or clearing the date removes the event.",
-      "Use Test to confirm the connection. Client booking requests are not synced until they become a job.",
+      "Jobs with a scheduled time sync to the primary calendar automatically. Cancelling or clearing the date removes the event.",
+      "Client booking requests are not synced until they become a job.",
     ],
     fields: [],
   },
@@ -321,7 +321,9 @@ async function writeStored(
 
 function deriveStatus(stored: StoredPayload | null): IntegrationStatus {
   if (!stored) return "disconnected"
-  if (stored.status === "connected" && stored.publicConfig?.enabled === false) return "disabled"
+  if (stored.publicConfig?.enabled === false) return "disabled"
+  // Treat last-sync "error" as still connected so the UI matches OAuth reality.
+  if (stored.status === "error") return "connected"
   return stored.status || "disconnected"
 }
 
@@ -515,7 +517,8 @@ export async function isIntegrationConnected(
   provider: IntegrationProvider
 ): Promise<boolean> {
   const stored = await readStored(companyId, provider)
-  if (!stored || stored.status !== "connected") return false
+  // "error" means last sync failed — OAuth is still linked; keep auto-sync alive.
+  if (!stored || (stored.status !== "connected" && stored.status !== "error")) return false
   if (stored.publicConfig?.enabled === false) return false
   return true
 }
@@ -526,12 +529,14 @@ export async function markIntegrationSync(
   opts: { ok: boolean; error?: string; publicConfig?: Record<string, unknown> }
 ) {
   const existing = await readStored(companyId, provider)
-  if (!existing || existing.status !== "connected") return
+  if (!existing) return
+  if (existing.status === "disconnected" || existing.status === "disabled") return
   await writeStored(companyId, provider, {
     ...existing,
     lastSyncAt: new Date().toISOString(),
     lastError: opts.ok ? null : opts.error || "Sync failed",
-    status: opts.ok ? "connected" : "error",
+    // Stay connected on sync failure so new jobs keep pushing; lastError surfaces in UI.
+    status: "connected",
     publicConfig: { ...(existing.publicConfig || {}), ...(opts.publicConfig || {}) },
   })
 }

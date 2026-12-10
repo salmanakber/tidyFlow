@@ -310,7 +310,11 @@ export async function POST(request: NextRequest) {
     const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
     await syncTaskToGoogleCalendar(task.id);
 
-    return NextResponse.json({ success: true, data: { task } }, { status: 201 });
+    const syncedTask = await prisma.task.findUnique({ where: { id: task.id } });
+    return NextResponse.json(
+      { success: true, data: { task: syncedTask || task } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Tasks POST error:', error);
     return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
