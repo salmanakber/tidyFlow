@@ -55,11 +55,21 @@ function ProviderLogo({ provider }: { provider: string }) {
   if (provider === "google_calendar") {
     return (
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-[0_10px_28px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/80">
-        <svg viewBox="0 0 48 48" className="h-8 w-8" aria-hidden>
-          <path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-          <path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-          <path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        <svg viewBox="0 0 48 48" className="h-9 w-9" aria-hidden>
+          <rect x="6" y="8" width="36" height="34" rx="6" fill="#E8EAED" />
+          <rect x="5" y="6" width="36" height="34" rx="6" fill="#FFFFFF" />
+          <path
+            fill="#1A73E8"
+            d="M5 12c0-3.314 2.686-6 6-6h24c3.314 0 6 2.686 6 6v6H5v-6z"
+          />
+          <rect x="14" y="3" width="3.5" height="8" rx="1.75" fill="#EA4335" />
+          <rect x="30.5" y="3" width="3.5" height="8" rx="1.75" fill="#EA4335" />
+          <circle cx="15" cy="24" r="2.2" fill="#EA4335" />
+          <circle cx="24" cy="24" r="2.2" fill="#FBBC05" />
+          <circle cx="33" cy="24" r="2.2" fill="#34A853" />
+          <circle cx="15" cy="33" r="2.2" fill="#4285F4" />
+          <circle cx="24" cy="33" r="2.2" fill="#EA4335" />
+          <circle cx="33" cy="33" r="2.2" fill="#FBBC04" />
         </svg>
       </div>
     )

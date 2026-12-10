@@ -28,8 +28,8 @@ import {
   Clock,
   Plus,
   Sparkles,
-  Calendar,
 } from "lucide-react"
+import { GoogleCalendarBadge } from "@/components/ops/GoogleCalendarBadge"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 
 function monthMatrix(year: number, month: number) {
@@ -463,12 +463,7 @@ export default function CalendarPage() {
                                 ) : null}
                                 <span className="min-w-0 truncate">{t.title}</span>
                                 {t.googleCalendarEventId ? (
-                                  <span
-                                    className="ml-auto inline-flex shrink-0 items-center justify-center rounded bg-sky-600/15 p-0.5 text-sky-700 dark:text-sky-300"
-                                    aria-label="Synced to Google Calendar"
-                                  >
-                                    <Calendar size={9} strokeWidth={2.5} />
-                                  </span>
+                                  <GoogleCalendarBadge size="xs" className="ml-auto shrink-0" />
                                 ) : null}
                               </div>
                             ))}
@@ -548,13 +543,7 @@ export default function CalendarPage() {
                                     )}
                                     <span className="truncate">{t.title}</span>
                                     {t.googleCalendarEventId ? (
-                                      <span
-                                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-300"
-                                        title="Synced to Google Calendar"
-                                      >
-                                        <Calendar size={10} />
-                                        GCal
-                                      </span>
+                                      <GoogleCalendarBadge size="sm" label="Synced" className="shrink-0" />
                                     ) : null}
                                   </p>
                                   <p className="truncate text-[11px] text-slate-400">
@@ -630,13 +619,7 @@ export default function CalendarPage() {
                             <span className="font-mono text-[10px] text-amber-700">#{t.id}</span>
                             <span className="truncate">{t.title}</span>
                             {t.googleCalendarEventId ? (
-                              <span
-                                className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/40 dark:text-sky-300"
-                                title="This job is also on Google Calendar"
-                              >
-                                <Calendar size={11} />
-                                Google Calendar
-                              </span>
+                              <GoogleCalendarBadge size="md" label className="shrink-0" />
                             ) : null}
                           </p>
                           <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-slate-500">

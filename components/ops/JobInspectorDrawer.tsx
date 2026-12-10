@@ -26,6 +26,7 @@ import SearchableSelect from "@/components/ops/SearchableSelect"
 import LiveMapPanel from "@/components/ops/LiveMapPanel"
 import AuditTrailDrawer from "@/components/ops/AuditTrailDrawer"
 import TaskProofsPanel from "@/components/ops/TaskProofsPanel"
+import { GoogleCalendarBadge } from "@/components/ops/GoogleCalendarBadge"
 import {
   fetchLiveCleaners,
   fetchTaskLocationLogs,
@@ -885,10 +886,7 @@ export default function JobInspectorDrawer({
                 )}
                 {task?.googleCalendarEventId ? (
                   <div className="@[36rem]:col-span-2">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300">
-                      <Calendar size={12} />
-                      Synced to Google Calendar
-                    </div>
+                    <GoogleCalendarBadge size="md" label="Synced to Google Calendar" />
                   </div>
                 ) : null}
               </div>
