@@ -146,13 +146,35 @@ function TasksContent() {
     setPage(1)
   }, [statusFilter])
 
+  const openCreate = () => {
+    setSelected(null)
+    setDrawerOpen(true)
+  }
+
   useEffect(() => {
+    const openFromFlag = () => {
+      try {
+        if (sessionStorage.getItem("tidyflow_open_create_job") === "1") {
+          sessionStorage.removeItem("tidyflow_open_create_job")
+          openCreate()
+          return true
+        }
+      } catch {
+        /* ignore */
+      }
+      return false
+    }
+
+    const onCreateEvent = () => openCreate()
+    window.addEventListener("tidyflow:open-create-job", onCreateEvent)
+
     const create = searchParams?.get("create")
     const id = searchParams?.get("task") || searchParams?.get("id")
     const smart = searchParams?.get("smart")
-    if (create === "1") {
-      setSelected(null)
-      setDrawerOpen(true)
+
+    // Prefer create-job deep link / header New Job
+    if (create === "1" || openFromFlag()) {
+      if (create === "1") openCreate()
       router.replace(window.location.pathname, { scroll: false })
     } else if (smart === "1" && tasks.length) {
       const unassigned = tasks.find((t) => !t.assignedUser)
@@ -186,6 +208,8 @@ function TasksContent() {
           .catch(() => {})
       }
     }
+
+    return () => window.removeEventListener("tidyflow:open-create-job", onCreateEvent)
   }, [searchParams, tasks, router, setStatusFilter, loading])
 
   const stats = useMemo(
@@ -215,11 +239,6 @@ function TasksContent() {
       propertyFilter === "all" || String(task.property?.id) === propertyFilter
     return matchesSearch && matchesStatus && matchesProperty
   })
-
-  const openCreate = () => {
-    setSelected(null)
-    setDrawerOpen(true)
-  }
 
   const openEdit = (t: JobTask) => {
     setSelected(t)

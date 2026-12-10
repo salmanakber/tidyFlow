@@ -90,12 +90,24 @@ export function getGoogleCalendarRedirectUri() {
 }
 
 export function getGoogleCalendarClientId() {
-  // Dedicated Calendar OAuth app — do NOT reuse Google login keys
-  return envVal("GOOGLE_CALENDAR_CLIENT_ID") || envVal("GOOGLE_CALENDAR_OAUTH_CLIENT_ID")
+  // Prefer a dedicated Calendar OAuth client. Fall back to the main Google OAuth
+  // app (login) so Calendar works when only GOOGLE_OAUTH_* is configured —
+  // add the Calendar callback URI to that client in Google Cloud Console.
+  return (
+    envVal("GOOGLE_CALENDAR_CLIENT_ID") ||
+    envVal("GOOGLE_CALENDAR_OAUTH_CLIENT_ID") ||
+    envVal("GOOGLE_OAUTH_CLIENT_ID") ||
+    envVal("GOOGLE_CLIENT_ID")
+  )
 }
 
 export function getGoogleCalendarClientSecret() {
-  return envVal("GOOGLE_CALENDAR_CLIENT_SECRET") || envVal("GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET")
+  return (
+    envVal("GOOGLE_CALENDAR_CLIENT_SECRET") ||
+    envVal("GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET") ||
+    envVal("GOOGLE_OAUTH_CLIENT_SECRET") ||
+    envVal("GOOGLE_CLIENT_SECRET")
+  )
 }
 
 export function isXeroOAuthConfigured() {

@@ -176,13 +176,43 @@ async function loadTask(taskId: number) {
 
 type LoadedTask = NonNullable<Awaited<ReturnType<typeof loadTask>>>
 
+/** True when the job was saved as a date-only midnight stamp (common from Calendar UI). */
+function isDateOnlySchedule(d: Date) {
+  return (
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0
+  )
+}
+
+function ymdUtc(d: Date) {
+  return d.toISOString().slice(0, 10)
+}
+
+/** Format an instant as wall-clock `YYYY-MM-DDTHH:mm:ss` in a timezone (no Z). */
+function localDateTimeInZone(d: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(d)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || "00"
+  const hour = get("hour") === "24" ? "00" : get("hour")
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}:${get("second")}`
+}
+
 function eventBody(task: LoadedTask) {
   const start = task.scheduledDate as Date
   const minutes =
     task.estimatedDurationMinutes && task.estimatedDurationMinutes > 0
       ? task.estimatedDurationMinutes
       : DEFAULT_DURATION_MINUTES
-  const end = new Date(start.getTime() + minutes * 60_000)
   const timeZone = task.company?.adminConfiguration?.timezone || "UTC"
   const assignee =
     [task.assignedUser?.firstName, task.assignedUser?.lastName].filter(Boolean).join(" ") ||
@@ -198,13 +228,30 @@ function eventBody(task: LoadedTask) {
     .filter(Boolean)
     .join("\n")
 
-  return {
+  const base = {
     summary: task.title || `Task #${task.id}`,
     description,
     location: location || undefined,
-    start: { dateTime: start.toISOString(), timeZone },
-    end: { dateTime: end.toISOString(), timeZone },
     extendedProperties: { private: { tidyflowTaskId: String(task.id) } },
+  }
+
+  // Date-only jobs → all-day Google event (shows clearly on Dec 12, not as midnight UTC).
+  if (isDateOnlySchedule(start)) {
+    const day = ymdUtc(start)
+    const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + 1))
+    return {
+      ...base,
+      start: { date: day },
+      end: { date: ymdUtc(next) },
+    }
+  }
+
+  const end = new Date(start.getTime() + minutes * 60_000)
+  return {
+    ...base,
+    // Local wall time + timeZone (do not mix ISO-Z with a non-UTC timeZone).
+    start: { dateTime: localDateTimeInZone(start, timeZone), timeZone },
+    end: { dateTime: localDateTimeInZone(end, timeZone), timeZone },
   }
 }
 
@@ -259,13 +306,18 @@ async function upsertEvent(task: LoadedTask, calendarId: string): Promise<string
  * No-ops when the company has not connected Google Calendar.
  */
 export async function syncTaskToGoogleCalendar(taskId: number): Promise<void> {
+  let companyId: number | null = null
   try {
     if (!taskId || Number.isNaN(taskId)) return
     const task = await loadTask(taskId)
     if (!task) return
+    companyId = task.companyId
 
     const auth = await refreshGoogleCalendarAccessToken(task.companyId)
-    if (!auth) return
+    if (!auth) {
+      console.warn("[google-calendar] skip task sync — not connected", taskId, task.companyId)
+      return
+    }
 
     const shouldRemove = !task.scheduledDate || REMOVE_STATUSES.has(String(task.status))
     if (shouldRemove) {
@@ -283,9 +335,53 @@ export async function syncTaskToGoogleCalendar(taskId: number): Promise<void> {
         data: { googleCalendarEventId: eventId },
       })
     }
+    await markIntegrationSync(task.companyId, "google_calendar", { ok: true }).catch(() => null)
   } catch (error) {
     console.error("[google-calendar] task sync failed", taskId, error)
+    if (companyId) {
+      await markIntegrationSync(companyId, "google_calendar", {
+        ok: false,
+        error: error instanceof Error ? error.message : "Google Calendar sync failed",
+      }).catch(() => null)
+    }
   }
+}
+
+/** Push recent scheduled jobs that are missing a Google event (used by Integrations → Test). */
+export async function syncRecentTasksToGoogleCalendar(
+  companyId: number,
+  limit = 25
+): Promise<{ synced: number; failed: number }> {
+  const tasks = await prisma.task.findMany({
+    where: {
+      companyId,
+      scheduledDate: { not: null },
+      googleCalendarEventId: null,
+      status: { notIn: ["REJECTED", "ARCHIVED"] as any },
+    },
+    orderBy: { scheduledDate: "desc" },
+    take: limit,
+    select: { id: true },
+  })
+  let synced = 0
+  let failed = 0
+  for (const t of tasks) {
+    const before = await prisma.task.findUnique({
+      where: { id: t.id },
+      select: { googleCalendarEventId: true },
+    })
+    await syncTaskToGoogleCalendar(t.id)
+    const after = await prisma.task.findUnique({
+      where: { id: t.id },
+      select: { googleCalendarEventId: true },
+    })
+    if (after?.googleCalendarEventId && after.googleCalendarEventId !== before?.googleCalendarEventId) {
+      synced += 1
+    } else if (!after?.googleCalendarEventId) {
+      failed += 1
+    }
+  }
+  return { synced, failed }
 }
 
 /** Used by the integrations Test action — confirms the refresh token can read the calendar. */
@@ -319,8 +415,18 @@ export async function verifyGoogleCalendarConnection(companyId: number): Promise
         calendarSummary: json.summary || auth.calendarId,
       },
     })
+    const push = await syncRecentTasksToGoogleCalendar(companyId, 25)
     const label = json.summary ? ` (${json.summary})` : ""
-    return { ok: true, message: `Google Calendar connected${label}. Scheduled jobs will sync on save.` }
+    const pushMsg =
+      push.synced > 0
+        ? ` Synced ${push.synced} job(s) that were missing events.`
+        : push.failed > 0
+          ? ` Connection OK, but ${push.failed} job(s) still failed to sync — check server logs / reconnect.`
+          : " No pending jobs needed syncing."
+    return {
+      ok: push.failed === 0,
+      message: `Google Calendar connected${label}.${pushMsg}`,
+    }
   } catch (error: any) {
     return { ok: false, message: error?.message || "Google Calendar check failed" }
   }

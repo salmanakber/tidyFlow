@@ -242,7 +242,16 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   const [aiAsk, setAiAsk] = useState<ParsedCommand[]>([])
   const [aiAskLoading, setAiAskLoading] = useState(false)
   const [aiAskUsed, setAiAskUsed] = useState(false)
-  const [bookingBadges, setBookingBadges] = useState({ pending: 0, upcoming: 0 })
+  const [navBadges, setNavBadges] = useState({
+    bookingsPending: 0,
+    bookingsUpcoming: 0,
+    leavePending: 0,
+    issuesOpen: 0,
+    workingHoursPending: 0,
+    chatUnread: 0,
+    notificationsUnread: 0,
+    unassignedJobs: 0,
+  })
   const cmdInputRef = useRef<HTMLInputElement>(null)
   const headerSearchRef = useRef<HTMLInputElement>(null)
   const { status: liveStatus } = useOpsRealtime(() => {}, !loading && !!user)
@@ -374,13 +383,20 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       try {
         const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
         if (!token) return
-        const res = await axios.get("/api/booking-requests?summary=1", {
+        const res = await axios.get("/api/ops/nav-badges", {
           headers: { Authorization: `Bearer ${token}` },
         })
         if (cancelled || !res.data?.success) return
-        setBookingBadges({
-          pending: Number(res.data.data?.pending || 0),
-          upcoming: Number(res.data.data?.upcoming || 0),
+        const d = res.data.data || {}
+        setNavBadges({
+          bookingsPending: Number(d.bookingsPending || 0),
+          bookingsUpcoming: Number(d.bookingsUpcoming || 0),
+          leavePending: Number(d.leavePending || 0),
+          issuesOpen: Number(d.issuesOpen || 0),
+          workingHoursPending: Number(d.workingHoursPending || 0),
+          chatUnread: Number(d.chatUnread || 0),
+          notificationsUnread: Number(d.notificationsUnread || 0),
+          unassignedJobs: Number(d.unassignedJobs || 0),
         })
       } catch {
         /* ignore */
@@ -393,6 +409,60 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       window.clearInterval(t)
     }
   }, [user, pathname])
+
+  const badgeForPage = (page: string): { count: number; title: string; tone: "amber" | "sky" | "rose" }[] => {
+    switch (page) {
+      case "bookings":
+        return [
+          ...(navBadges.bookingsPending > 0
+            ? [{ count: navBadges.bookingsPending, title: "Pending bookings", tone: "amber" as const }]
+            : []),
+          ...(navBadges.bookingsUpcoming > 0
+            ? [{ count: navBadges.bookingsUpcoming, title: "Upcoming bookings", tone: "sky" as const }]
+            : []),
+        ]
+      case "leave":
+        return navBadges.leavePending > 0
+          ? [{ count: navBadges.leavePending, title: "Pending leave requests", tone: "amber" }]
+          : []
+      case "issues":
+        return navBadges.issuesOpen > 0
+          ? [{ count: navBadges.issuesOpen, title: "Open issues", tone: "rose" }]
+          : []
+      case "working-hours":
+        return navBadges.workingHoursPending > 0
+          ? [{ count: navBadges.workingHoursPending, title: "Pending hours approvals", tone: "amber" }]
+          : []
+      case "chat":
+        return navBadges.chatUnread > 0
+          ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "sky" }]
+          : []
+      case "notifications":
+        return navBadges.notificationsUnread > 0
+          ? [{ count: navBadges.notificationsUnread, title: "Unread notifications", tone: "amber" }]
+          : []
+      case "jobs":
+        return navBadges.unassignedJobs > 0
+          ? [{ count: navBadges.unassignedJobs, title: "Unassigned jobs", tone: "amber" }]
+          : []
+      default:
+        return []
+    }
+  }
+
+  const openCreateJob = () => {
+    const jobsPath = wsHref("jobs")
+    try {
+      sessionStorage.setItem("tidyflow_open_create_job", "1")
+    } catch {
+      /* ignore */
+    }
+    if (pathname === jobsPath || pathname?.startsWith(jobsPath + "/")) {
+      window.dispatchEvent(new CustomEvent("tidyflow:open-create-job"))
+      return
+    }
+    router.push(`${jobsPath}?create=1`)
+  }
 
   const navigation = useMemo(() => {
     if (!user) return []
@@ -540,6 +610,10 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
   const jumpToHref = (href: string) => {
     closeCommandPalette()
+    if (href.includes("/jobs") && href.includes("create=1")) {
+      openCreateJob()
+      return
+    }
     router.push(href)
   }
 
@@ -722,7 +796,14 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                 {group.items.map((item) => {
                   const to = wsHref(item.page)
                   const active = pathname === to || pathname?.startsWith(to + "/")
-                  const isBookings = item.page === "bookings"
+                  const badges = badgeForPage(item.page)
+                  const hasBadge = badges.length > 0
+                  const toneCls = (tone: "amber" | "sky" | "rose", isActive: boolean) => {
+                    if (isActive) return "bg-white/25 text-white"
+                    if (tone === "sky") return "bg-sky-500/20 text-sky-300"
+                    if (tone === "rose") return "bg-rose-500/20 text-rose-300"
+                    return "bg-amber-500/20 text-amber-300"
+                  }
                   return (
                     <Link
                       key={item.page}
@@ -742,7 +823,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           size={16}
                           className={active ? "text-white" : "text-slate-400"}
                         />
-                        {isBookings && sidebarCollapsed && (bookingBadges.pending > 0 || bookingBadges.upcoming > 0) ? (
+                        {hasBadge && sidebarCollapsed ? (
                           <span className="absolute -right-1.5 -top-1.5 hidden h-2 w-2 rounded-full bg-amber-400 ring-2 ring-navy-950 lg:block" />
                         ) : null}
                       </span>
@@ -758,46 +839,24 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           </span>
                         ) : null}
                       </span>
-                      {isBookings && !sidebarCollapsed ? (
-                        <span className="ml-auto flex shrink-0 items-center gap-1">
-                          {bookingBadges.pending > 0 ? (
+                      {hasBadge ? (
+                        <span
+                          className={`ml-auto flex shrink-0 items-center gap-1 ${
+                            sidebarCollapsed ? "lg:hidden" : ""
+                          }`}
+                        >
+                          {badges.map((b) => (
                             <span
-                              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+                              key={`${item.page}-${b.title}`}
+                              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${toneCls(
+                                b.tone,
                                 active
-                                  ? "bg-white/25 text-white"
-                                  : "bg-amber-500/20 text-amber-300"
-                              }`}
-                              title="Pending bookings"
+                              )}`}
+                              title={b.title}
                             >
-                              {bookingBadges.pending > 99 ? "99+" : bookingBadges.pending}
+                              {b.count > 99 ? "99+" : b.count}
                             </span>
-                          ) : null}
-                          {bookingBadges.upcoming > 0 ? (
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
-                                active
-                                  ? "bg-sky-300/30 text-white"
-                                  : "bg-sky-500/20 text-sky-300"
-                              }`}
-                              title="Upcoming bookings"
-                            >
-                              {bookingBadges.upcoming > 99 ? "99+" : bookingBadges.upcoming}
-                            </span>
-                          ) : null}
-                        </span>
-                      ) : null}
-                      {isBookings && sidebarCollapsed ? (
-                        <span className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
-                          {bookingBadges.pending > 0 ? (
-                            <span className="rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                              {bookingBadges.pending > 99 ? "99+" : bookingBadges.pending}
-                            </span>
-                          ) : null}
-                          {bookingBadges.upcoming > 0 ? (
-                            <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-300">
-                              {bookingBadges.upcoming > 99 ? "99+" : bookingBadges.upcoming}
-                            </span>
-                          ) : null}
+                          ))}
                         </span>
                       ) : null}
                     </Link>
@@ -926,12 +985,13 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             </button>
             <HeaderChatBadge />
             <HeaderNotifications />
-            <Link
-              href={`${wsHref("jobs")}?create=1`}
+            <button
+              type="button"
+              onClick={openCreateJob}
               className="hidden items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-amber-glow transition hover:bg-amber-700 active:scale-95 sm:inline-flex"
             >
               <Plus size={14} strokeWidth={2.5} /> New Job
-            </Link>
+            </button>
             <div className="relative">
               <button
                 onClick={() => setUserMenu(!userMenu)}

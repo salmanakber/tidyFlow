@@ -34,6 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         createdAt: true,
         updatedAt: true,
         budget: true,
+        googleCalendarEventId: true,
         taskAssignments: {
           select: {
             id: true,
@@ -370,6 +371,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         scheduledDate: true,
         moveInDate: true,
         budget: true,
+        googleCalendarEventId: true,
         createdAt: true,
         updatedAt: true,
         taskAssignments: {
