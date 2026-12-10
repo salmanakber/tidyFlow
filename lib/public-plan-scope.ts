@@ -34,6 +34,8 @@ export type PublicPlanPayload = {
     aiInvoiceAssist?: boolean;
     googleSheetsEnabled?: boolean;
     quickbooksEnabled?: boolean;
+    whatsappEnabled?: boolean;
+    twilioSmsEnabled?: boolean;
   };
 };
 
@@ -106,7 +108,25 @@ export function getPublicPlanScopeItems(plan: PublicPlanPayload): ScopeItem[] {
     { id: 'aiInvoice', label: 'AI invoice assist', included: !!f.aiInvoiceAssist, kind: 'feature' },
     { id: 'sheets', label: 'Google Sheets sync', included: !!f.googleSheetsEnabled, kind: 'feature' },
     { id: 'qb', label: 'QuickBooks integration', included: !!f.quickbooksEnabled, kind: 'feature' },
+    { id: 'sms', label: 'SMS messaging', included: !!f.twilioSmsEnabled, kind: 'feature' },
+    { id: 'whatsapp', label: 'WhatsApp messaging', included: !!f.whatsappEnabled, kind: 'feature' },
   ];
+}
+
+/** Short marketing line per tier for subscribe cards. */
+export function getPublicPlanBlurb(tier: string): string {
+  const t = String(tier || '').toUpperCase();
+  if (t === 'STARTUP') return 'Solo operators & small crews getting organised.';
+  if (t === 'STANDARD') return 'Growing teams that need AI insights & accounting sync.';
+  if (t === 'PREMIUM') return 'Scale without limits — messaging, AI, and unlimited seats.';
+  return 'Everything you need to run cleaning ops.';
+}
+
+/** Highlight metrics shown in the compact card grid. */
+export function getPublicPlanHighlightLimits(plan: PublicPlanPayload): ScopeItem[] {
+  return getPublicPlanScopeItems(plan).filter(
+    (s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiRequests'].includes(s.id)
+  );
 }
 
 export const SUBSCRIBE_THEME = {
