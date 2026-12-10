@@ -244,27 +244,6 @@ export default function IntegrationsPage() {
     }
   }
 
-  const syncJobs = async (item: CatalogItem) => {
-    setSavingProvider(item.provider)
-    setError("")
-    setToast("")
-    try {
-      const res = await axios.post(
-        "/api/integrations/connections",
-        { provider: item.provider, action: "sync" },
-        { headers: authHeaders() }
-      )
-      if (!res.data?.success) throw new Error(res.data?.message || "Sync failed")
-      setToast(res.data.message || "Jobs synced to Google Calendar")
-      await load()
-    } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Sync failed")
-      await load()
-    } finally {
-      setSavingProvider(null)
-    }
-  }
-
   const connectQb = async () => {
     try {
       setQbWorking(true)
@@ -472,7 +451,6 @@ export default function IntegrationsPage() {
                   const busy = savingProvider === item.provider
                   const isOauth = !!item.oauth
                   const locked = item.planAllowed === false && !on
-                  const canSyncJobs = on && item.provider === "google_calendar"
                   return (
                     <div
                       key={item.provider}
@@ -513,12 +491,6 @@ export default function IntegrationsPage() {
                             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500">
                               {item.description}
                             </p>
-                            {item.provider === "google_calendar" && on ? (
-                              <p className="mt-2 text-xs text-slate-500">
-                                Scheduled jobs sync to Google Calendar automatically when created or
-                                updated. Sync jobs catches up any that were missed.
-                              </p>
-                            ) : null}
                             {conn?.lastError ? (
                               <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
                                 {conn.lastError}
@@ -532,31 +504,14 @@ export default function IntegrationsPage() {
                             <PlanUpgradeLock featureName={item.name} billingHref={billingHref} />
                           ) : isOauth ? (
                             on ? (
-                              <>
-                                {canSyncJobs ? (
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => void syncJobs(item)}
-                                    className="inline-flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
-                                  >
-                                    {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-                                    Sync jobs
-                                  </button>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void disconnectOauth(item)}
-                                  className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-600 disabled:opacity-50"
-                                >
-                                  {busy && !canSyncJobs ? (
-                                    <Loader2 size={14} className="animate-spin" />
-                                  ) : (
-                                    "Disconnect"
-                                  )}
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void disconnectOauth(item)}
+                                className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-600 disabled:opacity-50"
+                              >
+                                {busy ? <Loader2 size={14} className="animate-spin" /> : "Disconnect"}
+                              </button>
                             ) : (
                               <button
                                 type="button"
