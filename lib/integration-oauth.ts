@@ -73,12 +73,13 @@ export function getXeroRedirectUri() {
 }
 
 export function getXeroScopes() {
-  // Default omits accounting.transactions — that scope must be enabled on the
-  // Xero app or authorize fails with login.xero.com/identity/error.
-  // Override via XERO_SCOPES after enabling scopes in developer.xero.com.
+  // accounting.transactions is required to create invoices. The Xero app in
+  // developer.xero.com must have this scope enabled or authorize fails.
+  // XERO_SCOPES overrides this default. Existing connections must reconnect
+  // once so the new scope is granted on the token.
   return (
     envVal("XERO_SCOPES") ||
-    "openid profile email offline_access accounting.contacts"
+    "openid profile email offline_access accounting.contacts accounting.transactions"
   )
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { mapsUrl } from "@/lib/ops-tracking"
+import { fleetBasemapTileLayer, mapsUrl } from "@/lib/ops-tracking"
 
 export type FleetMapGeofence = {
   id: string
@@ -83,14 +83,8 @@ export default function LiveFleetMap({
             scrollWheelZoom: true,
             zoomControl: true,
           }).setView([51.5, -0.12], 11)
-          L.tileLayer(
-            "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-            {
-              attribution: "&copy; OpenStreetMap &copy; CARTO",
-              subdomains: "abcd",
-              maxZoom: 20,
-            }
-          ).addTo(map)
+          const basemap = fleetBasemapTileLayer()
+          L.tileLayer(basemap.url, basemap.options).addTo(map)
           layerRef.current = L.layerGroup().addTo(map)
           mapInst.current = map
         }

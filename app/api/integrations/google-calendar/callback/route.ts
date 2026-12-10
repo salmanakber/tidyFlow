@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { connectCompanyIntegration } from "@/lib/company-integrations"
+import { connectCompanyIntegration, getIntegrationSecrets } from "@/lib/company-integrations"
 import {
   getGoogleCalendarClientId,
   getGoogleCalendarClientSecret,
@@ -54,15 +54,24 @@ export async function GET(request: NextRequest) {
       const body = await tokenRes.text()
       throw new Error(`Google token ${tokenRes.status}: ${body.slice(0, 200)}`)
     }
-    const token = (await tokenRes.json()) as { refresh_token?: string; access_token?: string }
+    const token = (await tokenRes.json()) as {
+      refresh_token?: string
+      access_token?: string
+      expires_in?: number
+    }
+    const existing = await getIntegrationSecrets(companyId, "google_calendar").catch(() => null)
+    const refreshToken = token.refresh_token || existing?.refreshToken || ""
+    const expiresIn = Number(token.expires_in || 3600)
+    const accessTokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString()
 
     await connectCompanyIntegration({
       companyId,
       provider: "google_calendar",
       secrets: {
-        calendarId: "primary",
-        refreshToken: token.refresh_token || "",
+        calendarId: existing?.calendarId || "primary",
+        refreshToken,
         accessToken: token.access_token || "",
+        accessTokenExpiresAt,
         clientId,
         clientSecret,
       },

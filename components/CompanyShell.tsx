@@ -81,6 +81,8 @@ type NavItem = {
   group: string
   /** If set, only these roles see the item (mobile Sidebar parity) */
   roles?: string[]
+  /** One-line distinction under the label (Bookings vs Calendar) */
+  hint?: string
 }
 
 /**
@@ -98,11 +100,23 @@ const GROUPS = [
 const OWNER_NAV: NavItem[] = [
   // Navigate
   { name: "Home", page: "dashboard", icon: LayoutDashboard, group: "navigate" },
-  { name: "Bookings", page: "bookings", icon: CalendarHeart, group: "navigate" },
+  {
+    name: "Bookings",
+    page: "bookings",
+    icon: CalendarHeart,
+    group: "navigate",
+    hint: "Client requests",
+  },
   { name: "Tasks", page: "jobs", icon: ClipboardList, group: "navigate" },
   { name: "Chat", page: "chat", icon: MessageCircle, group: "navigate" },
   { name: "Live monitor", page: "monitor", icon: Crosshair, group: "navigate" },
-  { name: "Calendar", page: "calendar", icon: Calendar, group: "navigate" },
+  {
+    name: "Calendar",
+    page: "calendar",
+    icon: Calendar,
+    group: "navigate",
+    hint: "Scheduled jobs",
+  },
   {
     name: "Task Sync",
     page: "sheets",
@@ -713,7 +727,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                     <Link
                       key={item.page}
                       href={to}
-                      title={item.name}
+                      title={item.hint ? `${item.name}: ${item.hint}` : item.name}
                       onClick={() => setSidebarOpen(false)}
                       className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition ${
                         sidebarCollapsed ? "lg:justify-center lg:gap-0 lg:px-2" : ""
@@ -732,8 +746,17 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           <span className="absolute -right-1.5 -top-1.5 hidden h-2 w-2 rounded-full bg-amber-400 ring-2 ring-navy-950 lg:block" />
                         ) : null}
                       </span>
-                      <span className={`min-w-0 flex-1 truncate ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-                        {item.name}
+                      <span className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+                        <span className="block truncate">{item.name}</span>
+                        {item.hint ? (
+                          <span
+                            className={`mt-0.5 block truncate text-[9px] font-normal normal-case tracking-normal ${
+                              active ? "text-amber-100/90" : "text-slate-500"
+                            }`}
+                          >
+                            {item.hint}
+                          </span>
+                        ) : null}
                       </span>
                       {isBookings && !sidebarCollapsed ? (
                         <span className="ml-auto flex shrink-0 items-center gap-1">

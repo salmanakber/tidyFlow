@@ -127,3 +127,34 @@ export function osmEmbedUrl(lat: number, lng: number, zoom = 15) {
   const bbox = `${lng - d},${lat - d},${lng + d},${lat + d}`
   return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat}%2C${lng}`
 }
+
+/** Carto basemap key (client-safe). Set NEXT_PUBLIC_CARTO_API_KEY in web/.env */
+export function getCartoBasemapApiKey(): string | null {
+  const key = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim()
+  return key || null
+}
+
+/**
+ * Leaflet raster basemap for live monitor.
+ * Prefers Carto Voyager when NEXT_PUBLIC_CARTO_API_KEY is set; otherwise OSM.
+ */
+export function fleetBasemapTileLayer() {
+  const key = getCartoBasemapApiKey()
+  if (key) {
+    return {
+      url: `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}`,
+      options: {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+        maxZoom: 20,
+      },
+    }
+  }
+  return {
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    options: {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      subdomains: "abc",
+      maxZoom: 19,
+    },
+  }
+}

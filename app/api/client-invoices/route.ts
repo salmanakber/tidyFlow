@@ -53,6 +53,10 @@ export async function GET(request: NextRequest) {
       quickbooksSyncedAt: inv.quickbooksSyncedAt?.toISOString() ?? null,
       quickbooksDocNumber: inv.quickbooksDocNumber,
       quickbooksSyncError: inv.quickbooksSyncError,
+      xeroSyncStatus: inv.xeroSyncStatus,
+      xeroSyncedAt: inv.xeroSyncedAt?.toISOString() ?? null,
+      xeroInvoiceNumber: inv.xeroInvoiceNumber,
+      xeroSyncError: inv.xeroSyncError,
     })),
   });
 }

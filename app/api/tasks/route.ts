@@ -307,6 +307,9 @@ export async function POST(request: NextRequest) {
       scheduledDate: task.scheduledDate,
     });
 
+    const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
+    await syncTaskToGoogleCalendar(task.id);
+
     return NextResponse.json({ success: true, data: { task } }, { status: 201 });
   } catch (error) {
     console.error('Tasks POST error:', error);

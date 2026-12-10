@@ -214,6 +214,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const { schedulePushTaskToCompanySheet } = await import('@/lib/google-sheets');
     schedulePushTaskToCompanySheet(task.companyId, id);
 
+    const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
+    await syncTaskToGoogleCalendar(id);
+
     if (reopening) {
       await emitTaskEvent('task:tracker', task.companyId, id, {
         action: 'reset',

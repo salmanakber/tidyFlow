@@ -204,6 +204,7 @@ model Task {
   scheduledDate            DateTime?  @map("scheduled_date")
   moveInDate               DateTime?  @map("move_in_date") // Move-in date for reserved/awaiting tasks
   uniqueIdentifier         String?    @map("unique_identifier") // Unique identifier from Google Sheets to prevent duplicates
+  googleCalendarEventId    String?    @map("google_calendar_event_id") // Google Calendar event for this scheduled task
   startedAt                DateTime?  @map("started_at")
   completedAt              DateTime?  @map("completed_at")
   isRecurring              Boolean    @default(false) @map("is_recurring")
@@ -1466,6 +1467,11 @@ model ClientInvoice {
   quickbooksSyncStatus String?   @map("quickbooks_sync_status") // pending, synced, failed
   quickbooksSyncedAt   DateTime? @map("quickbooks_synced_at")
   quickbooksSyncError  String?   @map("quickbooks_sync_error") @db.Text
+  xeroInvoiceId        String?   @map("xero_invoice_id")
+  xeroInvoiceNumber    String?   @map("xero_invoice_number")
+  xeroSyncStatus       String?   @map("xero_sync_status") // pending, synced, failed
+  xeroSyncedAt         DateTime? @map("xero_synced_at")
+  xeroSyncError        String?   @map("xero_sync_error") @db.Text
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1478,6 +1484,7 @@ model ClientInvoice {
   @@index([taskId])
   @@index([status])
   @@index([quickbooksSyncStatus])
+  @@index([xeroSyncStatus])
   @@map("client_invoices")
 }
 

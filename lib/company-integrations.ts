@@ -173,12 +173,17 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     provider: "google_calendar",
     category: "calendar",
     name: "Google Calendar",
-    description: "Push assigned jobs to a Google Calendar for owners and managers.",
+    description:
+      "Scheduled jobs are added, updated, and removed on Google Calendar when you create, reschedule, or cancel them.",
     docsUrl: "https://console.cloud.google.com/",
     oauth: true,
     platformManaged: true,
     ownerVisible: true,
-    setupSteps: ["Connect Google Calendar with one click — no API keys to enter."],
+    setupSteps: [
+      "Connect Google Calendar with one click — no API keys to enter.",
+      "Jobs with a scheduled time sync to the primary calendar. Cancelling or clearing the date removes the event.",
+      "Use Test to confirm the connection. Client booking requests are not synced until they become a job.",
+    ],
     fields: [],
   },
   {
@@ -452,6 +457,44 @@ export async function disconnectCompanyIntegration(
         userId
       )
     })
+}
+
+/** Merge secret keys on an existing connection (token refresh). Does not clear other secrets. */
+export async function mergeIntegrationSecrets(opts: {
+  companyId: number
+  provider: IntegrationProvider
+  secrets: Record<string, string>
+  publicConfig?: Record<string, unknown>
+}) {
+  const existing = await readStored(opts.companyId, opts.provider)
+  if (!existing || existing.status === "disconnected") {
+    throw new Error("Integration is not connected")
+  }
+
+  let current: Record<string, string> = {}
+  if (existing.secretsEnc) {
+    try {
+      current = JSON.parse(decryptSecret(existing.secretsEnc)) as Record<string, string>
+    } catch {
+      throw new Error("Stored integration credentials could not be read. Reconnect from Integrations.")
+    }
+  }
+
+  const merged: Record<string, string> = { ...current }
+  for (const [key, value] of Object.entries(opts.secrets)) {
+    if (value != null && String(value).length) merged[key] = String(value)
+  }
+
+  await writeStored(opts.companyId, opts.provider, {
+    ...existing,
+    status: existing.status === "error" ? "connected" : existing.status,
+    lastError: null,
+    secretsEnc: encryptSecret(JSON.stringify(merged)),
+    publicConfig: {
+      ...(existing.publicConfig || {}),
+      ...(opts.publicConfig || {}),
+    },
+  })
 }
 
 export async function getIntegrationSecrets(

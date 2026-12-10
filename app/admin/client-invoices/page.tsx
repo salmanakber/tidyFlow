@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState, Suspense } from "react"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import AdminLayout from "@/components/AdminLayout"
 import ProtectedPage from "@/components/ProtectedPage"
@@ -24,6 +25,7 @@ import {
   Calendar,
   SlidersHorizontal,
   Zap,
+  Link2,
 } from "lucide-react"
 import {
   OpsPageHeader,
@@ -51,6 +53,48 @@ import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { getAiBillPriority } from "@/lib/ops-ai"
 
 const PAGE_SIZE = 10
+
+type QbStatus = {
+  connected?: boolean
+  companyName?: string | null
+  planAllowed?: boolean
+  planMessage?: string
+  stats?: { syncedCount?: number; pendingCount?: number; failedCount?: number }
+}
+
+function SyncPill({
+  label,
+  status,
+  error,
+}: {
+  label: string
+  status?: string | null
+  error?: string | null
+}) {
+  const st = status === "synced" ? "synced" : status === "failed" ? "failed" : "pending"
+  const cls =
+    st === "synced"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800"
+      : st === "failed"
+        ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900"
+        : "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+  const text = st === "synced" ? `${label} synced` : st === "failed" ? `${label} failed` : `${label} pending`
+  return (
+    <span className="inline-flex max-w-[220px] flex-col items-start gap-0.5">
+      <span
+        title={st === "failed" && error ? error : undefined}
+        className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${cls}`}
+      >
+        {text}
+      </span>
+      {st === "failed" && error ? (
+        <span className="max-w-[200px] truncate text-[10px] font-medium normal-case tracking-normal text-red-600" title={error}>
+          {error}
+        </span>
+      ) : null}
+    </span>
+  )
+}
 
 type EligibleTask = {
   id: number
@@ -126,6 +170,13 @@ function Content() {
   const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([])
   const [creating, setCreating] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [qb, setQb] = useState<QbStatus | null>(null)
+  const [xeroKnown, setXeroKnown] = useState(false)
+  const [xeroConnected, setXeroConnected] = useState(false)
+  const [xeroLabel, setXeroLabel] = useState<string | null>(null)
+  const [xeroProblem, setXeroProblem] = useState("")
+  const [selectedQbIds, setSelectedQbIds] = useState<number[]>([])
   const [draftBusyKey, setDraftBusyKey] = useState<string | null>(null)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
@@ -202,10 +253,58 @@ function Content() {
     }
   }, [])
 
+  const loadIntegrations = useCallback(async () => {
+    const [qbRes, connRes] = await Promise.all([
+      adminGet("/api/integrations/quickbooks").catch(() => null),
+      adminGet("/api/integrations/connections").catch(() => null),
+    ])
+    if (qbRes?.data?.success) setQb(qbRes.data.data || { connected: false })
+    else setQb({ connected: false })
+
+    const connections = connRes?.data?.success ? connRes.data.data?.connections : null
+    if (!Array.isArray(connections)) {
+      setXeroKnown(false)
+      setXeroConnected(false)
+      setXeroLabel(null)
+      setXeroProblem("")
+      return
+    }
+    const xero = connections.find((c: { provider?: string }) => c.provider === "xero") as
+      | {
+          status?: string
+          lastError?: string | null
+          publicConfig?: { tenantName?: string; scope?: string }
+        }
+      | undefined
+    const scope = String(xero?.publicConfig?.scope || "")
+    const missingInvoiceScope = scope.length > 0 && !scope.includes("accounting.transactions")
+    setXeroKnown(true)
+    setXeroLabel(xero?.publicConfig?.tenantName || null)
+    if (xero?.status === "connected" && !missingInvoiceScope) {
+      setXeroConnected(true)
+      setXeroProblem("")
+    } else if (missingInvoiceScope) {
+      setXeroConnected(false)
+      setXeroProblem(
+        "Xero is missing invoice permission. Enable accounting.transactions on the Xero app, then reconnect."
+      )
+    } else if (xero?.status === "error") {
+      setXeroConnected(false)
+      setXeroProblem(xero.lastError || "Xero needs to be reconnected before invoices can be pushed.")
+    } else if (xero?.status === "disabled") {
+      setXeroConnected(false)
+      setXeroProblem("Xero is paused. Enable it in Integrations to push invoices.")
+    } else {
+      setXeroConnected(false)
+      setXeroProblem("")
+    }
+  }, [])
+
   useEffect(() => {
     void loadInvoices()
     void loadEligible({})
-  }, [loadInvoices, loadEligible])
+    void loadIntegrations()
+  }, [loadInvoices, loadEligible, loadIntegrations])
 
   // Rank ready-to-bill via company AI config (/api/ai/bill-priority → getAIConfig)
   useEffect(() => {
@@ -426,6 +525,71 @@ function Content() {
     }
   }
 
+  const pushQuickBooks = async (id: number) => {
+    try {
+      setBusyId(id)
+      const res = await adminPost(`/api/client-invoices/${id}/quickbooks`)
+      if (res.data.success) {
+        const number = invoices.find((i) => i.id === id)?.invoiceNumber || id
+        setToast(`Pushed #${number} to QuickBooks`)
+        setSelectedQbIds((prev) => prev.filter((x) => x !== id))
+        await Promise.all([loadInvoices(), loadIntegrations()])
+      } else setError(res.data.message || "QuickBooks push failed")
+    } catch (e: any) {
+      setError(e.response?.data?.message || "QuickBooks push failed")
+      await loadInvoices()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const pushXero = async (id: number) => {
+    try {
+      setBusyId(id)
+      const res = await adminPost(`/api/client-invoices/${id}/xero`)
+      if (res.data.success) {
+        const number = invoices.find((i) => i.id === id)?.invoiceNumber || id
+        setToast(`Pushed #${number} to Xero`)
+        await Promise.all([loadInvoices(), loadIntegrations()])
+      } else setError(res.data.message || "Xero push failed")
+    } catch (e: any) {
+      setError(e.response?.data?.message || "Xero push failed")
+      await loadInvoices()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const pushQuickBooksBulk = async (ids: number[]) => {
+    if (!ids.length) return
+    try {
+      setBulkBusy(true)
+      const res = await adminPost("/api/integrations/quickbooks", { invoiceIds: ids.slice(0, 50) })
+      if (!res.data.success) {
+        setError(res.data.message || "QuickBooks push failed")
+        return
+      }
+      const results = (res.data.data?.results || []) as Array<{ ok: boolean; error?: string }>
+      const ok = results.filter((r) => r.ok).length
+      const failed = results.filter((r) => !r.ok)
+      if (ok) setToast(`Pushed ${ok} invoice${ok === 1 ? "" : "s"} to QuickBooks`)
+      else if (!results.length) setToast("No unsynced invoices to push")
+      if (failed.length) {
+        setError(
+          failed[0].error ||
+            `${failed.length} invoice${failed.length === 1 ? "" : "s"} failed to push to QuickBooks`
+        )
+      }
+      setSelectedQbIds([])
+      await Promise.all([loadInvoices(), loadIntegrations()])
+    } catch (e: any) {
+      setError(e.response?.data?.message || "QuickBooks push failed")
+      await loadInvoices()
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   const safeInvoices = Array.isArray(invoices) ? invoices : []
 
   const activeListFilterCount = [
@@ -554,6 +718,14 @@ function Content() {
   )
 
   const topDrafts = clientGroups.slice(0, 6)
+  const qbConnected = Boolean(qb?.connected)
+  const qbCanPush = qbConnected && qb?.planAllowed !== false
+  const qbSyncableIds = filtered
+    .filter((i) => i.status !== "void" && i.quickbooksSyncStatus !== "synced")
+    .map((i) => i.id)
+    .slice(0, 50)
+  const allQbSelected =
+    qbSyncableIds.length > 0 && qbSyncableIds.every((id) => selectedQbIds.includes(id))
 
   return (
     <div className="space-y-5">
@@ -567,6 +739,7 @@ function Content() {
               onClick={() => {
                 void loadInvoices()
                 void loadEligible({})
+                void loadIntegrations()
               }}
               loading={loading}
             />
@@ -586,6 +759,80 @@ function Content() {
         <OpsKpi label="Outstanding" value={formatMoney(outstanding)} />
         <OpsKpi label="Collected" value={formatMoney(revenue)} />
       </div>
+
+      <section className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-navy-800 dark:bg-navy-950">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-navy-800">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              QuickBooks
+            </p>
+            {qbCanPush ? (
+              <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
+                Connected{qb?.companyName ? ` · ${qb.companyName}` : ""}
+              </p>
+            ) : qbConnected ? (
+              <p className="mt-0.5 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                {qb?.planMessage || "QuickBooks is not included on this plan."}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+                QuickBooks is not connected.{" "}
+                <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">
+                  Open Integrations
+                </Link>
+              </p>
+            )}
+          </div>
+          {qbCanPush && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                {qb?.stats?.syncedCount ?? 0} synced
+              </span>
+              <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                {qb?.stats?.pendingCount ?? 0} pending
+              </span>
+              <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-bold text-red-700">
+                {qb?.stats?.failedCount ?? 0} failed
+              </span>
+              <button
+                type="button"
+                disabled={bulkBusy || (!selectedQbIds.length && qbSyncableIds.length === 0)}
+                onClick={() =>
+                  void pushQuickBooksBulk(selectedQbIds.length ? selectedQbIds : qbSyncableIds)
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy-950 px-3 text-[11px] font-bold uppercase text-amber-300 hover:bg-navy-900 disabled:opacity-50"
+              >
+                {bulkBusy ? <OpsSpinner className="h-3.5 w-3.5" /> : <Link2 size={12} />}
+                {selectedQbIds.length
+                  ? `Push ${selectedQbIds.length} to QuickBooks`
+                  : "Push unsynced"}
+              </button>
+            </div>
+          )}
+        </div>
+        {xeroKnown && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">Xero</p>
+              {xeroConnected ? (
+                <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
+                  Connected{xeroLabel ? ` · ${xeroLabel}` : ""}
+                </p>
+              ) : (
+                <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+                  {xeroProblem || "Xero is not connected."}{" "}
+                  <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">
+                    Open Integrations
+                  </Link>
+                </p>
+              )}
+            </div>
+            {xeroConnected && (
+              <p className="text-xs text-slate-400">Use Push to Xero on each invoice</p>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* AI ready-to-bill drafts */}
       {(topDrafts.length > 0 || eligibleLoading) && (
@@ -806,7 +1053,7 @@ function Content() {
         footer={<span>CLIENT BILLING · ADVANCED FILTERS</span>}
       >
         {loading ? (
-          <OpsSkeleton rows={6} cols={6} message="Loading invoices…" />
+          <OpsSkeleton rows={6} cols={qbCanPush ? 7 : 6} message="Loading invoices…" />
         ) : filtered.length === 0 ? (
           <OpsEmpty
             message="No invoices match"
@@ -819,6 +1066,17 @@ function Content() {
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
+                  {qbCanPush && (
+                    <th className={opsTh}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select unsynced invoices"
+                        checked={allQbSelected}
+                        onChange={() => setSelectedQbIds(allQbSelected ? [] : qbSyncableIds)}
+                        className="h-4 w-4 rounded border-slate-300 text-amber-600"
+                      />
+                    </th>
+                  )}
                   <th className={opsTh}>Invoice</th>
                   <th className={opsTh}>Client</th>
                   <th className={opsTh}>Total</th>
@@ -830,6 +1088,23 @@ function Content() {
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
                 {pageSlice.map((inv) => (
                   <tr key={inv.id} className="hover:bg-amber-50/40 dark:hover:bg-navy-900/50">
+                    {qbCanPush && (
+                      <td className={opsTd}>
+                        {inv.status !== "void" && inv.quickbooksSyncStatus !== "synced" ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select invoice ${inv.invoiceNumber || inv.id}`}
+                            checked={selectedQbIds.includes(inv.id)}
+                            onChange={() =>
+                              setSelectedQbIds((prev) =>
+                                prev.includes(inv.id) ? prev.filter((id) => id !== inv.id) : [...prev, inv.id]
+                              )
+                            }
+                            className="h-4 w-4 rounded border-slate-300 text-amber-600"
+                          />
+                        ) : null}
+                      </td>
+                    )}
                     <td className={opsTd}>
                       <div className="flex items-start gap-2.5">
                         <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-navy-950 text-amber-400">
@@ -857,7 +1132,23 @@ function Content() {
                       {formatMoney(inv.total ?? inv.amount ?? inv.totalAmount)}
                     </td>
                     <td className={opsTd}>
-                      <OpsBadge status={inv.status} />
+                      <div className="flex flex-col items-start gap-1">
+                        <OpsBadge status={inv.status} />
+                        {qbConnected && (
+                          <SyncPill
+                            label="QB"
+                            status={inv.quickbooksSyncStatus}
+                            error={inv.quickbooksSyncError}
+                          />
+                        )}
+                        {xeroConnected && (
+                          <SyncPill
+                            label="Xero"
+                            status={inv.xeroSyncStatus}
+                            error={inv.xeroSyncError}
+                          />
+                        )}
+                      </div>
                     </td>
                     <td className={`${opsTd} text-slate-500`}>
                       {formatDate(inv.createdAt || inv.issuedAt)}
@@ -880,6 +1171,24 @@ function Content() {
                         >
                           <Send size={12} /> Send
                         </OpsRowAction>
+                        {qbCanPush && inv.status !== "void" && inv.quickbooksSyncStatus !== "synced" && (
+                          <OpsRowAction
+                            disabled={busyId === inv.id || bulkBusy}
+                            onClick={() => pushQuickBooks(inv.id)}
+                          >
+                            <Link2 size={12} />{" "}
+                            {inv.quickbooksSyncStatus === "failed" ? "Retry QuickBooks" : "Push to QuickBooks"}
+                          </OpsRowAction>
+                        )}
+                        {xeroConnected && inv.status !== "void" && inv.xeroSyncStatus !== "synced" && (
+                          <OpsRowAction
+                            disabled={busyId === inv.id}
+                            onClick={() => pushXero(inv.id)}
+                          >
+                            <Link2 size={12} />{" "}
+                            {inv.xeroSyncStatus === "failed" ? "Retry Xero" : "Push to Xero"}
+                          </OpsRowAction>
+                        )}
                       </div>
                     </td>
                   </tr>

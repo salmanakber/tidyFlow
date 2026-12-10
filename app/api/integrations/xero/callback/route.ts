@@ -64,13 +64,18 @@ export async function GET(request: NextRequest) {
       access_token?: string
       refresh_token?: string
       expires_in?: number
+      scope?: string
     }
 
     const connRes = await fetch("https://api.xero.com/connections", {
       headers: { Authorization: `Bearer ${token.access_token}`, Accept: "application/json" },
     })
-    const connections = connRes.ok ? ((await connRes.json()) as Array<{ tenantId?: string }>) : []
-    const tenantId = connections[0]?.tenantId || ""
+    const connections = connRes.ok
+      ? ((await connRes.json()) as Array<{ tenantId?: string; tenantName?: string }>)
+      : []
+    const tenant = connections[0]
+    const tenantId = tenant?.tenantId || ""
+    const expiresIn = Number(token.expires_in || 1800)
 
     await connectCompanyIntegration({
       companyId,
@@ -81,11 +86,15 @@ export async function GET(request: NextRequest) {
         tenantId,
         refreshToken: token.refresh_token || "",
         accessToken: token.access_token || "",
+        accessTokenExp: new Date(Date.now() + expiresIn * 1000).toISOString(),
+        ...(token.scope ? { scope: token.scope } : {}),
       },
       publicConfig: {
         oauth: true,
         tenantId,
+        tenantName: tenant?.tenantName || "",
         connectedVia: "oauth",
+        ...(token.scope ? { scope: token.scope } : {}),
       },
       userId: userId || undefined,
     })

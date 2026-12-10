@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * Bookings — premium calendar + grid views for active booking requests.
+ * Bookings — inbound client requests. Not the scheduled-job calendar.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
@@ -402,9 +402,9 @@ function Content() {
         setToast(
           action === "approve"
             ? taskId
-              ? `Approved · task #${taskId} created`
-              : "Booking approved"
-            : "Booking rejected"
+              ? `Converted to job #${taskId}. It now shows on Calendar.`
+              : "Request converted to a job"
+            : "Request rejected — it will not be scheduled"
         )
         await load()
         setSelected((s) => (s?.id === id ? null : s))
@@ -658,15 +658,18 @@ function Content() {
             </div>
             {!loading && visibleBookings.length === 0 ? (
               <div className="mt-4">
-                <OpsEmpty message="No bookings for the selected filters" />
+                <OpsEmpty
+                  message="No client requests"
+                  hint="Inbound bookings from your page show up here. They stay off the job calendar until you convert one."
+                />
               </div>
             ) : null}
           </div>
         ) : view === "week" ? (
           <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
             <p className="mb-3 text-xs text-slate-500">
-              Each card is one week across ~4 months ({weekCards.length} weeks). Click a booking for
-              details.
+              Client requests by week ({weekCards.length} weeks). These are not scheduled jobs —
+              convert a request to put it on Calendar.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {weekCards.map((card) => {
@@ -723,7 +726,7 @@ function Content() {
                     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2.5">
                       {list.length === 0 ? (
                         <p className="my-auto py-6 text-center text-[11px] text-slate-400">
-                          No bookings this week
+                          No client requests this week
                         </p>
                       ) : (
                         list.map((b) => {
@@ -765,7 +768,10 @@ function Content() {
         ) : (
           <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
             {visibleBookings.length === 0 ? (
-              <OpsEmpty message="No bookings for the selected filters" />
+              <OpsEmpty
+                message="No client requests"
+                hint="Inbound bookings from your page show up here. They stay off the job calendar until you convert one."
+              />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleBookings.map((b) => {
@@ -838,7 +844,7 @@ function Content() {
             <OpsPageHeader
               eyebrow="Navigate"
               title="Bookings"
-              subtitle="Month, weekly cards (~4 months), and grid — fullscreen hides browser chrome"
+              subtitle="Inbound client requests. They stay here until you convert one into a scheduled job on Calendar."
               actions={
                 <div className="flex flex-wrap items-center gap-2">
                   <OpsRefreshButton onClick={() => void load()} loading={loading} />
@@ -853,10 +859,10 @@ function Content() {
             {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <OpsKpi label="In view" value={stats.total} />
-              <OpsKpi label="Pending" value={stats.pending} />
-              <OpsKpi label="Converted" value={stats.converted} />
-              <OpsKpi label="Upcoming" value={stats.upcoming} />
+              <OpsKpi label="In view" value={stats.total} hint="Client requests" />
+              <OpsKpi label="Pending" value={stats.pending} hint="Waiting to convert" />
+              <OpsKpi label="Converted" value={stats.converted} hint="Now on Calendar" />
+              <OpsKpi label="Upcoming" value={stats.upcoming} hint="Requested start ahead" />
             </div>
           </>
         ) : null}
@@ -885,7 +891,7 @@ function Content() {
               <div className="relative flex items-start justify-between gap-3">
                 <div>
                   <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
-                    Bookings
+                    Client requests
                   </p>
                   <h3 className="mt-1 text-lg font-semibold tracking-tight text-navy-900 dark:text-white">
                     {new Date(dayModal + "T12:00:00").toLocaleDateString(undefined, {
@@ -918,7 +924,9 @@ function Content() {
               <div className="min-h-0 overflow-y-auto border-b border-slate-100 p-4 md:border-b-0 md:border-r dark:border-navy-800">
                 <SectionTitle>This day</SectionTitle>
                 {dayBookings.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">No bookings</p>
+                  <p className="py-8 text-center text-sm text-slate-400">
+                    No client requests this day
+                  </p>
                 ) : (
                   <ul className="space-y-2">
                     {dayBookings.map((b) => (
@@ -966,7 +974,7 @@ function Content() {
                 ) : (
                   <div className="flex h-full min-h-[220px] flex-col items-center justify-center text-center text-sm text-slate-400">
                     <CalendarHeart size={28} className="mb-3 opacity-40" />
-                    Select a booking to review details and actions
+                    Select a request to convert it into a job, or reject it
                   </div>
                 )}
               </div>
@@ -1107,6 +1115,16 @@ function BookingDetail({
         </p>
       ) : null}
 
+      {pending ? (
+        <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-100">
+          Convert this request into a scheduled job. It then shows on Calendar for the team — it is not a job until you do.
+        </p>
+      ) : booking.task?.id ? (
+        <p className="text-xs text-slate-500">
+          Converted to a job. Open it on Calendar to assign and run the clean.
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap gap-2 pt-1">
         {pending ? (
           <>
@@ -1117,7 +1135,7 @@ function BookingDetail({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy-950 px-3.5 text-xs font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
             >
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-              Approve
+              Convert to job
             </button>
             <button
               type="button"
@@ -1135,7 +1153,7 @@ function BookingDetail({
             onClick={onOpenTask}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
           >
-            <ExternalLink size={13} /> Open task
+            <ExternalLink size={13} /> Open job
           </button>
         ) : null}
       </div>

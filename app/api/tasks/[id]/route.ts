@@ -500,6 +500,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       assigneeEmails: buildAssigneeEmailsForSheet(updated),
     });
 
+    const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
+    await syncTaskToGoogleCalendar(id);
+
     return NextResponse.json({ success: true, data: { task: updated } });
   } catch (error) {
     console.error('Task PATCH error:', error);
@@ -569,6 +572,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       where: { id },
       data: updateData,
     });
+
+    const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
+    await syncTaskToGoogleCalendar(id);
 
     return NextResponse.json({ 
       success: true, 

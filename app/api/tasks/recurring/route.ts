@@ -138,6 +138,9 @@ export async function POST(request: NextRequest) {
         })
       }
 
+      const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync')
+      await syncTaskToGoogleCalendar(instance.id)
+
       instances.push(instance)
     }
 

@@ -136,6 +136,12 @@ export async function resolveBookingEntities(input: {
       },
     })
     taskId = task.id
+    try {
+      const { syncTaskToGoogleCalendar } = await import("@/lib/google-calendar-sync")
+      await syncTaskToGoogleCalendar(task.id)
+    } catch {
+      // Soft-fail: booking convert must succeed even if Calendar is down
+    }
   }
 
   return { clientId, propertyId, taskId }

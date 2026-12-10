@@ -8,6 +8,7 @@ import {
   markIntegrationSync,
   type IntegrationProvider,
 } from "@/lib/company-integrations"
+import { verifyGoogleCalendarConnection } from "@/lib/google-calendar-sync"
 
 type SyncResult = {
   ok: boolean
@@ -204,6 +205,7 @@ export async function runIntegrationSync(
 ): Promise<SyncResult> {
   try {
     if (provider === "hostaway") return await syncHostaway(companyId)
+    if (provider === "google_calendar") return await verifyGoogleCalendarConnection(companyId)
     if (provider === "guesty" || provider === "lodgify" || provider === "hospitable") {
       return await probeCredentials(provider, companyId)
     }

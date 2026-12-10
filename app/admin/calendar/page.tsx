@@ -223,7 +223,7 @@ export default function CalendarPage() {
         <OpsPageHeader
           eyebrow="Navigate"
           title="Calendar"
-          subtitle="Plan the week, spot gaps, and open any job in one click"
+          subtitle="Scheduled jobs for the team. Client requests stay in Bookings until you convert them."
           actions={
             <>
               <div className="flex rounded-lg border border-control-border bg-slate-50 p-0.5 dark:border-navy-800 dark:bg-navy-950">
@@ -261,10 +261,10 @@ export default function CalendarPage() {
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <OpsKpi label="This month" value={monthJobCount} />
-          <OpsKpi label="Selected day" value={selectedTasks.length} />
-          <OpsKpi label="Unassigned today" value={unassignedToday} />
-          <OpsKpi label="Active / assigned" value={inProgressMonth} />
+          <OpsKpi label="This month" value={monthJobCount} hint="Scheduled jobs" />
+          <OpsKpi label="Selected day" value={selectedTasks.length} hint="On this date" />
+          <OpsKpi label="Unassigned today" value={unassignedToday} hint="Needs a cleaner" />
+          <OpsKpi label="Active / assigned" value={inProgressMonth} hint="On the ops calendar" />
         </div>
 
         {/* Week strip — always visible for fast day jumping */}
@@ -516,7 +516,7 @@ export default function CalendarPage() {
                         <div className="min-w-0 space-y-1.5">
                           {list.length === 0 ? (
                             <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-xs text-slate-400 dark:border-navy-800">
-                              Clear day
+                              No jobs this day
                             </p>
                           ) : (
                             list.map((t) => (
@@ -586,7 +586,7 @@ export default function CalendarPage() {
                 <div className="rounded-xl border border-dashed border-control-border bg-white p-4 dark:border-navy-800 dark:bg-control-darkCard">
                   <OpsEmpty
                     message="No jobs scheduled"
-                    hint="Create a job for this day or pick another date"
+                    hint="This is the ops calendar. Client requests live in Bookings until you convert them into a job."
                     ctaLabel="New job"
                     onCta={openCreate}
                   />
