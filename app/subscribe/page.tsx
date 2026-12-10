@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   getPublicPlanBlurb,
-  getPublicPlanHighlightLimits,
   getPublicPlanScopeItems,
   SUBSCRIBE_THEME as T,
   type PublicPlanPayload,
@@ -16,50 +15,8 @@ import { isCustomerLoggedIn, startCustomerCheckout } from '@/lib/customer-checko
 const STEPS_NEW = ['Choose plan', 'Start free trial', 'Download app', 'Sign in'];
 const STEPS_UPGRADE = ['Choose plan', 'Stripe checkout', 'Plan upgraded'];
 
-function CheckIcon({ dimmed }: { dimmed?: boolean }) {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden style={{ flexShrink: 0, opacity: dimmed ? 0.35 : 1 }}>
-      <circle cx="10" cy="10" r="9" fill={dimmed ? '#E8E4DC' : T.amberSoft} />
-      <path
-        d="M6 10.2L8.6 12.8L14 7.4"
-        stroke={dimmed ? T.inkFaint : T.amberDeep}
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function CrossIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden style={{ flexShrink: 0, opacity: 0.4 }}>
-      <circle cx="10" cy="10" r="9" fill="#F0EDE7" />
-      <path d="M7 7L13 13M13 7L7 13" stroke={T.inkFaint} strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function ScopeRow({ item }: { item: ScopeItem }) {
-  return (
-    <li style={{ opacity: item.included ? 1 : 0.48 }}>
-      {item.included ? <CheckIcon /> : <CrossIcon />}
-      <span
-        style={{
-          flex: 1,
-          textDecoration: item.included ? 'none' : 'line-through',
-          color: item.included ? T.inkMid : T.inkFaint,
-        }}
-      >
-        {item.label}
-      </span>
-      {item.kind === 'limit' ? (
-        <strong style={{ color: item.included ? T.navyDeep : T.inkFaint }}>
-          {item.included ? item.value : '—'}
-        </strong>
-      ) : null}
-    </li>
-  );
+function formatMoney(n: number) {
+  return `$${Number(n || 0).toFixed(0)}`;
 }
 
 export default function SubscribeIndexPage() {
@@ -69,8 +26,7 @@ export default function SubscribeIndexPage() {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [signedInEmail, setSignedInEmail] = useState('');
   const [checkoutTier, setCheckoutTier] = useState<string | null>(null);
-  const [expandedTier, setExpandedTier] = useState<string | null>(null);
-  const [activeIdx, setActiveIdx] = useState(1);
+  const [mobileTier, setMobileTier] = useState<string>('');
 
   useEffect(() => {
     setLoggedIn(isCustomerLoggedIn());
@@ -82,16 +38,12 @@ export default function SubscribeIndexPage() {
         if (!json.success) throw new Error(json.message || 'Failed to load plans');
         const next = (json.data || []) as PublicPlanPayload[];
         setPlans(next);
-        const recIdx = next.length >= 2 ? Math.min(1, next.length - 1) : 0;
-        setActiveIdx(recIdx);
-        requestAnimationFrame(() => {
-          const tier = next[recIdx]?.tier;
-          if (!tier) return;
-          document.getElementById(`plan-card-${tier}`)?.scrollIntoView({
-            inline: 'center',
-            block: 'nearest',
-          });
-        });
+        const preferred =
+          next.find((p) => p.tier === 'STANDARD')?.tier ||
+          next[Math.min(1, Math.max(0, next.length - 1))]?.tier ||
+          next[0]?.tier ||
+          '';
+        setMobileTier(preferred);
       } catch (e: any) {
         setError(e?.message || 'Could not load plans');
       } finally {
@@ -102,8 +54,28 @@ export default function SubscribeIndexPage() {
   }, []);
 
   const recommendedTier =
-    plans.length >= 3 ? plans[1]?.tier : plans.length === 2 ? plans[1]?.tier : undefined;
+    plans.length >= 3 ? plans[1]?.tier : plans.length === 2 ? plans[1]?.tier : plans[0]?.tier;
+
   const steps = loggedIn ? STEPS_UPGRADE : STEPS_NEW;
+
+  const comparisonRows = useMemo(() => {
+    if (!plans.length) return [] as Array<{ id: string; label: string; kind: ScopeItem['kind']; cells: ScopeItem[] }>;
+    const byId = new Map<string, { label: string; kind: ScopeItem['kind']; cells: ScopeItem[] }>();
+    for (const plan of plans) {
+      for (const item of getPublicPlanScopeItems(plan)) {
+        const row = byId.get(item.id) || { label: item.label, kind: item.kind, cells: [] };
+        row.cells.push(item);
+        byId.set(item.id, row);
+      }
+    }
+    return Array.from(byId.entries()).map(([id, row]) => ({ id, ...row }));
+  }, [plans]);
+
+  const limitRows = comparisonRows.filter((r) => r.kind === 'limit');
+  const featureRows = comparisonRows.filter((r) => r.kind === 'feature');
+
+  const mobilePlan = plans.find((p) => p.tier === mobileTier) || plans[0];
+  const mobileScope = mobilePlan ? getPublicPlanScopeItems(mobilePlan) : [];
 
   const startUpgrade = async (tier: string) => {
     setError('');
@@ -121,774 +93,708 @@ export default function SubscribeIndexPage() {
     }
   };
 
-  return (
-    <main className="subscribe-page">
-      <style dangerouslySetInnerHTML={{ __html: SUBSCRIBE_CSS }} />
+  const ctaLabel = (plan: PublicPlanPayload) => {
+    const hasTrial = typeof plan.trialDays === 'number' && plan.trialDays > 0;
+    if (loggedIn) {
+      if (checkoutTier === plan.tier) return 'Opening Stripe…';
+      return hasTrial ? `Upgrade · ${plan.trialDays}-day trial` : `Upgrade to ${plan.label}`;
+    }
+    return hasTrial ? `Start ${plan.trialDays}-day trial` : `Continue with ${plan.label}`;
+  };
 
-      <div className="subscribe-frame">
-        <header className="subscribe-hero">
-          <div className="subscribe-hero__top">
-            <div className="subscribe-hero__brand">
+  const onCta = (plan: PublicPlanPayload) => {
+    if (loggedIn) void startUpgrade(plan.tier);
+  };
+
+  return (
+    <main className="sp">
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+
+      <section className="sp-hero">
+        <div className="sp-hero__glow" aria-hidden />
+        <div className="sp-hero__mesh" aria-hidden />
+        <div className="sp-hero__inner">
+          <div className="sp-top">
+            <div className="sp-brand">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/assets/logot-transparent.png"
                 alt=""
-                width={30}
-                height={30}
-                className="subscribe-hero__mark"
+                width={36}
+                height={36}
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = '/assets/new-icon.png';
                 }}
               />
               <div>
-                <p className="subscribe-hero__kicker">TidyFlow plans</p>
-                <span className="subscribe-hero__brand-name">Pricing</span>
+                <p className="sp-kicker">TidyFlow</p>
+                <p className="sp-brand-sub">Operations pricing</p>
               </div>
             </div>
             {!loggedIn ? (
-              <Link href="/login" className="subscribe-link">
+              <Link href="/login" className="sp-ghost">
                 Sign in
               </Link>
             ) : (
-              <Link href="/account/billing" className="subscribe-link">
+              <Link href="/account/billing" className="sp-ghost">
                 ← Billing
               </Link>
             )}
           </div>
 
-          <div className="subscribe-hero__copy">
-            <h1>{loggedIn ? 'Upgrade your plan' : 'Simple plans for cleaning teams'}</h1>
-            <p className="subscribe-hero__sub">
-              {loggedIn
-                ? `Signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Compare allowances side by side, then continue to Stripe.`
-                : '14-day free trial · no card required. Compare every limit and feature across Startup, Standard, and Premium.'}
-            </p>
-          </div>
+          <h1>{loggedIn ? 'Upgrade your plan' : 'Pick the plan that fits your crew'}</h1>
+          <p className="sp-lead">
+            {loggedIn
+              ? `Signed in${signedInEmail ? ` as ${signedInEmail}` : ''}. Compare every limit side by side, then checkout on Stripe.`
+              : '14-day free trial · no card required. See cleaners, properties, AI, invoicing, and messaging in one view.'}
+          </p>
 
-          <div className="subscribe-steps desktop-only">
-            <div className="subscribe-steps__line" />
-            <div
-              className="subscribe-steps__grid"
-              style={{ gridTemplateColumns: loggedIn ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)' }}
-            >
-              {steps.map((step, i) => {
-                const isActive = i === 0;
-                return (
-                  <div key={step} className="subscribe-steps__item">
-                    <div className={`subscribe-steps__num${isActive ? ' is-active' : ''}`}>{i + 1}</div>
-                    <div className={`subscribe-steps__label${isActive ? ' is-active' : ''}`}>{step}</div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </header>
-
-        {error ? <p className="subscribe-error">{error}</p> : null}
-
-        {!loading && plans.length > 1 ? (
-          <div className="plan-dots mobile-only" aria-hidden>
-            {plans.map((p, i) => (
-              <button
-                key={p.tier}
-                type="button"
-                className={`plan-dot${i === activeIdx ? ' is-active' : ''}${p.tier === recommendedTier ? ' is-rec' : ''}`}
-                onClick={() => {
-                  setActiveIdx(i);
-                  document.getElementById(`plan-card-${p.tier}`)?.scrollIntoView({
-                    behavior: 'smooth',
-                    inline: 'center',
-                    block: 'nearest',
-                  });
-                }}
-                aria-label={p.label}
-              />
+          <div className="sp-steps desktop-only">
+            {steps.map((step, i) => (
+              <div key={step} className={`sp-step${i === 0 ? ' is-on' : ''}`}>
+                <span>{i + 1}</span>
+                {step}
+              </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="sp-shell">
+        {error ? <p className="sp-error">{error}</p> : null}
+
+        {loading ? (
+          <div className="sp-loading">
+            <div className="sp-skel" />
+            <div className="sp-skel" />
+            <div className="sp-skel" />
           </div>
         ) : null}
 
-        <div
-          className="plans-rail"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const card = el.querySelector('.plan-card') as HTMLElement | null;
-            if (!card) return;
-            const gap = 12;
-            const idx = Math.round(el.scrollLeft / (card.offsetWidth + gap));
-            if (idx !== activeIdx && idx >= 0 && idx < plans.length) setActiveIdx(idx);
-          }}
-        >
-          {loading &&
-            [0, 1, 2].map((i) => (
-              <div key={i} className="plan-card plan-card--skeleton">
-                <div className="skeleton-shimmer" style={{ width: '40%', height: 12, borderRadius: 4, marginBottom: 10 }} />
-                <div className="skeleton-shimmer" style={{ width: '55%', height: 36, borderRadius: 8, marginBottom: 14 }} />
-                <div className="skeleton-shimmer" style={{ width: '100%', height: 88, borderRadius: 14, marginBottom: 12 }} />
-                <div className="skeleton-shimmer" style={{ width: '100%', height: 160, borderRadius: 12 }} />
-              </div>
-            ))}
-
-          {!loading &&
-            plans.map((plan) => {
-              const slug = String(plan.tier || '').toLowerCase();
-              const recommended = plan.tier === recommendedTier;
-              const scope = getPublicPlanScopeItems(plan);
-              const highlights = getPublicPlanHighlightLimits(plan);
-              const allLimits = scope.filter((s) => s.kind === 'limit');
-              const features = scope.filter((s) => s.kind === 'feature');
-              const includedFeatures = features.filter((f) => f.included);
-              const hasTrial = typeof plan.trialDays === 'number' && plan.trialDays > 0;
-              const isExpanded = expandedTier === plan.tier;
-              const blurb = getPublicPlanBlurb(plan.tier);
-
-              const ctaStyle: CSSProperties = {
-                marginTop: 'auto',
-                display: 'block',
-                width: '100%',
-                textAlign: 'center',
-                textDecoration: 'none',
-                border: 'none',
-                borderRadius: 14,
-                padding: '13px 14px',
-                fontWeight: 800,
-                fontSize: 14,
-                cursor: 'pointer',
-                boxSizing: 'border-box',
-                background: recommended
-                  ? `linear-gradient(90deg, ${T.amber}, ${T.amberDeep})`
-                  : `linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid || T.navy})`,
-                color: recommended ? T.navyDeep : '#fff',
-                boxShadow: recommended
-                  ? '0 12px 28px rgba(217,119,6,0.25)'
-                  : '0 12px 26px rgba(11,30,54,0.16)',
-              };
-
-              return (
-                <article
-                  key={plan.tier}
-                  id={`plan-card-${plan.tier}`}
-                  className={`plan-card${recommended ? ' is-recommended' : ''}`}
-                >
-                  {recommended ? <div className="plan-card__badge">Most popular</div> : null}
-
-                  <div className={`plan-card__header${recommended ? ' is-recommended' : ''}`}>
-                    <p className="plan-card__label">{plan.label}</p>
-                    <p className="plan-card__price">
-                      <span className="plan-card__currency">$</span>
-                      {Number(plan.monthlyPrice || 0).toFixed(0)}
-                      <span className="plan-card__period">/mo</span>
+        {/* ========== DESKTOP: headers + full comparison matrix ========== */}
+        {!loading && plans.length > 0 ? (
+          <div className="sp-desk desktop-only">
+            <div className="sp-heads" style={{ gridTemplateColumns: `repeat(${plans.length}, minmax(0, 1fr))` }}>
+              {plans.map((plan) => {
+                const rec = plan.tier === recommendedTier;
+                const hasTrial = typeof plan.trialDays === 'number' && plan.trialDays > 0;
+                return (
+                  <article key={plan.tier} className={`sp-head${rec ? ' is-rec' : ''}`}>
+                    {rec ? <div className="sp-pill">Most popular</div> : <div className="sp-pill sp-pill--ghost" />}
+                    <p className="sp-name">{plan.label}</p>
+                    <p className="sp-price">
+                      {formatMoney(plan.monthlyPrice)}
+                      <span>/mo</span>
                     </p>
-                    <p className="plan-card__blurb">{blurb}</p>
-                    {hasTrial ? (
-                      <p className="plan-card__trial">
-                        <span />
-                        {plan.trialDays}-day free trial
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="plan-card__body">
-                    <div className="plan-metrics" aria-label={`${plan.label} key limits`}>
-                      {highlights.map((item) => (
-                        <div key={item.id} className="plan-metric">
-                          <span className="plan-metric__value">{item.value}</span>
-                          <span className="plan-metric__label">{item.label.replace(' / month', '')}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Mobile: compact chips + optional expand */}
-                    <div className="mobile-only plan-mobile-extra">
-                      <div className="plan-chips" aria-label="Included features">
-                        {includedFeatures.slice(0, 5).map((item) => (
-                          <span key={item.id} className="plan-chip">
-                            {item.label}
-                          </span>
-                        ))}
-                        {includedFeatures.length > 5 ? (
-                          <span className="plan-chip plan-chip--more">+{includedFeatures.length - 5}</span>
-                        ) : null}
-                      </div>
-
-                      <button
-                        type="button"
-                        className="plan-details-toggle"
-                        onClick={() => setExpandedTier(isExpanded ? null : plan.tier)}
-                      >
-                        {isExpanded ? 'Hide full details' : 'See all allowances & features'}
-                      </button>
-
-                      <div className={`plan-details${isExpanded ? ' is-open' : ''}`}>
-                        <p className="plan-section">Allowances</p>
-                        <ul className="plan-list">
-                          {allLimits.map((item) => (
-                            <ScopeRow key={item.id} item={item} />
-                          ))}
-                        </ul>
-                        <div className="plan-divider" />
-                        <p className="plan-section">Features</p>
-                        <ul className="plan-list">
-                          {features.map((item) => (
-                            <ScopeRow key={item.id} item={item} />
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Desktop: always show full comparison */}
-                    <div className="desktop-only plan-desktop-full">
-                      <p className="plan-section">Monthly allowances</p>
-                      <ul className="plan-list">
-                        {allLimits.map((item) => (
-                          <ScopeRow key={item.id} item={item} />
-                        ))}
-                      </ul>
-                      <div className="plan-divider" />
-                      <p className="plan-section">Features included</p>
-                      <ul className="plan-list">
-                        {features.map((item) => (
-                          <ScopeRow key={item.id} item={item} />
-                        ))}
-                      </ul>
-                    </div>
+                    <p className="sp-blurb">{getPublicPlanBlurb(plan.tier)}</p>
+                    {hasTrial ? <p className="sp-trial">{plan.trialDays}-day free trial</p> : null}
 
                     {loggedIn === false ? (
-                      <Link href={`/subscribe/${slug}`} className="interactive-btn" style={ctaStyle}>
-                        {hasTrial ? `Start ${plan.trialDays}-day trial` : `Continue with ${plan.label}`}
+                      <Link href={`/subscribe/${String(plan.tier).toLowerCase()}`} className={`sp-cta${rec ? ' is-rec' : ''}`}>
+                        {ctaLabel(plan)}
                       </Link>
                     ) : (
                       <button
                         type="button"
-                        className="interactive-btn"
+                        className={`sp-cta${rec ? ' is-rec' : ''}`}
                         disabled={loggedIn !== true || !!checkoutTier}
-                        onClick={() => void startUpgrade(plan.tier)}
-                        style={{ ...ctaStyle, cursor: checkoutTier ? 'wait' : 'pointer' }}
+                        onClick={() => onCta(plan)}
                       >
-                        {loggedIn !== true
-                          ? 'Checking account…'
-                          : checkoutTier === plan.tier
-                            ? 'Opening Stripe…'
-                            : hasTrial
-                              ? `Upgrade with ${plan.trialDays}-day trial`
-                              : `Upgrade to ${plan.label}`}
+                        {loggedIn !== true ? 'Checking…' : ctaLabel(plan)}
                       </button>
                     )}
-                  </div>
-                </article>
-              );
-            })}
-        </div>
+                  </article>
+                );
+              })}
+            </div>
 
-        <footer className="subscribe-foot">
-          <div className="subscribe-guarantee">
-            <div className="subscribe-guarantee__icon">✓</div>
-            <div>
-              <p className="subscribe-guarantee__title">Free trial · No card required · Cancel anytime</p>
-              <p className="subscribe-guarantee__text desktop-only">
-                {loggedIn
-                  ? 'Payment is completed on Stripe. Cancel anytime from your customer dashboard.'
-                  : 'Start without a card. Add payment later if you want to keep the plan after the trial.'}
-              </p>
+            <div className="sp-matrix">
+              <ComparisonBlock title="Team & capacity" rows={limitRows.slice(0, 4)} plans={plans} recommendedTier={recommendedTier} />
+              <ComparisonBlock title="Monthly allowances" rows={limitRows.slice(4)} plans={plans} recommendedTier={recommendedTier} />
+              <ComparisonBlock title="Features" rows={featureRows} plans={plans} recommendedTier={recommendedTier} />
             </div>
           </div>
-        </footer>
+        ) : null}
+
+        {/* ========== MOBILE: tabbed single plan ========== */}
+        {!loading && mobilePlan ? (
+          <div className="sp-mob mobile-only">
+            <div className="sp-tabs" role="tablist" aria-label="Plans">
+              {plans.map((p) => (
+                <button
+                  key={p.tier}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.tier === mobilePlan.tier}
+                  className={`sp-tab${p.tier === mobilePlan.tier ? ' is-on' : ''}${p.tier === recommendedTier ? ' is-rec' : ''}`}
+                  onClick={() => setMobileTier(p.tier)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <article className={`sp-mcard${mobilePlan.tier === recommendedTier ? ' is-rec' : ''}`}>
+              {mobilePlan.tier === recommendedTier ? <div className="sp-pill">Most popular</div> : null}
+              <p className="sp-name">{mobilePlan.label}</p>
+              <p className="sp-price">
+                {formatMoney(mobilePlan.monthlyPrice)}
+                <span>/mo</span>
+              </p>
+              <p className="sp-blurb">{getPublicPlanBlurb(mobilePlan.tier)}</p>
+              {typeof mobilePlan.trialDays === 'number' && mobilePlan.trialDays > 0 ? (
+                <p className="sp-trial">{mobilePlan.trialDays}-day free trial</p>
+              ) : null}
+
+              <div className="sp-mgrid">
+                {mobileScope
+                  .filter((s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiRequests'].includes(s.id))
+                  .map((s) => (
+                    <div key={s.id} className="sp-mstat">
+                      <strong>{s.value}</strong>
+                      <span>{s.label.replace(' / month', '')}</span>
+                    </div>
+                  ))}
+              </div>
+
+              <ul className="sp-mlist">
+                {mobileScope
+                  .filter((s) => s.kind === 'feature')
+                  .map((s) => (
+                    <li key={s.id} className={s.included ? '' : 'is-off'}>
+                      <i aria-hidden>{s.included ? '✓' : '–'}</i>
+                      {s.label}
+                    </li>
+                  ))}
+              </ul>
+
+              {loggedIn === false ? (
+                <Link
+                  href={`/subscribe/${String(mobilePlan.tier).toLowerCase()}`}
+                  className={`sp-cta${mobilePlan.tier === recommendedTier ? ' is-rec' : ''}`}
+                >
+                  {ctaLabel(mobilePlan)}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className={`sp-cta${mobilePlan.tier === recommendedTier ? ' is-rec' : ''}`}
+                  disabled={loggedIn !== true || !!checkoutTier}
+                  onClick={() => onCta(mobilePlan)}
+                >
+                  {loggedIn !== true ? 'Checking…' : ctaLabel(mobilePlan)}
+                </button>
+              )}
+            </article>
+          </div>
+        ) : null}
+
+        <p className="sp-foot">Free trial · No card required · Cancel anytime</p>
       </div>
     </main>
   );
 }
 
-const SUBSCRIBE_CSS = `
+function ComparisonBlock({
+  title,
+  rows,
+  plans,
+  recommendedTier,
+}: {
+  title: string;
+  rows: Array<{ id: string; label: string; kind: ScopeItem['kind']; cells: ScopeItem[] }>;
+  plans: PublicPlanPayload[];
+  recommendedTier?: string;
+}) {
+  if (!rows.length) return null;
+  return (
+    <div className="sp-block">
+      <div className="sp-block__title">{title}</div>
+      <div className="sp-table" style={{ gridTemplateColumns: `minmax(160px, 1.1fr) repeat(${plans.length}, minmax(0, 1fr))` }}>
+        {rows.map((row) => (
+          <div key={row.id} className="sp-row">
+            <div className="sp-row__label">{row.label}</div>
+            {plans.map((plan, idx) => {
+              const cell = row.cells[idx];
+              const rec = plan.tier === recommendedTier;
+              if (!cell) return <div key={plan.tier} className={`sp-cell${rec ? ' is-rec' : ''}`}>—</div>;
+              return (
+                <div key={plan.tier} className={`sp-cell${rec ? ' is-rec' : ''}${cell.included ? '' : ' is-off'}`}>
+                  {row.kind === 'limit' ? (
+                    <strong>{cell.included ? cell.value : '—'}</strong>
+                  ) : cell.included ? (
+                    <span className="sp-yes">Included</span>
+                  ) : (
+                    <span className="sp-no">—</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CSS = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700;9..40,800&family=Sora:wght@600;700;800&display=swap');
 
-  @keyframes shimmer {
-    0% { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
-  }
-  .subscribe-page {
+  .sp {
     min-height: 100vh;
     min-height: 100dvh;
-    background:
-      radial-gradient(1100px 480px at 8% -12%, rgba(245,158,11,0.18) 0%, transparent 52%),
-      radial-gradient(900px 420px at 92% 8%, rgba(11,30,54,0.1) 0%, transparent 48%),
-      linear-gradient(180deg, #F8F4EC 0%, ${T.canvas} 40%, #EFE9DF 100%);
-    font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-    padding: 12px 12px 18px;
-    box-sizing: border-box;
+    background: ${T.canvas};
     color: ${T.ink};
+    font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   }
-  .subscribe-frame {
-    max-width: 1180px;
+  .sp-hero {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(155deg, ${T.navyDeep} 0%, ${T.navy} 48%, ${T.navyMid} 100%);
+    color: #fff;
+    padding: 18px 16px 28px;
+  }
+  .sp-hero__glow {
+    position: absolute;
+    width: 320px;
+    height: 320px;
+    top: -120px;
+    right: -80px;
+    border-radius: 50%;
+    background: rgba(245,158,11,0.28);
+    filter: blur(48px);
+    pointer-events: none;
+  }
+  .sp-hero__mesh {
+    position: absolute;
+    inset: 0;
+    opacity: 0.16;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse at 25% 15%, #000 15%, transparent 70%);
+    pointer-events: none;
+  }
+  .sp-hero__inner {
+    position: relative;
+    z-index: 1;
+    max-width: 1120px;
     margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
   }
-  .subscribe-hero__top {
+  .sp-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
   }
-  .subscribe-hero__brand {
-    display: inline-flex;
+  .sp-brand {
+    display: flex;
     align-items: center;
     gap: 10px;
   }
-  .subscribe-hero__mark {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
+  .sp-brand img {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(245,158,11,0.35);
     object-fit: contain;
-    background: #fff;
-    box-shadow: 0 6px 16px rgba(11,30,54,0.08);
+    padding: 4px;
+    box-sizing: border-box;
   }
-  .subscribe-hero__kicker {
+  .sp-kicker {
     margin: 0;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 800;
-    letter-spacing: 1.3px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: ${T.amberDeep};
+    color: ${T.amber};
   }
-  .subscribe-hero__brand-name {
-    font-family: Sora, "DM Sans", sans-serif;
-    font-size: 15px;
+  .sp-brand-sub {
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.78);
+  }
+  .sp-ghost {
+    color: #fff;
+    text-decoration: none;
     font-weight: 800;
-    color: ${T.navyDeep};
-    letter-spacing: -0.02em;
+    font-size: 13px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.08);
   }
-  .subscribe-hero__copy h1 {
+  .sp-hero h1 {
     margin: 0;
     font-family: Sora, "DM Sans", sans-serif;
-    font-size: clamp(26px, 4.2vw, 40px);
+    font-size: clamp(28px, 5vw, 44px);
     font-weight: 800;
     letter-spacing: -0.035em;
     line-height: 1.08;
-    color: ${T.navyDeep};
-    max-width: 16ch;
+    max-width: 14ch;
   }
-  .subscribe-hero__sub {
-    margin: 8px 0 0;
-    max-width: 560px;
-    color: ${T.inkMid};
-    font-size: 14px;
+  .sp-lead {
+    margin: 10px 0 0;
+    max-width: 52ch;
+    font-size: 14.5px;
     line-height: 1.5;
+    color: rgba(255,255,255,0.76);
   }
-  .subscribe-link {
-    color: ${T.navy};
-    font-weight: 800;
-    font-size: 13px;
-    text-decoration: none;
-    padding: 9px 14px;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.82);
-    border: 1px solid ${T.border};
-    box-shadow: 0 4px 12px rgba(11,30,54,0.04);
-  }
-  .subscribe-steps {
-    position: relative;
+  .sp-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 18px;
-    max-width: 720px;
   }
-  .subscribe-steps__line {
-    position: absolute;
-    top: 15px;
-    left: 10%;
-    right: 10%;
-    height: 2px;
-    background: ${T.border};
-  }
-  .subscribe-steps__grid {
-    display: grid;
-    gap: 10px;
-    position: relative;
-    z-index: 1;
-  }
-  .subscribe-steps__item { text-align: center; }
-  .subscribe-steps__num {
-    width: 30px;
-    height: 30px;
-    border-radius: 99px;
-    margin: 0 auto 8px;
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    font-weight: 800;
-    background: #fff;
-    color: ${T.inkMid};
-    border: 2px solid ${T.border};
-  }
-  .subscribe-steps__num.is-active {
-    background: ${T.navyDeep};
-    color: #fff;
-    border-color: ${T.amber};
-  }
-  .subscribe-steps__label {
+  .sp-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
     font-size: 12px;
     font-weight: 700;
-    color: ${T.inkMid};
+    color: rgba(255,255,255,0.7);
   }
-  .subscribe-steps__label.is-active { color: ${T.navyDeep}; }
-  .subscribe-error {
-    text-align: center;
-    color: #dc2626;
-    font-weight: 600;
-    margin: 0;
-    font-size: 13px;
-  }
-  .skeleton-shimmer {
-    background: linear-gradient(90deg, #F3EFE9 25%, #EBE5DB 50%, #F3EFE9 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.6s infinite linear;
-  }
-  .plan-dots {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    padding: 0;
-  }
-  .plan-dot {
-    width: 8px;
-    height: 8px;
+  .sp-step span {
+    width: 20px;
+    height: 20px;
     border-radius: 99px;
-    border: none;
-    padding: 0;
-    background: #D8D0C4;
-    cursor: pointer;
-    transition: width 0.2s ease, background 0.2s ease;
-  }
-  .plan-dot.is-active { width: 22px; background: ${T.navyDeep}; }
-  .plan-dot.is-rec.is-active { background: ${T.amberDeep}; }
-  .plans-rail {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(290px, calc(100vw - 44px));
-    gap: 12px;
-    overflow-x: auto;
-    padding: 4px 2px 8px;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-  .plans-rail::-webkit-scrollbar { display: none; }
-  .plan-card {
-    scroll-snap-align: center;
-    background: #fff;
-    border-radius: 24px;
-    border: 1px solid rgba(230,224,214,0.95);
-    box-shadow:
-      0 1px 0 rgba(255,255,255,0.8) inset,
-      0 18px 40px rgba(11,30,54,0.08);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    min-height: 100%;
-    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-  }
-  .plan-card.is-recommended {
-    border: 2px solid ${T.amber};
-    box-shadow:
-      0 1px 0 rgba(255,255,255,0.12) inset,
-      0 24px 50px rgba(11,30,54,0.14);
-    transform: translateY(-2px);
-  }
-  .plan-card__badge {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    background: linear-gradient(135deg, ${T.amber}, ${T.amberDeep});
-    color: ${T.navyDeep};
-    font-size: 9px;
-    font-weight: 900;
-    letter-spacing: 0.75px;
-    text-transform: uppercase;
-    padding: 5px 11px;
-    border-radius: 999px;
-    z-index: 2;
-    box-shadow: 0 8px 18px rgba(217,119,6,0.28);
-  }
-  .plan-card__header {
-    padding: 18px 18px 14px;
-    background:
-      linear-gradient(160deg, #FFFEFB 0%, #F6F1E8 100%);
-    color: ${T.ink};
-    border-bottom: 1px solid rgba(230,224,214,0.8);
-  }
-  .plan-card__header.is-recommended {
-    background:
-      radial-gradient(420px 160px at 100% 0%, rgba(245,158,11,0.22), transparent 55%),
-      linear-gradient(145deg, ${T.navyDeep} 0%, #0f2744 55%, ${T.navyMid} 100%);
-    color: #fff;
-    border-bottom: none;
-  }
-  .plan-card__label {
-    margin: 0 0 4px;
+    place-items: center;
     font-size: 11px;
     font-weight: 800;
-    letter-spacing: 1.25px;
+    background: rgba(255,255,255,0.12);
+  }
+  .sp-step.is-on {
+    background: rgba(245,158,11,0.16);
+    border-color: rgba(245,158,11,0.4);
+    color: #fff;
+  }
+  .sp-step.is-on span {
+    background: ${T.amber};
+    color: ${T.navyDeep};
+  }
+
+  .sp-shell {
+    max-width: 1120px;
+    margin: -18px auto 0;
+    padding: 0 14px 28px;
+    position: relative;
+    z-index: 2;
+  }
+  .sp-error {
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0 0 12px;
+  }
+  .sp-loading {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 1fr;
+  }
+  .sp-skel {
+    height: 160px;
+    border-radius: 18px;
+    background: linear-gradient(90deg, #ebe5db 25%, #f5f0e8 50%, #ebe5db 75%);
+    background-size: 200% 100%;
+    animation: spShimmer 1.4s infinite linear;
+  }
+  @keyframes spShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  .sp-heads {
+    display: grid;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .sp-head, .sp-mcard {
+    background: #fff;
+    border: 1px solid ${T.border};
+    border-radius: 22px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 18px 40px rgba(11,30,54,0.08);
+    position: relative;
+  }
+  .sp-head.is-rec, .sp-mcard.is-rec {
+    border: 2px solid ${T.amber};
+    box-shadow: 0 22px 48px rgba(11,30,54,0.14);
+    background:
+      linear-gradient(180deg, #fff 0%, #FFFCF7 100%);
+  }
+  .sp-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, ${T.amber}, ${T.amberDeep});
+    color: ${T.navyDeep};
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .sp-pill--ghost {
+    visibility: hidden;
+    background: transparent;
+  }
+  .sp-name {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     color: ${T.amberDeep};
   }
-  .plan-card__header.is-recommended .plan-card__label { color: ${T.amber}; }
-  .plan-card__price {
-    margin: 0;
+  .sp-price {
+    margin: 6px 0 0;
     font-family: Sora, "DM Sans", sans-serif;
-    font-size: 42px;
+    font-size: 44px;
     font-weight: 800;
-    letter-spacing: -1.4px;
-    display: flex;
-    align-items: baseline;
-    gap: 2px;
+    letter-spacing: -0.04em;
+    color: ${T.navyDeep};
     line-height: 1;
   }
-  .plan-card__currency { font-size: 18px; font-weight: 700; transform: translateY(-5px); }
-  .plan-card__period {
+  .sp-price span {
     font-family: "DM Sans", sans-serif;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
     margin-left: 4px;
-    opacity: 0.72;
+    color: ${T.inkMid};
   }
-  .plan-card__blurb {
+  .sp-blurb {
     margin: 10px 0 0;
     font-size: 13px;
     line-height: 1.4;
     color: ${T.inkMid};
-    max-width: 30ch;
+    min-height: 2.8em;
   }
-  .plan-card__header.is-recommended .plan-card__blurb { color: rgba(255,255,255,0.78); }
-  .plan-card__trial {
-    margin: 12px 0 0;
+  .sp-trial {
+    margin: 10px 0 0;
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
     background: ${T.amberSoft};
     color: ${T.amberDeep};
-    border-radius: 999px;
-    padding: 5px 11px;
     font-size: 11px;
     font-weight: 800;
+  }
+  .sp-cta {
+    margin-top: 14px;
+    display: block;
+    width: 100%;
+    text-align: center;
+    text-decoration: none;
+    border: none;
+    border-radius: 14px;
+    padding: 13px 14px;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+    box-sizing: border-box;
+    background: linear-gradient(135deg, ${T.navyDeep}, ${T.navyMid});
+    color: #fff;
+    box-shadow: 0 12px 24px rgba(11,30,54,0.18);
+  }
+  .sp-cta.is-rec {
+    background: linear-gradient(90deg, ${T.amber}, ${T.amberDeep});
+    color: ${T.navyDeep};
+    box-shadow: 0 12px 26px rgba(217,119,6,0.28);
+  }
+  .sp-cta:disabled { opacity: 0.7; cursor: wait; }
+
+  .sp-matrix {
+    background: #fff;
+    border: 1px solid ${T.border};
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(11,30,54,0.06);
+  }
+  .sp-block + .sp-block { border-top: 1px solid ${T.border}; }
+  .sp-block__title {
+    padding: 12px 18px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    letter-spacing: 0.25px;
+    color: ${T.amberDeep};
+    background: #FBF8F2;
+    border-bottom: 1px solid ${T.border};
   }
-  .plan-card__header.is-recommended .plan-card__trial {
-    background: rgba(245,158,11,0.18);
-    color: ${T.amber};
+  .sp-row {
+    display: contents;
   }
-  .plan-card__trial span {
-    width: 5px;
-    height: 5px;
-    border-radius: 99px;
-    background: currentColor;
+  .sp-table {
+    display: grid;
   }
-  .plan-card__body {
-    padding: 14px 16px 16px;
-    flex: 1;
+  .sp-row__label, .sp-cell {
+    padding: 12px 16px;
+    border-bottom: 1px solid #F0EBE3;
+    font-size: 13px;
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: center;
   }
-  .plan-metrics {
+  .sp-row__label {
+    font-weight: 700;
+    color: ${T.inkMid};
+    background: #FFFEFB;
+  }
+  .sp-cell {
+    justify-content: center;
+    text-align: center;
+    color: ${T.navyDeep};
+    font-weight: 700;
+  }
+  .sp-cell.is-rec {
+    background: rgba(245,158,11,0.06);
+  }
+  .sp-cell.is-off { color: ${T.inkFaint}; font-weight: 600; }
+  .sp-cell strong {
+    font-family: Sora, "DM Sans", sans-serif;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  .sp-yes {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 76px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: ${T.amberSoft};
+    color: ${T.amberDeep};
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .sp-no { color: ${T.inkFaint}; }
+
+  .sp-mob { display: none; }
+  .sp-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid ${T.border};
+    border-radius: 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 10px 24px rgba(11,30,54,0.05);
+  }
+  .sp-tab {
+    border: none;
+    background: transparent;
+    border-radius: 12px;
+    padding: 10px 8px;
+    font-weight: 800;
+    font-size: 13px;
+    color: ${T.inkMid};
+    cursor: pointer;
+  }
+  .sp-tab.is-on {
+    background: ${T.navyDeep};
+    color: #fff;
+  }
+  .sp-tab.is-on.is-rec {
+    background: linear-gradient(90deg, ${T.amber}, ${T.amberDeep});
+    color: ${T.navyDeep};
+  }
+  .sp-mgrid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+    margin-top: 14px;
   }
-  .plan-metric {
-    background: linear-gradient(180deg, #FBF8F2, #F3EEE6);
+  .sp-mstat {
+    background: #F8F4EC;
     border: 1px solid ${T.border};
     border-radius: 14px;
-    padding: 11px 11px 10px;
+    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
-  .plan-metric__value {
+  .sp-mstat strong {
     font-family: Sora, "DM Sans", sans-serif;
     font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.45px;
     color: ${T.navyDeep};
-    line-height: 1.1;
   }
-  .plan-metric__label {
-    font-size: 10.5px;
+  .sp-mstat span {
+    font-size: 11px;
     font-weight: 700;
     color: ${T.inkMid};
   }
-  .plan-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .plan-chip {
-    display: inline-flex;
-    align-items: center;
-    border-radius: 999px;
-    padding: 4px 9px;
-    font-size: 10.5px;
-    font-weight: 700;
-    color: ${T.navy};
-    background: #FFF;
-    border: 1px solid ${T.border};
-  }
-  .plan-chip--more {
-    background: ${T.amberSoft};
-    border-color: transparent;
-    color: ${T.amberDeep};
-  }
-  .plan-mobile-extra {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .plan-list {
+  .sp-mlist {
     list-style: none;
-    margin: 0;
+    margin: 14px 0 0;
     padding: 0;
     display: grid;
     gap: 8px;
   }
-  .plan-list li {
+  .sp-mlist li {
     display: flex;
     align-items: center;
-    gap: 9px;
-    font-size: 12.5px;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
     color: ${T.inkMid};
-    font-weight: 500;
   }
-  .plan-list strong {
-    color: ${T.navy};
-    font-size: 12.5px;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-  }
-  .plan-details { display: none; }
-  .plan-details.is-open { display: block; }
-  .plan-details-toggle {
-    align-self: flex-start;
-    margin: 0;
-    border: none;
-    background: transparent;
-    color: ${T.amberDeep};
-    font-weight: 800;
-    font-size: 12px;
-    padding: 0;
-    cursor: pointer;
-  }
-  .plan-section {
-    margin: 0 0 8px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.15px;
-    text-transform: uppercase;
-    color: ${T.amberDeep};
-  }
-  .plan-divider {
-    margin: 12px 0 10px;
-    border-top: 1px dashed ${T.border};
-  }
-  .subscribe-foot { margin-top: 2px; }
-  .subscribe-guarantee {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    background: rgba(255,255,255,0.88);
-    border: 1px solid ${T.border};
-    border-radius: 16px;
-    padding: 12px 14px;
-    box-shadow: 0 8px 22px rgba(11,30,54,0.04);
-  }
-  .subscribe-guarantee__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: ${T.amberSoft};
+  .sp-mlist li.is-off { opacity: 0.45; text-decoration: line-through; }
+  .sp-mlist i {
+    width: 20px;
+    height: 20px;
+    border-radius: 99px;
     display: grid;
     place-items: center;
-    color: ${T.amberDeep};
-    font-size: 13px;
+    font-style: normal;
+    font-size: 11px;
     font-weight: 800;
+    background: ${T.amberSoft};
+    color: ${T.amberDeep};
     flex-shrink: 0;
   }
-  .subscribe-guarantee__title {
-    margin: 0;
-    color: ${T.navy};
-    font-weight: 800;
-    font-size: 13px;
+  .sp-mlist li.is-off i {
+    background: #EEEAE3;
+    color: ${T.inkFaint};
   }
-  .subscribe-guarantee__text {
-    margin: 3px 0 0;
+
+  .sp-foot {
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 700;
     color: ${T.inkMid};
-    font-size: 12.5px;
-    line-height: 1.45;
-  }
-  .desktop-only { display: none; }
-  .mobile-only { display: flex; }
-  .interactive-btn { transition: transform 0.15s ease, filter 0.15s ease; }
-  .interactive-btn:active { transform: translateY(1px); }
-
-  @media (min-width: 980px) {
-    .subscribe-page {
-      padding: 22px 24px 28px;
-      overflow: auto;
-    }
-    .subscribe-frame {
-      width: 100%;
-      gap: 18px;
-    }
-    .subscribe-hero__copy h1 {
-      max-width: none;
-      font-size: 40px;
-    }
-    .subscribe-hero__sub { font-size: 15px; max-width: 620px; }
-    .plans-rail {
-      grid-auto-flow: unset;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      grid-auto-columns: unset;
-      overflow: visible;
-      padding: 6px 2px 4px;
-      gap: 18px;
-      align-items: stretch;
-    }
-    .plan-card {
-      scroll-snap-align: unset;
-      min-height: 100%;
-    }
-    .plan-card.is-recommended {
-      transform: translateY(-10px) scale(1.02);
-      z-index: 2;
-    }
-    .plan-card:hover {
-      transform: translateY(-6px);
-      border-color: ${T.amber};
-      box-shadow: 0 28px 56px rgba(11,30,54,0.12);
-    }
-    .plan-card.is-recommended:hover {
-      transform: translateY(-12px) scale(1.02);
-    }
-    .plan-card__header { padding: 22px 20px 16px; }
-    .plan-card__body {
-      padding: 16px 18px 18px;
-      gap: 14px;
-    }
-    .plan-card__price { font-size: 46px; }
-    .plan-metrics { gap: 10px; }
-    .plan-metric { padding: 12px; }
-    .plan-metric__value { font-size: 22px; }
-    .plan-list { gap: 9px; }
-    .plan-list li { font-size: 13px; }
-    .desktop-only { display: block; }
-    .mobile-only { display: none !important; }
-    .interactive-btn:hover {
-      filter: brightness(1.05);
-      transform: translateY(-1px);
-    }
   }
 
-  @media (min-width: 980px) and (max-height: 900px) {
-    .subscribe-steps { display: none; }
-    .plan-card__blurb { font-size: 12px; }
+  .desktop-only { display: block; }
+  .mobile-only { display: none; }
+
+  @media (max-width: 900px) {
+    .desktop-only { display: none !important; }
+    .mobile-only { display: block; }
+    .sp-mob { display: block; }
+    .sp-hero { padding-bottom: 34px; }
+    .sp-hero h1 { max-width: none; font-size: 30px; }
+    .sp-shell { margin-top: -22px; }
+    .sp-loading { grid-template-columns: 1fr; }
+  }
+
+  @media (min-width: 901px) {
+    .sp-loading { grid-template-columns: repeat(3, 1fr); }
+    .sp-head:hover { transform: translateY(-3px); transition: transform 0.15s ease; }
   }
 `;
