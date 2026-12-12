@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import axios from "axios"
 import AdminLayout from "@/components/AdminLayout"
 import Link from "next/link"
@@ -65,7 +66,17 @@ function partnerDisplayName(p: {
   return [p.firstName, p.lastName].filter(Boolean).join(" ") || p.companyName || p.email || "—"
 }
 
+const VALID_TABS: Tab[] = [
+  "MARKETER",
+  "INVESTOR",
+  "CLAIMS",
+  "ASSETS",
+  "PROGRESS",
+  "PAYOUTS",
+]
+
 export default function AdminPartnersPage() {
+  const router = useRouter()
   const [tab, setTab] = useState<Tab>("MARKETER")
   const [rows, setRows] = useState<PartnerRow[]>([])
   const [claims, setClaims] = useState<any[]>([])
@@ -175,8 +186,20 @@ export default function AdminPartnersPage() {
   }, [tab, loadPendingCount])
 
   useEffect(() => {
+    if (typeof window === "undefined") return
+    const t = String(new URLSearchParams(window.location.search).get("tab") || "").toUpperCase()
+    if (VALID_TABS.includes(t as Tab)) setTab(t as Tab)
+  }, [])
+
+  useEffect(() => {
     void load()
   }, [load])
+
+  const selectTab = (id: Tab) => {
+    setTab(id)
+    setShowForm(false)
+    router.replace(`/admin/partners?tab=${id}`, { scroll: false })
+  }
 
   const reviewClaim = async (claimId: number, approve: boolean) => {
     setReviewingId(claimId)
@@ -560,10 +583,7 @@ export default function AdminPartnersPage() {
       <button
         key={id}
         type="button"
-        onClick={() => {
-          setTab(id)
-          setShowForm(false)
-        }}
+        onClick={() => selectTab(id)}
         className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition ${
           active
             ? "bg-navy-900 text-amber-300 shadow-sm"
@@ -636,6 +656,14 @@ export default function AdminPartnersPage() {
                   >
                     Copy
                   </button>
+                  <a
+                    href="/partner/login"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-bold text-navy-900 hover:underline"
+                  >
+                    Open partner login
+                  </a>
                 </div>
               ) : null}
               {lastCreated.referralLink ? (
@@ -657,14 +685,32 @@ export default function AdminPartnersPage() {
           </OpsCard>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {tabBtn("MARKETER", "Marketers", <Users size={16} />)}
-          {tabBtn("INVESTOR", "Investors", <PiggyBank size={16} />)}
-          {tabBtn("CLAIMS", "Client claims", <Briefcase size={16} />, pendingClaimCount)}
-          {tabBtn("ASSETS", "Assets", <FileText size={16} />)}
-          {tabBtn("PROGRESS", "Progress", <ClipboardList size={16} />)}
-          {tabBtn("PAYOUTS", "Payout requests", <Banknote size={16} />)}
-        </div>
+        <OpsCard className="space-y-3">
+          <div>
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Accounts
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {tabBtn("MARKETER", "Marketers", <Users size={16} />)}
+              {tabBtn("INVESTOR", "Investors", <PiggyBank size={16} />)}
+            </div>
+          </div>
+          <div className="border-t border-slate-100 pt-3">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              Marketing ops &amp; tracking
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {tabBtn("CLAIMS", "Client claims", <Briefcase size={16} />, pendingClaimCount)}
+              {tabBtn("ASSETS", "Shared assets", <FileText size={16} />)}
+              {tabBtn("PROGRESS", "Weekly progress", <ClipboardList size={16} />)}
+              {tabBtn("PAYOUTS", "Payout requests", <Banknote size={16} />)}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Open a marketer for their pipeline, funnel, and follow-ups. Queues above are shared
+              across all marketers.
+            </p>
+          </div>
+        </OpsCard>
 
         {showForm && (tab === "MARKETER" || tab === "INVESTOR") && createPartnerForm}
 

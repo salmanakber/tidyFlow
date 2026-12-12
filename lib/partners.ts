@@ -40,11 +40,19 @@ export function requirePartnerAuth(request: NextRequest): PartnerJwtPayload | nu
   return verifyPartnerToken(token);
 }
 
+/** Platform admin roles that can manage partners / marketing CRM. */
+export const PARTNERS_ADMIN_ROLES = [
+  'SUPER_ADMIN',
+  'DEVELOPER',
+  'ADMIN_UNIQUE',
+  'OWNER',
+] as const;
+
 export function requirePartnersAdmin(request: NextRequest) {
   const auth = requireAuth(request);
   if (!auth) return null;
   const role = auth.tokenUser.role;
-  const allowed = ['SUPER_ADMIN', 'DEVELOPER', 'ADMIN_UNIQUE', 'OWNER'].includes(role);
+  const allowed = (PARTNERS_ADMIN_ROLES as readonly string[]).includes(role);
   if (!allowed && !(auth.tokenUser as any).isHeadSuperAdmin) return null;
   return auth;
 }

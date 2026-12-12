@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { requirePartnersAdmin, syncPartnerCommissions } from '@/lib/partners';
+import {
+  hashPartnerPassword,
+  requirePartnersAdmin,
+  syncPartnerCommissions,
+} from '@/lib/partners';
+import {
+  generatePartnerTempPassword,
+  sendPartnerWelcomeEmail,
+} from '@/lib/partner-emails';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -136,6 +144,49 @@ export async function POST(request: NextRequest, ctx: Ctx) {
       });
       await syncPartnerCommissions(partnerId);
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'reset-password') {
+      const temporaryPassword =
+        body.password && String(body.password).trim().length >= 8
+          ? String(body.password).trim()
+          : generatePartnerTempPassword(12);
+      const passwordHash = await hashPartnerPassword(temporaryPassword);
+      await (prisma as any).partner.update({
+        where: { id: partnerId },
+        data: {
+          passwordHash,
+          // Ensure they can sign in after a reset
+          status: partner.status === 'PENDING' ? 'ACTIVE' : partner.status,
+        },
+      });
+      const emailSent = await sendPartnerWelcomeEmail({
+        to: partner.email,
+        firstName: partner.firstName,
+        type: partner.type,
+        temporaryPassword,
+        referralCode: partner.referralCode,
+        commissionPercent: partner.commissionPercent,
+      }).catch(() => false);
+      return NextResponse.json({
+        success: true,
+        data: { temporaryPassword, emailSent },
+        message: emailSent
+          ? 'Password reset and emailed to partner'
+          : 'Password reset (email failed — copy the temporary password)',
+      });
+    }
+
+    if (action === 'set-status') {
+      const status = String(body.status || '').toUpperCase();
+      if (!['ACTIVE', 'PENDING', 'SUSPENDED', 'INACTIVE'].includes(status)) {
+        return NextResponse.json({ success: false, message: 'Invalid status' }, { status: 400 });
+      }
+      const updated = await (prisma as any).partner.update({
+        where: { id: partnerId },
+        data: { status },
+      });
+      return NextResponse.json({ success: true, data: updated });
     }
 
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });

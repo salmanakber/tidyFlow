@@ -14,13 +14,22 @@ function escapeHtml(s: string) {
     .replace(/"/g, "&quot;")
 }
 
-/** Readable temporary password for partner welcome emails. */
+/** Readable temporary password for partner welcome emails.
+ * Alphanumeric only (no ambiguous 0/O/1/l/I, no symbols) so copy-paste from email works reliably.
+ */
 export function generatePartnerTempPassword(length = 12): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@$%"
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
   const bytes = crypto.randomBytes(length)
   let out = ""
   for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length]
   return out
+}
+
+/** Strip whitespace / zero-width / NBSP that email clients often add when copying. */
+export function sanitizePartnerPasswordInput(raw: string): string {
+  return String(raw || "")
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, "")
+    .trim()
 }
 
 export async function sendPartnerWelcomeEmail(opts: {
@@ -86,7 +95,8 @@ export async function sendPartnerWelcomeEmail(opts: {
                     <div style="margin-top:12px;font-size:13px;color:#4A5D73;">Email</div>
                     <div style="font-size:15px;font-weight:800;color:${NAVY};">${email}</div>
                     <div style="margin-top:12px;font-size:13px;color:#4A5D73;">Temporary password</div>
-                    <div style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:${NAVY};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${password}</div>
+                    <div style="margin-top:4px;display:inline-block;font-size:18px;font-weight:800;letter-spacing:0.08em;color:${NAVY};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#fff;border:1px solid #E6E0D6;border-radius:10px;padding:8px 12px;-webkit-user-select:all;user-select:all;">${password}</div>
+                    <div style="margin-top:6px;font-size:11px;color:#8A9BB0;">Tip: triple-click to select, then copy. No symbols — letters &amp; numbers only.</div>
                     <div style="margin-top:12px;font-size:13px;color:#4A5D73;">Role</div>
                     <div style="font-size:15px;font-weight:800;color:${NAVY};">${role}</div>
                   </td>

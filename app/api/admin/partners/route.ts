@@ -10,6 +10,7 @@ import {
 } from '@/lib/partners';
 import {
   generatePartnerTempPassword,
+  sanitizePartnerPasswordInput,
   sendPartnerWelcomeEmail,
 } from '@/lib/partner-emails';
 
@@ -60,10 +61,14 @@ export async function POST(request: NextRequest) {
       .toLowerCase();
     const type = body.type === 'INVESTOR' ? 'INVESTOR' : 'MARKETER';
     // Auto-generate a temporary password unless admin provided one explicitly.
-    const providedPassword = String(body.password || '').trim();
+    const providedPassword = sanitizePartnerPasswordInput(String(body.password || ''));
     const password =
       providedPassword.length >= 8 ? providedPassword : generatePartnerTempPassword(12);
     const sendWelcome = body.sendWelcomeEmail !== false;
+    const status =
+      body.status && ['ACTIVE', 'PENDING', 'SUSPENDED', 'INACTIVE'].includes(String(body.status))
+        ? String(body.status)
+        : 'ACTIVE';
 
     if (!email) {
       return NextResponse.json(
@@ -93,7 +98,7 @@ export async function POST(request: NextRequest) {
     const partner = await (prisma as any).partner.create({
       data: {
         type,
-        status: body.status || 'ACTIVE',
+        status,
         email,
         passwordHash,
         firstName: body.firstName || null,

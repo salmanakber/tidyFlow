@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { Eye, EyeOff } from "lucide-react"
 import AuthSplitShell, {
   authAlertError,
   authFieldLabel,
@@ -15,6 +16,7 @@ const USER_KEY = "partnerUserData"
 export default function PartnerLoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -47,7 +49,7 @@ export default function PartnerLoginPage() {
     <AuthSplitShell
       kicker="TIDYFLOW PARTNERS"
       title="Partner portal"
-      subtitle="Sign in to track referrals, commissions, and investor updates — separate from company admin."
+      subtitle="Sign in to manage your referrals, track commissions, and stay updated on your progress."
       highlights={[
         { label: "Marketers", value: "Referral links & payouts" },
         { label: "Investors", value: "Metrics & founder updates" },
@@ -73,14 +75,37 @@ export default function PartnerLoginPage() {
         </label>
         <label>
           <span style={authFieldLabel}>Password</span>
-          <input
-            required
-            type="password"
-            autoComplete="current-password"
-            className={authInputClass}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div style={{ position: "relative" }}>
+            <input
+              required
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              className={authInputClass}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              style={{ paddingRight: 44 }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              style={{
+                position: "absolute",
+                right: 10,
+                top: "50%",
+                transform: "translateY(-50%)",
+                border: "none",
+                background: "transparent",
+                padding: 4,
+                cursor: "pointer",
+                color: "#4A5D73",
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </label>
         <button type="submit" disabled={loading} style={{ ...authPrimaryBtn, opacity: loading ? 0.75 : 1 }}>
           {loading ? "Signing in…" : "Sign in to portal"}

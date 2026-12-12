@@ -6,6 +6,7 @@ import {
   serializePartner,
   verifyPartnerPassword,
 } from '@/lib/partners';
+import { sanitizePartnerPasswordInput } from '@/lib/partner-emails';
 
 /** POST /api/partner/login */
 export async function POST(request: NextRequest) {
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
     const email = String(body.email || '')
       .trim()
       .toLowerCase();
-    const password = String(body.password || '');
+    const password = sanitizePartnerPasswordInput(String(body.password || ''));
 
     if (!email || !password) {
       return NextResponse.json(
@@ -24,9 +25,21 @@ export async function POST(request: NextRequest) {
     }
 
     const partner = await (prisma as any).partner.findUnique({ where: { email } });
-    if (!partner || partner.status === 'SUSPENDED' || partner.status === 'INACTIVE') {
+    if (!partner) {
+      return NextResponse.json({ success: false, message: 'Invalid credentials' }, { status: 401 });
+    }
+    if (partner.status === 'SUSPENDED' || partner.status === 'INACTIVE') {
       return NextResponse.json(
-        { success: false, message: 'Invalid credentials or inactive account' },
+        { success: false, message: 'This partner account is inactive. Contact support.' },
+        { status: 401 }
+      );
+    }
+    if (partner.status === 'PENDING') {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Account is pending activation. Ask an admin to set status to Active.',
+        },
         { status: 401 }
       );
     }
