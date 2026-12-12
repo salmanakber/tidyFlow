@@ -19,6 +19,7 @@ import {
   Target,
   ClipboardList,
   AlertTriangle,
+  Trash2,
 } from "lucide-react"
 import {
   OpsPageHeader,
@@ -189,6 +190,29 @@ export default function AdminPartnerDetailPage() {
         : "bg-red-50 text-red-800 ring-red-600/20"
   const refLink = p.referralCode ? `${origin}/account/login?ref=${p.referralCode}` : ""
 
+  const deletePartner = async () => {
+    const label = displayName(p)
+    if (
+      !confirm(
+        `Permanently delete ${label} (${p.email})?\n\nThis removes their leads, commissions, claims, and payout history. Prefer Suspend if you only want to block login.`
+      )
+    ) {
+      return
+    }
+    if (!confirm("This cannot be undone. Delete permanently?")) return
+    setBusy(true)
+    setMessage(null)
+    try {
+      const res = await axios.delete(`/api/admin/partners/${id}`, { headers: authHeaders() })
+      if (!res.data.success) throw new Error(res.data.message || "Delete failed")
+      router.push("/admin/partners")
+    } catch (err: any) {
+      setMessageOk(false)
+      setMessage(err?.response?.data?.message || err.message || "Delete failed")
+      setBusy(false)
+    }
+  }
+
   const tabs: { id: Section; label: string; show?: boolean }[] = isMarketer
     ? [
         { id: "overview", label: "Overview" },
@@ -239,6 +263,14 @@ export default function AdminPartnerDetailPage() {
               >
                 <KeyRound size={15} /> Reset password
               </OpsPrimaryButton>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void deletePartner()}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-red-200 bg-white px-4 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                <Trash2 size={15} /> Delete
+              </button>
             </div>
           }
         />
