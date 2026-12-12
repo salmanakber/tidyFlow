@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
 import Link from "next/link"
+import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
+import MarketerCrmPanel from "@/components/partner/MarketerCrmPanel"
 
 const TOKEN_KEY = "partnerAuthToken"
 
@@ -45,14 +47,18 @@ export default function PartnerDashboardPage() {
   }
 
   if (loading) {
-    return <Shell><p className="text-gray-500">Loading dashboard…</p></Shell>
+    return (
+      <Shell>
+        <p style={{ color: T.inkMid }}>Loading dashboard…</p>
+      </Shell>
+    )
   }
 
   if (error || !data?.partner) {
     return (
       <Shell>
-        <p className="text-red-700 mb-4">{error || "Unable to load"}</p>
-        <Link href="/partner/login" className="text-indigo-600 font-medium">
+        <p style={{ color: "#991B1B", marginBottom: 12 }}>{error || "Unable to load"}</p>
+        <Link href="/partner/login" style={{ color: T.amberDeep, fontWeight: 800 }}>
           Back to login
         </Link>
       </Shell>
@@ -61,13 +67,15 @@ export default function PartnerDashboardPage() {
 
   const p = data.partner
   const isInvestor = p.type === "INVESTOR"
+  const name = [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email
 
   return (
     <Shell
       title={isInvestor ? "Investor portal" : "Marketer portal"}
-      subtitle={[p.firstName, p.lastName].filter(Boolean).join(" ") || p.email}
+      subtitle={name}
       onLogout={logout}
     >
+      <style dangerouslySetInnerHTML={{ __html: DASH_CSS }} />
       {isInvestor ? <InvestorView data={data} /> : <MarketerView data={data} />}
     </Shell>
   )
@@ -85,6 +93,7 @@ function MarketerView({ data }: { data: any }) {
   const [claimMsg, setClaimMsg] = useState<string | null>(null)
   const [claimBusy, setClaimBusy] = useState(false)
   const [preview, setPreview] = useState<any>(null)
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     setClaims(data.claims || [])
@@ -136,37 +145,62 @@ function MarketerView({ data }: { data: any }) {
     }
   }
 
+  const copyLink = async () => {
+    if (!refLink) return
+    try {
+      await navigator.clipboard.writeText(refLink)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      /* ignore */
+    }
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+    <div className="pd-stack">
+      <div className="pd-kpis">
         <Card label="Customers brought" value={String(s.customersBrought || 0)} />
         <Card label="Revenue collected" value={money(s.totalRevenueCollected || 0)} />
-        <Card label="Your commission" value={money(s.totalCommissionEarned || 0)} />
+        <Card label="Your commission" value={money(s.totalCommissionEarned || 0)} accent />
         <Card label="Pending / unpaid" value={money(s.pendingCommission || 0)} />
       </div>
 
-      {refLink && (
-        <div className="bg-white border border-gray-200 rounded-xl p-4">
-          <div className="text-xs font-semibold uppercase text-gray-500">Your referral link</div>
-          <p className="mt-1 text-sm break-all text-indigo-700 font-medium">{refLink}</p>
-          <p className="mt-2 text-xs text-gray-500">
-            Commission rate: {s.commissionPercent}% of collected subscription revenue from customers you refer.
-          </p>
+      <Section title="Sales CRM & progress">
+        <div className="pd-pad">
+          <MarketerCrmPanel
+            initialCrm={data.crm}
+            pendingCommission={Number(s.pendingCommission || 0)}
+          />
         </div>
-      )}
+      </Section>
+
+      {refLink ? (
+        <div className="pd-panel pd-ref">
+          <div className="pd-eyebrow">Your referral link</div>
+          <p className="pd-ref__link">{refLink}</p>
+          <div className="pd-ref__row">
+            <p className="pd-muted">
+              Commission rate: <strong>{s.commissionPercent}%</strong> of collected subscription
+              revenue from customers you refer.
+            </p>
+            <button type="button" className="pd-btn pd-btn--amber" onClick={copyLink}>
+              {copied ? "Copied" : "Copy link"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <Section title="Add existing client">
-        <div className="p-4 space-y-3">
-          <p className="text-sm text-gray-600">
+        <div className="pd-pad">
+          <p className="pd-muted">
             Claim a customer who already registered and has an active subscription. We verify their
-            email, then an admin reviews before they are linked to you. Customers already linked to
-            another marketer cannot be claimed.
+            email, then an admin reviews before they are linked to you.
           </p>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="pd-claim-row">
             <input
               type="email"
               placeholder="Customer email"
-              className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              className="pd-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -174,7 +208,7 @@ function MarketerView({ data }: { data: any }) {
               type="button"
               disabled={claimBusy || !email.trim()}
               onClick={verifyEmail}
-              className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium disabled:opacity-50"
+              className="pd-btn pd-btn--ghost"
             >
               Verify
             </button>
@@ -182,29 +216,26 @@ function MarketerView({ data }: { data: any }) {
               type="button"
               disabled={claimBusy || !email.trim()}
               onClick={submitClaim}
-              className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium disabled:opacity-50"
+              className="pd-btn pd-btn--navy"
             >
               Submit for review
             </button>
           </div>
           <textarea
             placeholder="Optional note for admin"
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+            className="pd-input pd-textarea"
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-          {preview && (
-            <div className="text-sm bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-emerald-900">
+          {preview ? (
+            <div className="pd-ok">
               Verified: {preview.user?.email}
               {preview.company?.name ? ` · ${preview.company.name}` : ""}
               {preview.company?.planTier ? ` · ${preview.company.planTier}` : ""}
-              {preview.company?.subscriptionStatus
-                ? ` · ${preview.company.subscriptionStatus}`
-                : ""}
             </div>
-          )}
-          {claimMsg && <p className="text-sm text-slate-700">{claimMsg}</p>}
+          ) : null}
+          {claimMsg ? <p className="pd-muted">{claimMsg}</p> : null}
         </div>
       </Section>
 
@@ -245,7 +276,9 @@ function MarketerView({ data }: { data: any }) {
           rows={(data.payouts || []).map((p: any) => [
             money(Number(p.amount)),
             p.status,
-            p.paidAt ? new Date(p.paidAt).toLocaleDateString() : new Date(p.createdAt).toLocaleDateString(),
+            p.paidAt
+              ? new Date(p.paidAt).toLocaleDateString()
+              : new Date(p.createdAt).toLocaleDateString(),
           ])}
         />
       </Section>
@@ -258,34 +291,44 @@ function InvestorView({ data }: { data: any }) {
   const m = data.platformMetrics || {}
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card label="Your investment" value={money(Number(inv.amount || 0))} />
+    <div className="pd-stack">
+      <div className="pd-kpis">
+        <Card label="Your investment" value={money(Number(inv.amount || 0))} accent />
         <Card label="Equity" value={`${Number(inv.equityPercent || 0)}%`} />
         <Card label="Platform MRR (approx)" value={money(Number(m.mrrApprox || 0))} />
         <Card label="Active subscriptions" value={String(m.activeSubscriptions || 0)} />
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <h3 className="font-semibold text-gray-900">Investment snapshot</h3>
-        <dl className="mt-3 grid sm:grid-cols-2 gap-2 text-sm">
-          <div><dt className="text-gray-500">Currency</dt><dd className="font-medium">{inv.currency || "USD"}</dd></div>
-          <div><dt className="text-gray-500">Investment date</dt><dd className="font-medium">{inv.date ? new Date(inv.date).toLocaleDateString() : "—"}</dd></div>
-          <div><dt className="text-gray-500">Board observer</dt><dd className="font-medium">{inv.boardObserver ? "Yes" : "No"}</dd></div>
-          <div><dt className="text-gray-500">Lifetime revenue</dt><dd className="font-medium">{money(Number(m.lifetimeRevenue || 0))}</dd></div>
+      <div className="pd-panel">
+        <h3 className="pd-h3">Investment snapshot</h3>
+        <dl className="pd-dl">
+          <div>
+            <dt>Currency</dt>
+            <dd>{inv.currency || "USD"}</dd>
+          </div>
+          <div>
+            <dt>Investment date</dt>
+            <dd>{inv.date ? new Date(inv.date).toLocaleDateString() : "—"}</dd>
+          </div>
+          <div>
+            <dt>Board observer</dt>
+            <dd>{inv.boardObserver ? "Yes" : "No"}</dd>
+          </div>
+          <div>
+            <dt>Lifetime revenue</dt>
+            <dd>{money(Number(m.lifetimeRevenue || 0))}</dd>
+          </div>
         </dl>
-        {inv.termSheetUrl && (
-          <a href={inv.termSheetUrl} target="_blank" rel="noreferrer" className="inline-block mt-3 text-sm text-indigo-600 font-medium">
+        {inv.termSheetUrl ? (
+          <a href={inv.termSheetUrl} target="_blank" rel="noreferrer" className="pd-link">
             View term sheet
           </a>
-        )}
-        {inv.dataRoomNotes && (
-          <p className="mt-3 text-sm text-gray-600 whitespace-pre-wrap">{inv.dataRoomNotes}</p>
-        )}
+        ) : null}
+        {inv.dataRoomNotes ? <p className="pd-notes">{inv.dataRoomNotes}</p> : null}
       </div>
 
       <Section title="Platform metrics">
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 p-2">
+        <div className="pd-kpis pd-pad">
           <Card label="Total companies" value={String(m.totalCompanies || 0)} />
           <Card label="Owner accounts" value={String(m.ownerAccounts || 0)} />
           <Card label="ARR (approx)" value={money(Number(m.arrApprox || 0))} />
@@ -294,16 +337,16 @@ function InvestorView({ data }: { data: any }) {
 
       <Section title="Founder updates">
         {(data.updates || []).length === 0 ? (
-          <p className="p-4 text-sm text-gray-500">No updates published yet.</p>
+          <p className="pd-empty">No updates published yet.</p>
         ) : (
-          <ul className="divide-y">
+          <ul className="pd-updates">
             {(data.updates || []).map((u: any) => (
-              <li key={u.id} className="p-4">
-                <div className="font-semibold text-gray-900">{u.title}</div>
-                <div className="text-xs text-gray-400 mt-0.5">
+              <li key={u.id}>
+                <div className="pd-update__title">{u.title}</div>
+                <div className="pd-update__date">
                   {u.publishedAt ? new Date(u.publishedAt).toLocaleDateString() : ""}
                 </div>
-                <p className="mt-2 text-sm text-gray-700 whitespace-pre-wrap">{u.body}</p>
+                <p className="pd-update__body">{u.body}</p>
               </li>
             ))}
           </ul>
@@ -312,15 +355,15 @@ function InvestorView({ data }: { data: any }) {
 
       <Section title="Data room">
         {(data.documents || []).length === 0 ? (
-          <p className="p-4 text-sm text-gray-500">No documents yet.</p>
+          <p className="pd-empty">No documents yet.</p>
         ) : (
-          <ul className="p-4 space-y-2">
+          <ul className="pd-docs">
             {(data.documents || []).map((d: any) => (
               <li key={d.id}>
-                <a href={d.url} target="_blank" rel="noreferrer" className="text-indigo-600 text-sm font-medium">
+                <a href={d.url} target="_blank" rel="noreferrer" className="pd-link">
                   {d.title}
                 </a>
-                <span className="text-xs text-gray-400 ml-2">{d.category}</span>
+                <span className="pd-muted">{d.category}</span>
               </li>
             ))}
           </ul>
@@ -342,65 +385,62 @@ function Shell({
   onLogout?: () => void
 }) {
   return (
-    <main className="min-h-screen bg-[#F7F4EE]">
-      <header className="border-b border-[#E6E0D6] bg-white">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+    <main className="pd-shell">
+      <style dangerouslySetInnerHTML={{ __html: SHELL_CSS }} />
+      <header className="pd-hero">
+        <div className="pd-hero__inner">
           <div>
-            <div className="text-[11px] font-bold tracking-widest text-amber-700">TIDYFLOW</div>
-            <h1 className="text-xl font-bold text-slate-900">{title}</h1>
-            {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+            <p className="pd-kicker">TidyFlow partners</p>
+            <h1>{title}</h1>
+            {subtitle ? <p className="pd-sub">{subtitle}</p> : null}
           </div>
-          {onLogout && (
-            <button type="button" onClick={onLogout} className="text-sm font-medium text-slate-600">
+          {onLogout ? (
+            <button type="button" onClick={onLogout} className="pd-ghost">
               Sign out
             </button>
-          )}
+          ) : null}
         </div>
       </header>
-      <div className="max-w-5xl mx-auto px-4 py-8">{children}</div>
+      <div className="pd-body">{children}</div>
     </main>
   )
 }
 
-function Card({ label, value }: { label: string; value: string }) {
+function Card({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{label}</div>
-      <div className="mt-1 text-xl font-bold text-slate-900">{value}</div>
+    <div className={`pd-card${accent ? " is-accent" : ""}`}>
+      <div className="pd-card__label">{label}</div>
+      <div className="pd-card__value">{value}</div>
     </div>
   )
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-      <div className="px-4 py-3 border-b font-semibold text-slate-900">{title}</div>
+    <section className="pd-panel">
+      <div className="pd-panel__head">{title}</div>
       {children}
     </section>
   )
 }
 
 function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
-  if (!rows.length) return <p className="p-4 text-sm text-gray-500">Nothing here yet.</p>
+  if (!rows.length) return <p className="pd-empty">Nothing here yet.</p>
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="pd-table-wrap">
+      <table className="pd-table">
         <thead>
-          <tr className="text-left text-gray-500">
+          <tr>
             {headers.map((h) => (
-              <th key={h} className="px-4 py-2 font-medium">
-                {h}
-              </th>
+              <th key={h}>{h}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="border-t border-gray-100">
+            <tr key={i}>
               {r.map((c, j) => (
-                <td key={j} className="px-4 py-2">
-                  {c}
-                </td>
+                <td key={j}>{c}</td>
               ))}
             </tr>
           ))}
@@ -409,3 +449,240 @@ function SimpleTable({ headers, rows }: { headers: string[]; rows: string[][] })
     </div>
   )
 }
+
+const SHELL_CSS = `
+  .pd-shell {
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 380px at 10% -10%, rgba(245,158,11,0.14), transparent 55%),
+      ${T.canvas};
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    color: ${T.ink};
+  }
+  .pd-hero {
+    background: linear-gradient(155deg, ${T.navyDeep} 0%, ${T.navy} 50%, ${T.navyMid} 100%);
+    color: #fff;
+    padding: 22px 16px 28px;
+  }
+  .pd-hero__inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .pd-kicker {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: ${T.amber};
+  }
+  .pd-hero h1 {
+    margin: 8px 0 0;
+    font-size: clamp(24px, 4vw, 34px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .pd-sub {
+    margin: 6px 0 0;
+    color: rgba(255,255,255,0.72);
+    font-size: 14px;
+  }
+  .pd-ghost {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 999px;
+    padding: 9px 14px;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .pd-body {
+    max-width: 1080px;
+    margin: -14px auto 0;
+    padding: 0 16px 36px;
+    position: relative;
+    z-index: 1;
+  }
+`
+
+const DASH_CSS = `
+  .pd-stack { display: grid; gap: 16px; }
+  .pd-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (min-width: 900px) {
+    .pd-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .pd-card {
+    background: #fff;
+    border: 1px solid ${T.border};
+    border-radius: 18px;
+    padding: 14px 16px;
+    box-shadow: 0 10px 28px rgba(11,30,54,0.05);
+  }
+  .pd-card.is-accent {
+    background: linear-gradient(145deg, ${T.navyDeep}, ${T.navyMid});
+    border-color: transparent;
+    color: #fff;
+  }
+  .pd-card__label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: ${T.inkMid};
+  }
+  .pd-card.is-accent .pd-card__label { color: rgba(255,255,255,0.7); }
+  .pd-card__value {
+    margin-top: 6px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: ${T.navyDeep};
+  }
+  .pd-card.is-accent .pd-card__value { color: ${T.amber}; }
+  .pd-panel {
+    background: #fff;
+    border: 1px solid ${T.border};
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 10px 28px rgba(11,30,54,0.05);
+  }
+  .pd-panel__head {
+    padding: 12px 16px;
+    border-bottom: 1px solid ${T.border};
+    font-weight: 800;
+    color: ${T.navyDeep};
+    background: #FBF8F2;
+  }
+  .pd-pad { padding: 14px 16px; display: grid; gap: 10px; }
+  .pd-eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: ${T.amberDeep};
+  }
+  .pd-ref { padding: 16px; }
+  .pd-ref__link {
+    margin: 8px 0 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: ${T.navy};
+    word-break: break-all;
+  }
+  .pd-ref__row {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pd-muted { margin: 0; font-size: 13px; color: ${T.inkMid}; line-height: 1.45; }
+  .pd-muted strong { color: ${T.navyDeep}; }
+  .pd-claim-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  @media (min-width: 700px) {
+    .pd-claim-row { flex-direction: row; align-items: stretch; }
+  }
+  .pd-input {
+    width: 100%;
+    border: 1px solid ${T.border};
+    border-radius: 12px;
+    padding: 11px 12px;
+    font-size: 14px;
+    color: ${T.ink};
+    background: #fff;
+    box-sizing: border-box;
+  }
+  .pd-textarea { resize: vertical; min-height: 72px; }
+  .pd-btn {
+    border: none;
+    border-radius: 12px;
+    padding: 11px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pd-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .pd-btn--navy { background: ${T.navyDeep}; color: #fff; }
+  .pd-btn--amber { background: linear-gradient(90deg, ${T.amber}, ${T.amberDeep}); color: ${T.navyDeep}; }
+  .pd-btn--ghost {
+    background: #fff;
+    color: ${T.navy};
+    border: 1px solid ${T.border};
+  }
+  .pd-ok {
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .pd-empty { padding: 16px; margin: 0; font-size: 13px; color: ${T.inkMid}; }
+  .pd-table-wrap { overflow-x: auto; }
+  .pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pd-table th {
+    text-align: left;
+    padding: 10px 16px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: ${T.inkMid};
+    background: #FFFEFB;
+  }
+  .pd-table td {
+    padding: 12px 16px;
+    border-top: 1px solid #F0EBE3;
+    color: ${T.ink};
+  }
+  .pd-h3 { margin: 0 0 12px; font-size: 16px; font-weight: 800; color: ${T.navyDeep}; }
+  .pd-dl {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin: 0;
+  }
+  @media (min-width: 640px) {
+    .pd-dl { grid-template-columns: 1fr 1fr; }
+  }
+  .pd-dl dt { font-size: 12px; color: ${T.inkMid}; }
+  .pd-dl dd { margin: 2px 0 0; font-weight: 800; color: ${T.navyDeep}; }
+  .pd-link {
+    display: inline-block;
+    margin-top: 12px;
+    color: ${T.amberDeep};
+    font-weight: 800;
+    font-size: 13px;
+    text-decoration: none;
+  }
+  .pd-notes {
+    margin: 12px 0 0;
+    white-space: pre-wrap;
+    font-size: 13px;
+    color: ${T.inkMid};
+    line-height: 1.5;
+  }
+  .pd-updates { list-style: none; margin: 0; padding: 0; }
+  .pd-updates li { padding: 14px 16px; border-top: 1px solid #F0EBE3; }
+  .pd-updates li:first-child { border-top: none; }
+  .pd-update__title { font-weight: 800; color: ${T.navyDeep}; }
+  .pd-update__date { margin-top: 2px; font-size: 12px; color: ${T.inkFaint}; }
+  .pd-update__body { margin: 8px 0 0; font-size: 13px; color: ${T.inkMid}; white-space: pre-wrap; line-height: 1.5; }
+  .pd-docs { list-style: none; margin: 0; padding: 14px 16px; display: grid; gap: 8px; }
+  .pd-docs li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+`

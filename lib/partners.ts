@@ -504,7 +504,9 @@ export async function getMarketerDashboard(partnerId: number) {
   const partner = await (prisma as any).partner.findUnique({ where: { id: partnerId } });
   if (!partner) return null;
 
-  const [referrals, commissions, payouts, companies, claims] = await Promise.all([
+  const { getMarketerCrmBundle } = await import('@/lib/partner-crm');
+
+  const [referrals, commissions, payouts, companies, claims, crm] = await Promise.all([
     (prisma as any).partnerReferral.findMany({
       where: { partnerId },
       orderBy: { createdAt: 'desc' },
@@ -554,6 +556,7 @@ export async function getMarketerDashboard(partnerId: number) {
         },
       },
     }),
+    getMarketerCrmBundle(partnerId).catch(() => null),
   ]);
 
   const totalRevenue = commissions.reduce((s: number, c: any) => s + Number(c.revenueAmount || 0), 0);
@@ -582,12 +585,15 @@ export async function getMarketerDashboard(partnerId: number) {
       paidCommission,
       totalPaidOut,
       commissionPercent: Number(partner.commissionPercent || 0),
+      linkClicks: Number(partner.linkClicks || 0),
+      overdueFollowUps: crm?.overdueFollowUps?.length || 0,
     },
     companies,
     referrals,
     commissions,
     payouts,
     claims,
+    crm,
   };
 }
 
@@ -688,6 +694,7 @@ export function serializePartner(p: any) {
     termSheetUrl: p.termSheetUrl,
     dataRoomNotes: p.dataRoomNotes,
     lastLoginAt: p.lastLoginAt,
+    linkClicks: Number(p.linkClicks || 0),
     createdAt: p.createdAt,
   };
 }

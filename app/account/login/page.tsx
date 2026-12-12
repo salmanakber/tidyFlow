@@ -43,6 +43,12 @@ export default function CustomerAccountRegisterPage() {
       if (ref) {
         localStorage.setItem(REF_KEY, ref)
         setReferralCode(ref)
+        // Funnel: count referral link clicks (fire-and-forget)
+        void fetch("/api/public/partner-ref", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ref }),
+        }).catch(() => null)
       } else {
         const stored = localStorage.getItem(REF_KEY) || ""
         if (stored) setReferralCode(stored)

@@ -2139,6 +2139,9 @@ model Partner {
   termSheetUrl       String?   @map("term_sheet_url")
   dataRoomNotes      String?   @map("data_room_notes") @db.Text
 
+  /// Referral link click counter (funnel: clicks → signups → paid)
+  linkClicks Int @default(0) @map("link_clicks")
+
   lastLoginAt DateTime? @map("last_login_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -2150,10 +2153,160 @@ model Partner {
   investorUpdates   InvestorUpdate[]
   documents         PartnerDocument[]
   clientClaims      PartnerClientClaim[]
+  leads             PartnerLead[]
+  progressReports   PartnerProgressReport[]
+  payoutRequests    PartnerPayoutRequest[]
 
   @@index([type])
   @@index([status])
   @@map("partners")
+}
+
+enum PartnerLeadStage {
+  NEW
+  CONTACTED
+  DEMO
+  TRIAL
+  WON
+  LOST
+}
+
+enum PartnerLeadSource {
+  LINKEDIN
+  COLD_EMAIL
+  EVENT
+  PARTNER_SITE
+  REFERRAL
+  OTHER
+}
+
+enum PartnerLeadActivityType {
+  CALL
+  EMAIL
+  MEETING
+  NOTE
+  OTHER
+}
+
+/// Marketer CRM lead / opportunity.
+model PartnerLead {
+  id             Int               @id @default(autoincrement())
+  partnerId      Int               @map("partner_id")
+  name           String
+  email          String?
+  phone          String?
+  companyName    String?           @map("company_name")
+  stage          PartnerLeadStage  @default(NEW)
+  source         PartnerLeadSource @default(OTHER)
+  notes          String?           @db.Text
+  nextFollowUpAt DateTime?         @map("next_follow_up_at")
+  estimatedValue Decimal?          @map("estimated_value") @db.Decimal(12, 2)
+  lostReason     String?           @map("lost_reason")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  partner    Partner               @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  activities PartnerLeadActivity[]
+
+  @@index([partnerId])
+  @@index([partnerId, stage])
+  @@index([partnerId, nextFollowUpAt])
+  @@map("partner_leads")
+}
+
+model PartnerLeadActivity {
+  id        Int                     @id @default(autoincrement())
+  leadId    Int                     @map("lead_id")
+  type      PartnerLeadActivityType @default(NOTE)
+  summary   String
+  detail    String?                 @db.Text
+  occurredAt DateTime               @default(now()) @map("occurred_at")
+  createdAt DateTime                @default(now()) @map("created_at")
+
+  lead PartnerLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([occurredAt])
+  @@map("partner_lead_activities")
+}
+
+enum PartnerProgressStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+}
+
+/// Weekly marketer progress report (targets vs results).
+model PartnerProgressReport {
+  id              Int                   @id @default(autoincrement())
+  partnerId       Int                   @map("partner_id")
+  weekStart       DateTime              @map("week_start")
+  weekEnd         DateTime              @map("week_end")
+  targetLeads     Int                   @default(0) @map("target_leads")
+  targetDemos     Int                   @default(0) @map("target_demos")
+  targetWins      Int                   @default(0) @map("target_wins")
+  actualLeads     Int                   @default(0) @map("actual_leads")
+  actualDemos     Int                   @default(0) @map("actual_demos")
+  actualWins      Int                   @default(0) @map("actual_wins")
+  notes           String?               @db.Text
+  blockers        String?               @db.Text
+  status          PartnerProgressStatus @default(SUBMITTED)
+  adminFeedback   String?               @map("admin_feedback") @db.Text
+  reviewedAt      DateTime?             @map("reviewed_at")
+  reviewedByUserId Int?                 @map("reviewed_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@unique([partnerId, weekStart])
+  @@index([partnerId])
+  @@index([status])
+  @@map("partner_progress_reports")
+}
+
+/// Shared marketing assets (pitch decks, one-pagers) for marketer portal.
+model PartnerMarketingAsset {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String?  @db.Text
+  url         String
+  category    String   @default("pitch") /// pitch, one_pager, case_study, other
+  isActive    Boolean  @default(true) @map("is_active")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("partner_marketing_assets")
+}
+
+enum PartnerPayoutRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+/// Marketer-initiated payout request against pending commissions.
+model PartnerPayoutRequest {
+  id               Int                        @id @default(autoincrement())
+  partnerId        Int                        @map("partner_id")
+  amount           Decimal                    @db.Decimal(12, 2)
+  status           PartnerPayoutRequestStatus @default(PENDING)
+  note             String?                    @db.Text
+  adminNote        String?                    @map("admin_note") @db.Text
+  payoutId         Int?                       @map("payout_id")
+  reviewedAt       DateTime?                  @map("reviewed_at")
+  reviewedByUserId Int?                       @map("reviewed_by_user_id")
+  createdAt        DateTime                   @default(now()) @map("created_at")
+  updatedAt        DateTime                   @updatedAt @map("updated_at")
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId])
+  @@index([status])
+  @@map("partner_payout_requests")
 }
 
 model PartnerReferral {

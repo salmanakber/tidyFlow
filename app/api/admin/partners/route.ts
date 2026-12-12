@@ -8,6 +8,10 @@ import {
   serializePartner,
   syncPartnerCommissions,
 } from '@/lib/partners';
+import {
+  generatePartnerTempPassword,
+  sendPartnerWelcomeEmail,
+} from '@/lib/partner-emails';
 
 /** GET /api/admin/partners — list marketers & investors */
 export async function GET(request: NextRequest) {
@@ -54,18 +58,16 @@ export async function POST(request: NextRequest) {
     const email = String(body.email || '')
       .trim()
       .toLowerCase();
-    const password = String(body.password || '');
     const type = body.type === 'INVESTOR' ? 'INVESTOR' : 'MARKETER';
+    // Auto-generate a temporary password unless admin provided one explicitly.
+    const providedPassword = String(body.password || '').trim();
+    const password =
+      providedPassword.length >= 8 ? providedPassword : generatePartnerTempPassword(12);
+    const sendWelcome = body.sendWelcomeEmail !== false;
 
-    if (!email || !password) {
+    if (!email) {
       return NextResponse.json(
-        { success: false, message: 'Email and temporary password are required' },
-        { status: 400 }
-      );
-    }
-    if (password.length < 8) {
-      return NextResponse.json(
-        { success: false, message: 'Password must be at least 8 characters' },
+        { success: false, message: 'Email is required' },
         { status: 400 }
       );
     }
@@ -122,12 +124,27 @@ export async function POST(request: NextRequest) {
       type: partner.type,
     });
 
+    let welcomeEmailSent = false;
+    if (sendWelcome) {
+      welcomeEmailSent = await sendPartnerWelcomeEmail({
+        to: partner.email,
+        firstName: partner.firstName,
+        type: partner.type,
+        temporaryPassword: password,
+        referralCode: partner.referralCode,
+        commissionPercent: partner.commissionPercent,
+      }).catch((err) => {
+        console.error('Partner welcome email failed', err);
+        return false;
+      });
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         partner: serializePartner(partner),
         temporaryPassword: password,
-        // Admin can share portal login URL; token not required for admin UX
+        welcomeEmailSent,
         portalLoginHint: '/partner/login',
         referralLink:
           type === 'MARKETER' && partner.referralCode
@@ -135,6 +152,9 @@ export async function POST(request: NextRequest) {
             : null,
         issuedJwtPreview: token ? true : false,
       },
+      message: welcomeEmailSent
+        ? `${type === 'MARKETER' ? 'Marketer' : 'Investor'} created and welcome email sent`
+        : `${type === 'MARKETER' ? 'Marketer' : 'Investor'} created${sendWelcome ? ' (email could not be sent — share the temporary password manually)' : ''}`,
     });
   } catch (err: any) {
     console.error('Create partner error', err);
