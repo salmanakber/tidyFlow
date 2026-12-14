@@ -2123,6 +2123,8 @@ model Partner {
   lastName         String?       @map("last_name")
   companyName      String?       @map("company_name")
   phone            String?
+  /// Cloudinary profile photo URL
+  profileImage     String?       @map("profile_image")
   /// Unique code for marketer referral links (?ref=CODE)
   referralCode     String?       @unique @map("referral_code")
   /// Commission % of collected revenue (e.g. 20 = 20%)

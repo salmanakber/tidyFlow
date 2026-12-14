@@ -690,6 +690,7 @@ export function serializePartner(p: any) {
     lastName: p.lastName,
     companyName: p.companyName,
     phone: p.phone,
+    profileImage: p.profileImage || null,
     referralCode: p.referralCode,
     commissionPercent: Number(p.commissionPercent || 0),
     notes: p.notes,

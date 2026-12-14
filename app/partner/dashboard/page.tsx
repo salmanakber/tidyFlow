@@ -5,8 +5,10 @@ import axios from "axios"
 import Link from "next/link"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 import MarketerCrmPanel from "@/components/partner/MarketerCrmPanel"
+import PartnerProfilePanel from "@/components/partner/PartnerProfilePanel"
 
 const TOKEN_KEY = "partnerAuthToken"
+const USER_KEY = "partnerUserData"
 
 function money(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0)
@@ -16,6 +18,7 @@ export default function PartnerDashboardPage() {
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
+  const [view, setView] = useState<"home" | "profile">("home")
 
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_KEY)
@@ -28,6 +31,11 @@ export default function PartnerDashboardPage() {
       .then((res) => {
         if (!res.data.success) throw new Error(res.data.message || "Failed")
         setData(res.data.data)
+        try {
+          localStorage.setItem(USER_KEY, JSON.stringify(res.data.data.partner))
+        } catch {
+          /* ignore */
+        }
       })
       .catch((err) => {
         setError(err?.response?.data?.message || err.message || "Failed to load")
@@ -41,7 +49,7 @@ export default function PartnerDashboardPage() {
 
   const logout = async () => {
     localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem("partnerUserData")
+    localStorage.removeItem(USER_KEY)
     await axios.post("/api/partner/logout").catch(() => null)
     window.location.href = "/partner/login"
   }
@@ -71,12 +79,30 @@ export default function PartnerDashboardPage() {
 
   return (
     <Shell
-      title={isInvestor ? "Investor portal" : "Marketer portal"}
+      title={view === "profile" ? "Profile & security" : isInvestor ? "Investor portal" : "Marketer portal"}
       subtitle={name}
+      partner={p}
       onLogout={logout}
+      onProfile={() => setView((v) => (v === "profile" ? "home" : "profile"))}
+      profileOpen={view === "profile"}
     >
       <style dangerouslySetInnerHTML={{ __html: DASH_CSS }} />
-      {isInvestor ? <InvestorView data={data} /> : <MarketerView data={data} />}
+      {view === "profile" ? (
+        <Section title="Your account">
+          <div className="pd-pad">
+            <PartnerProfilePanel
+              partner={p}
+              onUpdated={(next) => {
+                setData((d: any) => ({ ...d, partner: next }))
+              }}
+            />
+          </div>
+        </Section>
+      ) : isInvestor ? (
+        <InvestorView data={data} />
+      ) : (
+        <MarketerView data={data} />
+      )}
     </Shell>
   )
 }
@@ -377,28 +403,60 @@ function Shell({
   children,
   title = "Partner portal",
   subtitle,
+  partner,
   onLogout,
+  onProfile,
+  profileOpen,
 }: {
   children: React.ReactNode
   title?: string
   subtitle?: string
+  partner?: any
   onLogout?: () => void
+  onProfile?: () => void
+  profileOpen?: boolean
 }) {
+  const avatar = partner?.profileImage
+  const initials = (() => {
+    const a = String(partner?.firstName || "").trim().charAt(0)
+    const b = String(partner?.lastName || "").trim().charAt(0)
+    return `${a}${b}`.toUpperCase() || String(partner?.email || "P").charAt(0).toUpperCase()
+  })()
+
   return (
     <main className="pd-shell">
       <style dangerouslySetInnerHTML={{ __html: SHELL_CSS }} />
       <header className="pd-hero">
         <div className="pd-hero__inner">
-          <div>
-            <p className="pd-kicker">TidyFlow partners</p>
-            <h1>{title}</h1>
-            {subtitle ? <p className="pd-sub">{subtitle}</p> : null}
+          <div className="pd-hero__left">
+            {partner ? (
+              <div className="pd-hero-avatar" aria-hidden>
+                {avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={avatar} alt="" />
+                ) : (
+                  <span>{initials}</span>
+                )}
+              </div>
+            ) : null}
+            <div>
+              <p className="pd-kicker">TidyFlow partners</p>
+              <h1>{title}</h1>
+              {subtitle ? <p className="pd-sub">{subtitle}</p> : null}
+            </div>
           </div>
-          {onLogout ? (
-            <button type="button" onClick={onLogout} className="pd-ghost">
-              Sign out
-            </button>
-          ) : null}
+          <div className="pd-hero__actions">
+            {onProfile ? (
+              <button type="button" onClick={onProfile} className="pd-ghost">
+                {profileOpen ? "Back to dashboard" : "Profile & password"}
+              </button>
+            ) : null}
+            {onLogout ? (
+              <button type="button" onClick={onLogout} className="pd-ghost">
+                Sign out
+              </button>
+            ) : null}
+          </div>
         </div>
       </header>
       <div className="pd-body">{children}</div>
@@ -471,6 +529,33 @@ const SHELL_CSS = `
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
+  }
+  .pd-hero__left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .pd-hero-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 999px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(252,211,77,0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    color: ${T.amber};
+  }
+  .pd-hero-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .pd-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
   }
   .pd-kicker {
     margin: 0;

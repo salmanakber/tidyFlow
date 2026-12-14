@@ -267,6 +267,70 @@ export async function uploadAvatarToCloudinary(
 }
 
 /**
+ * Upload partner portal profile image to Cloudinary.
+ */
+export async function uploadPartnerAvatarToCloudinary(
+  photoBuffer: Buffer,
+  partnerId: number,
+  timestamp: Date
+): Promise<CloudinaryUploadResult> {
+  try {
+    if (
+      !process.env.CLOUDINARY_CLOUD_NAME ||
+      !process.env.CLOUDINARY_API_KEY ||
+      !process.env.CLOUDINARY_API_SECRET
+    ) {
+      return {
+        success: false,
+        error: 'Cloudinary credentials are not configured',
+      };
+    }
+
+    const folder = 'mayaops/partner-avatars';
+    const publicId = `partner-${partnerId}_${timestamp.getTime()}`;
+
+    const result = await new Promise<any>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          folder,
+          resource_type: 'image',
+          overwrite: true,
+          transformation: [
+            { width: 400, height: 400, crop: 'fill', gravity: 'face' },
+            { quality: 'auto' },
+            { fetch_format: 'auto' },
+          ],
+          context: {
+            partnerId: partnerId.toString(),
+            uploadedAt: timestamp.toISOString(),
+            type: 'partner_avatar',
+          },
+        },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(photoBuffer);
+    });
+
+    return {
+      success: true,
+      url: result.secure_url,
+      secureUrl: result.secure_url,
+      publicId: result.public_id,
+    };
+  } catch (error) {
+    console.error('Cloudinary partner avatar upload error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Cloudinary partner avatar upload failed',
+    };
+  }
+}
+
+/**
  * Upload company logo for invoice PDFs
  */
 export async function uploadCompanyLogoToCloudinary(
