@@ -96,7 +96,10 @@ export async function GET(request: NextRequest) {
               content: `You are TidyFlow ops advisor for ${company?.name || "a cleaning company"}.
 Given staffing & supply stats, return ONLY JSON:
 {"narrative":"2 short sentences for the owner","actions":[{"id":"a1","label":"button label","hrefKey":"rota|jobs|supplies|team"}]}
-Be concrete. No fluff.`,
+Rules for actions:
+- Each action MUST have exactly ONE hrefKey from: rota, jobs, supplies, team
+- NEVER combine keys with | or commas (invalid: "rota|jobs|supplies")
+- Short button labels (2-4 words). Be concrete. No fluff.`,
             },
             {
               role: "user",
@@ -123,7 +126,39 @@ Be concrete. No fluff.`,
           actions?: Array<{ id: string; label: string; hrefKey: string }>
         }>(result.text)
         narrative = parsed?.narrative || null
-        actions = Array.isArray(parsed?.actions) ? parsed!.actions.slice(0, 4) : []
+        const allowed = new Set(["rota", "jobs", "supplies", "team"])
+        actions = Array.isArray(parsed?.actions)
+          ? parsed!.actions
+              .flatMap((a, idx) => {
+                const parts = String(a?.hrefKey || "")
+                  .split(/[|,]+/)
+                  .map((p) => p.trim().toLowerCase())
+                  .filter((p) => allowed.has(p))
+                if (parts.length <= 1) {
+                  const key = parts[0] || String(a?.hrefKey || "").trim().toLowerCase()
+                  if (!allowed.has(key)) return []
+                  return [
+                    {
+                      id: String(a?.id || `a${idx}`),
+                      label: String(a?.label || key).trim(),
+                      hrefKey: key,
+                    },
+                  ]
+                }
+                const labels: Record<string, string> = {
+                  rota: "Review rota",
+                  jobs: "Open jobs",
+                  supplies: "Check supplies",
+                  team: "View team",
+                }
+                return parts.map((key) => ({
+                  id: `${a?.id || `a${idx}`}-${key}`,
+                  label: labels[key] || key,
+                  hrefKey: key,
+                }))
+              })
+              .slice(0, 4)
+          : []
         await logAIUsage(companyId, "insights").catch(() => null)
       } catch {
         /* keep deterministic insights */

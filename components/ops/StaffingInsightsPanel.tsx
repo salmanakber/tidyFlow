@@ -15,20 +15,47 @@ function headers() {
 
 type InsightAction = { id: string; label: string; hrefKey: string }
 
-function normalizeHrefKey(raw: unknown): string {
+const HREF_LABELS: Record<string, string> = {
+  rota: "Review rota",
+  jobs: "Open jobs",
+  supplies: "Check supplies",
+  team: "View team",
+  payroll: "Open payroll",
+  bookings: "Open bookings",
+}
+
+function mapSingleHrefKey(raw: string): string | null {
   const key = String(raw || "")
     .trim()
     .toLowerCase()
     .replace(/^\/+/, "")
     .replace(/^admin\//, "")
-  if (!key) return "jobs"
+  if (!key) return null
   if (["rota", "schedule", "calendar", "coverage"].includes(key)) return "rota"
   if (["jobs", "tasks", "job", "task", "assign", "unassigned"].includes(key)) return "jobs"
   if (["supplies", "supply", "inventory", "stock"].includes(key)) return "supplies"
   if (["team", "cleaners", "staff", "users"].includes(key)) return "team"
   if (["payroll"].includes(key)) return "payroll"
   if (["bookings", "booking"].includes(key)) return "bookings"
+  // Reject garbage like "rota|jobs|supplies|team" if somehow unsplit
+  if (key.includes("|") || key.includes(",") || key.includes(" ")) return null
   return key
+}
+
+/** AI often returns "rota|jobs|supplies|team" — expand into real page keys. */
+function expandHrefKeys(raw: unknown): string[] {
+  const parts = String(raw || "")
+    .split(/[|,/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const mapped = parts
+    .map(mapSingleHrefKey)
+    .filter((k): k is string => !!k)
+  return Array.from(new Set(mapped))
+}
+
+function normalizeHrefKey(raw: unknown): string {
+  return expandHrefKeys(raw)[0] || "jobs"
 }
 
 function fallbackActions(data: any): InsightAction[] {
@@ -85,13 +112,36 @@ export default function StaffingInsightsPanel() {
 
   const actions = useMemo(() => {
     const raw = Array.isArray(data?.actions) ? (data.actions as InsightAction[]) : []
-    const cleaned = raw
-      .map((a, i) => ({
+    const cleaned: InsightAction[] = []
+    const seen = new Set<string>()
+
+    for (let i = 0; i < raw.length; i++) {
+      const a = raw[i]
+      const keys = expandHrefKeys(a?.hrefKey)
+      const label = String(a?.label || "").trim()
+      // One mashed label + many keys ("View Rota, Jobs, Supplies, Team") → one button per key
+      if (keys.length > 1) {
+        for (const key of keys) {
+          if (seen.has(key)) continue
+          seen.add(key)
+          cleaned.push({
+            id: `${a?.id || `a-${i}`}-${key}`,
+            label: HREF_LABELS[key] || `Open ${key}`,
+            hrefKey: key,
+          })
+        }
+        continue
+      }
+      const key = keys[0] || normalizeHrefKey(a?.hrefKey)
+      if (seen.has(key)) continue
+      seen.add(key)
+      cleaned.push({
         id: String(a?.id || `a-${i}`),
-        label: String(a?.label || "Open").trim() || "Open",
-        hrefKey: normalizeHrefKey(a?.hrefKey),
-      }))
-      .filter((a) => a.label)
+        label: label || HREF_LABELS[key] || "Open",
+        hrefKey: key,
+      })
+    }
+
     if (cleaned.length > 0) return cleaned.slice(0, 4)
     if (!data) return []
     return fallbackActions(data)
