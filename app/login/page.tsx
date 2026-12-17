@@ -23,6 +23,7 @@ import {
 } from "@/lib/customer-account"
 import { companyNeedsPlan, resolvePostLoginPath } from "@/lib/post-login-path"
 import { buildCompanySlug } from "@/lib/company-slug"
+import { isDesktopApp } from "@/lib/desktop"
 
 function safeNextPath(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -70,7 +71,8 @@ function LoginPageInner() {
   const [password, setPassword] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  const [rememberMe, setRememberMe] = useState(false)
+  // Desktop app must persist session across quit/relaunch (localStorage).
+  const [rememberMe, setRememberMe] = useState(true)
   const [mode, setMode] = useState<"login" | "otp" | "forgot" | "reset">("login")
   const [otp, setOtp] = useState("")
   const [newPassword, setNewPassword] = useState("")
@@ -139,7 +141,9 @@ function LoginPageInner() {
   }, [router, mode, searchParams])
 
   const finishLogin = async (token: string, user: any, company: any) => {
-    storeAdminSession(token, user, rememberMe)
+    // Always persist on desktop so quitting the app does not clear the session
+    const persist = rememberMe || isDesktopApp()
+    storeAdminSession(token, user, persist)
 
     const slug =
       company?.slug ||

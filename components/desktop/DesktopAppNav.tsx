@@ -2,7 +2,7 @@
 
 /**
  * Desktop icon-rail sidebar (Tauri only).
- * Large icons + short labels underneath — not the web text sidebar.
+ * Large icons + labels underneath + web-style badges.
  */
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -24,8 +24,19 @@ import {
   CreditCard,
   Package,
   MoreHorizontal,
+  Bell,
+  CalendarOff,
+  AlertCircle,
+  Clock3,
 } from "lucide-react"
-import { useState, type ComponentType } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react"
+import axios from "axios"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 
 const PRIMARY = [
@@ -45,20 +56,154 @@ const MORE = [
   { name: "Payroll", page: "payroll", icon: Wallet },
   { name: "Reports", page: "reporting", icon: BarChart3 },
   { name: "Supplies", page: "supplies", icon: Package },
+  { name: "Leave", page: "leave", icon: CalendarOff },
+  { name: "Issues", page: "issues", icon: AlertCircle },
+  { name: "Hours", page: "working-hours", icon: Clock3 },
   { name: "Apps", page: "integrations", icon: Puzzle },
   { name: "Billing", page: "billing", icon: CreditCard },
+  { name: "Alerts", page: "notifications", icon: Bell },
   { name: "Settings", page: "profile", icon: Settings },
 ] as const
+
+type BadgeTone = "amber" | "sky" | "rose"
+
+type NavBadges = {
+  bookingsPending: number
+  bookingsUpcoming: number
+  leavePending: number
+  issuesOpen: number
+  workingHoursPending: number
+  chatUnread: number
+  notificationsUnread: number
+  unassignedJobs: number
+}
+
+const EMPTY_BADGES: NavBadges = {
+  bookingsPending: 0,
+  bookingsUpcoming: 0,
+  leavePending: 0,
+  issuesOpen: 0,
+  workingHoursPending: 0,
+  chatUnread: 0,
+  notificationsUnread: 0,
+  unassignedJobs: 0,
+}
+
+function badgeForPage(
+  page: string,
+  navBadges: NavBadges
+): { count: number; title: string; tone: BadgeTone }[] {
+  switch (page) {
+    case "bookings":
+      return [
+        ...(navBadges.bookingsPending > 0
+          ? [{ count: navBadges.bookingsPending, title: "Pending bookings", tone: "amber" as const }]
+          : []),
+        ...(navBadges.bookingsUpcoming > 0
+          ? [{ count: navBadges.bookingsUpcoming, title: "Upcoming bookings", tone: "sky" as const }]
+          : []),
+      ]
+    case "leave":
+      return navBadges.leavePending > 0
+        ? [{ count: navBadges.leavePending, title: "Pending leave", tone: "amber" }]
+        : []
+    case "issues":
+      return navBadges.issuesOpen > 0
+        ? [{ count: navBadges.issuesOpen, title: "Open issues", tone: "rose" }]
+        : []
+    case "working-hours":
+      return navBadges.workingHoursPending > 0
+        ? [{ count: navBadges.workingHoursPending, title: "Pending hours", tone: "amber" }]
+        : []
+    case "chat":
+      return navBadges.chatUnread > 0
+        ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "sky" }]
+        : []
+    case "notifications":
+      return navBadges.notificationsUnread > 0
+        ? [{ count: navBadges.notificationsUnread, title: "Unread alerts", tone: "amber" }]
+        : []
+    case "jobs":
+      return navBadges.unassignedJobs > 0
+        ? [{ count: navBadges.unassignedJobs, title: "Unassigned jobs", tone: "amber" }]
+        : []
+    default:
+      return []
+  }
+}
+
+function formatBadge(n: number) {
+  return n > 99 ? "99+" : String(n)
+}
 
 export default function DesktopAppNav() {
   const pathname = usePathname() || ""
   const { href: wsHref } = useCompanyWorkspace()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [flyoutPos, setFlyoutPos] = useState({ top: 0, left: 0 })
+  const [navBadges, setNavBadges] = useState<NavBadges>(EMPTY_BADGES)
+  const moreBtnRef = useRef<HTMLButtonElement>(null)
+  const flyoutRef = useRef<HTMLDivElement>(null)
 
   const isActive = (page: string) => {
     const target = wsHref(page)
     return pathname === target || pathname.startsWith(`${target}/`)
   }
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const token =
+          localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
+        if (!token) return
+        const res = await axios.get("/api/ops/nav-badges", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!cancelled && res.data?.success && res.data?.data) {
+          setNavBadges({ ...EMPTY_BADGES, ...res.data.data })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    void load()
+    const t = window.setInterval(load, 45000)
+    return () => {
+      cancelled = true
+      window.clearInterval(t)
+    }
+  }, [pathname])
+
+  const openMore = useCallback(() => {
+    const btn = moreBtnRef.current
+    if (btn) {
+      const r = btn.getBoundingClientRect()
+      setFlyoutPos({
+        top: Math.max(12, r.top - 8),
+        left: r.right + 10,
+      })
+    }
+    setMoreOpen((v) => !v)
+  }, [])
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (flyoutRef.current?.contains(t) || moreBtnRef.current?.contains(t)) return
+      setMoreOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false)
+    }
+    document.addEventListener("mousedown", onDoc)
+    window.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("mousedown", onDoc)
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [moreOpen])
 
   const renderItem = (item: {
     name: string
@@ -67,16 +212,24 @@ export default function DesktopAppNav() {
   }) => {
     const Icon = item.icon
     const active = isActive(item.page)
+    const badges = badgeForPage(item.page, navBadges)
+    const total = badges.reduce((s, b) => s + b.count, 0)
+    const tone = badges[0]?.tone || "amber"
     return (
       <Link
         key={item.page}
         href={wsHref(item.page)}
-        title={item.name}
+        title={badges[0]?.title || item.name}
         className={`tf-rail__item${active ? " is-active" : ""}`}
         onClick={() => setMoreOpen(false)}
       >
         <span className="tf-rail__icon">
-          <Icon size={22} strokeWidth={active ? 2.35 : 1.9} />
+          <Icon size={24} strokeWidth={active ? 2.4 : 2} />
+          {total > 0 ? (
+            <span className={`tf-rail__badge tf-rail__badge--${tone}`} aria-label={String(total)}>
+              {formatBadge(total)}
+            </span>
+          ) : null}
         </span>
         <span className="tf-rail__label">{item.name}</span>
       </Link>
@@ -91,47 +244,79 @@ export default function DesktopAppNav() {
         <img src="/assets/logot-transparent.png" alt="" />
       </div>
 
-      <nav className="tf-rail__nav">
-        {PRIMARY.map(renderItem)}
+      <nav className="tf-rail__nav">{PRIMARY.map(renderItem)}</nav>
 
-        <div className="tf-rail__more">
-          <button
-            type="button"
-            className={`tf-rail__item${moreOpen ? " is-open" : ""}`}
-            onClick={() => setMoreOpen((v) => !v)}
-            title="More"
-          >
-            <span className="tf-rail__icon">
-              <MoreHorizontal size={22} strokeWidth={1.9} />
-            </span>
-            <span className="tf-rail__label">More</span>
-          </button>
-          {moreOpen ? (
-            <div className="tf-rail__flyout">
-              {MORE.map((item) => {
-                const Icon = item.icon
-                const active = isActive(item.page)
-                return (
-                  <Link
-                    key={item.page}
-                    href={wsHref(item.page)}
-                    className={active ? "is-active" : undefined}
-                    onClick={() => setMoreOpen(false)}
-                  >
-                    <Icon size={16} />
-                    {item.name}
-                  </Link>
-                )
-              })}
-            </div>
-          ) : null}
+      <div className="tf-rail__bottom">
+        <button
+          ref={moreBtnRef}
+          type="button"
+          className={`tf-rail__item${moreOpen ? " is-open" : ""}`}
+          onClick={openMore}
+          title="More pages"
+          aria-expanded={moreOpen}
+        >
+          <span className="tf-rail__icon">
+            <MoreHorizontal size={24} strokeWidth={2} />
+            {(() => {
+              const moreTotal = MORE.reduce(
+                (s, item) =>
+                  s + badgeForPage(item.page, navBadges).reduce((a, b) => a + b.count, 0),
+                0
+              )
+              return moreTotal > 0 ? (
+                <span className="tf-rail__badge tf-rail__badge--amber">{formatBadge(moreTotal)}</span>
+              ) : null
+            })()}
+          </span>
+          <span className="tf-rail__label">More</span>
+        </button>
+
+        <Link
+          href={wsHref("profile")}
+          className={`tf-rail__item${isActive("profile") ? " is-active" : ""}`}
+          title="Settings"
+          onClick={() => setMoreOpen(false)}
+        >
+          <span className="tf-rail__icon">
+            <Settings size={22} strokeWidth={2} />
+          </span>
+          <span className="tf-rail__label">Settings</span>
+        </Link>
+      </div>
+
+      {moreOpen ? (
+        <div
+          ref={flyoutRef}
+          className="tf-rail__flyout"
+          style={{ top: flyoutPos.top, left: flyoutPos.left }}
+          role="menu"
+        >
+          <p className="tf-rail__flyout-title">More pages</p>
+          {MORE.map((item) => {
+            const Icon = item.icon
+            const active = isActive(item.page)
+            const badges = badgeForPage(item.page, navBadges)
+            const total = badges.reduce((s, b) => s + b.count, 0)
+            return (
+              <Link
+                key={item.page}
+                href={wsHref(item.page)}
+                role="menuitem"
+                className={active ? "is-active" : undefined}
+                onClick={() => setMoreOpen(false)}
+              >
+                <Icon size={16} />
+                <span className="tf-rail__flyout-name">{item.name}</span>
+                {total > 0 ? (
+                  <span className={`tf-rail__flyout-badge tf-rail__badge--${badges[0].tone}`}>
+                    {formatBadge(total)}
+                  </span>
+                ) : null}
+              </Link>
+            )
+          })}
         </div>
-      </nav>
-
-      <Link href={wsHref("profile")} className="tf-rail__settings" title="Settings">
-        <Settings size={20} strokeWidth={1.9} />
-        <span>Settings</span>
-      </Link>
+      ) : null}
 
       <style dangerouslySetInnerHTML={{ __html: RAIL_CSS }} />
     </aside>
@@ -142,7 +327,7 @@ const RAIL_CSS = `
 .tf-rail {
   position: relative;
   flex-shrink: 0;
-  width: 92px;
+  width: 102px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -155,7 +340,7 @@ const RAIL_CSS = `
   -webkit-app-region: drag;
   user-select: none;
   overflow: visible;
-  z-index: 30;
+  z-index: 40;
 }
 .tf-rail__glow {
   pointer-events: none;
@@ -167,12 +352,12 @@ const RAIL_CSS = `
 .tf-rail__brand {
   display: grid;
   place-items: center;
-  padding: 14px 10px 10px;
+  padding: 12px 10px 10px;
   border-bottom: 1px solid rgba(255,255,255,0.08);
 }
 .tf-rail__brand img {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 14px;
   object-fit: contain;
   background: rgba(255,255,255,0.06);
@@ -183,36 +368,44 @@ const RAIL_CSS = `
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: visible;
-  padding: 10px 8px 12px;
+  overflow-x: hidden;
+  padding: 8px 7px 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   -webkit-app-region: no-drag;
   scrollbar-width: none;
 }
 .tf-rail__nav::-webkit-scrollbar { display: none; }
+.tf-rail__bottom {
+  -webkit-app-region: no-drag;
+  padding: 6px 7px 10px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .tf-rail__item {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 64px;
-  padding: 8px 4px 7px;
+  gap: 4px;
+  min-height: 68px;
+  padding: 8px 3px 6px;
   border-radius: 16px;
   text-decoration: none;
-  color: #94a3b8;
+  color: #cbd5e1;
   border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
   width: 100%;
   font: inherit;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .tf-rail__item:hover {
-  color: #f8fafc;
-  background: rgba(255,255,255,0.06);
+  color: #fff;
+  background: rgba(255,255,255,0.07);
 }
 .tf-rail__item.is-active {
   color: #061525;
@@ -221,46 +414,81 @@ const RAIL_CSS = `
   box-shadow: 0 10px 22px rgba(217, 119, 6, 0.32);
 }
 .tf-rail__item.is-open {
-  color: #f8fafc;
-  background: rgba(245,158,11,0.12);
-  border-color: rgba(245,158,11,0.28);
+  color: #fff;
+  background: rgba(245,158,11,0.14);
+  border-color: rgba(245,158,11,0.3);
 }
 .tf-rail__icon {
-  width: 40px;
-  height: 40px;
+  position: relative;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 13px;
-  background: rgba(255,255,255,0.05);
+  border-radius: 14px;
+  background: rgba(255,255,255,0.06);
+  flex-shrink: 0;
 }
 .tf-rail__item.is-active .tf-rail__icon {
   background: rgba(6, 21, 37, 0.14);
 }
 .tf-rail__label {
-  font-size: 10px;
+  display: block;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.01em;
-  line-height: 1.1;
+  line-height: 1.15;
   text-align: center;
-  max-width: 100%;
+  width: 100%;
+  max-width: 94px;
+  color: inherit;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.tf-rail__more { position: relative; }
-.tf-rail__flyout {
+.tf-rail__badge {
   position: absolute;
-  left: calc(100% + 10px);
-  bottom: 0;
-  z-index: 80;
-  min-width: 190px;
+  top: -4px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  color: #fff;
+  border: 2px solid #061525;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+}
+.tf-rail__badge--amber { background: #d97706; }
+.tf-rail__badge--sky { background: #0284c7; }
+.tf-rail__badge--rose { background: #e11d48; }
+.tf-rail__item.is-active .tf-rail__badge {
+  border-color: #fbbf24;
+  color: #061525;
+  background: #fff;
+}
+.tf-rail__flyout {
+  position: fixed;
+  z-index: 9999;
+  min-width: 220px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
   padding: 8px;
   border-radius: 14px;
   background: #0b1e36;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  box-shadow: 0 18px 40px rgba(0,0,0,0.4);
-  display: grid;
-  gap: 2px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  box-shadow: 0 22px 50px rgba(0,0,0,0.45);
+  -webkit-app-region: no-drag;
+}
+.tf-rail__flyout-title {
+  margin: 0 8px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f59e0b;
 }
 .tf-rail__flyout a {
   display: flex;
@@ -278,24 +506,16 @@ const RAIL_CSS = `
   background: rgba(245, 158, 11, 0.16);
   color: #fcd34d;
 }
-.tf-rail__settings {
-  -webkit-app-region: no-drag;
-  margin: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 6px;
-  border-radius: 14px;
-  color: #94a3b8;
-  text-decoration: none;
-  border: 1px solid rgba(255,255,255,0.08);
-  background: rgba(255,255,255,0.04);
+.tf-rail__flyout-name { flex: 1; min-width: 0; }
+.tf-rail__flyout-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
   font-size: 10px;
   font-weight: 800;
-}
-.tf-rail__settings:hover {
-  color: #f8fafc;
-  border-color: rgba(245,158,11,0.35);
+  line-height: 20px;
+  text-align: center;
+  color: #fff;
 }
 `

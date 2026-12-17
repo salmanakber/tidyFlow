@@ -56,12 +56,32 @@ export default function DesktopBridge() {
     } catch {
       lastSeen.current = 0
     }
+
+    // Persist last URL so relaunch does not dump users on /login
+    const persist = () => {
+      try {
+        const href = window.location.href
+        if (/^https:\/\/(app\.)?tidyflowapp\.com\//i.test(href) && !/\/login\/?(\?|$)/i.test(href)) {
+          localStorage.setItem("tidyflow-desktop-last-url", href.split("#")[0])
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    persist()
+    window.addEventListener("popstate", persist)
+    const t = window.setInterval(persist, 8000)
+    return () => {
+      window.removeEventListener("popstate", persist)
+      window.clearInterval(t)
+    }
   }, [enabled])
 
   // Native menu / deep links (tidyflow://…) → navigate existing routes
   useEffect(() => {
     if (!enabled) return
-    let unlisten: (() => void) | undefined
+    let unlistenNav: (() => void) | undefined
+    let unlistenLogout: (() => void) | undefined
     let pendingPage: string | null = null
 
     const go = (payload: { path?: string; page?: string }) => {
@@ -83,14 +103,31 @@ export default function DesktopBridge() {
       }
     }
 
+    const doLogout = () => {
+      try {
+        localStorage.removeItem("authToken")
+        localStorage.removeItem("userData")
+        localStorage.removeItem("tidyflow-desktop-last-url")
+        sessionStorage.removeItem("authToken")
+        sessionStorage.removeItem("userData")
+        sessionStorage.removeItem("tidyflow-desktop-pending-page")
+      } catch {
+        /* ignore */
+      }
+      window.location.assign("https://app.tidyflowapp.com/login?tf_desktop=1")
+    }
+
     ;(async () => {
       try {
-        unlisten = await tauriListen<{ path?: string; page?: string }>(
+        unlistenNav = await tauriListen<{ path?: string; page?: string }>(
           "tidyflow://navigate",
           (event) => {
             go(event.payload || {})
           }
         )
+        unlistenLogout = await tauriListen("tidyflow://logout", () => {
+          doLogout()
+        })
         if (companySlug) {
           try {
             const queued =
@@ -110,7 +147,8 @@ export default function DesktopBridge() {
 
     return () => {
       try {
-        unlisten?.()
+        unlistenNav?.()
+        unlistenLogout?.()
       } catch {
         /* ignore */
       }
