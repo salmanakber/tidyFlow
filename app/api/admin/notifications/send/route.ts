@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
-import { sendExpoPushNotification } from '@/lib/expo-push';
 import { createNotification } from '@/lib/notifications';
 
 /**
@@ -23,7 +22,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, message, targetRole, companyId, userIds } = body;
+    const { title, message, targetRole, companyId, userIds, broadcastKind } = body;
+    const notificationType =
+      broadcastKind === 'promo'
+        ? 'promotional'
+        : broadcastKind === 'upgrade'
+          ? 'system_upgrade'
+          : broadcastKind === 'system'
+            ? 'system_notice'
+            : 'announcement';
 
     if (!title || !message) {
       return NextResponse.json({ success: false, error: 'Title and message are required' }, { status: 400 });
@@ -100,22 +107,22 @@ export async function POST(request: NextRequest) {
           userId: user.id,
           title,
           message,
-          type: 'task_assigned',
-          metadata: { sentBy: tokenUser.userId, targetRole, companyId: targetCompanyId },
+          type: notificationType,
+          metadata: {
+            sentBy: tokenUser.userId,
+            targetRole,
+            companyId: targetCompanyId,
+            broadcastKind: broadcastKind || 'info',
+          },
         });
-        console.log(`✅ In-app notification created for user ${user.id} (${user.email})`);
-
-        // Send push notification
-        const pushSent = await sendExpoPushNotification(user.id, title, message, {
-          type: 'announcement',
-          sentBy: tokenUser.userId,
-        });
+        // createNotification also dispatches Expo push + realtime for this user
+        console.log(`✅ In-app + push queued for user ${user.id} (${user.email})`);
 
         results.push({ 
           userId: user.id, 
           email: user.email,
           success: true, 
-          pushSent 
+          pushSent: true,
         });
       } catch (error: any) {
         console.error(`❌ Error sending notification to user ${user.id} (${user.email}):`, error);

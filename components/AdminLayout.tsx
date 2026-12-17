@@ -35,6 +35,7 @@ import {
   ClipboardCheck,
   Crown,
   UserPlus,
+  Megaphone,
 } from "lucide-react"
 import CompanySelector from "./CompanySelector"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
@@ -80,6 +81,7 @@ const ADMIN_NAV: NavItem[] = [
   { name: "Provision account", href: "/admin/provision-account", icon: UserPlus, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Users & companies", href: "/admin/users", icon: Users, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Super Admin", href: "/admin/super-admin", icon: Crown, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "platform" },
+  { name: "Broadcast push", href: "/admin/broadcast", icon: Megaphone, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "platform" },
   { name: "TidyFlow AI", href: "/admin/ai", icon: Sparkles, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "AI Sales Agent", href: "/admin/marketing/ai-sales-agent", icon: Target, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Partners & Investors", href: "/admin/partners", icon: Handshake, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },

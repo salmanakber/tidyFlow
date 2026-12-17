@@ -63,6 +63,10 @@ import { OpsLoader } from "@/components/ops/OpsLoader"
 import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { parseOpsCommand, type ParsedCommand } from "@/lib/ops-command-parse"
 import { getAiOpsCommands } from "@/lib/ops-ai"
+import { isDesktopApp } from "@/lib/desktop"
+import DesktopAppNav from "@/components/desktop/DesktopAppNav"
+import DesktopBridge from "@/components/desktop/DesktopBridge"
+import OpenInDesktopBanner from "@/components/desktop/OpenInDesktopBanner"
 
 interface User {
   id: number
@@ -234,6 +238,8 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   const [loading, setLoading] = useState(true)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  // Desktop (Tauri) only — browser/mobile keep the existing sidebar unchanged.
+  const [desktopMode, setDesktopMode] = useState(false)
   const [userMenu, setUserMenu] = useState(false)
   const [search, setSearch] = useState("")
   const [darkMode, setDarkMode] = useState(false)
@@ -262,6 +268,8 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     } catch {
       /* ignore */
     }
+    // Detect Tauri after mount so SSR/browser stay unchanged.
+    setDesktopMode(isDesktopApp())
   }, [])
 
   const toggleSidebarCollapsed = useCallback(() => {
@@ -680,8 +688,27 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-control-canvas dark:bg-control-darkCanvas">
-        <OpsLoader message="Opening company workspace…" size="lg" />
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-navy-950 via-navy-900 to-[#132a45] dark:from-navy-950">
+        {desktopMode ? (
+          <div className="w-full max-w-sm rounded-2xl border border-amber-500/30 bg-navy-950/70 px-8 py-10 text-center shadow-2xl backdrop-blur">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/logot-transparent.png"
+              alt=""
+              className="mx-auto mb-4 h-14 w-14 rounded-2xl border border-amber-400/30 bg-navy-900 object-contain"
+            />
+            <p className="text-[11px] font-extrabold tracking-[0.16em] text-amber-400">
+              TIDYFLOW DESKTOP
+            </p>
+            <p className="mt-2 text-lg font-extrabold text-white">Opening your workspace</p>
+            <div className="mx-auto mt-6 h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full w-2/5 animate-pulse rounded-full bg-gradient-to-r from-amber-300 to-amber-600" />
+            </div>
+            <p className="mt-4 text-xs text-slate-400">Preparing company chrome…</p>
+          </div>
+        ) : (
+          <OpsLoader message="Opening company workspace…" size="lg" />
+        )}
       </div>
     )
   }
@@ -689,14 +716,29 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   return (
     <CurrencyProvider>
     <CompanySetupHost user={user} />
-    <div className="flex h-screen overflow-hidden bg-control-canvas font-sans text-slate-800 antialiased dark:bg-control-darkCanvas dark:text-slate-100">
-      {sidebarOpen && (
+    <div
+      className={`flex h-screen overflow-hidden bg-control-canvas font-sans text-slate-800 antialiased dark:bg-control-darkCanvas dark:text-slate-100 ${
+        desktopMode ? "flex-row" : ""
+      }`}
+    >
+      {/* Desktop Tauri bridge: menus + native notifications (no-op in browser) */}
+      {desktopMode ? <DesktopBridge /> : null}
+      {desktopMode ? <DesktopAppNav /> : null}
+
+      <div
+        className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
+          desktopMode ? "flex-col" : "contents"
+        }`}
+      >
+      {!desktopMode && sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-navy-950/60 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
+      {/* Existing web/mobile sidebar — unchanged; hidden only inside Tauri desktop */}
+      {!desktopMode && (
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-shrink-0 flex-col border-r border-amber-900/30 bg-navy-950 text-slate-300 transition-all duration-200 lg:static lg:translate-x-0 ${
           sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"
@@ -912,10 +954,13 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
           </div>
         </div>
       </aside>
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {!desktopMode ? <OpenInDesktopBanner /> : null}
         <header className="z-20 flex h-16 flex-shrink-0 items-center justify-between border-b border-control-border bg-white px-4 dark:border-amber-900/30 dark:bg-control-darkCard sm:px-6">
           <div className="flex items-center gap-3">
+            {!desktopMode && (
             <button
               type="button"
               onClick={toggleSidebarCollapsed}
@@ -924,12 +969,15 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             >
               {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
             </button>
+            )}
+            {!desktopMode && (
             <button
               className="rounded-md p-2 text-slate-500 lg:hidden"
               onClick={() => setSidebarOpen(true)}
             >
               <Menu size={22} />
             </button>
+            )}
             <div className="relative hidden w-56 sm:block md:w-80">
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -1055,6 +1103,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             </SubscriptionLock>
           </div>
         </main>
+      </div>
       </div>
 
       {/* ⌘K / Ctrl+K command palette */}
