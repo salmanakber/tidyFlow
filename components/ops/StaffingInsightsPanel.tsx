@@ -1,11 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import axios from "axios"
-import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { OpsCard, OpsEmpty, OpsFlash, OpsRefreshButton } from "@/components/ops/OpsChrome"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
-import { AlertTriangle, Sparkles, Users } from "lucide-react"
+import { AlertTriangle, Sparkles, ArrowRight } from "lucide-react"
 
 function headers() {
   return {
@@ -13,7 +13,41 @@ function headers() {
   }
 }
 
+type InsightAction = { id: string; label: string; hrefKey: string }
+
+function normalizeHrefKey(raw: unknown): string {
+  const key = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+/, "")
+    .replace(/^admin\//, "")
+  if (!key) return "jobs"
+  if (["rota", "schedule", "calendar", "coverage"].includes(key)) return "rota"
+  if (["jobs", "tasks", "job", "task", "assign", "unassigned"].includes(key)) return "jobs"
+  if (["supplies", "supply", "inventory", "stock"].includes(key)) return "supplies"
+  if (["team", "cleaners", "staff", "users"].includes(key)) return "team"
+  if (["payroll"].includes(key)) return "payroll"
+  if (["bookings", "booking"].includes(key)) return "bookings"
+  return key
+}
+
+function fallbackActions(data: any): InsightAction[] {
+  const actions: InsightAction[] = []
+  if (Number(data?.unassignedTotal || 0) > 0) {
+    actions.push({ id: "fb-jobs", label: "Assign open jobs", hrefKey: "jobs" })
+  }
+  if ((data?.understaffedDays || []).length > 0) {
+    actions.push({ id: "fb-rota", label: "Review rota coverage", hrefKey: "rota" })
+  }
+  actions.push({ id: "fb-team", label: "View team", hrefKey: "team" })
+  if (data?.planAllowsSupplyForecast) {
+    actions.push({ id: "fb-supplies", label: "Check supplies", hrefKey: "supplies" })
+  }
+  return actions.slice(0, 4)
+}
+
 export default function StaffingInsightsPanel() {
+  const router = useRouter()
   const { href } = useCompanyWorkspace()
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -37,14 +71,36 @@ export default function StaffingInsightsPanel() {
     void load()
   }, [load])
 
-  const hrefFor = (key: string) => {
-    const map: Record<string, string> = {
-      rota: href("rota"),
-      jobs: href("jobs"),
-      supplies: href("supplies"),
-      team: href("team"),
-    }
-    return map[key] || href("dashboard")
+  const hrefFor = useCallback(
+    (key: string) => {
+      const page = normalizeHrefKey(key)
+      try {
+        return href(page)
+      } catch {
+        return href("jobs")
+      }
+    },
+    [href]
+  )
+
+  const actions = useMemo(() => {
+    const raw = Array.isArray(data?.actions) ? (data.actions as InsightAction[]) : []
+    const cleaned = raw
+      .map((a, i) => ({
+        id: String(a?.id || `a-${i}`),
+        label: String(a?.label || "Open").trim() || "Open",
+        hrefKey: normalizeHrefKey(a?.hrefKey),
+      }))
+      .filter((a) => a.label)
+    if (cleaned.length > 0) return cleaned.slice(0, 4)
+    if (!data) return []
+    return fallbackActions(data)
+  }, [data])
+
+  const go = (key: string) => {
+    const target = hrefFor(key)
+    if (!target || target === "#" ) return
+    router.push(target)
   }
 
   return (
@@ -98,28 +154,32 @@ export default function StaffingInsightsPanel() {
               </p>
               <div className="flex flex-wrap gap-2">
                 {data.understaffedDays.slice(0, 5).map((d: any) => (
-                  <span
+                  <button
                     key={d.date}
-                    className="rounded-lg border border-control-border bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-navy-900 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                    type="button"
+                    onClick={() => go("rota")}
+                    className="rounded-lg border border-control-border bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-navy-900 hover:border-amber-500 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                    title="Open rota"
                   >
                     {d.date} · {d.unassigned} open · {d.jobs} jobs
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
           )}
 
-          {(data.actions || []).length > 0 && (
+          {actions.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {data.actions.map((a: any) => (
-                <Link
+              {actions.map((a) => (
+                <button
                   key={a.id}
-                  href={hrefFor(a.hrefKey)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-navy-900 hover:border-amber-500 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                  type="button"
+                  onClick={() => go(a.hrefKey)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-navy-900 hover:border-amber-500 hover:bg-amber-50 dark:border-navy-700 dark:bg-navy-950 dark:text-white dark:hover:bg-navy-900"
                 >
-                  <Users size={13} />
                   {a.label}
-                </Link>
+                  <ArrowRight size={13} className="opacity-60" />
+                </button>
               ))}
             </div>
           )}

@@ -140,6 +140,20 @@ Be concrete. No fluff.`,
           : "Staffing looks balanced for the next 7 days."
   }
 
+  // Always provide working action targets (AI keys can be inconsistent)
+  if (!actions.length) {
+    if (unassignedTotal > 0) {
+      actions.push({ id: "jobs", label: "Assign open jobs", hrefKey: "jobs" })
+    }
+    if (understaffedDays.length > 0) {
+      actions.push({ id: "rota", label: "Review rota coverage", hrefKey: "rota" })
+    }
+    actions.push({ id: "team", label: "View team", hrefKey: "team" })
+    if (limits.aiSupplyForecast) {
+      actions.push({ id: "supplies", label: "Check supplies", hrefKey: "supplies" })
+    }
+  }
+
   return NextResponse.json({
     success: true,
     data: {
@@ -151,7 +165,7 @@ Be concrete. No fluff.`,
       dayRows,
       supplyForecast: forecast,
       narrative,
-      actions,
+      actions: actions.slice(0, 4),
     },
   })
 }
