@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
+import { getMacDmgUrl, getWindowsExeUrl } from "@/lib/desktop-deep-link"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
 
 type Variant = "hero" | "compact" | "sticky" | "loginHero"
@@ -21,6 +22,22 @@ function PlayIcon() {
       <path fill="#FBBC04" d="M13.1 7.1 3.3.4.8 1.2 10.2 10l2.9-2.9z" />
       <path fill="#4285F4" d="M.8 18.8 10.2 10l2.9 2.9-7.1 6.7-5.2-.8z" />
       <path fill="#EA4335" d="M17.2 8.8c.5.4.8 1 .8 1.7s-.3 1.3-.8 1.7l-4.1 2.4-2.9-2.9 2.9-2.9 4.1 0z" />
+    </svg>
+  )
+}
+
+function MacIcon() {
+  return (
+    <svg width="18" height="16" viewBox="0 0 24 20" fill="currentColor" aria-hidden>
+      <path d="M4 3.5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5.2l1.1 2.2H18a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1 0-1.5h2.1L9.2 15.5H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm0 1.5a.5.5 0 0 0-.5.5v7c0 .28.22.5.5.5h16a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5H4Z" />
+    </svg>
+  )
+}
+
+function WindowsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M3 5.5 11 4.3v7.2H3V5.5Zm9-.9 9-1.3v9.4h-9V4.6ZM3 13.5h8V20.7L3 19.5v-6Zm9 0h9v8.6l-9-1.3v-7.3Z" />
     </svg>
   )
 }
@@ -70,6 +87,8 @@ function StoreButton({
 export default function AppDownloadBanner({ variant = "hero" }: { variant?: Variant }) {
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
+  const mac = getMacDmgUrl()
+  const win = getWindowsExeUrl()
   const dark = variant === "hero" || variant === "sticky"
 
   const buttons = (
@@ -83,6 +102,8 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
     >
       <StoreButton href={ios} kicker="Download on the" title="App Store" icon={<AppleIcon />} dark={dark} />
       <StoreButton href={android} kicker="Get it on" title="Google Play" icon={<PlayIcon />} dark={dark} />
+      <StoreButton href={mac} kicker="Desktop for" title="Mac" icon={<MacIcon />} dark={dark} />
+      <StoreButton href={win} kicker="Desktop for" title="Windows" icon={<WindowsIcon />} dark={dark} />
     </div>
   )
 
@@ -149,6 +170,8 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
       >
         <StoreButton href={ios} kicker="Download on the" title="App Store" icon={<AppleIcon />} />
         <StoreButton href={android} kicker="Get it on" title="Google Play" icon={<PlayIcon />} />
+        <StoreButton href={mac} kicker="Desktop for" title="Mac" icon={<MacIcon />} />
+        <StoreButton href={win} kicker="Desktop for" title="Windows" icon={<WindowsIcon />} />
       </div>
     )
   }
@@ -202,11 +225,10 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
             WORK FROM THE FIELD
           </p>
           <h2 style={{ margin: "6px 0 0", fontSize: 22, fontWeight: 800, letterSpacing: -0.3 }}>
-            Download the TidyFlow app
+            Download TidyFlow
           </h2>
           <p style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgba(255,255,255,0.78)" }}>
-            Cleaners and managers use the mobile app for jobs, GPS, photos, and chat. Sign in with the same
-            email as this dashboard.
+            Mobile for the field, desktop for Mac & Windows — same login as this dashboard.
           </p>
         </div>
         {buttons}

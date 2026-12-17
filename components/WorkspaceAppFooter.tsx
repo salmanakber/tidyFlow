@@ -1,6 +1,8 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
+import { getMacDmgUrl, getWindowsExeUrl } from "@/lib/desktop-deep-link"
 
 function AppleGlyph() {
   return (
@@ -21,12 +23,57 @@ function PlayGlyph() {
   )
 }
 
+function MacGlyph() {
+  return (
+    <svg width="18" height="16" viewBox="0 0 24 20" fill="currentColor" aria-hidden>
+      <path d="M4 3.5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5.2l1.1 2.2H18a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1 0-1.5h2.1L9.2 15.5H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm0 1.5a.5.5 0 0 0-.5.5v7c0 .28.22.5.5.5h16a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5H4Z" />
+    </svg>
+  )
+}
+
+function WindowsGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M3 5.5 11 4.3v7.2H3V5.5Zm9-.9 9-1.3v9.4h-9V4.6ZM3 13.5h8V20.7L3 19.5v-6Zm9 0h9v8.6l-9-1.3v-7.3Z" />
+    </svg>
+  )
+}
+
+function StoreChip({
+  href,
+  kicker,
+  title,
+  icon,
+}: {
+  href: string
+  kicker: string
+  title: string
+  icon: ReactNode
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="group inline-flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2.5 text-white backdrop-blur transition hover:border-amber-400/40 hover:bg-white/12"
+    >
+      {icon}
+      <span className="text-left leading-tight">
+        <span className="block text-[9px] font-medium text-white/55">{kicker}</span>
+        <span className="block text-[13px] font-bold tracking-tight">{title}</span>
+      </span>
+    </a>
+  )
+}
+
 /**
- * Footer strip for authenticated workspace shells — App Store + Play Store.
+ * Footer strip for authenticated workspace shells — mobile + desktop downloads.
  */
 export default function WorkspaceAppFooter() {
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
+  const mac = getMacDmgUrl()
+  const win = getWindowsExeUrl()
 
   return (
     <footer className="mt-8 border-t border-navy-900/8 pt-5 pb-2 dark:border-navy-800">
@@ -45,50 +92,22 @@ export default function WorkspaceAppFooter() {
             />
             <div className="min-w-0">
               <p className="text-[10px] font-bold tracking-[0.16em] text-amber-400 uppercase">
-                TidyFlow mobile
+                Get TidyFlow
               </p>
               <p className="mt-0.5 text-sm font-semibold text-white">
-                Take jobs, GPS & photos on the go
+                Mobile apps + desktop for Mac & Windows
               </p>
               <p className="mt-0.5 text-[11px] leading-snug text-white/50">
-                Same login as this dashboard · iPhone & Android
+                Same login as this dashboard
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2 sm:justify-end">
-            <a
-              href={ios}
-              target="_blank"
-              rel="noreferrer"
-              className="group inline-flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2.5 text-white backdrop-blur transition hover:border-amber-400/40 hover:bg-white/12"
-            >
-              <AppleGlyph />
-              <span className="text-left leading-tight">
-                <span className="block text-[9px] font-medium text-white/55">
-                  Download on the
-                </span>
-                <span className="block text-[13px] font-bold tracking-tight">
-                  App Store
-                </span>
-              </span>
-            </a>
-            <a
-              href={android}
-              target="_blank"
-              rel="noreferrer"
-              className="group inline-flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2.5 text-white backdrop-blur transition hover:border-amber-400/40 hover:bg-white/12"
-            >
-              <PlayGlyph />
-              <span className="text-left leading-tight">
-                <span className="block text-[9px] font-medium text-white/55">
-                  Get it on
-                </span>
-                <span className="block text-[13px] font-bold tracking-tight">
-                  Google Play
-                </span>
-              </span>
-            </a>
+            <StoreChip href={ios} kicker="Download on the" title="App Store" icon={<AppleGlyph />} />
+            <StoreChip href={android} kicker="Get it on" title="Google Play" icon={<PlayGlyph />} />
+            <StoreChip href={mac} kicker="Desktop for" title="Mac" icon={<MacGlyph />} />
+            <StoreChip href={win} kicker="Desktop for" title="Windows" icon={<WindowsGlyph />} />
           </div>
         </div>
       </div>

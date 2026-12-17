@@ -9,6 +9,8 @@ export interface CreateNotificationInput {
   metadata?: Record<string, unknown>;
   screenRoute?: string;
   screenParams?: Record<string, unknown>;
+  /** When true, only create DB + realtime — caller sends Expo/FCM itself */
+  skipPush?: boolean;
 }
 
 function buildMetadata(input: CreateNotificationInput): string {
@@ -30,31 +32,15 @@ export async function createNotification(input: CreateNotificationInput) {
     },
   });
 
-  // Push via Expo to all active device tokens for this user (company-scope notifs hit manager devices)
-  try {
-    const tokens = await prisma.deviceToken.findMany({
-      where: { userId: input.userId, isActive: true, expoPushToken: { not: null } },
-      select: { expoPushToken: true, updatedAt: true },
-      orderBy: { updatedAt: 'desc' },
-      take: 8,
-    });
-    const seen = new Set<string>();
-    const pushTokens: string[] = [];
-    for (const row of tokens) {
-      const token = row.expoPushToken;
-      if (!token || seen.has(token)) continue;
-      seen.add(token);
-      pushTokens.push(token);
-    }
-    if (pushTokens.length > 0) {
-      // Flatten payload — Expo clients handle top-level keys more reliably than nested objects
+  // Push via Expo (+ FCM when available) for mobile devices
+  if (!input.skipPush) {
+    try {
       const flatParams = (input.screenParams || {}) as Record<string, unknown>;
-      await sendExpoPush(pushTokens, input.title, input.message, {
+      const pushData = {
         ...(input.metadata || {}),
         ...flatParams,
         type: input.type,
         screenRoute: input.screenRoute || undefined,
-        // Always mirror booking id under both keys for mobile Clients deep-link
         bookingRequestId:
           flatParams.bookingId ??
           flatParams.bookingRequestId ??
@@ -65,10 +51,36 @@ export async function createNotification(input: CreateNotificationInput) {
           input.metadata?.bookingRequestId,
         tab: flatParams.tab ?? (input.screenRoute === 'Clients' ? 'bookings' : undefined),
         taskId: flatParams.taskId ?? input.metadata?.taskId,
+      };
+
+      const tokens = await prisma.deviceToken.findMany({
+        where: { userId: input.userId, isActive: true, expoPushToken: { not: null } },
+        select: { expoPushToken: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 8,
       });
+      const seen = new Set<string>();
+      const pushTokens: string[] = [];
+      for (const row of tokens) {
+        const token = row.expoPushToken;
+        if (!token || seen.has(token)) continue;
+        seen.add(token);
+        pushTokens.push(token);
+      }
+      if (pushTokens.length > 0) {
+        await sendExpoPush(pushTokens, input.title, input.message, pushData);
+      }
+
+      // Also deliver via FCM when devices registered native tokens (common on Android)
+      try {
+        const { sendFCMPushNotification } = await import('@/lib/fcm-push');
+        await sendFCMPushNotification(input.userId, input.title, input.message, pushData);
+      } catch (fcmErr) {
+        console.warn('FCM push skipped/failed:', fcmErr);
+      }
+    } catch (err) {
+      console.warn('Push notification failed:', err);
     }
-  } catch (err) {
-    console.warn('Push notification failed:', err);
   }
 
   emitRealtimeEvent({

@@ -3,21 +3,27 @@ import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
 import { createNotification } from '@/lib/notifications';
+import { sendExpoPushNotification } from '@/lib/expo-push';
+import { sendFCMPushNotification } from '@/lib/fcm-push';
 
 /**
  * POST /api/admin/notifications/send
- * Send notifications to users by role (Admin/Company Admin only)
+ * Broadcast promotional / system notifications (in-app + Expo + FCM).
  */
 export async function POST(request: NextRequest) {
   try {
     const auth = requireAuth(request);
     if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
-    
+
     const { tokenUser } = auth;
     const role = tokenUser.role as UserRole;
 
-    // Only COMPANY_ADMIN, OWNER, DEVELOPER, and SUPER_ADMIN can send notifications
-    if (role !== UserRole.SUPER_ADMIN && role !== UserRole.OWNER && role !== UserRole.DEVELOPER && role !== UserRole.COMPANY_ADMIN) {
+    if (
+      role !== UserRole.SUPER_ADMIN &&
+      role !== UserRole.OWNER &&
+      role !== UserRole.DEVELOPER &&
+      role !== UserRole.COMPANY_ADMIN
+    ) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -36,52 +42,32 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Title and message are required' }, { status: 400 });
     }
 
-    // Determine company scope
     let targetCompanyId: number | null = null;
     if (role === UserRole.SUPER_ADMIN || role === UserRole.DEVELOPER || role === UserRole.OWNER) {
-      // Convert companyId to number if provided (handle both string and number)
       if (companyId !== null && companyId !== undefined && companyId !== '') {
         targetCompanyId = Number(companyId);
         if (isNaN(targetCompanyId)) {
           return NextResponse.json({ success: false, error: 'Invalid companyId' }, { status: 400 });
         }
-        console.log(`🏢 Target company ID set to: ${targetCompanyId}`);
-      } else {
-        console.log('🌐 No company filter - sending to all companies');
       }
     } else if (role === UserRole.COMPANY_ADMIN) {
-      targetCompanyId = tokenUser.companyId || null; // Must use their company
+      targetCompanyId = tokenUser.companyId || null;
       if (!targetCompanyId) {
         return NextResponse.json({ success: false, error: 'No company scope' }, { status: 403 });
       }
-      console.log(`🏢 Company admin sending to company: ${targetCompanyId}`);
     }
 
-    // Build user query
     const where: any = { isActive: true };
-    
     if (targetCompanyId !== null && targetCompanyId !== undefined) {
       where.companyId = targetCompanyId;
-      console.log(`🔍 Filtering users by companyId: ${targetCompanyId}`);
-    } else {
-      console.log('🔍 No company filter applied');
     }
-    
     if (targetRole && targetRole !== 'all' && targetRole !== 'ALL') {
       where.role = targetRole;
-      console.log(`🔍 Filtering users by role: ${targetRole}`);
-    } else {
-      console.log('🔍 No role filter applied');
     }
-    
     if (userIds && Array.isArray(userIds) && userIds.length > 0) {
       where.id = { in: userIds.map((id: any) => Number(id)) };
-      console.log(`🔍 Filtering users by userIds: ${userIds.join(', ')}`);
     }
 
-    console.log('📊 Final where clause:', JSON.stringify(where, null, 2));
-
-    // Get target users
     const users = await prisma.user.findMany({
       where,
       select: {
@@ -96,18 +82,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'No users found matching criteria' }, { status: 404 });
     }
 
-    // Send notifications to all target users
+    const pushData = {
+      type: notificationType,
+      sentBy: tokenUser.userId,
+      broadcastKind: broadcastKind || 'info',
+      screenRoute: 'Notifications',
+    };
+
     const results = [];
-    console.log(`📤 Starting to send notifications to ${users.length} user(s)`);
-    
+    let expoOk = 0;
+    let fcmOk = 0;
+
     for (const user of users) {
       try {
-        // Create in-app notification
+        // In-app + realtime; push sent explicitly below (Expo + FCM for Android)
         await createNotification({
           userId: user.id,
           title,
           message,
           type: notificationType,
+          screenRoute: 'Notifications',
+          skipPush: true,
           metadata: {
             sentBy: tokenUser.userId,
             targetRole,
@@ -115,34 +110,40 @@ export async function POST(request: NextRequest) {
             broadcastKind: broadcastKind || 'info',
           },
         });
-        // createNotification also dispatches Expo push + realtime for this user
-        console.log(`✅ In-app + push queued for user ${user.id} (${user.email})`);
 
-        results.push({ 
-          userId: user.id, 
+        const expoSent = await sendExpoPushNotification(user.id, title, message, pushData).catch(() => false);
+        if (expoSent) expoOk += 1;
+
+        const fcmSent = await sendFCMPushNotification(user.id, title, message, pushData).catch(() => false);
+        if (fcmSent) fcmOk += 1;
+
+        results.push({
+          userId: user.id,
           email: user.email,
-          success: true, 
-          pushSent: true,
+          success: true,
+          expoSent: !!expoSent,
+          fcmSent: !!fcmSent,
         });
       } catch (error: any) {
-        console.error(`❌ Error sending notification to user ${user.id} (${user.email}):`, error);
-        console.error('Error details:', error.message);
-        results.push({ 
-          userId: user.id, 
+        console.error(`Broadcast failed for user ${user.id}:`, error);
+        results.push({
+          userId: user.id,
           email: user.email,
-          success: false, 
-          error: error.message || String(error) 
+          success: false,
+          error: error.message || String(error),
         });
       }
     }
 
-    const successCount = results.filter(r => r.success).length;
+    const successCount = results.filter((r) => r.success).length;
 
     return NextResponse.json({
       success: true,
       data: {
         sent: successCount,
         total: users.length,
+        expoDeliveries: expoOk,
+        fcmDeliveries: fcmOk,
         results,
       },
     });
@@ -151,4 +152,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Failed to send notifications' }, { status: 500 });
   }
 }
-
