@@ -112,24 +112,26 @@ export function tryOpenDesktopApp(deepLink: string): Promise<{ opened: boolean }
   })
 }
 
-/** Website download page / CDN for installers (override via env). */
+/** Marketing download landing page (you can host Mac/Windows CTAs there later). */
 export function getDesktopDownloadUrl(): string {
   if (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL) {
     return process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL
   }
-  return "https://tidyflowapp.com/downloads"
+  return "https://tidyflowapp.com/download"
 }
 
+/** Mac desktop CTA — defaults to the /download landing page. */
 export function getMacDmgUrl(): string {
   return (
     (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DESKTOP_DMG_URL) ||
-    "https://tidyflowapp.com/downloads/TidyFlow-mac.dmg"
+    getDesktopDownloadUrl()
   )
 }
 
+/** Windows desktop CTA — defaults to the /download landing page. */
 export function getWindowsExeUrl(): string {
   return (
     (typeof process !== "undefined" && process.env.NEXT_PUBLIC_DESKTOP_EXE_URL) ||
-    "https://tidyflowapp.com/downloads/TidyFlow-windows-setup.exe"
+    getDesktopDownloadUrl()
   )
 }
