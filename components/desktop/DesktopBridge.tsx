@@ -3,11 +3,15 @@
 /**
  * Tauri desktop bridge — mounts only useful work inside the desktop shell.
  * Browser / mobile: no-op (returns null after a cheap detection).
+ *
+ * IMPORTANT: Do not import @tauri-apps/* here — VPS Next builds resolve those
+ * and fail if the packages are missing. Use lib/tauri-runtime (window globals).
  */
 import { useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import axios from "axios"
 import { isDesktopApp, markDesktopDocument } from "@/lib/desktop"
+import { tauriListen, tauriNotify } from "@/lib/tauri-runtime"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { resolveNotificationHref } from "@/lib/notification-links"
 import { useOpsRealtime, useInterval } from "@/hooks/useOpsRealtime"
@@ -28,23 +32,13 @@ async function sendNativeNotification(input: {
   href?: string | null
 }) {
   try {
-    const { isPermissionGranted, requestPermission, sendNotification } = await import(
-      "@tauri-apps/plugin-notification"
-    )
-    let granted = await isPermissionGranted()
-    if (!granted) {
-      const perm = await requestPermission()
-      granted = perm === "granted"
-    }
-    if (!granted) return
-    sendNotification({
+    await tauriNotify({
       title: input.title,
       body: input.body,
-      // extra fields ignored if unsupported
-      ...(input.href ? ({ extra: { href: input.href } } as any) : {}),
+      extra: input.href ? { href: input.href } : undefined,
     })
   } catch {
-    // Plugin not available (browser) — ignore
+    // Not in Tauri / plugin unavailable — ignore
   }
 }
 
@@ -91,11 +85,12 @@ export default function DesktopBridge() {
 
     ;(async () => {
       try {
-        const { listen } = await import("@tauri-apps/api/event")
-        unlisten = await listen<{ path?: string; page?: string }>("tidyflow://navigate", (event) => {
-          go(event.payload || {})
-        })
-        // Flush page queued before company slug was ready
+        unlisten = await tauriListen<{ path?: string; page?: string }>(
+          "tidyflow://navigate",
+          (event) => {
+            go(event.payload || {})
+          }
+        )
         if (companySlug) {
           try {
             const queued =
@@ -137,14 +132,12 @@ export default function DesktopBridge() {
     await sendNativeNotification({ title, body, href: link })
   }
 
-  // Realtime push while desktop app is open
   useOpsRealtime((eventName, payload) => {
     if (!enabled) return
     if (eventName !== "notification:new") return
     void notifyFromRow(payload)
   }, enabled)
 
-  // Poll fallback (same API as HeaderNotifications)
   useInterval(
     () => {
       if (!enabled) return
@@ -157,7 +150,6 @@ export default function DesktopBridge() {
           if (!res.data?.success) return
           const raw = res.data.data
           const items: any[] = Array.isArray(raw) ? raw : raw?.notifications || []
-          // Newest first — notify only unread newer than lastSeen
           for (const n of items) {
             const id = Number(n?.id || 0)
             if (!id || id <= lastSeen.current) continue
