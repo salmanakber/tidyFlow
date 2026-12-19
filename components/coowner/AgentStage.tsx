@@ -1,21 +1,17 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { avatarAssetsNeeded, avatarProviderFor, shouldUseOrb } from "@/lib/coowner/avatar"
-import CoownerOrb from "./CoownerOrb"
+import { avatarAssetsNeeded, avatarLookFor, shouldUseStillPortrait, storkFaceFor } from "@/lib/coowner/avatar"
 import type { CoownerAgentView } from "./types"
 
-type AvatarHandle = {
-  dispose: () => void
-  setAvatar: (url: string, morphTargets?: Record<string, string | string[]>) => Promise<void>
-  speak: (audio: Blob) => Promise<void>
-  stopSpeaking: () => void
-  setStatus: (status: "listening" | "thinking") => void
+type StorkHandle = {
+  speak: (source: AudioBuffer | HTMLAudioElement | MediaStream) => Promise<void>
+  stop: () => void
+  destroy: () => void
 }
 
-let sharedAvatar: AvatarHandle | null = null
-let sharedHost: HTMLDivElement | null = null
-let sharedUrl = ""
+const lives = new Set<StorkHandle>()
+let speakingLive: StorkHandle | null = null
 
 function deviceState() {
   if (typeof window === "undefined") return { reducedMotion: true, lowEnd: true, webgl: false }
@@ -24,98 +20,124 @@ function deviceState() {
   let webgl = false
   try {
     const canvas = document.createElement("canvas")
-    webgl = Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"))
+    webgl = Boolean(canvas.getContext("webgl2"))
   } catch {
     webgl = false
   }
   return { reducedMotion, lowEnd, webgl }
 }
 
-function avatarUrlFor(agent: CoownerAgentView) {
-  if (agent.avatarType === "3d_custom" && agent.avatarRef) return agent.avatarRef
-  if (agent.avatarRef === "male" || agent.gender === "male") return "/talking-avatar/male.glb"
-  return "/talking-avatar/female.glb"
-}
-
-function pauseShared(hidden: boolean) {
-  if (!sharedHost) return
-  sharedHost.style.visibility = hidden ? "hidden" : "visible"
-  if (hidden) sharedAvatar?.stopSpeaking()
+function StillPortrait({ agent }: { agent: CoownerAgentView }) {
+  const palette = agent.colorPalette || ["#0EA880", "#34D399", "#38BDF8"]
+  if (agent.avatarUrl) {
+    return <img src={agent.avatarUrl} alt="" className="h-full w-full object-cover" />
+  }
+  return (
+    <div
+      className="grid h-full w-full place-items-center text-5xl font-extrabold text-white"
+      style={{ background: `linear-gradient(135deg, ${palette[2]}, ${palette[0]})` }}
+    >
+      {(agent.name || "?").slice(0, 1).toUpperCase()}
+    </div>
+  )
 }
 
 export default function AgentStage({
   agent,
   presence,
-  pulseKey,
+  speakTarget = true,
 }: {
   agent: CoownerAgentView
   presence?: string
   pulseKey?: number
+  speakTarget?: boolean
 }) {
-  const hostRef = useRef<HTMLDivElement>(null)
-  const [orb, setOrb] = useState(true)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const liveRef = useRef<StorkHandle | null>(null)
+  const [still, setStill] = useState(true)
+  const look = avatarLookFor({ avatarType: agent.avatarType, avatarUrl: agent.avatarUrl })
 
   useEffect(() => {
     const device = deviceState()
-    const useOrb =
-      shouldUseOrb({
-        avatarType: agent.avatarType,
+    const useStill =
+      look === "photo" ||
+      shouldUseStillPortrait({
+        avatarType: look,
         webgl: device.webgl,
         reducedMotion: device.reducedMotion,
         lowEnd: device.lowEnd,
-      }) || !avatarAssetsNeeded(agent.avatarType) || avatarProviderFor(agent.avatarType) !== "talking-avatar"
-    setOrb(useOrb)
-    if (useOrb || !hostRef.current) return
+      }) ||
+      !avatarAssetsNeeded(look)
+    setStill(useStill)
+    if (useStill || !canvasRef.current) return
 
     let cancelled = false
-    const mount = hostRef.current
-    if (!sharedHost) {
-      sharedHost = document.createElement("div")
-      sharedHost.style.width = "100%"
-      sharedHost.style.height = "100%"
-    }
-    mount.appendChild(sharedHost)
+    const canvas = canvasRef.current
+    const face = storkFaceFor({ avatarRef: agent.avatarRef, gender: agent.gender })
 
-    const onHide = () => pauseShared(document.hidden)
-    document.addEventListener("visibilitychange", onHide)
-    onHide()
-
-    void import("@interviewflowai/talking-avatar")
+    void import("stork-live")
       .then(async (sdk) => {
-        if (cancelled || !sharedHost) return
-        const url = avatarUrlFor(agent)
-        const morphTargets = (agent.avatarOptions?.morphTargets || undefined) as Record<string, string | string[]> | undefined
-        if (!sharedAvatar) {
-          sharedAvatar = new sdk.TalkingAvatar({
-            container: sharedHost,
-            avatarUrl: url,
-            modelUrl: "/talking-avatar/viseme-model.bin",
-            morphTargets,
-          }) as unknown as AvatarHandle
-          sharedUrl = url
-        } else if (sharedUrl !== url) {
-          await sharedAvatar.setAvatar(url, morphTargets)
-          sharedUrl = url
+        if (cancelled) return
+        const siteKey = process.env.NEXT_PUBLIC_STORK_SITE_KEY || undefined
+        const live = (await sdk.StorkLive.mount(canvas, {
+          avatar: face,
+          ...(siteKey ? { siteKey } : {}),
+          idle: presence === "paused" ? "still" : "natural",
+          assets: "/stork-live/assets/idle",
+          motion: { local: "/stork-live/assets/motion" },
+        })) as unknown as StorkHandle
+        if (cancelled) {
+          live.destroy()
+          return
         }
-        sharedAvatar?.setStatus(presence === "thinking" ? "thinking" : "listening")
+        liveRef.current = live
+        lives.add(live)
+        if (speakTarget) speakingLive = live
+        setStill(false)
       })
-      .catch(() => setOrb(true))
+      .catch(() => {
+        setStill(true)
+      })
 
     return () => {
       cancelled = true
-      document.removeEventListener("visibilitychange", onHide)
-      if (sharedHost && sharedHost.parentElement === mount) mount.removeChild(sharedHost)
+      const live = liveRef.current
+      if (!live) return
+      live.destroy()
+      lives.delete(live)
+      if (speakingLive === live) speakingLive = null
+      liveRef.current = null
     }
-  }, [agent.id, agent.avatarType, agent.avatarRef, agent.avatarOptions, agent.gender, presence])
+  }, [agent.id, agent.avatarType, agent.avatarRef, agent.avatarUrl, agent.gender, look, presence, speakTarget])
 
-  if (orb) {
-    return <CoownerOrb palette={agent.colorPalette} presence={(presence || "idle") as any} pulseKey={pulseKey || 0} />
-  }
-  return <div ref={hostRef} className="h-full w-full min-h-[180px]" />
+  useEffect(() => {
+    if (speakTarget && liveRef.current) speakingLive = liveRef.current
+  }, [speakTarget])
+
+  return (
+    <div className="relative h-full w-full">
+      {still ? <StillPortrait agent={agent} /> : null}
+      <canvas ref={canvasRef} className={still ? "hidden" : "h-full w-full"} aria-hidden />
+    </div>
+  )
 }
 
 export async function speakAvatarClip(blob: Blob, userGesture: boolean, readAloud: boolean) {
-  if (!userGesture || !readAloud || !sharedAvatar) return false
-  await sharedAvatar.speak(blob)
+  if (!userGesture || !readAloud) return false
+  const started = Date.now()
+  while (!speakingLive && lives.size === 0 && Date.now() - started < 8000) {
+    await new Promise((resolve) => window.setTimeout(resolve, 50))
+  }
+  const live = speakingLive || Array.from(lives)[0]
+  if (!live) return false
+  const context = new AudioContext()
+  const buffer = await context.decodeAudioData(await blob.arrayBuffer())
+  await live.speak(buffer)
+  await context.close().catch(() => undefined)
   return true
+}
+
+export function stopAvatarSpeech() {
+  speakingLive?.stop()
+  lives.forEach((live) => live.stop())
 }

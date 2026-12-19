@@ -17,6 +17,7 @@ import { wrapUntrustedData } from './untrusted';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 import { appendMessage, getAgentForCompany, getConversation, listMessages } from './conversations';
+import { usesEnglishVoice } from './languages';
 
 export type AgentStreamEvent =
   | { type: 'token'; text: string }
@@ -89,7 +90,7 @@ export async function runAgentTurn(input: {
     speakerKind: 'owner',
     boundAgentId: agent.id,
   });
-  if ((route.mode === 'direct' || route.mode === 'role') && route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
+  if (usesEnglishVoice(agentRow.voiceLanguage) && (route.mode === 'direct' || route.mode === 'role') && route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
     const other = teammates.find((row) => row.id === route.agentIds[0]);
     const text = `${agent.name} here. That looks like a question for ${other?.name || 'another teammate'}. Switch to them if you want that answer from their desk.`;
     await appendMessage({
@@ -103,7 +104,7 @@ export async function runAgentTurn(input: {
     emit({ type: 'message_done', text, speaker_agent_id: agent.id, switch_agent_id: other?.id });
     return { text, tokensIn: 0, tokensOut: 0 };
   }
-  const fast = detectFastPath(input.userText);
+  const fast = usesEnglishVoice(agentRow.voiceLanguage) ? detectFastPath(input.userText) : null;
   if (fast) {
     const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
     const clock = companyLocalClock(guardrails.timezone);
@@ -168,6 +169,7 @@ export async function runAgentTurn(input: {
         readOnly: budget.exceeded,
         rolePrompt: agentRow.rolePrompt,
         inputMode: input.inputMode,
+        language: agentRow.voiceLanguage,
       }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}${consultNote ? `\n${consultNote}` : ''}`,
     },
   ];

@@ -5,6 +5,7 @@ import { coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PALETTE_CHOICES, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
 import AgentAvatar from "./AgentAvatar"
 import AvatarPicker from "./AvatarPicker"
+import LanguagePicker from "./LanguagePicker"
 import type { CoownerAgentView } from "./types"
 
 export default function CoownerAgentEditor({
@@ -12,16 +13,21 @@ export default function CoownerAgentEditor({
   planCredits,
   onSaved,
   onCancel,
+  onDeleted,
+  onPatched,
 }: {
   agent: CoownerAgentView
   planCredits?: number
   onSaved: (agent: CoownerAgentView) => void
   onCancel: () => void
+  onDeleted?: (id: number, name: string) => void
+  onPatched?: (agent: CoownerAgentView) => void
 }) {
   const [name, setName] = useState(agent.name)
   const [role, setRole] = useState(agent.role)
   const [tone, setTone] = useState(agent.tone)
   const [gender, setGender] = useState<"male" | "female">(agent.gender === "male" ? "male" : "female")
+  const [language, setLanguage] = useState(agent.language || "en")
   const [palette, setPalette] = useState(agent.colorPalette)
   const [credits, setCredits] = useState(agent.monthlyCreditLimit)
   const [instructions, setInstructions] = useState(agent.rolePrompt || "")
@@ -39,6 +45,7 @@ export default function CoownerAgentEditor({
         role,
         tone,
         gender,
+        language,
         colorPalette: palette,
         monthlyCreditLimit: credits,
         rolePrompt: instructions,
@@ -107,13 +114,16 @@ export default function CoownerAgentEditor({
             ))}
           </div>
         </div>
+        <div className="mt-3">
+          <LanguagePicker value={language} onChange={setLanguage} />
+        </div>
         <div className="mt-3 flex gap-2">
           {PALETTE_CHOICES.map((choice) => (
             <button key={choice[0]} type="button" onClick={() => setPalette(choice)} className="h-8 w-8 rounded-full border-2" style={{ background: `linear-gradient(135deg, ${choice[2]}, ${choice[0]})`, borderColor: palette[0] === choice[0] ? "#0D1F2D" : "transparent" }} />
           ))}
         </div>
         <div className="mt-4">
-          <AvatarPicker agent={agent} onSaved={onSaved} />
+          <AvatarPicker agent={agent} onSaved={onPatched} />
         </div>
         <label className="mt-4 block text-sm font-semibold">
           Monthly credits
@@ -132,8 +142,32 @@ export default function CoownerAgentEditor({
           </select>
         </label>
         {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
-        <div className="mt-5 flex gap-2">
+        <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-bold">Cancel</button>
+          <button
+            type="button"
+            className="rounded-xl border px-4 py-2 text-sm font-bold"
+            onClick={() => setStatus(status === "paused" ? "active" : "paused")}
+          >
+            {status === "paused" ? "Activate" : "Deactivate"}
+          </button>
+          <button
+            type="button"
+            className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700"
+            onClick={async () => {
+              if (!window.confirm(`Delete ${agent.name}? This removes the agent and its chat history.`)) return
+              setBusy(true)
+              try {
+                await coownerSend(`/api/coowner/agents/${agent.id}`, "DELETE")
+                onDeleted?.(agent.id, agent.name)
+              } catch (err: any) {
+                setError(err.message || "Could not delete this agent")
+                setBusy(false)
+              }
+            }}
+          >
+            Delete
+          </button>
           <button type="button" disabled={busy || !name.trim()} onClick={() => void save()} className="ml-auto rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
             {busy ? "Saving…" : "Save changes"}
           </button>

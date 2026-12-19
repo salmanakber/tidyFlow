@@ -103,8 +103,28 @@ export function toolsForIntent<T extends { name: string }>(text: string, tools: 
     wanted.add('list_booking_requests');
     wanted.add('list_open_issues');
   }
-  if (/\b(suppl)/.test(spoken)) wanted.add('get_workspace_snapshot');
-  if (!wanted.size) return tools.slice(0, 6);
-  const filtered = tools.filter((tool) => wanted.has(tool.name) || tool.name === 'get_workspace_snapshot');
-  return filtered.length ? filtered : tools.slice(0, 6);
+  if (/\b(suppl|stock)/.test(spoken)) {
+    wanted.add('list_supplies');
+    wanted.add('list_open_issues');
+    wanted.add('update_supply');
+  }
+  if (/\b(update|change|set|restock|add|fix|edit|mark|resolve|approve|reject|cancel|increase|decrease)\b/.test(spoken)) {
+    wanted.add('list_supplies');
+    wanted.add('list_jobs');
+    wanted.add('list_clients');
+    wanted.add('list_booking_requests');
+    wanted.add('list_open_issues');
+    wanted.add('update_supply');
+    wanted.add('update_job');
+    wanted.add('update_client');
+    wanted.add('update_booking');
+    wanted.add('update_issue');
+    wanted.add('list_properties');
+    wanted.add('update_property');
+    wanted.add('assign_cleaner');
+    wanted.add('create_task');
+  }
+  if (!wanted.size) return tools;
+  const filtered = tools.filter((tool) => wanted.has(tool.name) || tool.name === 'get_workspace_snapshot' || tool.name === 'search_workspace');
+  return filtered.length ? filtered : tools;
 }

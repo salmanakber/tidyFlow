@@ -11,6 +11,9 @@ export type FastPathIntent =
 export function detectFastPath(text: string): FastPathIntent | null {
   const spoken = String(text || '').trim();
   if (!spoken) return null;
+  if (/\b(update|change|set|restock|add|fix|assign|mark|resolve|delete|reorder|increase|decrease|edit|write)\b/i.test(spoken)) {
+    return null;
+  }
   if (/\b(what'?s going on|what is going on|status|how are things|quick update)\b/i.test(spoken)) return 'status';
   if (/\b(late jobs?|what(?:'s| is) late|running late)\b/i.test(spoken)) return 'late';
   if (/\b(revenue today|today'?s revenue|how much (did we|have we) (make|made))\b/i.test(spoken)) return 'revenue';

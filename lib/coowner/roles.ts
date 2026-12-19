@@ -18,7 +18,14 @@ export type CapabilityKey =
   | 'invoicing.send'
   | 'payroll.write'
   | 'records.delete'
-  | 'pricing.write';
+  | 'pricing.write'
+  | 'supplies.read'
+  | 'supplies.write'
+  | 'jobs.write'
+  | 'clients.write'
+  | 'bookings.write'
+  | 'issues.write'
+  | 'properties.write';
 
 export type RoleTemplate = {
   role: CoownerRole;
@@ -43,7 +50,17 @@ const WORKSPACE_READ = [
   'get_business_summary',
   'get_workspace_snapshot',
 ];
-const OPS_WRITE = ['assign_cleaner', 'recommend_cleaners', 'create_task', 'send_message_to_cleaner'];
+const OPS_WRITE = [
+  'assign_cleaner',
+  'recommend_cleaners',
+  'create_task',
+  'send_message_to_cleaner',
+  'list_supplies',
+  'update_supply',
+  'update_job',
+  'update_issue',
+];
+const DATA_WRITE = ['update_client', 'update_booking', 'update_job', 'update_issue', 'update_property', 'list_supplies', 'update_supply'];
 const HIGH_RISK_TOOLS = [
   'draft_invoice',
   'send_invoice',
@@ -69,6 +86,13 @@ export const ALL_CAPABILITIES: CapabilityKey[] = [
   'payroll.write',
   'records.delete',
   'pricing.write',
+  'supplies.read',
+  'supplies.write',
+  'jobs.write',
+  'clients.write',
+  'bookings.write',
+  'issues.write',
+  'properties.write',
 ];
 
 function modes(
@@ -84,7 +108,7 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
   dispatcher: {
     role: 'dispatcher',
     label: 'Job manager',
-    purpose: 'Assigns and fills jobs. Does not message clients, draft invoices, or change money.',
+    purpose: 'Starts on jobs and assignment. The owner can assign any other company control.',
     allowedTools: [
       ...JOB_READ,
       'list_properties',
@@ -100,14 +124,15 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'issues.read': 'auto',
       'reports.read': 'auto',
       'scheduling.assign': 'auto',
+      'jobs.write': 'ask',
     }),
     starterChips: ["Fill tomorrow's open jobs", 'Who is free for the next job?', 'Which jobs are unassigned?'],
   },
   operations: {
     role: 'operations',
     label: 'Operations',
-    purpose: 'Runs the day: jobs, cleaners, issues, customers and live bookings.',
-    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, 'recommend_cleaners'],
+    purpose: 'Runs the day: jobs, cleaners, issues, supplies, customers and live bookings.',
+    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, 'list_supplies', 'update_supply', 'update_job', 'update_issue', 'update_property'],
     defaultCapabilities: modes('off', {
       'jobs.read': 'auto',
       'cleaners.read': 'auto',
@@ -118,11 +143,17 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'scheduling.assign': 'ask',
       'tasks.write': 'ask',
       'messaging.cleaners': 'ask',
+      'supplies.read': 'auto',
+      'supplies.write': 'ask',
+      'jobs.write': 'ask',
+      'issues.write': 'ask',
+      'properties.write': 'ask',
     }),
     starterChips: [
       'What happened today?',
       'Who is running late?',
       'Any new live bookings?',
+      'Update the low supplies',
     ],
   },
   insights: {
@@ -137,6 +168,7 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'bookings.read': 'auto',
       'reports.read': 'auto',
       'issues.read': 'auto',
+      'supplies.read': 'auto',
     }),
     starterChips: ['How is the business doing?', 'Which customers need attention?', 'What bookings came in?'],
   },
@@ -196,6 +228,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'issues.read': 'auto',
       'messaging.cleaners': 'ask',
       'messaging.clients': 'ask',
+      'clients.write': 'ask',
+      'bookings.write': 'ask',
+      'issues.write': 'ask',
     }),
     starterChips: ['Any client complaints?', 'Any pending bookings?', 'Which jobs are missing photos?'],
   },
@@ -222,7 +257,7 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
     role: 'custom',
     label: 'Custom',
     purpose: 'You choose what this agent can see and do.',
-    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, ...HIGH_RISK_TOOLS],
+    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, ...DATA_WRITE, ...HIGH_RISK_TOOLS],
     defaultCapabilities: modes('ask', {
       'jobs.read': 'auto',
       'cleaners.read': 'auto',
@@ -230,6 +265,7 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'bookings.read': 'auto',
       'reports.read': 'auto',
       'issues.read': 'auto',
+      'supplies.read': 'auto',
     }),
     starterChips: ['What can you do for me?'],
   },
@@ -258,12 +294,22 @@ export function capabilitiesForPreset(
   } else if (preset === 'balanced') {
     if (base['scheduling.assign'] !== 'off') base['scheduling.assign'] = 'auto';
     if (base['tasks.write'] !== 'off') base['tasks.write'] = 'auto';
+    if (base['supplies.write'] !== 'off') base['supplies.write'] = 'auto';
+    if (base['jobs.write'] !== 'off') base['jobs.write'] = 'auto';
+    if (base['issues.write'] !== 'off') base['issues.write'] = 'auto';
+    if (base['properties.write'] !== 'off') base['properties.write'] = 'auto';
     if (base['messaging.cleaners'] !== 'off') base['messaging.cleaners'] = 'auto';
     if (base['messaging.clients'] !== 'off') base['messaging.clients'] = 'ask';
     if (base['invoicing.draft'] !== 'off') base['invoicing.draft'] = 'ask';
   } else if (preset === 'trusted') {
     if (base['scheduling.assign'] !== 'off') base['scheduling.assign'] = 'auto';
     if (base['tasks.write'] !== 'off') base['tasks.write'] = 'auto';
+    if (base['supplies.write'] !== 'off') base['supplies.write'] = 'auto';
+    if (base['jobs.write'] !== 'off') base['jobs.write'] = 'auto';
+    if (base['clients.write'] !== 'off') base['clients.write'] = 'auto';
+    if (base['bookings.write'] !== 'off') base['bookings.write'] = 'auto';
+    if (base['issues.write'] !== 'off') base['issues.write'] = 'auto';
+    if (base['properties.write'] !== 'off') base['properties.write'] = 'auto';
     if (base['messaging.cleaners'] !== 'off') base['messaging.cleaners'] = 'auto';
     if (base['messaging.clients'] !== 'off') base['messaging.clients'] = 'auto';
     if (base['invoicing.draft'] !== 'off') base['invoicing.draft'] = 'auto';

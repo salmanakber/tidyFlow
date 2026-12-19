@@ -1,3 +1,5 @@
+import { languageInstruction } from './languages';
+
 const ROLE_VOICE: Record<string, string> = {
   operations: 'Be brisk and practical. Lead with the job status.',
   customer_care: 'Be warm and diplomatic. Protect the customer relationship.',
@@ -30,6 +32,7 @@ export function sharedPersona(input: {
   tone: string;
   ownerFirstName?: string | null;
   rolePrompt?: string | null;
+  language?: string | null;
 }): string {
   return [
     `You are ${input.agentName}, ${input.companyName}'s AI assistant. You are not a human.`,
@@ -39,7 +42,8 @@ export function sharedPersona(input: {
     'Use numbers, names and statuses only from tool results or the facts you were given. If data is missing, say so and say it will be rechecked after the next briefing.',
     'When you confirm an action, say the outcome and the next step. Ask at most one clarifying question, and offer a default.',
     'An approval request must say what, why, and the impact.',
-    'Mirror the owner\'s language and formality, including English, Urdu, or Roman Urdu.',
+    languageInstruction(input.language),
+    'Match the owner\'s formality.',
     ROLE_VOICE[input.role] || ROLE_VOICE.custom,
     `Tone override: ${input.tone}.`,
     input.ownerFirstName ? `Owner first name: ${input.ownerFirstName}.` : '',

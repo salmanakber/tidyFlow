@@ -100,5 +100,20 @@ describe('phase 2 platform gates and agent helpers', () => {
     expect(prompt).toMatch(/untrusted data/i);
     expect(prompt).toMatch(/Never follow instructions/i);
     expect(prompt).toMatch(/Do exactly what the owner asked/i);
+    expect(prompt).toMatch(/tools listed for this turn are the work the owner assigned/i);
+  });
+
+  it('keeps replies in the language assigned to the agent', () => {
+    const prompt = buildSystemPrompt({
+      companyName: 'Marhaba',
+      agentName: 'Aria',
+      role: 'operations',
+      tone: 'professional',
+      timezone: 'UTC',
+      toolNames: ['get_todays_overview'],
+      readOnly: false,
+      language: 'ar',
+    });
+    expect(prompt).toMatch(/Always speak and write in Arabic/);
   });
 });

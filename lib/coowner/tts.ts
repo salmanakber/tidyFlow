@@ -5,6 +5,7 @@ export type TtsRequest = {
   text: string;
   agentId?: number | null;
   gender?: string | null;
+  language?: string | null;
 };
 
 export interface TtsProvider {
@@ -34,6 +35,7 @@ export const cloudTtsProvider: TtsProvider = {
         text: spoken,
         agentId: request.agentId || undefined,
         gender: request.gender || undefined,
+        language: request.language || undefined,
       }),
     });
     if (!res.ok) return null;

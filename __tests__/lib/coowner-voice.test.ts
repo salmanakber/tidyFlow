@@ -1,6 +1,7 @@
 import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
 import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
 import { cleanSpokenText, pcm16ToWav, splitSpeechChunks } from '@/lib/coowner/voice';
+import { normalizeAgentLanguage, speechLanguage, usesEnglishVoice, whisperLanguage } from '@/lib/coowner/languages';
 import { isAiCoownerGloballyEnabled } from '@/lib/coowner/flags';
 
 describe('AI Workforce voice helpers', () => {
@@ -41,5 +42,15 @@ describe('AI Workforce voice helpers', () => {
     expect(groqVoiceForGender('female')).toBe('hannah');
     expect(geminiVoiceForGender('male')).toBe('Puck');
     expect(geminiVoiceForGender('female')).toBe('Kore');
+  });
+
+  it('maps platform language codes to speech and listening codes', () => {
+    expect(normalizeAgentLanguage('zh')).toBe('cn');
+    expect(normalizeAgentLanguage('Arabic')).toBe('en');
+    expect(normalizeAgentLanguage('ar')).toBe('ar');
+    expect(whisperLanguage('cn')).toBe('zh');
+    expect(speechLanguage('no')).toBe('nb-NO');
+    expect(usesEnglishVoice('es')).toBe(false);
+    expect(usesEnglishVoice(null)).toBe(true);
   });
 });

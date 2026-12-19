@@ -2621,7 +2621,7 @@ model CoownerAgent {
   voiceId             String?  @map("voice_id")
   voiceLanguage       String?  @map("voice_language")
   greetingAudioUrl    String?  @map("greeting_audio_url")
-  avatarType          String   @default("orb") @map("avatar_type")
+  avatarType          String   @default("stork") @map("avatar_type")
   avatarRef           String?  @map("avatar_ref")
   avatarOptions       Json?    @map("avatar_options")
   readAloudDefault    Boolean  @default(false) @map("read_aloud_default")

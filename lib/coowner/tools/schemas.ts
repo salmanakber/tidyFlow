@@ -81,6 +81,62 @@ export const listBookingsSchema = z
   })
   .strict();
 
+export const supplyUpdateSchema = z
+  .object({
+    supplyId: z.number().int().positive(),
+    name: z.string().min(1).max(120).optional(),
+    currentStock: z.number().int().min(0).max(1000000).optional(),
+    minStock: z.number().int().min(0).max(1000000).optional(),
+  })
+  .strict();
+
+export const jobUpdateSchema = z
+  .object({
+    taskId: z.number().int().positive(),
+    title: z.string().min(1).max(200).optional(),
+    description: z.string().max(4000).optional(),
+    status: z.string().max(40).optional(),
+    scheduledDate: z.string().max(40).nullable().optional(),
+  })
+  .strict();
+
+export const clientUpdateSchema = z
+  .object({
+    clientId: z.number().int().positive(),
+    name: z.string().min(1).max(160).optional(),
+    email: z.string().max(160).nullable().optional(),
+    phone: z.string().max(40).nullable().optional(),
+    notes: z.string().max(4000).nullable().optional(),
+  })
+  .strict();
+
+export const bookingUpdateSchema = z
+  .object({
+    bookingId: z.number().int().positive(),
+    status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(),
+    notes: z.string().max(4000).nullable().optional(),
+  })
+  .strict();
+
+export const propertyUpdateSchema = z
+  .object({
+    propertyId: z.number().int().positive(),
+    address: z.string().min(1).max(240).optional(),
+    postcode: z.string().max(20).nullable().optional(),
+    notes: z.string().max(4000).nullable().optional(),
+    clientName: z.string().max(160).nullable().optional(),
+    clientEmail: z.string().max(160).nullable().optional(),
+    clientPhone: z.string().max(40).nullable().optional(),
+  })
+  .strict();
+
+export const issueUpdateSchema = z
+  .object({
+    issueId: z.number().int().positive(),
+    status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED']),
+  })
+  .strict();
+
 export const searchSchema = z
   .object({
     query: z.string().min(2).max(120),

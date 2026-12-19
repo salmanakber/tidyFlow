@@ -10,13 +10,17 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const body = (await request.json().catch(() => ({}))) as { text?: string; agentId?: number; gender?: string };
+    const body = (await request.json().catch(() => ({}))) as { text?: string; agentId?: number; gender?: string; language?: string };
     let gender = normalizeAgentGender(body.gender);
+    let language = body.language || 'en';
     if (body.agentId) {
       const agent = await getAgentForCompany(actor.companyId, Number(body.agentId));
-      if (agent) gender = normalizeAgentGender(agent.voiceId);
+      if (agent) {
+        gender = normalizeAgentGender(agent.voiceId);
+        language = agent.voiceLanguage || language;
+      }
     }
-    const result = await speakCoownerText(String(body.text || ''), gender);
+    const result = await speakCoownerText(String(body.text || ''), gender, language);
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {

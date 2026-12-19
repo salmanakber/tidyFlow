@@ -11,6 +11,7 @@ import {
   stopVoiceCapture,
   voiceInputSupported,
 } from "@/lib/coowner/cloud-voice"
+import { localizedCallHello } from "@/lib/coowner/languages"
 import AgentStage from "./AgentStage"
 import type { CoownerAgentView } from "./types"
 
@@ -50,6 +51,8 @@ export default function CoownerCall({
         maxMs: 28000,
         waitForSpeechMs: 20000,
         silenceMs: 1500,
+        agentId: agent.id,
+        language: agent.language,
         onLevel: (next) => setLevel(next),
         onSpeechStart: () => setStatus("Hearing you…"),
       })
@@ -101,7 +104,7 @@ export default function CoownerCall({
     setCaption(reply || "I am here.")
     setStatus(`${agent.name} is speaking`)
     setSpeaking(true)
-    await speakCloud(reply || "I am here.", { agentId: agent.id, gender: agent.gender })
+    await speakCloud(reply || "I am here.", { agentId: agent.id, gender: agent.gender, language: agent.language })
     setSpeaking(false)
     busy.current = false
     if (live.current && !mutedRef.current) void startListening()
@@ -129,11 +132,11 @@ export default function CoownerCall({
         const current = conversations[0] || (await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id }))
         if (cancelled) return
         conversationId.current = current.id
-        const hello = `Hi, this is ${agent.name}. Go ahead.`
+        const hello = localizedCallHello(agent.language, agent.name)
         setCaption(hello)
         setStatus(`${agent.name} is speaking`)
         setSpeaking(true)
-        await speakCloud(hello, { agentId: agent.id, gender: agent.gender })
+        await speakCloud(hello, { agentId: agent.id, gender: agent.gender, language: agent.language })
         setSpeaking(false)
         if (!cancelled) void startListening()
       } catch (err: any) {
@@ -183,7 +186,7 @@ export default function CoownerCall({
         >
           {muted ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
-        <button type="button" aria-label="Replay last reply" onClick={() => void speakCloud(caption, { agentId: agent.id, gender: agent.gender })}>
+        <button type="button" aria-label="Replay last reply" onClick={() => void speakCloud(caption, { agentId: agent.id, gender: agent.gender, language: agent.language })}>
           <Volume2 size={18} />
         </button>
         <button type="button" className="end" aria-label="End call" onClick={onClose}>

@@ -3,6 +3,8 @@ import { capabilitiesForPreset, getRoleTemplate } from './roles';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { clampCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId } from './scope';
+import { normalizeAgentLanguage } from './languages';
+import { storkFaceFor } from './avatar';
 import type { CoownerPreset, CoownerRole } from './types';
 
 const DEFAULT_PALETTE = ['#0EA880', '#34D399', '#38BDF8'];
@@ -18,6 +20,9 @@ export async function createAgent(input: {
   monthlyBudgetCents?: number;
   rolePrompt?: string;
   gender?: string;
+  language?: string;
+  avatarType?: string;
+  avatarRef?: string | null;
 }) {
   const companyId = requireCompanyId(input.companyId);
   const company = await prisma.company.findUnique({
@@ -58,6 +63,9 @@ export async function createAgent(input: {
           : settings.defaultBudgetCents,
       rolePrompt: input.rolePrompt || null,
       voiceId: String(input.gender || '').toLowerCase() === 'male' ? 'male' : 'female',
+      voiceLanguage: normalizeAgentLanguage(input.language),
+      avatarType: input.avatarType === 'photo' ? 'photo' : 'stork',
+      avatarRef: input.avatarType === 'photo' ? null : storkFaceFor({ avatarRef: input.avatarRef, gender: input.gender }),
       status: 'active',
     },
   });

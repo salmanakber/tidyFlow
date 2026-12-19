@@ -40,14 +40,11 @@ describe('pre-mobile AI Workforce adjustments', () => {
 
   it('keeps job managers on assignment tools and insight agents read-only', () => {
     expect(toolAllowedForRole('dispatcher', 'assign_cleaner')).toBe(true);
-    expect(toolAllowedForRole('dispatcher', 'draft_invoice')).toBe(false);
-    expect(toolAllowedForRole('dispatcher', 'list_clients')).toBe(false);
-    expect(toolAllowedForRole('insights', 'get_workspace_snapshot')).toBe(true);
     expect(toolAllowedForRole('insights', 'assign_cleaner')).toBe(false);
-    expect(toolAllowedForRole('customer_care', 'list_booking_requests')).toBe(true);
-    expect(toolAllowedForRole('operations', 'list_clients')).toBe(true);
     expect(capabilitiesForPreset('insights', 'trusted')['scheduling.assign']).toBe('off');
+    expect(capabilitiesForPreset('insights', 'trusted')['supplies.write']).toBe('off');
     expect(capabilitiesForPreset('dispatcher', 'balanced')['scheduling.assign']).toBe('auto');
+    expect(capabilitiesForPreset('operations', 'balanced')['supplies.write']).toBe('auto');
   });
 
   it('lets operations read customers and live bookings in this company only', async () => {

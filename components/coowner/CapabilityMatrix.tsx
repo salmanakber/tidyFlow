@@ -32,13 +32,9 @@ export default function CapabilityMatrix({
                   <p className="text-sm font-semibold text-navy-900 dark:text-white">{row.label}</p>
                   <p className="text-xs text-slate-500">{row.explanation}</p>
                 </div>
-                {row.highRisk ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                    <Lock size={12} /> Always needs your approval
-                  </span>
-                ) : (
+                <div className="flex flex-col items-end gap-1">
                   <div className="tfw-seg">
-                    {(["off", "ask", "auto"] as const).map((mode) => (
+                    {(row.highRisk ? (["off", "ask"] as const) : (["off", "ask", "auto"] as const)).map((mode) => (
                       <button
                         key={mode}
                         type="button"
@@ -49,7 +45,12 @@ export default function CapabilityMatrix({
                       </button>
                     ))}
                   </div>
-                )}
+                  {row.highRisk ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                      <Lock size={12} /> Always needs your approval
+                    </span>
+                  ) : null}
+                </div>
               </div>
             ))}
         </div>

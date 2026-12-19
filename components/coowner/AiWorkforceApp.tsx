@@ -7,6 +7,7 @@ import { Activity, CreditCard, MessageCircle, Phone, ShieldCheck, Users, Video }
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { coownerGet, coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PRESET_COPY } from "@/lib/coowner/capabilities"
+import { avatarLookFor } from "@/lib/coowner/avatar"
 import AgentAvatar from "./AgentAvatar"
 import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
 import CoownerCall from "./CoownerCall"
@@ -138,7 +139,7 @@ export default function AiWorkforceApp() {
 
   return (
     <div
-      className="tfw space-y-5"
+      className={`tfw space-y-5 ${tab === "meeting" ? "tfw-meeting" : ""}`}
       style={{ ["--tfw-c1" as any]: palette[0], ["--tfw-c2" as any]: palette[1], ["--tfw-c3" as any]: palette[2] }}
       onPointerMove={(e) => {
         const card = (e.target as HTMLElement).closest(".tfw-spot") as HTMLElement | null
@@ -148,6 +149,7 @@ export default function AiWorkforceApp() {
         card.style.setProperty("--my", `${e.clientY - rect.top}px`)
       }}
     >
+      {tab !== "meeting" && (
       <div className="flex flex-wrap items-end gap-4">
         <div>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">AI Workforce</p>
@@ -181,8 +183,9 @@ export default function AiWorkforceApp() {
           </button>
         </div>
       </div>
+      )}
 
-      <div className="tfw-tabs">
+      <div className={`tfw-tabs ${tab === "meeting" ? "tfw-tabs-sticky" : ""}`}>
         {([
           ["live", "Home", "Talk with your agent", MessageCircle],
           ["team", "Team", "Edit names, roles and photos", Users],
@@ -217,7 +220,11 @@ export default function AiWorkforceApp() {
             <div className="tfw-nz" />
             <div className="tfw-core">
               <div className="tfw-orbw">
-                <AgentStage agent={agent} presence={agent.status === "paused" ? "paused" : presence} pulseKey={pulse} />
+                {avatarLookFor(agent) === "photo" && agent.avatarUrl ? (
+                  <img src={agent.avatarUrl} alt="" className="h-full w-full rounded-[28px] object-cover" />
+                ) : (
+                  <AgentStage agent={agent} presence={agent.status === "paused" ? "paused" : presence} pulseKey={pulse} />
+                )}
               </div>
               <div className="mb-2">
                 <AgentAvatar agent={agent} size={56} />
@@ -363,7 +370,7 @@ export default function AiWorkforceApp() {
                   />
                 </label>
                 <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-950">
-                  {item.avatarType === "3d_custom" ? "Custom 3D" : item.avatarType === "3d_builtin" ? (item.avatarRef === "male" ? "3D Male" : "3D Female") : "Orb"}
+                  {avatarLookFor(item) === "photo" ? "Profile photo" : "Talking portrait"}
                 </span>
                 <div>
                   <input
@@ -403,10 +410,37 @@ export default function AiWorkforceApp() {
                   {item.phoneStatus === "reserved" ? "Reserved ✓" : "Reserve"}
                 </button>
               </div>
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" className="flex-1 rounded-xl bg-navy-900 px-3 py-2 text-xs font-bold text-white" onClick={() => { setAgentId(item.id); setTab("live") }}>Open</button>
                 <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => setEditing(item)}>Edit</button>
                 <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => { setAgentId(item.id); setTab("setup") }}>Authority</button>
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold"
+                  onClick={async () => {
+                    const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${item.id}`, "PATCH", {
+                      status: item.status === "paused" ? "active" : "paused",
+                    })
+                    setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+                    setToast(next.status === "paused" ? `${next.name} deactivated` : `${next.name} is active again`)
+                  }}
+                >
+                  {item.status === "paused" ? "Activate" : "Deactivate"}
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete ${item.name}? This removes the agent and its chat history.`)) return
+                    await coownerSend(`/api/coowner/agents/${item.id}`, "DELETE")
+                    setAgents((prev) => prev.filter((row) => row.id !== item.id))
+                    if (agentId === item.id) setAgentId(null)
+                    setToast(`${item.name} deleted`)
+                    void load()
+                  }}
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))}
@@ -442,6 +476,7 @@ export default function AiWorkforceApp() {
             </div>
           </div>
           <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+            <p className="mb-3 text-sm text-slate-500">Assign any control below. Off hides the work, Ask first waits for you, and Auto means {agent.name} does it.</p>
             <CapabilityMatrix
               rows={matrix}
               onChange={async (key, mode) => {
@@ -562,10 +597,21 @@ export default function AiWorkforceApp() {
           agent={editing}
           planCredits={status.planCredits}
           onCancel={() => setEditing(null)}
+          onPatched={(next) => {
+            setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+            setEditing((current) => (current && current.id === next.id ? { ...current, ...next } : current))
+          }}
           onSaved={(next) => {
             setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)).filter((row) => row.status !== "archived"))
             setEditing(null)
             setToast(`${next.name} updated`)
+            void load()
+          }}
+          onDeleted={(id, name) => {
+            setAgents((prev) => prev.filter((row) => row.id !== id))
+            if (agentId === id) setAgentId(null)
+            setEditing(null)
+            setToast(`${name} deleted`)
             void load()
           }}
         />

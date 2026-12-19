@@ -1,37 +1,36 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { coownerSend, getCoownerAuthHeaders } from "@/lib/coowner/client"
+import { coownerSend } from "@/lib/coowner/client"
 import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
+import { STORK_FACES, avatarLookFor, storkFaceFor } from "@/lib/coowner/avatar"
 import AgentStage, { speakAvatarClip } from "./AgentStage"
 import type { CoownerAgentView } from "./types"
 
-export type AvatarChoice = "orb" | "3d_builtin_female" | "3d_builtin_male" | "3d_custom" | "realistic"
+export type AvatarChoice = "portrait" | "photo"
 
-const CHOICES: Array<{ id: AvatarChoice; label: string; hint: string; locked?: boolean }> = [
-  { id: "orb", label: "Orb", hint: "Default" },
-  { id: "3d_builtin_female", label: "3D Female", hint: "Built in" },
-  { id: "3d_builtin_male", label: "3D Male", hint: "Built in" },
-  { id: "3d_custom", label: "Upload .glb", hint: "Your model" },
-  { id: "realistic", label: "Realistic (hosted)", hint: "Pro, coming soon", locked: true },
-]
+const FACE_LABELS: Record<string, string> = {
+  a: "Look 1",
+  b: "Look 2",
+  c: "Look 3",
+  d: "Look 4",
+  e: "Look 5",
+  f: "Look 6",
+  g: "Look 7",
+  h: "Look 8",
+}
 
 export function choiceFromAgent(agent?: Partial<CoownerAgentView> | null): AvatarChoice {
-  if (agent?.avatarType === "3d_custom") return "3d_custom"
-  if (agent?.avatarRef === "male") return "3d_builtin_male"
-  if (agent?.avatarType === "3d_builtin") return "3d_builtin_female"
-  return "orb"
+  return avatarLookFor({ avatarType: agent?.avatarType, avatarUrl: agent?.avatarUrl }) === "photo" ? "photo" : "portrait"
 }
 
-export function draftFromChoice(choice: AvatarChoice): Pick<CoownerAgentView, "avatarType" | "avatarRef"> {
-  if (choice === "3d_builtin_male") return { avatarType: "3d_builtin", avatarRef: "male" }
-  if (choice === "3d_builtin_female") return { avatarType: "3d_builtin", avatarRef: "female" }
-  if (choice === "3d_custom") return { avatarType: "3d_custom", avatarRef: null }
-  return { avatarType: "orb", avatarRef: null }
+export function draftFromChoice(choice: AvatarChoice, face = "a"): Pick<CoownerAgentView, "avatarType" | "avatarRef"> {
+  if (choice === "photo") return { avatarType: "photo", avatarRef: null }
+  return { avatarType: "stork", avatarRef: face }
 }
 
-function previewAgent(base: Partial<CoownerAgentView> | null | undefined, choice: AvatarChoice): CoownerAgentView {
-  const draft = draftFromChoice(choice)
+function previewAgent(base: Partial<CoownerAgentView> | null | undefined, choice: AvatarChoice, face: string): CoownerAgentView {
+  const draft = draftFromChoice(choice, face)
   return {
     id: base?.id || 0,
     name: base?.name || "Preview",
@@ -44,10 +43,11 @@ function previewAgent(base: Partial<CoownerAgentView> | null | undefined, choice
     phoneStatus: "none",
     monthlyCreditLimit: 0,
     monthlyBudgetCents: 0,
-    gender: choice === "3d_builtin_male" ? "male" : base?.gender || "female",
+    gender: base?.gender || "female",
+    language: base?.language || "en",
     avatarType: draft.avatarType,
-    avatarRef: choice === "3d_custom" ? base?.avatarRef : draft.avatarRef,
-    avatarOptions: base?.avatarOptions,
+    avatarRef: draft.avatarRef,
+    avatarUrl: base?.avatarUrl,
     starterChips: [],
   }
 }
@@ -64,18 +64,18 @@ export default function AvatarPicker({
   onSaved?: (agent: CoownerAgentView) => void
 }) {
   const [choice, setChoice] = useState<AvatarChoice>(value || choiceFromAgent(agent))
-  const [rights, setRights] = useState(false)
-  const [morphMap, setMorphMap] = useState("")
+  const [face, setFace] = useState(storkFaceFor({ avatarRef: agent?.avatarRef, gender: agent?.gender }))
+  const [customFace, setCustomFace] = useState(agent?.avatarRef && !/^[a-h]$/.test(agent.avatarRef) ? agent.avatarRef : "")
   const [readAloud, setReadAloud] = useState(Boolean(agent?.readAloudDefault))
   const [error, setError] = useState("")
-  const preview = useMemo(() => previewAgent(agent, choice), [agent, choice])
+  const preview = useMemo(() => previewAgent(agent, choice, customFace.trim() || face), [agent, choice, customFace, face])
 
-  const select = async (next: AvatarChoice) => {
-    if (next === "realistic") return
+  const save = async (next: AvatarChoice, nextFace: string) => {
     setChoice(next)
+    setFace(nextFace)
     onChange?.(next)
-    if (!agent?.id || next === "3d_custom") return
-    const draft = draftFromChoice(next)
+    if (!agent?.id) return
+    const draft = draftFromChoice(next, nextFace)
     const saved = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${agent.id}`, "PATCH", draft)
     onSaved?.(saved)
   }
@@ -86,6 +86,7 @@ export default function AvatarPicker({
       text: `${preview.name} here. This is how I sound.`,
       agentId: agent?.id,
       gender: preview.gender,
+      language: preview.language,
     })
     if (!blob) {
       setError("Preview audio is not available right now.")
@@ -102,78 +103,72 @@ export default function AvatarPicker({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-semibold">Avatar</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {CHOICES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            disabled={Boolean(item.locked)}
-            onClick={() => void select(item.id)}
-            className={`overflow-hidden rounded-2xl border p-2 text-left ${choice === item.id ? "border-amber-600" : "border-slate-200"} ${item.locked ? "opacity-60" : ""}`}
-          >
-            <div className="relative mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
-              {choice === item.id && !item.locked ? (
-                item.id === "orb" ? (
-                  <div className="tfw-avatar-orb" style={{ ["--orb-a" as string]: preview.colorPalette[0], ["--orb-b" as string]: preview.colorPalette[2] }} />
-                ) : (
-                  <AgentStage agent={preview} presence="idle" />
-                )
-              ) : (
-                <div className="grid h-full place-items-center text-[11px] font-bold uppercase tracking-wider text-slate-400">{item.label}</div>
-              )}
-            </div>
-            <b className="block text-sm">{item.label}</b>
-            <span className="text-xs text-slate-500">{item.hint}</span>
-          </button>
-        ))}
+      <p className="text-sm font-semibold">Presence</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => void save("portrait", customFace.trim() || face)}
+          className={`overflow-hidden rounded-2xl border p-2 text-left ${choice === "portrait" ? "border-amber-600" : "border-slate-200"}`}
+        >
+          <div className="relative mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
+            {choice === "portrait" ? <AgentStage agent={preview} presence="idle" /> : <div className="grid h-full place-items-center text-[11px] font-bold uppercase tracking-wider text-slate-400">Portrait</div>}
+          </div>
+          <b className="block text-sm">Talking portrait</b>
+          <span className="text-xs text-slate-500">A live face that speaks with your agent</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void save("photo", face)}
+          className={`overflow-hidden rounded-2xl border p-2 text-left ${choice === "photo" ? "border-amber-600" : "border-slate-200"}`}
+        >
+          <div className="relative mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
+            {agent?.avatarUrl ? (
+              <img src={agent.avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="grid h-full place-items-center text-2xl font-extrabold text-white">{(agent?.name || "A").slice(0, 1)}</div>
+            )}
+          </div>
+          <b className="block text-sm">Profile photo</b>
+          <span className="text-xs text-slate-500">Uses the photo you uploaded</span>
+        </button>
       </div>
-      <button type="button" className="rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => void previewLine()}>
-        Preview voice
-      </button>
-      {choice === "3d_custom" ? (
+      {choice === "portrait" ? (
         <div className="space-y-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} />
-            I have the rights to use this model
-          </label>
+          <div className="grid grid-cols-4 gap-2">
+            {STORK_FACES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => {
+                  setCustomFace("")
+                  void save("portrait", item)
+                }}
+                className={`rounded-xl border px-2 py-2 text-xs font-bold ${!customFace && face === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}
+              >
+                {FACE_LABELS[item]}
+              </button>
+            ))}
+          </div>
           <label className="block text-xs text-slate-500">
-            Morph mapping, if the names are not the Oculus set
-            <textarea
-              value={morphMap}
-              onChange={(e) => setMorphMap(e.target.value)}
-              rows={2}
-              placeholder='{"viseme_aa":"MouthOpen"}'
+            Custom portrait address, if you have one
+            <input
+              value={customFace}
+              onChange={(e) => setCustomFace(e.target.value)}
+              onBlur={() => {
+                if (customFace.trim()) void save("portrait", customFace.trim())
+              }}
+              placeholder="https://…/portrait"
               className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
             />
           </label>
-          {agent ? (
-            <input
-              type="file"
-              accept=".glb,model/gltf-binary"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ""
-                if (!file) return
-                try {
-                  const body = new FormData()
-                  body.append("model", file)
-                  body.append("rights", rights ? "true" : "false")
-                  if (morphMap.trim()) body.append("morphMap", morphMap.trim())
-                  const res = await fetch(`/api/coowner/agents/${agent.id}/model`, { method: "POST", headers: getCoownerAuthHeaders(), body })
-                  const json = await res.json().catch(() => ({}))
-                  if (!res.ok || json.success === false) throw new Error(json.message || "Could not upload that model")
-                  onSaved?.(json.data)
-                } catch (err: any) {
-                  setError(err.message || "Could not upload that model")
-                }
-              }}
-            />
-          ) : (
-            <p className="text-xs text-slate-500">Upload a custom .glb after this agent is hired, from Edit.</p>
-          )}
+          <p className="text-xs text-slate-500">Choose a talking portrait, or use the agent photo. Meetings and chat follow the presence you save here.</p>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-slate-500">Upload a profile photo above if this agent does not have one yet.</p>
+      )}
+      <button type="button" className="rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => void previewLine()}>
+        Preview voice
+      </button>
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"

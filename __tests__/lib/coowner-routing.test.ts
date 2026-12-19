@@ -1,6 +1,6 @@
 import { consultAgent, consultLogForTests, resetConsultLogForTests } from '@/lib/coowner/consult';
 import { detectFastPath } from '@/lib/coowner/fast-path';
-import { avatarAssetsNeeded, avatarProviderFor, canAutoplayAvatarAudio, shouldUseOrb, validateAvatarUpload } from '@/lib/coowner/avatar';
+import { avatarAssetsNeeded, avatarLookFor, avatarProviderFor, canAutoplayAvatarAudio, shouldUseStillPortrait } from '@/lib/coowner/avatar';
 import { readAloudAllowed } from '@/lib/coowner/tts';
 import { routeOwnerTurn } from '@/lib/coowner/route-turn';
 import { beginIdempotentTurn, finishIdempotentTurn, recordTurnEvent, resetTurnGuardForTests } from '@/lib/coowner/turn-guard';
@@ -72,26 +72,24 @@ describe('AI Workforce routing', () => {
 
   it('uses the no-model fast path for a status question', () => {
     expect(detectFastPath("what's going on")).toBe('status');
+    expect(detectFastPath('please update the low supplies')).toBeNull();
   });
 
-  it('falls back to the orb and loads avatar code only when selected', () => {
-    expect(shouldUseOrb({ avatarType: '3d_builtin', webgl: false })).toBe(true);
-    expect(shouldUseOrb({ avatarType: 'orb', webgl: true })).toBe(true);
-    expect(avatarAssetsNeeded('orb')).toBe(false);
-    expect(avatarAssetsNeeded('3d_builtin')).toBe(true);
-  });
-
-  it('rejects an unsafe avatar upload', () => {
-    expect(validateAvatarUpload({ filename: 'face.png', size: 10, buffer: Buffer.from('nope'), rightsAccepted: true }).ok).toBe(false);
-    expect(validateAvatarUpload({ filename: 'face.glb', size: 16 * 1024 * 1024, buffer: Buffer.from('glTF'), rightsAccepted: true }).ok).toBe(false);
-    expect(validateAvatarUpload({ filename: 'face.glb', size: 20, buffer: Buffer.from('glTF................'), rightsAccepted: false }).ok).toBe(false);
+  it('uses a still portrait or photo when a talking portrait cannot load', () => {
+    expect(shouldUseStillPortrait({ avatarType: 'stork', webgl: false })).toBe(true);
+    expect(shouldUseStillPortrait({ avatarType: 'photo', webgl: true })).toBe(true);
+    expect(avatarLookFor({ avatarType: 'orb', avatarUrl: null })).toBe('stork');
+    expect(avatarLookFor({ avatarType: 'orb', avatarUrl: 'https://example.com/a.jpg' })).toBe('photo');
+    expect(avatarAssetsNeeded('photo')).toBe(false);
+    expect(avatarAssetsNeeded('stork')).toBe(true);
   });
 
   it('does not autoplay avatar audio without a user gesture', () => {
     expect(canAutoplayAvatarAudio(false, true)).toBe(false);
     expect(canAutoplayAvatarAudio(true, true)).toBe(true);
     expect(readAloudAllowed({ readAloud: true, userGesture: false })).toBe(false);
-    expect(avatarProviderFor('realistic')).toBe('realistic-hosted');
+    expect(avatarProviderFor('stork')).toBe('stork');
+    expect(avatarProviderFor('photo')).toBe('photo');
   });
 
   it('replays a reconnect with the same client message and does not start a second turn', () => {

@@ -13,7 +13,8 @@ export type CoownerAgentView = {
   monthlyBudgetCents: number
   rolePrompt?: string | null
   gender?: "male" | "female"
-  avatarType?: "orb" | "3d_builtin" | "3d_custom" | "realistic"
+  language?: string
+  avatarType?: "photo" | "stork" | "orb" | "3d_builtin" | "3d_custom" | "realistic"
   avatarRef?: string | null
   avatarOptions?: Record<string, unknown> | null
   readAloudDefault?: boolean

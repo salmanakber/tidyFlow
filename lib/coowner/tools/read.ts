@@ -183,6 +183,30 @@ export const readTools: CoownerTool[] = [
     },
   },
   {
+    name: 'list_supplies',
+    description: 'List this company’s supplies with id, name, current stock and minimum stock.',
+    schema: emptySchema,
+    capability: 'supplies.read',
+    risk: 'read',
+    reversible: false,
+    execute: async (ctx) => {
+      const supplies = await ctx.runtime.domain.listSupplies(ctx.actor.companyId);
+      return {
+        summary: `${supplies.length} supplies, ${supplies.filter((item) => item.currentStock <= item.minStock).length} at or below minimum`,
+        data: {
+          supplies: supplies.slice(0, 40).map((item) => ({
+            id: item.id,
+            name: item.name,
+            unit: item.unit,
+            currentStock: item.currentStock,
+            minStock: item.minStock,
+          })),
+        },
+        dataUsed: [{ type: 'supplies', query: 'company' }],
+      };
+    },
+  },
+  {
     name: 'list_open_issues',
     description: 'Delayed jobs, missing photos, unassigned jobs, open issues and low supplies.',
     schema: emptySchema,

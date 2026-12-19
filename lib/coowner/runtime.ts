@@ -47,6 +47,11 @@ export type DomainProperty = {
   id: number;
   companyId: number;
   address: string;
+  postcode?: string | null;
+  notes?: string | null;
+  clientName?: string | null;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
 };
 
 export type DomainInvoice = {
@@ -82,6 +87,16 @@ export type DomainBooking = {
   requestedEnd?: Date | string | null;
   status: string;
   source: string;
+};
+
+export type DomainSupply = {
+  id: number;
+  companyId: number;
+  name: string;
+  unit: string;
+  currentStock: number;
+  minStock: number;
+  isActive: boolean;
 };
 
 export type DomainSearchHit = {
@@ -151,7 +166,34 @@ export interface CoownerDomain {
     input: { cleanerId: number; message: string; taskId?: number; senderId: number; senderRole: string; senderName: string }
   ): Promise<{ delivered: boolean }>;
   listCleanerLocations(companyId: number): Promise<Array<{ userId: number; taskId?: number }>>;
-  getSupplyAlerts(companyId: number): Promise<Array<{ name: string; currentStock: number; minStock: number }>>;
+  getSupplyAlerts(companyId: number): Promise<Array<{ id?: number; name: string; currentStock: number; minStock: number }>>;
+  listSupplies(companyId: number): Promise<DomainSupply[]>;
+  updateSupply(
+    companyId: number,
+    supplyId: number,
+    patch: { name?: string; currentStock?: number; minStock?: number }
+  ): Promise<DomainSupply>;
+  updateTask(
+    companyId: number,
+    taskId: number,
+    patch: { title?: string; description?: string; status?: string; scheduledDate?: string | null }
+  ): Promise<DomainTask>;
+  updateClient(
+    companyId: number,
+    clientId: number,
+    patch: { name?: string; email?: string | null; phone?: string | null; notes?: string | null }
+  ): Promise<DomainClient>;
+  updateBooking(
+    companyId: number,
+    bookingId: number,
+    patch: { status?: string; notes?: string | null }
+  ): Promise<DomainBooking>;
+  updateIssue(companyId: number, issueId: number, patch: { status?: string }): Promise<DomainNote>;
+  updateProperty(
+    companyId: number,
+    propertyId: number,
+    patch: { address?: string; postcode?: string | null; notes?: string | null; clientName?: string | null; clientEmail?: string | null; clientPhone?: string | null }
+  ): Promise<DomainProperty>;
   recommendCleaners(companyId: number, taskId: number): Promise<Array<{ userId: number; name: string; reason: string }>>;
 }
 

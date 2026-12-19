@@ -88,6 +88,66 @@ describe('approval flow', () => {
     expect(task?.assignedUserId).toBeNull();
   });
 
+  it('updates a supply when the owner assigned supply control', async () => {
+    const runtime = createMemoryRuntime({
+      companies: [{ id: 1, aiCoownerEnabled: true }],
+      agents: [
+        {
+          id: 7,
+          companyId: 1,
+          name: 'Aria',
+          role: 'operations',
+          status: 'active',
+          monthlyBudgetCents: 500,
+          monthlyCreditLimit: 10000,
+          authorityPreset: 'balanced',
+        },
+      ],
+      permissions: [{ agentId: 7, companyId: 1, capability: 'supplies.write', mode: 'auto' }],
+      supplies: [{ id: 3, companyId: 1, name: 'Bleach', unit: 'bottles', currentStock: 1, minStock: 4, isActive: true }],
+    });
+    const result = await executeTool({
+      runtime,
+      actor,
+      agentId: 7,
+      toolName: 'update_supply',
+      args: { supplyId: 3, currentStock: 12 },
+    });
+    expect(result.status).toBe('executed');
+    const supplies = await runtime.domain.listSupplies(1);
+    expect(supplies[0]?.currentStock).toBe(12);
+  });
+
+  it('updates a property when the owner assigned property control', async () => {
+    const runtime = createMemoryRuntime({
+      companies: [{ id: 1, aiCoownerEnabled: true }],
+      agents: [
+        {
+          id: 7,
+          companyId: 1,
+          name: 'Aria',
+          role: 'dispatcher',
+          status: 'active',
+          monthlyBudgetCents: 500,
+          monthlyCreditLimit: 10000,
+          authorityPreset: 'custom',
+        },
+      ],
+      permissions: [{ agentId: 7, companyId: 1, capability: 'properties.write', mode: 'auto' }],
+      properties: [{ id: 3, companyId: 1, address: '12 High St', notes: 'Side gate' }],
+    });
+    const result = await executeTool({
+      runtime,
+      actor,
+      agentId: 7,
+      toolName: 'update_property',
+      args: { propertyId: 3, notes: 'Use the front door' },
+    });
+    expect(result.status).toBe('executed');
+    const property = await runtime.domain.getProperty(1, 3);
+    expect(property?.notes).toBe('Use the front door');
+  });
+
   it('keeps high-risk invoice sends propose-only even after approval', async () => {
     const runtime = seedRuntime('auto', 'finance');
     const pending = await executeTool({

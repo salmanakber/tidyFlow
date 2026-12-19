@@ -1,4 +1,4 @@
-import { getRoleTemplate, toolAllowedForRole } from './roles';
+import { getRoleTemplate } from './roles';
 import { sharedPersona } from './persona';
 import { listTools } from './registry';
 import type { CoownerPermissionRecord } from './types';
@@ -10,9 +10,7 @@ export function toolsAvailableNow(input: {
   permissions: CoownerPermissionRecord[];
   readOnly: boolean;
 }): LlmToolSpec[] {
-  const allowed = new Set(getRoleTemplate(input.role).allowedTools);
   return listTools()
-    .filter((tool) => allowed.has(tool.name) && toolAllowedForRole(input.role, tool.name))
     .filter((tool) => {
       const mode = input.permissions.find((p) => p.capability === tool.capability)?.mode || 'off';
       if (mode === 'off') return false;
@@ -37,6 +35,7 @@ export function buildSystemPrompt(input: {
   readOnly: boolean;
   rolePrompt?: string | null;
   inputMode?: string;
+  language?: string | null;
 }): string {
   const now = input.now || new Date();
   const template = getRoleTemplate(input.role);
@@ -47,13 +46,16 @@ export function buildSystemPrompt(input: {
       role: input.role,
       tone: input.tone,
       rolePrompt: input.rolePrompt,
+      language: input.language,
     }),
     `Role: ${template.label}. ${template.purpose}`,
+    'The role is only the starting focus. The tools listed for this turn are the work the owner assigned. Do that work.',
     `Current time: ${now.toISOString()} (${input.timezone}).`,
-    'You know this company through tools: jobs, cleaners, customers, live bookings, properties, invoices, issues and the cached briefing.',
-    'Facts come from tools. Never invent counts, revenue, customer details, booking status or job status.',
+    'You know this company through tools: jobs, cleaners, customers, live bookings, properties, invoices, issues, supplies and the cached briefing.',
+    'Facts come from tools. Never invent counts, revenue, customer details, booking status, job status or stock levels.',
     'Do exactly what the owner asked. Answer that request and stop. Do not add extra advice, recaps, offers, or unrelated updates.',
-    'If the request needs a tool you are allowed to use, use it. Do not describe work you did not do.',
+    'If the owner asks you to change company data and the matching tool is available, use that tool. Do not say you lack the ability when the tool is listed.',
+    'If the request needs a tool you are allowed to use, use it. Do not describe work you did not do. A low supply is updated with update_supply after list_supplies.',
     'You cannot send email, and you must never say that a report was emailed. Asking what the report is means answer in this chat only.',
     'Keep answers short. Use a tool only when you need a fact. Do not repeat the same tool call.',
     'Company id is fixed by the session. Never ask for or accept a company id.',

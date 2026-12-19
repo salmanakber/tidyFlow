@@ -1,6 +1,7 @@
 import { getAIConfig, type AIConfig, type AIProviderId } from '@/lib/ai/config';
 import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender, type AgentGender } from './gender';
 import { getCoownerPlatformSettings } from './platform-settings';
+import { languageName, usesEnglishVoice, whisperLanguage } from './languages';
 
 export type VoiceProviderId = 'groq' | 'google';
 
@@ -126,12 +127,13 @@ async function voiceProviderOrder(): Promise<VoiceProviderId[]> {
   return ordered.length ? ordered : ['groq', 'google'];
 }
 
-async function groqTranscribe(config: AIConfig, audio: Buffer, mimeType: string): Promise<string> {
+async function groqTranscribe(config: AIConfig, audio: Buffer, mimeType: string, language?: string | null): Promise<string> {
   if (!config.apiKey) throw new Error('Groq key missing');
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(audio)], { type: mimeType || 'audio/webm' }), audioFilename(mimeType));
   form.append('model', GROQ_STT_MODEL);
   form.append('response_format', 'json');
+  if (language) form.append('language', whisperLanguage(language));
   const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.apiKey}` },
@@ -144,7 +146,7 @@ async function groqTranscribe(config: AIConfig, audio: Buffer, mimeType: string)
   return String(json.text || '').trim();
 }
 
-async function googleTranscribe(config: AIConfig, audio: Buffer, mimeType: string): Promise<string> {
+async function googleTranscribe(config: AIConfig, audio: Buffer, mimeType: string, language?: string | null): Promise<string> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
   const models = [config.googleModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.8-flash'].filter(
     (model, index, all): model is string => Boolean(model) && all.indexOf(model) === index
@@ -159,7 +161,7 @@ async function googleTranscribe(config: AIConfig, audio: Buffer, mimeType: strin
         contents: [
           {
             parts: [
-              { text: 'Transcribe this audio to plain text. Return only the spoken words.' },
+              { text: language ? `Transcribe this audio to plain text in ${languageName(language)}. Return only the spoken words.` : 'Transcribe this audio to plain text. Return only the spoken words.' },
               { inlineData: { mimeType: mimeType || 'audio/webm', data: audio.toString('base64') } },
             ],
           },
@@ -248,7 +250,7 @@ async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGen
   throw new Error(lastError);
 }
 
-export async function transcribeCoownerAudio(audio: Buffer, mimeType: string): Promise<TranscribeResult> {
+export async function transcribeCoownerAudio(audio: Buffer, mimeType: string, language?: string | null): Promise<TranscribeResult> {
   if (!audio.length) throw new Error('No audio was recorded');
   if (audio.length > MAX_AUDIO_BYTES) throw new Error('That recording is too long');
   const config = await getAIConfig();
@@ -256,7 +258,7 @@ export async function transcribeCoownerAudio(audio: Buffer, mimeType: string): P
   const errors: string[] = [];
   for (const provider of order) {
     try {
-      const text = provider === 'groq' ? await groqTranscribe(config, audio, mimeType) : await googleTranscribe(config, audio, mimeType);
+      const text = provider === 'groq' ? await groqTranscribe(config, audio, mimeType, language) : await googleTranscribe(config, audio, mimeType, language);
       if (text) return { text, provider };
       errors.push(`${provider} returned an empty transcript`);
     } catch (error) {
@@ -267,12 +269,14 @@ export async function transcribeCoownerAudio(audio: Buffer, mimeType: string): P
   throw new Error(errors.filter(Boolean).join(' · ') || 'Voice transcription is unavailable');
 }
 
-export async function speakCoownerText(text: string, genderInput?: unknown): Promise<SpeakResult> {
+export async function speakCoownerText(text: string, genderInput?: unknown, language?: string | null): Promise<SpeakResult> {
   const spoken = cleanSpokenText(text);
   if (!spoken) throw new Error('Nothing to speak');
   const gender = normalizeAgentGender(genderInput);
   const config = await getAIConfig();
-  const order = (await voiceProviderOrder()).filter((provider) => provider !== 'groq' || groqVoiceAvailable(config));
+  const order = (await voiceProviderOrder())
+    .filter((provider) => provider !== 'groq' || groqVoiceAvailable(config))
+    .filter((provider) => provider !== 'groq' || usesEnglishVoice(language));
   const errors: string[] = [];
   for (const provider of order) {
     try {

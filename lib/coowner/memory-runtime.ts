@@ -11,6 +11,7 @@ import type {
   DomainPhoto,
   DomainProperty,
   DomainSearchHit,
+  DomainSupply,
   DomainTask,
 } from './runtime';
 import type { CoownerActionRecord, CoownerApprovalRecord } from './runtime-types';
@@ -28,6 +29,7 @@ export type MemorySeed = {
   invoices?: DomainInvoice[];
   clients?: DomainClient[];
   bookings?: DomainBooking[];
+  supplies?: DomainSupply[];
   briefings?: Array<{ companyId: number; date: string; summary: unknown; narrative: string | null }>;
   creditsUsedByAgent?: Record<number, number>;
   platformAiRequestsAllowed?: boolean;
@@ -48,6 +50,7 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
   const actions: CoownerActionRecord[] = [];
   const approvals: CoownerApprovalRecord[] = [];
   const tasks = [...(seed.tasks || [])];
+  const supplies = [...(seed.supplies || [])];
   const creditsUsedByAgent = { ...(seed.creditsUsedByAgent || {}) };
 
   const domain: CoownerDomain = {
@@ -139,6 +142,17 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
         ) || null
       );
     },
+    async updateProperty(companyId, propertyId, patch) {
+      const property = (seed.properties || []).find((row) => row.companyId === requireCompanyId(companyId) && row.id === propertyId);
+      if (!property) throw new Error('Property not found in this company');
+      if (patch.address != null) property.address = patch.address;
+      if (patch.postcode !== undefined) property.postcode = patch.postcode;
+      if (patch.notes !== undefined) property.notes = patch.notes;
+      if (patch.clientName !== undefined) property.clientName = patch.clientName;
+      if (patch.clientEmail !== undefined) property.clientEmail = patch.clientEmail;
+      if (patch.clientPhone !== undefined) property.clientPhone = patch.clientPhone;
+      return property;
+    },
     async listProperties(companyId, query) {
       const q = String(query || '').trim().toLowerCase();
       return (seed.properties || []).filter((row) => {
@@ -215,8 +229,52 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       requireCompanyId(companyId);
       return [];
     },
-    async getSupplyAlerts() {
-      return [];
+    async getSupplyAlerts(companyId) {
+      return supplies
+        .filter((item) => item.companyId === requireCompanyId(companyId) && item.currentStock <= item.minStock)
+        .map((item) => ({ id: item.id, name: item.name, currentStock: item.currentStock, minStock: item.minStock }));
+    },
+    async listSupplies(companyId) {
+      return supplies.filter((item) => item.companyId === requireCompanyId(companyId) && item.isActive);
+    },
+    async updateSupply(companyId, supplyId, patch) {
+      const item = supplies.find((row) => row.companyId === requireCompanyId(companyId) && row.id === supplyId);
+      if (!item) throw new Error('Supply not found in this company');
+      if (patch.name != null) item.name = String(patch.name);
+      if (patch.currentStock != null) item.currentStock = Math.max(0, Math.floor(patch.currentStock));
+      if (patch.minStock != null) item.minStock = Math.max(0, Math.floor(patch.minStock));
+      return item;
+    },
+    async updateTask(companyId, taskId, patch) {
+      const task = tasks.find((row) => row.companyId === requireCompanyId(companyId) && row.id === taskId);
+      if (!task) throw new Error('Job not found in this company');
+      if (patch.title != null) task.title = patch.title;
+      if (patch.description != null) task.description = patch.description;
+      if (patch.status != null) task.status = patch.status;
+      if (patch.scheduledDate !== undefined) task.scheduledDate = patch.scheduledDate;
+      return task;
+    },
+    async updateClient(companyId, clientId, patch) {
+      const client = (seed.clients || []).find((row) => row.companyId === requireCompanyId(companyId) && row.id === clientId);
+      if (!client) throw new Error('Customer not found in this company');
+      if (patch.name != null) client.name = patch.name;
+      if (patch.email !== undefined) client.email = patch.email;
+      if (patch.phone !== undefined) client.phone = patch.phone;
+      if (patch.notes !== undefined) client.notes = patch.notes;
+      return client;
+    },
+    async updateBooking(companyId, bookingId, patch) {
+      const booking = (seed.bookings || []).find((row) => row.companyId === requireCompanyId(companyId) && row.id === bookingId);
+      if (!booking) throw new Error('Booking not found in this company');
+      if (patch.status != null) booking.status = patch.status;
+      if (patch.notes !== undefined) booking.notes = patch.notes;
+      return booking;
+    },
+    async updateIssue(companyId, issueId, patch) {
+      const issue = (seed.notes || []).find((row) => row.id === issueId);
+      if (!issue) throw new Error('Issue not found in this company');
+      if (patch.status != null) issue.status = patch.status;
+      return issue;
     },
     async recommendCleaners(companyId, taskId) {
       const task = await domain.getTask(companyId, taskId);

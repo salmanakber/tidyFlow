@@ -13,6 +13,9 @@ import {
 } from "@/lib/coowner/cloud-voice"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import MeetingPerson from "./MeetingPerson"
+import { speakAvatarClip, stopAvatarSpeech } from "./AgentStage"
+import { cloudTtsProvider } from "@/lib/coowner/tts"
+import { avatarLookFor } from "@/lib/coowner/avatar"
 import type { CoownerAgentView } from "./types"
 
 type MeetingMessage = {
@@ -78,7 +81,7 @@ export default function CoownerMeeting({
 
   const speaker = useMemo(() => {
     if (speakingId === "owner") {
-      return { id: "owner", name: "You", role: "Host", host: true as const, gender: undefined, avatarUrl: null, palette: undefined }
+      return { id: "owner", name: "You", role: "Host", host: true as const, gender: undefined, avatarUrl: null, avatarType: "photo", avatarRef: null, palette: undefined }
     }
     const agent = activeAgents.find((item) => item.id === speakingId)
     if (agent) {
@@ -89,6 +92,8 @@ export default function CoownerMeeting({
         host: false as const,
         gender: agent.gender || "female",
         avatarUrl: agent.avatarUrl,
+        avatarType: agent.avatarType,
+        avatarRef: agent.avatarRef,
         palette: agent.colorPalette,
       }
     }
@@ -124,6 +129,7 @@ export default function CoownerMeeting({
       listeningRef.current = false
       releaseCallAudio()
       stopCloudSpeaking()
+      stopAvatarSpeech()
     }
   }, [])
 
@@ -158,6 +164,7 @@ export default function CoownerMeeting({
     stopVoiceCapture()
     releaseCallAudio()
     stopCloudSpeaking()
+    stopAvatarSpeech()
     setMeetingId(null)
     meetingIdRef.current = null
     setMessages([])
@@ -187,9 +194,18 @@ export default function CoownerMeeting({
       setCaptionName(line.name)
       setCaption(line.text)
       setStatus(`${line.name} is speaking`)
+      const agent = agents.find((item) => item.id === line.agentId)
+      if (agent && avatarLookFor(agent) === "stork") {
+        const blob = await cloudTtsProvider.synthesize({ text: line.text, agentId: agent.id, gender: line.gender, language: agent.language })
+        if (blob && (await speakAvatarClip(blob, true, true))) {
+          setCaption(line.text)
+          continue
+        }
+      }
       await speakCloud(line.text, {
         agentId: line.agentId,
         gender: line.gender,
+        language: agent?.language,
         onStart: () => {
           if (line.agentId) setSpeakingId(line.agentId)
           setCaptionName(line.name)
@@ -395,18 +411,33 @@ export default function CoownerMeeting({
     setSettings((prev) => ({ ...(prev as MeetingSettings), ...next, ...patch }))
   }
 
-  const stagePerson = speaker || {
-    id: "room",
-    name: meetingId ? "Standup" : "Meeting room",
-    role: meetingId ? status : "Waiting for you to join",
-    host: false,
-    gender: undefined,
-    avatarUrl: null,
-    palette: ["#0EA880", "#34D399", "#38BDF8"] as [string, string, string],
-  }
+  const waitingAgent = activeAgents[0]
+  const stagePerson = speaker || (waitingAgent
+    ? {
+        id: String(waitingAgent.id),
+        name: waitingAgent.name,
+        role: waitingAgent.roleLabel,
+        host: false as const,
+        gender: waitingAgent.gender || "female",
+        avatarUrl: waitingAgent.avatarUrl,
+        avatarType: waitingAgent.avatarType,
+        avatarRef: waitingAgent.avatarRef,
+        palette: waitingAgent.colorPalette,
+      }
+    : {
+        id: "room",
+        name: meetingId ? "Standup" : "Meeting room",
+        role: meetingId ? status : "Waiting for you to join",
+        host: false,
+        gender: undefined,
+        avatarUrl: null,
+        avatarType: "photo",
+        avatarRef: null,
+        palette: ["#0EA880", "#34D399", "#38BDF8"] as [string, string, string],
+      })
 
   return (
-    <div className="space-y-4">
+    <div className="tfw-meet-screen">
       <div className={`tfw-room ${meetingId ? "live" : "lobby"}`}>
         <div className="tfw-room-top">
           <div className="tfw-room-live">
@@ -432,6 +463,8 @@ export default function CoownerMeeting({
                 name={stagePerson.name}
                 role={stagePerson.role}
                 avatarUrl={stagePerson.avatarUrl}
+                avatarType={stagePerson.avatarType}
+                avatarRef={stagePerson.avatarRef}
                 palette={stagePerson.palette}
                 gender={stagePerson.gender}
                 host={stagePerson.host}
@@ -465,6 +498,8 @@ export default function CoownerMeeting({
                         name={agent.name}
                         role={agent.roleLabel}
                         avatarUrl={agent.avatarUrl}
+                        avatarType={agent.avatarType}
+                        avatarRef={agent.avatarRef}
                         palette={agent.colorPalette}
                         gender={agent.gender || "female"}
                         speaking={false}
@@ -488,6 +523,8 @@ export default function CoownerMeeting({
                   name={agent.name}
                   role={agent.roleLabel}
                   avatarUrl={agent.avatarUrl}
+                  avatarType={agent.avatarType}
+                  avatarRef={agent.avatarRef}
                   palette={agent.colorPalette}
                   gender={agent.gender || "female"}
                   speaking={speakingId === agent.id}
@@ -596,7 +633,7 @@ export default function CoownerMeeting({
         </div>
       </div>
 
-      <div className="tfw-meet-panels">
+      <div className="tfw-meet-panels tfw-meet-sticky">
         <section className="tfw-meet-card">
           <div className="tfw-meet-head">
             <p className="tfw-meet-kicker">How this room works</p>

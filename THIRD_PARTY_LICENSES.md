@@ -1,9 +1,5 @@
 # Third-party licenses
 
-## Talking Avatar open-source SDK
+## Stork Live
 
-`@interviewflowai/talking-avatar` is MIT licensed, Copyright (c) 2026 InterviewFlowAI.
-
-## Built-in 3D avatars
-
-The built-in female and male avatars come from the Microsoft Rocketbox avatar library, Copyright (c) 2020 Microsoft, and are MIT licensed.
+`stork-live` is Apache-2.0 licensed. Free library faces show the Powered by stork.ai mark. See https://www.stork.ai/live.

@@ -16,7 +16,9 @@ import type {
   CoownerRuntime,
   DomainBooking,
   DomainClient,
+  DomainNote,
   DomainSearchHit,
+  DomainSupply,
   DomainTask,
 } from './runtime';
 import type { CoownerActionRecord, CoownerApprovalRecord } from './runtime-types';
@@ -66,6 +68,26 @@ function asBooking(row: {
   source: string;
 }): DomainBooking {
   return row;
+}
+
+function asSupply(row: {
+  id: number;
+  companyId: number;
+  name: string;
+  unit: string;
+  currentStock: number;
+  minStock: number;
+  isActive: boolean;
+}): DomainSupply {
+  return {
+    id: row.id,
+    companyId: row.companyId,
+    name: row.name,
+    unit: row.unit,
+    currentStock: row.currentStock,
+    minStock: row.minStock,
+    isActive: row.isActive,
+  };
 }
 
 function jsonObject(value: unknown): Record<string, unknown> {
@@ -359,7 +381,27 @@ export function createPrismaRuntime(): CoownerRuntime {
       async getProperty(companyId, propertyId) {
         return prisma.property.findFirst({
           where: scopedIdWhere(companyId, propertyId),
-          select: { id: true, companyId: true, address: true },
+          select: { id: true, companyId: true, address: true, postcode: true, notes: true, clientName: true, clientEmail: true, clientPhone: true },
+        });
+      },
+
+      async updateProperty(companyId, propertyId, patch) {
+        const existing = await prisma.property.findFirst({
+          where: scopedIdWhere(companyId, propertyId),
+          select: { id: true },
+        });
+        if (!existing) throw new Error('Property not found in this company');
+        return prisma.property.update({
+          where: { id: existing.id },
+          data: {
+            ...(patch.address != null ? { address: String(patch.address).trim().slice(0, 240) } : {}),
+            ...(patch.postcode !== undefined ? { postcode: patch.postcode } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+            ...(patch.clientName !== undefined ? { clientName: patch.clientName } : {}),
+            ...(patch.clientEmail !== undefined ? { clientEmail: patch.clientEmail } : {}),
+            ...(patch.clientPhone !== undefined ? { clientPhone: patch.clientPhone } : {}),
+          },
+          select: { id: true, companyId: true, address: true, postcode: true, notes: true, clientName: true, clientEmail: true, clientPhone: true },
         });
       },
 
@@ -499,7 +541,7 @@ export function createPrismaRuntime(): CoownerRuntime {
                 }
               : {}),
           },
-          select: { id: true, companyId: true, address: true },
+          select: { id: true, companyId: true, address: true, postcode: true, notes: true, clientName: true, clientEmail: true, clientPhone: true },
           take: 40,
         });
       },
@@ -678,10 +720,123 @@ export function createPrismaRuntime(): CoownerRuntime {
         return forecast.items
           .filter((item) => item.status !== 'ok')
           .map((item) => ({
+            id: item.supplyItemId,
             name: item.name,
             currentStock: item.currentStock,
             minStock: item.minStock,
           }));
+      },
+
+      async listSupplies(companyId) {
+        const rows = await prisma.supplyItem.findMany({
+          where: { companyId: requireCompanyId(companyId), isActive: true },
+          orderBy: { name: 'asc' },
+          take: 100,
+        });
+        return rows.map(asSupply);
+      },
+
+      async updateSupply(companyId, supplyId, patch) {
+        const existing = await prisma.supplyItem.findFirst({
+          where: { id: supplyId, companyId: requireCompanyId(companyId), isActive: true },
+        });
+        if (!existing) throw new Error('Supply not found in this company');
+        const row = await prisma.supplyItem.update({
+          where: { id: existing.id },
+          data: {
+            ...(patch.name != null ? { name: String(patch.name).trim().slice(0, 120) } : {}),
+            ...(patch.currentStock != null ? { currentStock: Math.max(0, Math.floor(patch.currentStock)) } : {}),
+            ...(patch.minStock != null ? { minStock: Math.max(0, Math.floor(patch.minStock)) } : {}),
+          },
+        });
+        return asSupply(row);
+      },
+
+      async updateTask(companyId, taskId, patch) {
+        const existing = await prisma.task.findFirst({ where: scopedIdWhere(companyId, taskId) });
+        if (!existing) throw new Error('Job not found in this company');
+        const allowed = ['DRAFT', 'PLANNED', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'QA_REVIEW', 'APPROVED', 'REJECTED', 'COMPLETED', 'RESERVED', 'AWAITING'];
+        if (patch.status && !allowed.includes(patch.status)) throw new Error('That job status is not allowed');
+        const row = await prisma.task.update({
+          where: { id: existing.id },
+          data: {
+            ...(patch.title != null ? { title: String(patch.title).trim().slice(0, 200) } : {}),
+            ...(patch.description != null ? { description: String(patch.description).slice(0, 4000) } : {}),
+            ...(patch.status ? { status: patch.status as typeof existing.status } : {}),
+            ...(patch.scheduledDate !== undefined
+              ? { scheduledDate: patch.scheduledDate ? new Date(patch.scheduledDate) : null }
+              : {}),
+          },
+        });
+        return asTask(row);
+      },
+
+      async updateClient(companyId, clientId, patch) {
+        const existing = await prisma.client.findFirst({
+          where: { id: clientId, companyId: requireCompanyId(companyId) },
+        });
+        if (!existing) throw new Error('Customer not found in this company');
+        const row = await prisma.client.update({
+          where: { id: existing.id },
+          data: {
+            ...(patch.name != null ? { name: String(patch.name).trim().slice(0, 160) } : {}),
+            ...(patch.email !== undefined ? { email: patch.email } : {}),
+            ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+          },
+        });
+        return {
+          id: row.id,
+          companyId: row.companyId,
+          name: row.name,
+          email: row.email,
+          phone: row.phone,
+          notes: row.notes,
+          isActive: row.isActive,
+        };
+      },
+
+      async updateBooking(companyId, bookingId, patch) {
+        const existing = await prisma.bookingRequest.findFirst({
+          where: { id: bookingId, companyId: requireCompanyId(companyId) },
+        });
+        if (!existing) throw new Error('Booking not found in this company');
+        const allowed = ['pending', 'approved', 'rejected', 'cancelled'];
+        if (patch.status && !allowed.includes(patch.status)) throw new Error('That booking status is not allowed');
+        const row = await prisma.bookingRequest.update({
+          where: { id: existing.id },
+          data: {
+            ...(patch.status ? { status: patch.status } : {}),
+            ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+          },
+        });
+        return asBooking(row);
+      },
+
+      async updateIssue(companyId, issueId, patch) {
+        const scoped = requireCompanyId(companyId);
+        const existing = await prisma.note.findFirst({
+          where: {
+            id: issueId,
+            noteType: 'issue',
+            OR: [{ task: { companyId: scoped } }, { property: { companyId: scoped } }],
+          },
+        });
+        if (!existing) throw new Error('Issue not found in this company');
+        const allowed = ['OPEN', 'IN_PROGRESS', 'RESOLVED'];
+        if (patch.status && !allowed.includes(patch.status)) throw new Error('That issue status is not allowed');
+        const row = await prisma.note.update({
+          where: { id: existing.id },
+          data: { ...(patch.status ? { status: patch.status as typeof existing.status } : {}) },
+        });
+        return {
+          id: row.id,
+          taskId: row.taskId,
+          propertyId: row.propertyId,
+          content: row.content,
+          noteType: row.noteType,
+          status: row.status,
+        } satisfies DomainNote;
       },
 
       async recommendCleaners(companyId, taskId) {

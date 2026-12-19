@@ -7,7 +7,10 @@ export type CapabilityGroup =
   | 'Tasks'
   | 'Clients & bookings'
   | 'Invoicing'
-  | 'Reports';
+  | 'Reports'
+  | 'Supplies'
+  | 'Properties'
+  | 'Company data';
 
 export type CapabilityMeta = {
   key: CapabilityKey;
@@ -33,6 +36,13 @@ export const CAPABILITY_CATALOG: CapabilityMeta[] = [
   { key: 'pricing.write', group: 'Invoicing', label: 'Pricing changes', explanation: 'Always your decision.', highRisk: true },
   { key: 'records.delete', group: 'Tasks', label: 'Delete records', explanation: 'Cannot be undone. Always needs your approval.', highRisk: true },
   { key: 'reports.read', group: 'Reports', label: 'Read reports and briefings', explanation: 'Revenue summaries and the cached daily briefing.', highRisk: false },
+  { key: 'supplies.read', group: 'Supplies', label: 'See supplies and stock', explanation: 'Current quantities, minimums and low-stock items.', highRisk: false },
+  { key: 'supplies.write', group: 'Supplies', label: 'Update supply quantities', explanation: 'Change stock levels, minimums and supply names.', highRisk: false },
+  { key: 'jobs.write', group: 'Company data', label: 'Update jobs', explanation: 'Change a job title, notes, schedule or status.', highRisk: false },
+  { key: 'clients.write', group: 'Company data', label: 'Update customers', explanation: 'Change customer contact details and notes.', highRisk: false },
+  { key: 'bookings.write', group: 'Company data', label: 'Update live bookings', explanation: 'Approve, reject or cancel a booking request.', highRisk: false },
+  { key: 'issues.write', group: 'Company data', label: 'Update issues', explanation: 'Move an issue forward or mark it resolved.', highRisk: false },
+  { key: 'properties.write', group: 'Properties', label: 'Update properties', explanation: 'Change a property address, postcode, notes or site contact.', highRisk: false },
 ];
 
 export function isHighRiskCapability(capability: string): boolean {
@@ -67,7 +77,7 @@ export const ROLE_LABELS: Record<string, string> = {
 
 export const ROLE_PURPOSES: Record<string, string> = {
   dispatcher: 'Assigns jobs only. Does not touch money or client messages.',
-  operations: 'Runs today’s jobs, crew, issues, customers and live bookings.',
+  operations: 'Runs today’s jobs, crew, issues, supplies, customers, properties and live bookings.',
   insights: 'Read-only view of the whole company.',
   finance: 'Invoices, revenue and customers ready to bill.',
   customer_care: 'Customers, live bookings, complaints and follow-ups.',

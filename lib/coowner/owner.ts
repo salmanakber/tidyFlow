@@ -6,6 +6,8 @@ import { getAgentForCompany, listAgents } from './conversations';
 import { capabilitiesForPreset, getRoleTemplate, ALL_CAPABILITIES } from './roles';
 import { clampCreditLimit, effectiveCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId, scopedIdWhere } from './scope';
+import { avatarLookFor } from './avatar';
+import { normalizeAgentLanguage } from './languages';
 import type { CoownerPreset, PermissionMode } from './types';
 
 export type OwnerAgentPatch = {
@@ -21,6 +23,7 @@ export type OwnerAgentPatch = {
   avatarRef?: string | null;
   avatarOptions?: Record<string, unknown> | null;
   readAloudDefault?: boolean;
+  language?: string;
   monthlyCreditLimit?: number;
   monthlyBudgetCents?: number;
 };
@@ -61,6 +64,7 @@ export function serializeAgent(agent: {
   monthlyBudgetCents: number;
   rolePrompt?: string | null;
   voiceId?: string | null;
+  voiceLanguage?: string | null;
   avatarType?: string | null;
   avatarRef?: string | null;
   avatarOptions?: unknown;
@@ -81,7 +85,8 @@ export function serializeAgent(agent: {
     monthlyBudgetCents: agent.monthlyBudgetCents,
     rolePrompt: agent.rolePrompt || null,
     gender: agent.voiceId === 'male' ? 'male' : 'female',
-    avatarType: agent.avatarType || 'orb',
+    language: normalizeAgentLanguage(agent.voiceLanguage),
+    avatarType: avatarLookFor({ avatarType: agent.avatarType, avatarUrl: agent.avatarUrl }),
     avatarRef: agent.avatarRef || null,
     avatarOptions: agent.avatarOptions || null,
     readAloudDefault: Boolean(agent.readAloudDefault),
@@ -107,7 +112,10 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
   if (patch.colorPalette) data.colorPalette = parsePalette(patch.colorPalette);
   if (patch.rolePrompt !== undefined) data.rolePrompt = patch.rolePrompt;
   if (patch.gender) data.voiceId = String(patch.gender).toLowerCase() === 'male' ? 'male' : 'female';
-  if (patch.avatarType && ['orb', '3d_builtin', '3d_custom'].includes(patch.avatarType)) data.avatarType = patch.avatarType;
+  if (patch.language) data.voiceLanguage = normalizeAgentLanguage(patch.language);
+  if (patch.avatarType && ['photo', 'orb', 'stork', '3d_builtin', '3d_custom', 'realistic'].includes(patch.avatarType)) {
+    data.avatarType = patch.avatarType === 'photo' ? 'photo' : 'stork';
+  }
   if (patch.avatarRef !== undefined) data.avatarRef = patch.avatarRef;
   if (patch.avatarOptions !== undefined) data.avatarOptions = patch.avatarOptions;
   if (patch.readAloudDefault !== undefined) data.readAloudDefault = Boolean(patch.readAloudDefault);
@@ -239,6 +247,13 @@ export async function applyGuardrailLimits(
   );
 }
 
+export async function deleteAgent(companyId: number, agentId: number) {
+  const existing = await getAgentForCompany(companyId, agentId);
+  if (!existing) throw new Error('Agent not found in this company');
+  await prisma.coownerAgent.delete({ where: { id: existing.id } });
+  return { id: existing.id, name: existing.name };
+}
+
 export async function reservePhoneLine(companyId: number, agentId: number, reserved: boolean) {
   const agent = await getAgentForCompany(companyId, agentId);
   if (!agent) throw new Error('Agent not found in this company');
@@ -332,6 +347,31 @@ export async function undoAction(companyId: number, actionId: number) {
           : { deleteMany: {} },
       },
     });
+  } else if (action.toolName === 'update_supply') {
+    const supplyId = Number(payload.supplyId);
+    const item = await prisma.supplyItem.findFirst({ where: { id: supplyId, companyId: scoped } });
+    if (!item) throw new Error('Supply not found in this company');
+    await prisma.supplyItem.update({
+      where: { id: item.id },
+      data: {
+        currentStock: Number(payload.previousStock ?? item.currentStock),
+        minStock: Number(payload.previousMinStock ?? item.minStock),
+        name: String(payload.previousName || item.name),
+      },
+    });
+  } else if (action.toolName === 'update_job') {
+    const taskId = Number(payload.taskId);
+    const task = await prisma.task.findFirst({ where: scopedIdWhere(scoped, taskId) });
+    if (!task) throw new Error('Job not found in this company');
+    await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        title: String(payload.title || task.title),
+        description: payload.description == null ? task.description : String(payload.description),
+        status: (payload.status || task.status) as typeof task.status,
+        scheduledDate: payload.scheduledDate ? new Date(String(payload.scheduledDate)) : null,
+      },
+    });
   } else if (action.toolName === 'create_task') {
     const taskId = Number(payload.taskId);
     const task = await prisma.task.findFirst({ where: scopedIdWhere(scoped, taskId) });
@@ -342,6 +382,21 @@ export async function undoAction(companyId: number, actionId: number) {
     await prisma.task.update({
       where: { id: task.id },
       data: { status: 'ARCHIVED' },
+    });
+  } else if (action.toolName === 'update_property') {
+    const propertyId = Number(payload.propertyId);
+    const property = await prisma.property.findFirst({ where: scopedIdWhere(scoped, propertyId) });
+    if (!property) throw new Error('Property not found in this company');
+    await prisma.property.update({
+      where: { id: property.id },
+      data: {
+        address: String(payload.address || property.address),
+        postcode: payload.postcode == null ? null : String(payload.postcode),
+        notes: payload.notes == null ? null : String(payload.notes),
+        clientName: payload.clientName == null ? null : String(payload.clientName),
+        clientEmail: payload.clientEmail == null ? null : String(payload.clientEmail),
+        clientPhone: payload.clientPhone == null ? null : String(payload.clientPhone),
+      },
     });
   } else {
     throw new Error('Undo is not available for this action yet');

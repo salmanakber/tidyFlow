@@ -2,7 +2,6 @@ import { authorize } from './authorize';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
-import { toolAllowedForRole } from './roles';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
@@ -63,30 +62,6 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   const agent = await input.runtime.getAgent(companyId, input.agentId);
   if (!agent) {
     throw new CoownerScopeError('Agent not found in this company');
-  }
-
-  if (!toolAllowedForRole(String(agent.role), tool.name)) {
-    const action = await input.runtime.createAction({
-      agentId: agent.id,
-      companyId,
-      conversationId: input.conversationId ?? null,
-      toolName: tool.name,
-      args: stripTenantArgs(input.args || {}),
-      status: 'failed',
-      riskTier: tool.risk,
-      reversible: false,
-      tokens: 0,
-      costCents: 0,
-      resultSummary: 'Tool is not in this agent role template',
-      reason: input.reason || null,
-    });
-    return {
-      ok: false,
-      status: 'denied',
-      decision: 'deny',
-      reason: 'Tool is not in this agent role template',
-      actionId: action.id,
-    };
   }
 
   const parsed = tool.schema.safeParse(stripTenantArgs(input.args || {}));

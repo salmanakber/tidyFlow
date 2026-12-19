@@ -61,6 +61,21 @@ const nextConfig = {
         })
       );
     }
+    if (!isServer) {
+      // Stork Live starts orderWorker.js as a module worker. Next copies that file
+      // as-is, so its ./order.js import must sit beside it in static/media.
+      config.plugins.push(
+        new CopyWebpackPlugin({
+          patterns: [
+            {
+              from: path.resolve(__dirname, 'node_modules/stork-live/src/order.js'),
+              to: path.resolve(__dirname, '.next/static/media/order.js'),
+              noErrorOnMissing: true,
+            },
+          ],
+        })
+      );
+    }
     return config;
   },
 }

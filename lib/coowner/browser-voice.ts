@@ -19,7 +19,7 @@ export function speechSupported(): boolean {
   return Boolean(w.SpeechRecognition || w.webkitSpeechRecognition) && typeof window.speechSynthesis !== 'undefined';
 }
 
-export function createSpeechRecognition(): BrowserSpeechRecognition | null {
+export function createSpeechRecognition(language?: string | null): BrowserSpeechRecognition | null {
   if (typeof window === 'undefined') return null;
   const w = window as Window & {
     SpeechRecognition?: new () => BrowserSpeechRecognition;
@@ -30,11 +30,11 @@ export function createSpeechRecognition(): BrowserSpeechRecognition | null {
   const recognition = new Ctor();
   recognition.continuous = true;
   recognition.interimResults = true;
-  recognition.lang = navigator.language || 'en-GB';
+  recognition.lang = language || navigator.language || 'en-GB';
   return recognition;
 }
 
-export function speakText(text: string, gender?: string | null): Promise<void> {
+export function speakText(text: string, gender?: string | null, language?: string | null): Promise<void> {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) {
       resolve();
@@ -53,12 +53,18 @@ export function speakText(text: string, gender?: string | null): Promise<void> {
     const male = String(gender || '').toLowerCase() === 'male';
     utterance.rate = 1;
     utterance.pitch = male ? 0.85 : 1.15;
+    if (language) utterance.lang = language;
     const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((voice) =>
+    const langPrefix = String(language || '').slice(0, 2).toLowerCase();
+    const gendered = voices.filter((voice) =>
       male
         ? /male|daniel|david|alex|fred|google uk english male/i.test(voice.name)
         : /female|samantha|karen|moira|victoria|google uk english female/i.test(voice.name)
     );
+    const match =
+      gendered.find((voice) => !langPrefix || voice.lang.toLowerCase().startsWith(langPrefix)) ||
+      voices.find((voice) => langPrefix && voice.lang.toLowerCase().startsWith(langPrefix)) ||
+      gendered[0];
     if (match) utterance.voice = match;
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();

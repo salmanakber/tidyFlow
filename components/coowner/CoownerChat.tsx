@@ -10,8 +10,9 @@ import {
   type CoownerSseEvent,
 } from "@/lib/coowner/client"
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
+import { avatarLookFor } from "@/lib/coowner/avatar"
 import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
-import { speakAvatarClip } from "./AgentStage"
+import { speakAvatarClip, stopAvatarSpeech } from "./AgentStage"
 import type { ChatItem, CoownerAgentView } from "./types"
 
 const PRESENCE_LABEL: Record<string, string> = {
@@ -178,11 +179,11 @@ export default function CoownerChat({
       )
       const shouldSpeak = inputMode === "voice" || readAloudAllowed({ readAloud, userGesture: true })
       if (shouldSpeak && reply.trim()) {
-        if (readAloud && agent.avatarType && agent.avatarType !== "orb") {
-          const blob = await cloudTtsProvider.synthesize({ text: reply, agentId: agent.id, gender: agent.gender })
+        if (readAloud && avatarLookFor(agent) === "stork") {
+          const blob = await cloudTtsProvider.synthesize({ text: reply, agentId: agent.id, gender: agent.gender, language: agent.language })
           if (blob && (await speakAvatarClip(blob, true, true))) return
         }
-        await speakCloud(reply, { agentId: agent.id, gender: agent.gender })
+        await speakCloud(reply, { agentId: agent.id, gender: agent.gender, language: agent.language })
       }
     } catch (err: any) {
       if (err.name !== "AbortError") setError(err.message || "Could not send")
@@ -336,6 +337,7 @@ export default function CoownerChat({
               if (listening) {
                 stopVoiceCapture()
                 stopCloudSpeaking()
+                stopAvatarSpeech()
                 setListening(false)
                 return
               }
@@ -345,7 +347,7 @@ export default function CoownerChat({
               }
               setListening(true)
               setError("")
-              void listenForSpeech({ maxMs: 12000, silenceMs: 1100 })
+              void listenForSpeech({ maxMs: 12000, silenceMs: 1100, agentId: agent.id, language: agent.language })
                 .then((spoken) => {
                   if (spoken.trim()) void send(spoken, "voice")
                 })

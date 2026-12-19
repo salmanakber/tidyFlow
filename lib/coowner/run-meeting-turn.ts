@@ -15,6 +15,7 @@ import { companyLocalClock } from './time';
 import { consultAgent } from './consult';
 import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
 import { acceptSpeaker, routeOwnerTurn } from './route-turn';
+import { localizedWelcome, usesEnglishVoice } from './languages';
 import { compactToolResult, toolsForIntent } from './turn-guard';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
@@ -55,6 +56,7 @@ function meetingPrompt(input: {
   voice: boolean;
   kickoff: boolean;
   askedDirectly: boolean;
+  language?: string | null;
 }) {
   const template = getRoleTemplate(input.role);
   return [
@@ -63,8 +65,10 @@ function meetingPrompt(input: {
       companyName: input.companyName,
       role: input.role,
       tone: input.tone,
+      language: input.language,
     }),
     `Role: ${template.label}. ${template.purpose}`,
+    'The role is only the starting focus. If a listed tool can answer the owner, use it.',
     'Speak in first person as a professional in a live meeting with the company owner.',
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
     'Do not invent counts, customers, bookings, jobs or money.',
@@ -247,8 +251,9 @@ export async function runMeetingTurn(input: {
   const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
   const stats = (cached?.summary || null) as BriefingStats | null;
   const fast = !kickoff ? detectFastPath(ownerText) : null;
+  const englishFastPath = speakers.every((speaker) => usesEnglishVoice(speaker.voiceLanguage));
 
-  if (!kickoff && (route.mode === 'broadcast' || (fast && route.agentIds.length === 1))) {
+  if (!kickoff && englishFastPath && (route.mode === 'broadcast' || (fast && route.agentIds.length === 1))) {
     const cards = route.mode === 'broadcast' ? speakers : speakers.slice(0, 1);
     for (const speaker of cards) {
       if (!acceptSpeaker(route.agentIds, speaker.id)) {
@@ -303,12 +308,14 @@ export async function runMeetingTurn(input: {
     });
 
     if (kickoff) {
-      const welcome = meetingWelcomeLine({
-        id: agent.id,
-        name: agent.name,
-        role: String(agent.role),
-        status: 'active',
-      });
+      const welcome = usesEnglishVoice(speaker.voiceLanguage)
+        ? meetingWelcomeLine({
+            id: agent.id,
+            name: agent.name,
+            role: String(agent.role),
+            status: 'active',
+          })
+        : localizedWelcome(speaker.voiceLanguage, agent.name, getRoleTemplate(String(agent.role)).label);
       await appendMeetingMessage({
         companyId: input.actor.companyId,
         meetingId: meeting.id,
@@ -398,6 +405,7 @@ export async function runMeetingTurn(input: {
           voice: input.inputMode === 'voice',
           kickoff: false,
           askedDirectly,
+          language: speaker.voiceLanguage,
         }),
       },
       { role: 'user', content: ownerText },

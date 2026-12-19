@@ -5,6 +5,7 @@ import {
   speechSupported,
   stopSpeaking as stopBrowserSpeaking,
 } from '@/lib/coowner/browser-voice';
+import { speechLanguage } from '@/lib/coowner/languages';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUtteranceStop: (() => void) | null = null;
@@ -23,9 +24,11 @@ function pickMimeType(): string {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-async function transcribeBlob(blob: Blob): Promise<string> {
+async function transcribeBlob(blob: Blob, options?: { agentId?: number | null; language?: string | null }): Promise<string> {
   const body = new FormData();
   body.append('audio', blob, blob.type.includes('mp4') ? 'speech.mp4' : 'speech.webm');
+  if (options?.agentId) body.append('agentId', String(options.agentId));
+  if (options?.language) body.append('language', options.language);
   const res = await fetch('/api/coowner/voice/transcribe', {
     method: 'POST',
     headers: getCoownerAuthHeaders(),
@@ -94,6 +97,8 @@ export async function captureSpeech(options?: {
   keepMicOpen?: boolean;
   onLevel?: (level: number) => void;
   onSpeechStart?: () => void;
+  agentId?: number | null;
+  language?: string | null;
 }): Promise<string> {
   if (!microphoneSupported()) {
     throw new Error('This browser cannot record from the microphone.');
@@ -190,7 +195,7 @@ export async function captureSpeech(options?: {
     const blob = await finished;
     currentUtteranceStop = null;
     if (!heardSpeech || blob.size < 800) return '';
-    return await transcribeBlob(blob);
+    return await transcribeBlob(blob, { agentId: options?.agentId, language: options?.language });
   } catch (error) {
     cleanup();
     currentUtteranceStop = null;
@@ -198,9 +203,9 @@ export async function captureSpeech(options?: {
   }
 }
 
-function listenWithBrowser(): Promise<string> {
+function listenWithBrowser(language?: string | null): Promise<string> {
   return new Promise((resolve, reject) => {
-    const rec = createSpeechRecognition();
+    const rec = createSpeechRecognition(language ? speechLanguage(language) : null);
     if (!rec) {
       reject(new Error('Speech recognition is not available in this browser.'));
       return;
@@ -227,6 +232,8 @@ export async function listenForSpeech(options?: {
   keepMicOpen?: boolean;
   onLevel?: (level: number) => void;
   onSpeechStart?: () => void;
+  agentId?: number | null;
+  language?: string | null;
 }): Promise<string> {
   if (microphoneSupported()) {
     try {
@@ -237,7 +244,7 @@ export async function listenForSpeech(options?: {
       if (!speechSupported()) throw error;
     }
   }
-  if (speechSupported()) return listenWithBrowser();
+  if (speechSupported()) return listenWithBrowser(options?.language);
   throw new Error('Voice needs a microphone in this browser.');
 }
 
@@ -258,6 +265,7 @@ export async function speakCloud(
   options?: {
     agentId?: number | null;
     gender?: string | null;
+    language?: string | null;
     onStart?: () => void;
     onCaption?: (visible: string) => void;
   }
@@ -273,6 +281,7 @@ export async function speakCloud(
         text: spoken,
         agentId: options?.agentId || undefined,
         gender: options?.gender || undefined,
+        language: options?.language || undefined,
       }),
     });
     if (!res.ok) {
@@ -313,7 +322,7 @@ export async function speakCloud(
   } catch {
     options?.onStart?.();
     options?.onCaption?.(spoken);
-    await speakBrowser(spoken, options?.gender);
+    await speakBrowser(spoken, options?.gender, options?.language ? speechLanguage(options.language) : undefined);
   }
 }
 
