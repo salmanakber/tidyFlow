@@ -331,6 +331,72 @@ export async function uploadPartnerAvatarToCloudinary(
 }
 
 /**
+ * Upload an AI Workforce agent profile photo.
+ */
+export async function uploadCoownerAvatarToCloudinary(
+  photoBuffer: Buffer,
+  companyId: number,
+  agentId: number,
+  timestamp: Date
+): Promise<CloudinaryUploadResult> {
+  try {
+    if (
+      !process.env.CLOUDINARY_CLOUD_NAME ||
+      !process.env.CLOUDINARY_API_KEY ||
+      !process.env.CLOUDINARY_API_SECRET
+    ) {
+      return {
+        success: false,
+        error: 'Cloudinary credentials are not configured',
+      };
+    }
+
+    const folder = 'mayaops/coowner-avatars';
+    const publicId = `company-${companyId}-agent-${agentId}_${timestamp.getTime()}`;
+
+    const result = await new Promise<any>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          folder,
+          resource_type: 'image',
+          overwrite: true,
+          transformation: [
+            { width: 400, height: 400, crop: 'fill', gravity: 'face' },
+            { quality: 'auto' },
+            { fetch_format: 'auto' },
+          ],
+          context: {
+            companyId: companyId.toString(),
+            agentId: agentId.toString(),
+            uploadedAt: timestamp.toISOString(),
+            type: 'coowner_avatar',
+          },
+        },
+        (error, result) => {
+          if (error) reject(error);
+          else resolve(result);
+        }
+      );
+      uploadStream.end(photoBuffer);
+    });
+
+    return {
+      success: true,
+      url: result.secure_url,
+      secureUrl: result.secure_url,
+      publicId: result.public_id,
+    };
+  } catch (error) {
+    console.error('Cloudinary co-owner avatar upload error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Cloudinary avatar upload failed',
+    };
+  }
+}
+
+/**
  * Upload company logo for invoice PDFs
  */
 export async function uploadCompanyLogoToCloudinary(

@@ -1,0 +1,548 @@
+"use client"
+
+import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { Phone } from "lucide-react"
+import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { coownerGet, coownerSend, coownerUpload } from "@/lib/coowner/client"
+import { PRESET_COPY } from "@/lib/coowner/capabilities"
+import AgentAvatar from "./AgentAvatar"
+import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
+import CoownerCall from "./CoownerCall"
+import CoownerChat from "./CoownerChat"
+import CoownerMeeting from "./CoownerMeeting"
+import CoownerOrb from "./CoownerOrb"
+import CoownerWizard from "./CoownerWizard"
+import "./coowner.css"
+import type { CoownerAgentView, CoownerStatus } from "./types"
+
+type Tab = "live" | "team" | "meeting" | "setup" | "act" | "usage"
+
+function sparkPath(values: number[]) {
+  const max = Math.max(...values, 1)
+  const min = Math.min(...values, 0)
+  return values
+    .map((y, i) => {
+      const x = (i / Math.max(values.length - 1, 1)) * 200
+      const py = 36 - ((y - min) / (max - min || 1)) * 30
+      return `${i ? "L" : "M"}${x.toFixed(1)} ${py.toFixed(1)}`
+    })
+    .join("")
+}
+
+export default function AiWorkforceApp() {
+  const { href: wsHref } = useCompanyWorkspace()
+  const searchParams = useSearchParams()
+  const joinMeeting = searchParams.get("meeting") === "join"
+  const [status, setStatus] = useState<CoownerStatus | null>(null)
+  const [agents, setAgents] = useState<CoownerAgentView[]>([])
+  const [agentId, setAgentId] = useState<number | null>(null)
+  const [tab, setTab] = useState<Tab>(joinMeeting ? "meeting" : "live")
+  const [presence, setPresence] = useState("idle")
+  const [pulse, setPulse] = useState(0)
+  const [briefing, setBriefing] = useState<any>(null)
+  const [attention, setAttention] = useState<any[]>([])
+  const [approvals, setApprovals] = useState<any[]>([])
+  const [activity, setActivity] = useState<any[]>([])
+  const [usage, setUsage] = useState<any[]>([])
+  const [matrix, setMatrix] = useState<MatrixRow[]>([])
+  const [activityQ, setActivityQ] = useState("")
+  const [activityStatus, setActivityStatus] = useState("")
+  const [hireOpen, setHireOpen] = useState(false)
+  const [error, setError] = useState("")
+  const [toast, setToast] = useState("")
+  const [calling, setCalling] = useState(false)
+
+  const agent = agents.find((item) => item.id === agentId) || agents[0]
+  const palette = agent?.colorPalette || (["#0EA880", "#34D399", "#38BDF8"] as [string, string, string])
+
+  const load = useCallback(async () => {
+    const next = await coownerGet<CoownerStatus>("/api/coowner/status")
+    setStatus(next)
+    if (!next.enabled) return
+    const list = await coownerGet<CoownerAgentView[]>("/api/coowner/agents")
+    setAgents(list)
+    setAgentId((current) => current || list[0]?.id || null)
+  }, [])
+
+  useEffect(() => {
+    void load().catch((err) => setError(err.message))
+  }, [load])
+
+  useEffect(() => {
+    if (!status?.enabled || !agent) return
+    void Promise.all([
+      coownerGet("/api/coowner/briefing").then(setBriefing).catch(() => null),
+      coownerGet<any[]>("/api/coowner/attention").then(setAttention).catch(() => []),
+      coownerGet<any[]>(`/api/coowner/approvals?agentId=${agent.id}`).then(setApprovals).catch(() => []),
+      coownerGet<any[]>(`/api/coowner/activity?agentId=${agent.id}`).then(setActivity).catch(() => []),
+      coownerGet<any[]>(`/api/coowner/usage?agentId=${agent.id}`).then(setUsage).catch(() => []),
+      coownerGet<MatrixRow[]>(`/api/coowner/agents/${agent.id}/permissions`).then(setMatrix).catch(() => []),
+    ])
+  }, [status?.enabled, agent?.id])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = window.setTimeout(() => setToast(""), 2800)
+    return () => window.clearTimeout(t)
+  }, [toast])
+
+  const summary = briefing?.summary || {}
+  const kpis = useMemo(
+    () => [
+      { label: "Jobs today", value: Number(summary.jobsToday || 0), series: [2, 4, 5, 6, 7, 8, Number(summary.jobsToday || 0)] },
+      { label: "Completed", value: Number(summary.completed || 0), series: [1, 2, 3, 4, 5, 6, Number(summary.completed || 0)] },
+      { label: "Running late", value: Number(summary.late || 0), series: [0, 1, 0, 1, 2, 1, Number(summary.late || 0)] },
+      { label: "Unassigned", value: Number(summary.unassigned || 0), series: [1, 1, 2, 1, 1, 2, Number(summary.unassigned || 0)] },
+    ],
+    [summary]
+  )
+
+  if (!status) {
+    return <div className="rounded-2xl border border-control-border bg-white p-8 text-sm text-slate-500 dark:border-amber-900/30 dark:bg-control-darkCard">Loading AI Workforce…</div>
+  }
+
+  if (!status.enabled) {
+    return (
+      <div className="rounded-2xl border border-control-border bg-white p-8 dark:border-amber-900/30 dark:bg-control-darkCard">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">AI Workforce</p>
+        <h1 className="mt-1 text-2xl font-extrabold text-navy-900 dark:text-white">
+          {status.planBlocked ? "AI Workforce is on Standard and Premium." : "This workspace is not turned on yet."}
+        </h1>
+        <p className="mt-2 text-sm text-slate-500">
+          {status.planBlocked
+            ? `This company is on ${status.planTier || "Startup"}. Upgrade to Standard for 3 agents or Premium for 5.`
+            : "Ask the platform owner to enable AI Workforce for this company."}
+        </p>
+      </div>
+    )
+  }
+
+  if (status.needsSetup || agents.length === 0) {
+    return <CoownerWizard onHired={() => void load()} />
+  }
+
+  if (!agent) return null
+
+  const usageRow = usage[0]
+  const ticker = [
+    briefing?.narrative,
+    ...attention.slice(0, 4).map((item) => item.title),
+    `${agent.name} is watching today’s jobs`,
+  ]
+    .filter(Boolean)
+    .join("   ·   ")
+
+  return (
+    <div
+      className="tfw space-y-5"
+      style={{ ["--tfw-c1" as any]: palette[0], ["--tfw-c2" as any]: palette[1], ["--tfw-c3" as any]: palette[2] }}
+      onPointerMove={(e) => {
+        const card = (e.target as HTMLElement).closest(".tfw-spot") as HTMLElement | null
+        if (!card) return
+        const rect = card.getBoundingClientRect()
+        card.style.setProperty("--mx", `${e.clientX - rect.left}px`)
+        card.style.setProperty("--my", `${e.clientY - rect.top}px`)
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-4">
+        <div>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">AI Workforce</p>
+          <h1 className="text-3xl font-extrabold tracking-tight text-navy-900 dark:text-white">Your team never clocks out.</h1>
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          <div className="tfw-switch">
+            {agents.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === agent.id ? "on" : ""}
+                title={item.name}
+                onClick={() => setAgentId(item.id)}
+                style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})`, overflow: "hidden", padding: 0 }}
+              >
+                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : item.name[0]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setHireOpen(true)}
+            disabled={agents.length >= (status.maxAgents || 0)}
+            className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+          >
+            + Hire agent
+          </button>
+        </div>
+      </div>
+
+      <div className="flex gap-1 border-b border-slate-200 dark:border-navy-800">
+        {([
+          ["live", "Command center"],
+          ["team", "Agents"],
+          ["meeting", "Meeting"],
+          ["setup", "Authority"],
+          ["act", "Activity"],
+          ["usage", "Usage"],
+        ] as [Tab, string][]).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`px-4 py-2 text-sm font-semibold ${tab === id ? "border-b-2 border-amber-600 text-navy-900 dark:text-white" : "text-slate-500"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+
+      {tab === "live" && (
+        <>
+          <section className="tfw-stage" data-st={agent.status === "paused" ? "paused" : presence}>
+            <div className="tfw-grid" />
+            <div className="tfw-au a1" />
+            <div className="tfw-au a2" />
+            <div className="tfw-nz" />
+            <div className="tfw-core">
+              <div className="tfw-orbw">
+                <CoownerOrb palette={palette} presence={(agent.status === "paused" ? "paused" : presence) as any} pulseKey={pulse} />
+              </div>
+              <div className="mb-2">
+                <AgentAvatar agent={agent} size={56} />
+              </div>
+              <div className="tfw-name">{agent.name}</div>
+              <div className="tfw-role">{agent.roleLabel}</div>
+              <div className="tfw-stt">
+                {agent.status === "paused" ? "Paused" : presence === "waiting" ? "Needs your decision" : presence === "thinking" ? "Thinking…" : presence === "acting" ? "Working on it…" : "Watching your business"}
+              </div>
+              <div className="tfw-line">
+                <Phone size={14} />
+                Dedicated line · {agent.phoneStatus === "reserved" ? "reserved for launch" : "launches with calling"}
+              </div>
+              <div className="tfw-ms">
+                <div><b>{agent.stats?.actionsToday || 0}</b><span>Actions today</span></div>
+                <div><b>{agent.stats?.awaiting || approvals.length}</b><span>Awaiting you</span></div>
+                <div><b>{agent.stats?.budgetPercent || 0}%</b><span>AI budget</span></div>
+              </div>
+              <button
+                type="button"
+                className="tfw-call"
+                disabled={agent.status === "paused"}
+                onClick={() => setCalling(true)}
+              >
+                Call {agent.name}
+              </button>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-bold"
+                  onClick={async () => {
+                    const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${agent.id}`, "PATCH", {
+                      status: agent.status === "paused" ? "active" : "paused",
+                    })
+                    setAgents((prev) => prev.map((item) => (item.id === next.id ? { ...item, ...next } : item)))
+                    setToast(next.status === "paused" ? `${next.name} paused` : `${next.name} is back on shift`)
+                  }}
+                >
+                  {agent.status === "paused" ? "Resume" : "Pause"}
+                </button>
+              </div>
+              <div className="tfw-ticker"><span>{ticker} · {ticker}</span></div>
+            </div>
+            <CoownerChat agent={agent} onPresence={setPresence} onPulse={() => setPulse((n) => n + 1)} />
+          </section>
+
+          <div className="tfw-kpi">
+            {kpis.map((kpi) => (
+              <div key={kpi.label} className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{kpi.label}</p>
+                <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-navy-900 dark:text-white">{kpi.value}</p>
+                <svg className="tfw-spark" viewBox="0 0 200 40" preserveAspectRatio="none">
+                  <path className="line" d={sparkPath(kpi.series)} />
+                </svg>
+              </div>
+            ))}
+          </div>
+
+          <div className="tfw-tri">
+            <div className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Needs you</p>
+              {attention.length === 0 && approvals.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">Nothing waiting. {agent.name} will flag anything that needs you.</p>
+              ) : null}
+              {approvals.map((row) => (
+                <div key={`a-${row.id}`} className="tfw-need">
+                  <span className="tfw-dot" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{row.action?.toolName?.replace(/_/g, " ")}</p>
+                    <p className="text-xs text-slate-500">{row.action?.reason || "Waiting for your approval"}</p>
+                  </div>
+                </div>
+              ))}
+              {attention.map((item) => (
+                <div key={item.id} className="tfw-need">
+                  <span className="tfw-dot" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <p className="text-xs text-slate-500">{item.body}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="font-mono text-[11px] font-bold uppercase text-amber-700"
+                    onClick={async () => {
+                      await coownerSend(`/api/coowner/attention/${item.id}`, "POST", { status: "acked" })
+                      setAttention((prev) => prev.filter((row) => row.id !== item.id))
+                    }}
+                  >
+                    Review
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Today’s briefing</p>
+              <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                {briefing?.narrative || "The morning briefing will appear here after the scheduled run. Opening this page does not regenerate it."}
+              </p>
+            </div>
+            <div className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Live ops</p>
+              <div className="tfw-map mt-3">
+                <svg viewBox="0 0 340 190" className="block w-full">
+                  <rect width="340" height="190" fill="#0A1822" />
+                  <g stroke="#16313f" strokeWidth="1">
+                    <path d="M0 50H340M0 110H340M0 160H340M60 0V190M150 0V190M240 0V190M310 0V190" />
+                  </g>
+                  <circle cx="150" cy="50" r="5" fill="#34D399" />
+                  <circle cx="240" cy="110" r="5" fill="#F59E0B" />
+                </svg>
+              </div>
+              <Link href={wsHref("monitor")} className="mt-3 inline-block text-xs font-bold text-amber-700">Open live monitor →</Link>
+            </div>
+          </div>
+        </>
+      )}
+
+      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} />}
+
+      {tab === "team" && (
+        <div className="tfw-roster">
+          {agents.map((item) => (
+            <div key={item.id} className="tfw-spot rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard" style={{ ["--k1" as any]: item.colorPalette[0], ["--k3" as any]: item.colorPalette[2] }}>
+              <div className="flex items-center gap-3">
+                <label className="relative cursor-pointer" title="Upload profile photo">
+                  <AgentAvatar agent={item} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ""
+                      if (!file) return
+                      try {
+                        const next = await coownerUpload<CoownerAgentView>(`/api/coowner/agents/${item.id}/avatar`, file)
+                        setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+                        setToast(`${next.name} photo updated`)
+                      } catch (err: any) {
+                        setError(err.message || "Could not upload photo")
+                      }
+                    }}
+                  />
+                </label>
+                <div>
+                  <input
+                    defaultValue={item.name}
+                    aria-label="Agent name"
+                    className="w-40 border-b border-dashed border-transparent bg-transparent text-xl font-extrabold outline-none focus:border-slate-400"
+                    onBlur={async (e) => {
+                      const name = e.target.value.trim()
+                      if (!name || name === item.name) return
+                      const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${item.id}`, "PATCH", { name })
+                      setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+                    }}
+                  />
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{item.roleLabel}</p>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.actionsToday || 0}</b><span className="text-[10px] text-slate-400">Actions today</span></div>
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.awaiting || 0}</b><span className="text-[10px] text-slate-400">Awaiting you</span></div>
+                <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.budgetPercent || 0}%</b><span className="text-[10px] text-slate-400">AI budget</span></div>
+              </div>
+              <p className="mt-3 inline-flex rounded-full bg-slate-100 px-2 py-1 font-mono text-[10px] font-bold uppercase text-slate-500 dark:bg-navy-950">{PRESET_COPY[item.authorityPreset]?.title || item.authorityPreset} authority</p>
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500">
+                <Phone size={14} />
+                {item.phoneStatus === "reserved" ? "Phone line reserved" : "Dedicated phone line · coming soon"}
+                <button
+                  type="button"
+                  className="ml-auto font-mono text-[11px] font-bold uppercase text-amber-700"
+                  onClick={async () => {
+                    const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${item.id}/reserve-phone`, "POST", {
+                      reserved: item.phoneStatus !== "reserved",
+                    })
+                    setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+                    setToast(next.phoneStatus === "reserved" ? `${next.name}’s phone line is reserved for launch` : "Reservation removed")
+                  }}
+                >
+                  {item.phoneStatus === "reserved" ? "Reserved ✓" : "Reserve"}
+                </button>
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button type="button" className="flex-1 rounded-xl bg-navy-900 px-3 py-2 text-xs font-bold text-white" onClick={() => { setAgentId(item.id); setTab("live") }}>Open</button>
+                <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => { setAgentId(item.id); setTab("setup") }}>Authority</button>
+              </div>
+            </div>
+          ))}
+          <button type="button" onClick={() => setHireOpen(true)} className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 text-slate-500 hover:border-amber-600 hover:text-amber-700">
+            <span className="text-3xl">+</span>
+            <b>Hire a new agent</b>
+            <span className="text-xs">Name it, choose its role and authority</span>
+          </button>
+        </div>
+      )}
+
+      {tab === "setup" && (
+        <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div>
+            <p className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{agent.name} · Authority</p>
+            {(["cautious", "balanced", "trusted"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`tfw-spot mb-3 w-full rounded-2xl border p-4 text-left ${agent.authorityPreset === key ? "border-amber-600" : "border-control-border"} bg-white dark:bg-control-darkCard`}
+                onClick={async () => {
+                  const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${agent.id}`, "PATCH", { authorityPreset: key })
+                  setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)))
+                  setMatrix(await coownerGet(`/api/coowner/agents/${agent.id}/permissions`))
+                }}
+              >
+                <p className="font-bold">{PRESET_COPY[key].title}</p>
+                <p className="text-xs text-slate-500">{PRESET_COPY[key].body}</p>
+              </button>
+            ))}
+            <div className="rounded-2xl bg-[#102839] p-4 text-sm leading-6 text-[#DCE7EE]">
+              {agent.name} is on <b className="text-amber-400">{PRESET_COPY[agent.authorityPreset]?.title || "Custom"}</b> authority. High-risk actions always need you.
+            </div>
+          </div>
+          <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+            <CapabilityMatrix
+              rows={matrix}
+              onChange={async (key, mode) => {
+                const next = matrix.map((row) => (row.key === key ? { ...row, mode } : row))
+                setMatrix(next)
+                const saved = await coownerSend<MatrixRow[]>(`/api/coowner/agents/${agent.id}/permissions`, "PATCH", {
+                  items: [{ capability: key, mode }],
+                })
+                setMatrix(saved)
+                setAgents((prev) => prev.map((row) => (row.id === agent.id ? { ...row, authorityPreset: "custom" } : row)))
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {tab === "act" && (
+        <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
+          <div className="mb-3 flex flex-wrap gap-2">
+            <input value={activityQ} onChange={(e) => setActivityQ(e.target.value)} placeholder="Search activity" className="rounded-lg border px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950" />
+            <select value={activityStatus} onChange={(e) => setActivityStatus(e.target.value)} className="rounded-lg border px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950">
+              <option value="">All statuses</option>
+              {["executed", "awaiting_approval", "declined", "failed", "undone"].map((item) => <option key={item}>{item}</option>)}
+            </select>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+              onClick={async () => {
+                const params = new URLSearchParams({ agentId: String(agent.id) })
+                if (activityQ) params.set("q", activityQ)
+                if (activityStatus) params.set("status", activityStatus)
+                setActivity(await coownerGet(`/api/coowner/activity?${params}`))
+              }}
+            >
+              Filter
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify(activity, null, 2)], { type: "application/json" })
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement("a")
+                a.href = url
+                a.download = `${agent.name}-activity.json`
+                a.click()
+                URL.revokeObjectURL(url)
+              }}
+            >
+              Export
+            </button>
+          </div>
+          {activity.length === 0 ? <p className="py-8 text-center text-sm text-slate-400">No activity yet.</p> : null}
+          {activity.map((row) => (
+            <div key={row.id} className="flex items-center gap-3 border-t border-slate-100 py-3 first:border-0 dark:border-navy-800">
+              <span className="rounded-full bg-emerald-50 px-2 py-1 font-mono text-[10px] font-bold uppercase text-emerald-700">{row.status}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{row.agent?.name} · {row.resultSummary || row.toolName}</p>
+                <p className="text-xs text-slate-500">{row.reason || "Recorded in the audit log"} · {new Date(row.createdAt).toLocaleString()}</p>
+              </div>
+              {row.reversible && row.status === "executed" ? (
+                <button
+                  type="button"
+                  className="text-xs font-bold text-amber-700"
+                  onClick={async () => {
+                    await coownerSend(`/api/coowner/activity/${row.id}/undo`, "POST", {})
+                    setActivity(await coownerGet(`/api/coowner/activity?agentId=${agent.id}`))
+                    setToast("Action undone")
+                  }}
+                >
+                  Undo
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === "usage" && (
+        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Usage & budget · {usageRow?.month}</p>
+          <p className="mt-2 text-3xl font-extrabold">{Math.round(usageRow?.snapshot?.percent || 0)}%</p>
+          <div className="tfw-meter mt-2"><i style={{ width: `${Math.min(100, usageRow?.snapshot?.percent || 0)}%` }} /></div>
+          <p className="mt-2 text-sm text-slate-500">
+            {usageRow?.snapshot?.creditsUsed || 0} of {usageRow?.snapshot?.creditLimit || agent.monthlyCreditLimit} credits this month.
+            Forecast {usageRow?.forecastCredits || 0} credits.
+          </p>
+          {usageRow?.snapshot?.warning ? <p className="mt-2 text-sm text-amber-700">You have used 80% of this agent’s allowance.</p> : null}
+          {usageRow?.snapshot?.exceeded ? <p className="mt-2 text-sm text-rose-600">Allowance used up. {agent.name} is read-only until the month resets.</p> : null}
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.callCount || 0}</b><p className="text-xs text-slate-500">Chat turns</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.tokensIn || 0}</b><p className="text-xs text-slate-500">Tokens in</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.tokensOut || 0}</b><p className="text-xs text-slate-500">Tokens out</p></div>
+          </div>
+          <Link href="/account/billing?tab=usage" className="mt-4 inline-block text-sm font-bold text-amber-700">Open Billing & usage →</Link>
+        </div>
+      )}
+
+      {hireOpen && (
+        <div className="tfw-modal">
+          <div className="w-full max-w-3xl">
+            <CoownerWizard
+              onCancel={() => setHireOpen(false)}
+              onHired={async () => {
+                setHireOpen(false)
+                await load()
+                setToast("Agent hired")
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {calling && agent ? <CoownerCall agent={agent} onClose={() => setCalling(false)} /> : null}
+      {toast ? <div className="tfw-toast">{toast}</div> : null}
+    </div>
+  )
+}

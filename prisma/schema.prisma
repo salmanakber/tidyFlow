@@ -82,6 +82,9 @@ model User {
   hoursEditRequests       HoursEditRequest[] @relation("HoursEditRequester")
   hoursEditReviews        HoursEditRequest[] @relation("HoursEditReviewer")
   rotaWeekPublications    RotaWeekPublication[] @relation("RotaWeekPublications")
+  coownerConversations    CoownerConversation[]
+  coownerApprovalsDecided CoownerApproval[]     @relation("CoownerApprovalDecider")
+  coownerMeetingsHosted   CoownerMeeting[]
 
   @@index([email])
   @@index([companyId])
@@ -100,6 +103,7 @@ model Company {
   propertyCount      Int       @default(0) @map("property_count")
   trialEndsAt        DateTime? @map("trial_ends_at")
   isTrialActive      Boolean   @default(false) @map("is_trial_active")
+  aiCoownerEnabled   Boolean   @default(false) @map("ai_coowner_enabled")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -139,6 +143,11 @@ model Company {
   bookingRequests            BookingRequest[]
   rotaWeekPublications       RotaWeekPublication[]
   rotaTemplates              RotaTemplate[]
+  coownerAgents              CoownerAgent[]
+  coownerBriefings           CoownerBriefing[]
+  coownerAttentionItems      CoownerAttentionItem[]
+  coownerCompanySettings     CoownerCompanySettings?
+  coownerMeetings            CoownerMeeting[]
 
   @@index([referredByPartnerId])
   @@map("companies")
@@ -2585,4 +2594,301 @@ model RotaTemplate {
 
   @@index([companyId])
   @@map("rota_templates")
+}
+
+// AI Workforce (Co-Owner) — additive, many named agents per company
+model CoownerAgent {
+  id                  Int      @id @default(autoincrement())
+  companyId           Int      @map("company_id")
+  name                String
+  role                String   @default("operations") // operations | finance | customer_care | hr | custom
+  rolePrompt          String?  @map("role_prompt") @db.Text
+  colorPalette        Json     @map("color_palette")
+  avatarUrl           String?  @map("avatar_url")
+  tone                String   @default("professional") // professional | friendly | direct
+  status              String   @default("active") // active | paused | archived
+  modelTier           String   @default("lite") @map("model_tier") // lite | pro
+  monthlyBudgetCents  Int      @default(500) @map("monthly_budget_cents")
+  monthlyCreditLimit  Int      @default(10000) @map("monthly_credit_limit")
+  authorityPreset     String   @default("balanced") @map("authority_preset") // cautious | balanced | trusted | custom
+  defaultChannel      String   @default("chat") @map("default_channel")
+  phoneNumber         String?  @map("phone_number")
+  phoneStatus         String   @default("none") @map("phone_status") // none | reserved | provisioning | active
+  phoneProviderRef    String?  @map("phone_provider_ref")
+  voiceId             String?  @map("voice_id")
+  voiceLanguage       String?  @map("voice_language")
+  greetingAudioUrl    String?  @map("greeting_audio_url")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions   CoownerPermission[]
+  conversations CoownerConversation[]
+  actions       CoownerAction[]
+  usageDaily    CoownerUsageDaily[]
+  followups     CoownerFollowup[]
+  approvals     CoownerApproval[]
+  attentionItems CoownerAttentionItem[]
+  meetingMessages CoownerMeetingMessage[]
+
+  @@index([companyId])
+  @@index([companyId, status])
+  @@map("coowner_agents")
+}
+
+model CoownerPermission {
+  id         Int      @id @default(autoincrement())
+  agentId    Int      @map("agent_id")
+  companyId  Int      @map("company_id")
+  capability String
+  mode       String   @default("ask") // off | ask | auto
+  limits     Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  agent CoownerAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, capability])
+  @@index([companyId])
+  @@map("coowner_permissions")
+}
+
+model CoownerConversation {
+  id        Int      @id @default(autoincrement())
+  agentId   Int      @map("agent_id")
+  companyId Int      @map("company_id")
+  userId    Int      @map("user_id")
+  channel   String   @default("chat") // chat | voice | phone
+  title     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  agent    CoownerAgent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages CoownerMessage[]
+  actions  CoownerAction[]
+
+  @@index([agentId])
+  @@index([companyId])
+  @@index([userId])
+  @@map("coowner_conversations")
+}
+
+model CoownerMessage {
+  id             Int      @id @default(autoincrement())
+  conversationId Int      @map("conversation_id")
+  companyId      Int      @map("company_id")
+  role           String // user | assistant | tool | system_event
+  content        String   @db.Text
+  metadata       Json?
+  inputMode      String   @default("text") @map("input_mode") // text | voice
+  tokensIn       Int      @default(0) @map("tokens_in")
+  tokensOut      Int      @default(0) @map("tokens_out")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation CoownerConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([companyId])
+  @@map("coowner_messages")
+}
+
+model CoownerAction {
+  id             Int      @id @default(autoincrement())
+  agentId        Int      @map("agent_id")
+  companyId      Int      @map("company_id")
+  conversationId Int?     @map("conversation_id")
+  toolName       String   @map("tool_name")
+  args           Json
+  resultSummary  String?  @map("result_summary") @db.Text
+  reason         String?  @db.Text
+  dataUsed       Json?    @map("data_used")
+  status         String   @default("proposed") // proposed | awaiting_approval | approved | declined | executed | failed | undone
+  riskTier       String   @map("risk_tier") // read | low | medium | high
+  approvedBy     Int?     @map("approved_by")
+  reversible     Boolean  @default(false)
+  undoPayload    Json?    @map("undo_payload")
+  tokens         Int      @default(0)
+  costCents      Int      @default(0) @map("cost_cents")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  agent        CoownerAgent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  conversation CoownerConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  approval     CoownerApproval?
+
+  @@index([agentId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([status])
+  @@map("coowner_actions")
+}
+
+model CoownerApproval {
+  id            Int       @id @default(autoincrement())
+  actionId      Int       @unique @map("action_id")
+  agentId       Int       @map("agent_id")
+  companyId     Int       @map("company_id")
+  status        String    @default("pending") // pending | approved | declined
+  requestedArgs Json      @map("requested_args")
+  editedArgs    Json?     @map("edited_args")
+  decidedBy     Int?      @map("decided_by")
+  decidedAt     DateTime? @map("decided_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  action  CoownerAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  agent   CoownerAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  decider User?         @relation("CoownerApprovalDecider", fields: [decidedBy], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([agentId, status])
+  @@map("coowner_approvals")
+}
+
+model CoownerUsageDaily {
+  id                  Int      @id @default(autoincrement())
+  agentId             Int      @map("agent_id")
+  companyId           Int      @map("company_id")
+  date                DateTime @db.Date
+  tokensIn            Int      @default(0) @map("tokens_in")
+  tokensOut           Int      @default(0) @map("tokens_out")
+  estimatedCostCents  Int      @default(0) @map("estimated_cost_cents")
+  creditsUsed         Int      @default(0) @map("credits_used")
+  callCount           Int      @default(0) @map("call_count")
+  voiceSeconds        Int      @default(0) @map("voice_seconds")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  agent CoownerAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, date])
+  @@index([companyId, date])
+  @@map("coowner_usage_daily")
+}
+
+model CoownerBriefing {
+  id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
+  date        DateTime @db.Date
+  summary     Json
+  narrative   String?  @db.Text
+  generatedAt DateTime @default(now()) @map("generated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, date])
+  @@index([companyId])
+  @@map("coowner_briefings")
+}
+
+model CoownerFollowup {
+  id        Int      @id @default(autoincrement())
+  agentId   Int      @map("agent_id")
+  companyId Int      @map("company_id")
+  dueAt     DateTime @map("due_at")
+  condition Json
+  nextStep  String   @map("next_step")
+  status    String   @default("pending") // pending | done | cancelled
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  agent CoownerAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dueAt])
+  @@index([agentId, status])
+  @@map("coowner_followups")
+}
+
+model CoownerAttentionItem {
+  id               Int       @id @default(autoincrement())
+  companyId        Int       @map("company_id")
+  agentId          Int?      @map("agent_id")
+  kind             String
+  severity         String    @default("medium") // low | medium | high
+  title            String
+  body             String    @db.Text
+  status           String    @default("open") // open | acked | resolved | dismissed
+  entityType       String?   @map("entity_type")
+  entityId         Int?      @map("entity_id")
+  dedupeKey        String    @map("dedupe_key")
+  suggestedAction  Json?     @map("suggested_action")
+  capability       String?
+  permissionMode   String?   @map("permission_mode")
+  notifiedAt       DateTime? @map("notified_at")
+  resolvedAt       DateTime? @map("resolved_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agent   CoownerAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, status])
+  @@index([agentId, status])
+  @@map("coowner_attention_items")
+}
+
+model CoownerCompanySettings {
+  id                   Int      @id @default(autoincrement())
+  companyId            Int      @unique @map("company_id")
+  quietHoursStart      String   @default("21:00") @map("quiet_hours_start")
+  quietHoursEnd        String   @default("07:00") @map("quiet_hours_end")
+  briefingHour         Int      @default(7) @map("briefing_hour")
+  clockInGraceMinutes  Int      @default(15) @map("clock_in_grace_minutes")
+  followupWaitMinutes  Int      @default(45) @map("followup_wait_minutes")
+  notifyInApp          Boolean  @default(true) @map("notify_in_app")
+  notifyPush           Boolean  @default(true) @map("notify_push")
+  notifyEmail          Boolean  @default(false) @map("notify_email")
+  meetingEnabled       Boolean  @default(false) @map("meeting_enabled")
+  meetingTime          String   @default("09:00") @map("meeting_time")
+  meetingNotifyEmail   Boolean  @default(true) @map("meeting_notify_email")
+  meetingNotifySms     Boolean  @default(true) @map("meeting_notify_sms")
+  lastMeetingInviteDate String? @map("last_meeting_invite_date")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("coowner_company_settings")
+}
+
+model CoownerMeeting {
+  id                 Int       @id @default(autoincrement())
+  companyId          Int       @map("company_id")
+  hostUserId         Int       @map("host_user_id")
+  status             String    @default("live") // live | ended
+  kind               String    @default("instant") // instant | scheduled
+  title              String?
+  offerEmail         Boolean   @default(false) @map("offer_email")
+  reportEmailSentAt  DateTime? @map("report_email_sent_at")
+  startedAt          DateTime  @default(now()) @map("started_at")
+  endedAt            DateTime? @map("ended_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  company  Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  host     User                    @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  messages CoownerMeetingMessage[]
+
+  @@index([companyId, status])
+  @@index([hostUserId])
+  @@map("coowner_meetings")
+}
+
+model CoownerMeetingMessage {
+  id          Int      @id @default(autoincrement())
+  meetingId   Int      @map("meeting_id")
+  companyId   Int      @map("company_id")
+  speakerKind String   @map("speaker_kind") // owner | agent | system
+  agentId     Int?     @map("agent_id")
+  content     String   @db.Text
+  inputMode   String   @default("text") @map("input_mode")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  meeting CoownerMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  agent   CoownerAgent?  @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([meetingId])
+  @@index([companyId])
+  @@map("coowner_meeting_messages")
 }

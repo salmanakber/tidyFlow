@@ -1,0 +1,313 @@
+import { evaluateBudget } from './budget';
+import { requireCompanyId } from './scope';
+import type {
+  CoownerDomain,
+  CoownerRuntime,
+  DomainCleaner,
+  DomainBooking,
+  DomainClient,
+  DomainInvoice,
+  DomainNote,
+  DomainPhoto,
+  DomainProperty,
+  DomainSearchHit,
+  DomainTask,
+} from './runtime';
+import type { CoownerActionRecord, CoownerApprovalRecord } from './runtime-types';
+import type { CoownerAgentRecord, CoownerEvent, CoownerPermissionRecord } from './types';
+
+export type MemorySeed = {
+  companies: Array<{ id: number; aiCoownerEnabled: boolean; planTier?: string }>;
+  agents: CoownerAgentRecord[];
+  permissions: Array<CoownerPermissionRecord & { agentId: number; companyId: number }>;
+  tasks?: DomainTask[];
+  cleaners?: DomainCleaner[];
+  properties?: DomainProperty[];
+  notes?: DomainNote[];
+  photos?: DomainPhoto[];
+  invoices?: DomainInvoice[];
+  clients?: DomainClient[];
+  bookings?: DomainBooking[];
+  briefings?: Array<{ companyId: number; date: string; summary: unknown; narrative: string | null }>;
+  creditsUsedByAgent?: Record<number, number>;
+  platformAiRequestsAllowed?: boolean;
+  platformEnabled?: boolean;
+};
+
+export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
+  events: CoownerEvent[];
+  messages: Array<{ companyId: number; cleanerId: number; message: string }>;
+  actions: CoownerActionRecord[];
+  approvals: CoownerApprovalRecord[];
+} {
+  let nextActionId = 1;
+  let nextApprovalId = 1;
+  let nextTaskId = 1000;
+  const events: CoownerEvent[] = [];
+  const messages: Array<{ companyId: number; cleanerId: number; message: string }> = [];
+  const actions: CoownerActionRecord[] = [];
+  const approvals: CoownerApprovalRecord[] = [];
+  const tasks = [...(seed.tasks || [])];
+  const creditsUsedByAgent = { ...(seed.creditsUsedByAgent || {}) };
+
+  const domain: CoownerDomain = {
+    async listTasks(companyId, filters) {
+      const scoped = requireCompanyId(companyId);
+      return tasks.filter((task) => {
+        if (task.companyId !== scoped) return false;
+        if (filters?.status && task.status !== filters.status) return false;
+        if (filters?.cleanerId && task.assignedUserId !== filters.cleanerId) return false;
+        if (filters?.from && task.scheduledDate && new Date(task.scheduledDate) < filters.from) return false;
+        if (filters?.to && task.scheduledDate && new Date(task.scheduledDate) > filters.to) return false;
+        return true;
+      });
+    },
+    async getTask(companyId, taskId) {
+      return tasks.find((task) => task.companyId === requireCompanyId(companyId) && task.id === taskId) || null;
+    },
+    async listCleaners(companyId) {
+      return (seed.cleaners || []).filter((c) => c.companyId === requireCompanyId(companyId));
+    },
+    async getCleaner(companyId, cleanerId) {
+      return (
+        (seed.cleaners || []).find(
+          (c) => c.companyId === requireCompanyId(companyId) && c.id === cleanerId
+        ) || null
+      );
+    },
+    async getProperty(companyId, propertyId) {
+      return (
+        (seed.properties || []).find(
+          (p) => p.companyId === requireCompanyId(companyId) && p.id === propertyId
+        ) || null
+      );
+    },
+    async listNotesForTask(companyId, taskId) {
+      const task = await domain.getTask(companyId, taskId);
+      if (!task) return [];
+      return (seed.notes || []).filter((n) => n.taskId === taskId);
+    },
+    async listPhotosForTask(companyId, taskId) {
+      const task = await domain.getTask(companyId, taskId);
+      if (!task) return [];
+      return (seed.photos || []).filter((p) => p.taskId === taskId);
+    },
+    async listOpenIssues(companyId) {
+      const scoped = requireCompanyId(companyId);
+      const companyTaskIds = new Set(tasks.filter((t) => t.companyId === scoped).map((t) => t.id));
+      const companyPropertyIds = new Set(
+        (seed.properties || []).filter((p) => p.companyId === scoped).map((p) => p.id)
+      );
+      return (seed.notes || []).filter(
+        (n) =>
+          n.noteType === 'issue' &&
+          ((n.taskId && companyTaskIds.has(n.taskId)) ||
+            (n.propertyId && companyPropertyIds.has(n.propertyId)))
+      );
+    },
+    async listInvoices(companyId) {
+      return (seed.invoices || []).filter((i) => i.companyId === requireCompanyId(companyId));
+    },
+    async listClients(companyId, query) {
+      const q = String(query || '').trim().toLowerCase();
+      return (seed.clients || []).filter((row) => {
+        if (row.companyId !== requireCompanyId(companyId)) return false;
+        if (!q) return true;
+        return [row.name, row.email, row.phone].some((value) => String(value || '').toLowerCase().includes(q));
+      });
+    },
+    async getClient(companyId, clientId) {
+      return (
+        (seed.clients || []).find(
+          (row) => row.companyId === requireCompanyId(companyId) && row.id === clientId
+        ) || null
+      );
+    },
+    async listBookings(companyId, filters) {
+      return (seed.bookings || []).filter((row) => {
+        if (row.companyId !== requireCompanyId(companyId)) return false;
+        if (filters?.status && row.status !== filters.status) return false;
+        if (filters?.from && new Date(row.requestedStart) < filters.from) return false;
+        if (filters?.to && new Date(row.requestedStart) > filters.to) return false;
+        return true;
+      });
+    },
+    async getBooking(companyId, bookingId) {
+      return (
+        (seed.bookings || []).find(
+          (row) => row.companyId === requireCompanyId(companyId) && row.id === bookingId
+        ) || null
+      );
+    },
+    async listProperties(companyId, query) {
+      const q = String(query || '').trim().toLowerCase();
+      return (seed.properties || []).filter((row) => {
+        if (row.companyId !== requireCompanyId(companyId)) return false;
+        if (!q) return true;
+        return row.address.toLowerCase().includes(q);
+      });
+    },
+    async searchWorkspace(companyId, query) {
+      const scoped = requireCompanyId(companyId);
+      const q = String(query || '').trim().toLowerCase();
+      if (q.length < 2) return [];
+      const hits: DomainSearchHit[] = [];
+      for (const row of seed.clients || []) {
+        if (row.companyId === scoped && row.name.toLowerCase().includes(q)) {
+          hits.push({ type: 'client', id: row.id, label: row.name, extra: row.email });
+        }
+      }
+      for (const row of seed.bookings || []) {
+        if (row.companyId === scoped && row.guestName.toLowerCase().includes(q)) {
+          hits.push({ type: 'booking', id: row.id, label: row.guestName, extra: row.status });
+        }
+      }
+      for (const row of tasks) {
+        if (row.companyId === scoped && row.title.toLowerCase().includes(q)) {
+          hits.push({ type: 'job', id: row.id, label: row.title, extra: row.status });
+        }
+      }
+      for (const row of seed.properties || []) {
+        if (row.companyId === scoped && row.address.toLowerCase().includes(q)) {
+          hits.push({ type: 'property', id: row.id, label: row.address });
+        }
+      }
+      for (const row of seed.cleaners || []) {
+        const name = `${row.firstName || ''} ${row.lastName || ''}`.trim();
+        if (row.companyId === scoped && name.toLowerCase().includes(q)) {
+          hits.push({ type: 'cleaner', id: row.id, label: name || `Cleaner ${row.id}` });
+        }
+      }
+      return hits.slice(0, 24);
+    },
+    async assignCleaner(companyId, taskId, cleanerId) {
+      const task = await domain.getTask(companyId, taskId);
+      const cleaner = await domain.getCleaner(companyId, cleanerId);
+      if (!task || !cleaner) throw new Error('Job or cleaner not found in this company');
+      const previousCleanerId = task.assignedUserId ?? null;
+      task.assignedUserId = cleanerId;
+      task.status = task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status;
+      return { previousCleanerId };
+    },
+    async createTask(companyId, input) {
+      const property = await domain.getProperty(companyId, input.propertyId);
+      if (!property) throw new Error('Property not found in this company');
+      const task: DomainTask = {
+        id: nextTaskId++,
+        companyId: requireCompanyId(companyId),
+        propertyId: property.id,
+        title: input.title,
+        description: input.description || null,
+        status: 'DRAFT',
+        scheduledDate: input.scheduledDate || null,
+        assignedUserId: null,
+      };
+      tasks.push(task);
+      return task;
+    },
+    async messageCleaner(companyId, input) {
+      const cleaner = await domain.getCleaner(companyId, input.cleanerId);
+      if (!cleaner) throw new Error('Cleaner not found in this company');
+      messages.push({ companyId: requireCompanyId(companyId), cleanerId: cleaner.id, message: input.message });
+      return { delivered: true };
+    },
+    async listCleanerLocations(companyId) {
+      requireCompanyId(companyId);
+      return [];
+    },
+    async getSupplyAlerts() {
+      return [];
+    },
+    async recommendCleaners(companyId, taskId) {
+      const task = await domain.getTask(companyId, taskId);
+      if (!task) return [];
+      const cleaners = await domain.listCleaners(companyId);
+      return cleaners.slice(0, 3).map((c) => ({
+        userId: c.id,
+        name: c.firstName || `Cleaner ${c.id}`,
+        reason: 'Available in this company',
+      }));
+    },
+  };
+
+  return {
+    events,
+    messages,
+    actions,
+    approvals,
+    domain,
+    async getPlatformEnabled() {
+      return seed.platformEnabled !== false;
+    },
+    async getCompanyFlag(companyId) {
+      return seed.companies.find((c) => c.id === requireCompanyId(companyId))?.aiCoownerEnabled === true;
+    },
+    async getCompanyPlan(companyId) {
+      return seed.companies.find((c) => c.id === requireCompanyId(companyId))?.planTier || 'PREMIUM';
+    },
+    async getAgent(companyId, agentId) {
+      return (
+        seed.agents.find((a) => a.companyId === requireCompanyId(companyId) && a.id === agentId) || null
+      );
+    },
+    async getPermissions(companyId, agentId) {
+      return seed.permissions.filter(
+        (p) => p.companyId === requireCompanyId(companyId) && p.agentId === agentId
+      );
+    },
+    async getBudget(_companyId, agent) {
+      return evaluateBudget({
+        creditsUsed: creditsUsedByAgent[agent.id] || 0,
+        creditLimit: agent.monthlyCreditLimit,
+        costCentsUsed: 0,
+        budgetCents: agent.monthlyBudgetCents,
+        platformAiRequestsAllowed: seed.platformAiRequestsAllowed !== false,
+      });
+    },
+    async recordUsage(_companyId, agentId, usage) {
+      creditsUsedByAgent[agentId] = (creditsUsedByAgent[agentId] || 0) + usage.creditsUsed;
+    },
+    async createAction(input) {
+      const row = { ...input, id: nextActionId++ } as CoownerActionRecord;
+      actions.push(row);
+      return row;
+    },
+    async updateAction(companyId, actionId, patch) {
+      const row = actions.find((a) => a.id === actionId && a.companyId === requireCompanyId(companyId));
+      if (!row) throw new Error('Action not found');
+      Object.assign(row, patch);
+      return row;
+    },
+    async getAction(companyId, actionId) {
+      return actions.find((a) => a.id === actionId && a.companyId === requireCompanyId(companyId)) || null;
+    },
+    async createApproval(input) {
+      const row = { ...input, id: nextApprovalId++ } as CoownerApprovalRecord;
+      approvals.push(row);
+      return row;
+    },
+    async getApproval(companyId, approvalId) {
+      return (
+        approvals.find((a) => a.id === approvalId && a.companyId === requireCompanyId(companyId)) || null
+      );
+    },
+    async updateApproval(companyId, approvalId, patch) {
+      const row = approvals.find(
+        (a) => a.id === approvalId && a.companyId === requireCompanyId(companyId)
+      );
+      if (!row) throw new Error('Approval not found');
+      Object.assign(row, patch);
+      return row;
+    },
+    async getBriefing(companyId, date) {
+      return (
+        (seed.briefings || []).find(
+          (b) => b.companyId === requireCompanyId(companyId) && b.date === date
+        ) || null
+      );
+    },
+    async emit(event) {
+      events.push(event);
+    },
+  };
+}

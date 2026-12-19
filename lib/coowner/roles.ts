@@ -1,0 +1,291 @@
+import { planAllowsAiWorkforce } from './flags';
+import type { CoownerPreset, CoownerRole, PermissionMode } from './types';
+
+export { planAllowsAiWorkforce };
+
+export type CapabilityKey =
+  | 'jobs.read'
+  | 'cleaners.read'
+  | 'clients.read'
+  | 'bookings.read'
+  | 'reports.read'
+  | 'issues.read'
+  | 'scheduling.assign'
+  | 'tasks.write'
+  | 'messaging.cleaners'
+  | 'messaging.clients'
+  | 'invoicing.draft'
+  | 'invoicing.send'
+  | 'payroll.write'
+  | 'records.delete'
+  | 'pricing.write';
+
+export type RoleTemplate = {
+  role: CoownerRole;
+  label: string;
+  purpose: string;
+  allowedTools: string[];
+  defaultCapabilities: Record<CapabilityKey, PermissionMode>;
+  starterChips: string[];
+};
+
+const JOB_READ = ['get_todays_overview', 'list_jobs', 'get_job_details', 'list_cleaners_and_status'];
+const WORKSPACE_READ = [
+  ...JOB_READ,
+  'list_clients',
+  'get_client_details',
+  'list_booking_requests',
+  'get_booking_details',
+  'list_properties',
+  'search_workspace',
+  'list_open_issues',
+  'get_revenue_summary',
+  'get_business_summary',
+  'get_workspace_snapshot',
+];
+const OPS_WRITE = ['assign_cleaner', 'recommend_cleaners', 'create_task', 'send_message_to_cleaner'];
+const HIGH_RISK_TOOLS = [
+  'draft_invoice',
+  'send_invoice',
+  'issue_refund',
+  'change_payroll',
+  'delete_record',
+  'change_pricing',
+];
+
+export const ALL_CAPABILITIES: CapabilityKey[] = [
+  'jobs.read',
+  'cleaners.read',
+  'clients.read',
+  'bookings.read',
+  'reports.read',
+  'issues.read',
+  'scheduling.assign',
+  'tasks.write',
+  'messaging.cleaners',
+  'messaging.clients',
+  'invoicing.draft',
+  'invoicing.send',
+  'payroll.write',
+  'records.delete',
+  'pricing.write',
+];
+
+function modes(
+  fill: PermissionMode,
+  overrides: Partial<Record<CapabilityKey, PermissionMode>> = {}
+): Record<CapabilityKey, PermissionMode> {
+  const next = {} as Record<CapabilityKey, PermissionMode>;
+  for (const key of ALL_CAPABILITIES) next[key] = fill;
+  return { ...next, ...overrides };
+}
+
+export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
+  dispatcher: {
+    role: 'dispatcher',
+    label: 'Job manager',
+    purpose: 'Assigns and fills jobs. Does not message clients, draft invoices, or change money.',
+    allowedTools: [
+      ...JOB_READ,
+      'list_properties',
+      'search_workspace',
+      'list_open_issues',
+      'get_business_summary',
+      'assign_cleaner',
+      'recommend_cleaners',
+    ],
+    defaultCapabilities: modes('off', {
+      'jobs.read': 'auto',
+      'cleaners.read': 'auto',
+      'issues.read': 'auto',
+      'reports.read': 'auto',
+      'scheduling.assign': 'auto',
+    }),
+    starterChips: ["Fill tomorrow's open jobs", 'Who is free for the next job?', 'Which jobs are unassigned?'],
+  },
+  operations: {
+    role: 'operations',
+    label: 'Operations',
+    purpose: 'Runs the day: jobs, cleaners, issues, customers and live bookings.',
+    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, 'recommend_cleaners'],
+    defaultCapabilities: modes('off', {
+      'jobs.read': 'auto',
+      'cleaners.read': 'auto',
+      'clients.read': 'auto',
+      'bookings.read': 'auto',
+      'reports.read': 'auto',
+      'issues.read': 'auto',
+      'scheduling.assign': 'ask',
+      'tasks.write': 'ask',
+      'messaging.cleaners': 'ask',
+    }),
+    starterChips: [
+      'What happened today?',
+      'Who is running late?',
+      'Any new live bookings?',
+    ],
+  },
+  insights: {
+    role: 'insights',
+    label: 'Company insight',
+    purpose: 'Read-only analyst for jobs, customers, bookings, revenue and issues.',
+    allowedTools: [...WORKSPACE_READ],
+    defaultCapabilities: modes('off', {
+      'jobs.read': 'auto',
+      'cleaners.read': 'auto',
+      'clients.read': 'auto',
+      'bookings.read': 'auto',
+      'reports.read': 'auto',
+      'issues.read': 'auto',
+    }),
+    starterChips: ['How is the business doing?', 'Which customers need attention?', 'What bookings came in?'],
+  },
+  finance: {
+    role: 'finance',
+    label: 'Finance & billing',
+    purpose: 'Watches invoices, revenue and customers who are ready to bill.',
+    allowedTools: [
+      'get_todays_overview',
+      'list_jobs',
+      'get_job_details',
+      'list_clients',
+      'get_client_details',
+      'list_booking_requests',
+      'get_revenue_summary',
+      'list_open_issues',
+      'get_business_summary',
+      'get_workspace_snapshot',
+      'search_workspace',
+      ...HIGH_RISK_TOOLS.filter((t) => t !== 'delete_record'),
+    ],
+    defaultCapabilities: modes('off', {
+      'jobs.read': 'auto',
+      'clients.read': 'auto',
+      'bookings.read': 'auto',
+      'reports.read': 'auto',
+      'issues.read': 'auto',
+      'invoicing.draft': 'ask',
+      'invoicing.send': 'ask',
+      'payroll.write': 'ask',
+      'pricing.write': 'ask',
+    }),
+    starterChips: ['Which jobs are ready to bill?', 'What is overdue?'],
+  },
+  customer_care: {
+    role: 'customer_care',
+    label: 'Customer care',
+    purpose: 'Knows customers, live bookings, complaints and missing photos.',
+    allowedTools: [
+      'get_todays_overview',
+      'list_jobs',
+      'get_job_details',
+      'list_clients',
+      'get_client_details',
+      'list_booking_requests',
+      'get_booking_details',
+      'list_properties',
+      'search_workspace',
+      'list_open_issues',
+      'get_business_summary',
+      'send_message_to_cleaner',
+    ],
+    defaultCapabilities: modes('off', {
+      'jobs.read': 'auto',
+      'clients.read': 'auto',
+      'bookings.read': 'auto',
+      'issues.read': 'auto',
+      'messaging.cleaners': 'ask',
+      'messaging.clients': 'ask',
+    }),
+    starterChips: ['Any client complaints?', 'Any pending bookings?', 'Which jobs are missing photos?'],
+  },
+  hr: {
+    role: 'hr',
+    label: 'Hiring & HR',
+    purpose: 'Watches the crew: who is on shift, late, or free.',
+    allowedTools: [
+      'list_cleaners_and_status',
+      'list_jobs',
+      'get_todays_overview',
+      'get_business_summary',
+      'search_workspace',
+      'send_message_to_cleaner',
+    ],
+    defaultCapabilities: modes('off', {
+      'cleaners.read': 'auto',
+      'jobs.read': 'auto',
+      'messaging.cleaners': 'ask',
+    }),
+    starterChips: ['Who is on shift today?', 'Who is running late?'],
+  },
+  custom: {
+    role: 'custom',
+    label: 'Custom',
+    purpose: 'You choose what this agent can see and do.',
+    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, ...HIGH_RISK_TOOLS],
+    defaultCapabilities: modes('ask', {
+      'jobs.read': 'auto',
+      'cleaners.read': 'auto',
+      'clients.read': 'auto',
+      'bookings.read': 'auto',
+      'reports.read': 'auto',
+      'issues.read': 'auto',
+    }),
+    starterChips: ['What can you do for me?'],
+  },
+};
+
+export function getRoleTemplate(role: string): RoleTemplate {
+  if (role in ROLE_TEMPLATES) return ROLE_TEMPLATES[role as CoownerRole];
+  return ROLE_TEMPLATES.custom;
+}
+
+export function toolAllowedForRole(role: string, toolName: string): boolean {
+  return getRoleTemplate(role).allowedTools.includes(toolName);
+}
+
+export function capabilitiesForPreset(
+  role: string,
+  preset: CoownerPreset | string
+): Record<CapabilityKey, PermissionMode> {
+  const template = getRoleTemplate(role);
+  const base = { ...template.defaultCapabilities };
+
+  if (preset === 'cautious') {
+    for (const key of ALL_CAPABILITIES) {
+      if (base[key] !== 'off') base[key] = key.endsWith('.read') ? 'auto' : 'ask';
+    }
+  } else if (preset === 'balanced') {
+    if (base['scheduling.assign'] !== 'off') base['scheduling.assign'] = 'auto';
+    if (base['tasks.write'] !== 'off') base['tasks.write'] = 'auto';
+    if (base['messaging.cleaners'] !== 'off') base['messaging.cleaners'] = 'auto';
+    if (base['messaging.clients'] !== 'off') base['messaging.clients'] = 'ask';
+    if (base['invoicing.draft'] !== 'off') base['invoicing.draft'] = 'ask';
+  } else if (preset === 'trusted') {
+    if (base['scheduling.assign'] !== 'off') base['scheduling.assign'] = 'auto';
+    if (base['tasks.write'] !== 'off') base['tasks.write'] = 'auto';
+    if (base['messaging.cleaners'] !== 'off') base['messaging.cleaners'] = 'auto';
+    if (base['messaging.clients'] !== 'off') base['messaging.clients'] = 'auto';
+    if (base['invoicing.draft'] !== 'off') base['invoicing.draft'] = 'auto';
+  }
+
+  base['invoicing.send'] = base['invoicing.send'] === 'off' ? 'off' : 'ask';
+  base['payroll.write'] = base['payroll.write'] === 'off' ? 'off' : 'ask';
+  base['records.delete'] = base['records.delete'] === 'off' ? 'off' : 'ask';
+  base['pricing.write'] = base['pricing.write'] === 'off' ? 'off' : 'ask';
+  return base;
+}
+
+export function maxAgentsForPlan(tier: string | null | undefined): number {
+  const plan = String(tier || '').toUpperCase();
+  if (plan === 'PREMIUM') return 5;
+  if (plan === 'STANDARD') return 3;
+  return 0;
+}
+
+export const HIGH_RISK_CAPABILITIES: CapabilityKey[] = [
+  'invoicing.send',
+  'payroll.write',
+  'records.delete',
+  'pricing.write',
+];

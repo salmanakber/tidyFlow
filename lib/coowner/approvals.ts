@@ -1,0 +1,70 @@
+import { executeTool } from './execute-tool';
+import { CoownerScopeError, requireCompanyId } from './scope';
+import type { CoownerRuntime } from './runtime';
+import type { CoownerActor } from './types';
+
+export async function approveAction(input: {
+  runtime: CoownerRuntime;
+  actor: CoownerActor;
+  approvalId: number;
+  editedArgs?: Record<string, unknown>;
+}) {
+  const companyId = requireCompanyId(input.actor.companyId);
+  const approval = await input.runtime.getApproval(companyId, input.approvalId);
+  if (!approval) throw new CoownerScopeError('Approval not found in this company');
+  if (approval.status !== 'pending') {
+    return { ok: false, status: approval.status, reason: 'Approval is no longer pending' };
+  }
+
+  const action = await input.runtime.getAction(companyId, approval.actionId);
+  if (!action) throw new CoownerScopeError('Action not found in this company');
+
+  await input.runtime.updateApproval(companyId, approval.id, {
+    status: 'approved',
+    editedArgs: input.editedArgs || null,
+    decidedBy: input.actor.userId,
+    decidedAt: new Date(),
+  });
+  await input.runtime.updateAction(companyId, action.id, {
+    status: 'approved',
+    approvedBy: input.actor.userId,
+    args: input.editedArgs || action.args,
+  });
+
+  return executeTool({
+    runtime: input.runtime,
+    actor: input.actor,
+    agentId: action.agentId,
+    toolName: action.toolName,
+    args: input.editedArgs || action.args,
+    conversationId: action.conversationId,
+    reason: action.reason || 'Approved by owner',
+    approvalGranted: true,
+    approvedBy: input.actor.userId,
+    existingActionId: action.id,
+  });
+}
+
+export async function declineAction(input: {
+  runtime: CoownerRuntime;
+  actor: CoownerActor;
+  approvalId: number;
+}) {
+  const companyId = requireCompanyId(input.actor.companyId);
+  const approval = await input.runtime.getApproval(companyId, input.approvalId);
+  if (!approval) throw new CoownerScopeError('Approval not found in this company');
+  if (approval.status !== 'pending') {
+    return { ok: false, status: approval.status, reason: 'Approval is no longer pending' };
+  }
+
+  await input.runtime.updateApproval(companyId, approval.id, {
+    status: 'declined',
+    decidedBy: input.actor.userId,
+    decidedAt: new Date(),
+  });
+  await input.runtime.updateAction(companyId, approval.actionId, {
+    status: 'declined',
+    resultSummary: 'Declined by owner',
+  });
+  return { ok: true, status: 'declined' };
+}

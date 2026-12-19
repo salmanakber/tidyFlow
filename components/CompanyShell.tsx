@@ -67,6 +67,9 @@ import { isDesktopApp } from "@/lib/desktop"
 import DesktopAppNav from "@/components/desktop/DesktopAppNav"
 import DesktopBridge from "@/components/desktop/DesktopBridge"
 import OpenInDesktopBanner from "@/components/desktop/OpenInDesktopBanner"
+import CoownerDock from "@/components/coowner/CoownerDock"
+import { coownerGet } from "@/lib/coowner/client"
+import type { CoownerStatus } from "@/components/coowner/types"
 
 interface User {
   id: number
@@ -104,6 +107,14 @@ const GROUPS = [
 const OWNER_NAV: NavItem[] = [
   // Navigate
   { name: "Home", page: "dashboard", icon: LayoutDashboard, group: "navigate" },
+  {
+    name: "AI Workforce",
+    page: "ai-workforce",
+    icon: Sparkles,
+    group: "navigate",
+    roles: ["OWNER", "COMPANY_ADMIN"],
+    hint: "Co-Owner agents",
+  },
   {
     name: "Bookings",
     page: "bookings",
@@ -261,6 +272,9 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
   const cmdInputRef = useRef<HTMLInputElement>(null)
   const headerSearchRef = useRef<HTMLInputElement>(null)
   const { status: liveStatus } = useOpsRealtime(() => {}, !loading && !!user)
+  const [coownerStatus, setCoownerStatus] = useState<CoownerStatus>({ enabled: false })
+  const [coownerDockOpen, setCoownerDockOpen] = useState(false)
+  const [coownerSeed, setCoownerSeed] = useState("")
 
   useEffect(() => {
     try {
@@ -309,6 +323,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
         else openCommandPalette()
         return
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j" && coownerStatus.enabled) {
+        e.preventDefault()
+        setCoownerDockOpen((open) => !open)
+        return
+      }
       if (e.key === "Escape" && cmdOpen) {
         e.preventDefault()
         closeCommandPalette()
@@ -316,7 +335,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [cmdOpen, openCommandPalette, closeCommandPalette])
+  }, [cmdOpen, openCommandPalette, closeCommandPalette, coownerStatus.enabled])
 
   useEffect(() => {
     const preferDark = localStorage.getItem("tidyflow-theme") === "dark"
@@ -376,6 +395,15 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
         }
         setUser(res.data.data.user)
         setCompanyName(res.data.data.company?.name || "")
+        const roleUpper = String(res.data.data.user?.role || "").toUpperCase()
+        if (roleUpper === "OWNER" || roleUpper === "COMPANY_ADMIN") {
+          try {
+            const status = await coownerGet<CoownerStatus>("/api/coowner/status")
+            setCoownerStatus(status || { enabled: false })
+          } catch {
+            setCoownerStatus({ enabled: false })
+          }
+        }
       } catch {
         router.replace("/login")
       } finally {
@@ -441,6 +469,10 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
         return navBadges.workingHoursPending > 0
           ? [{ count: navBadges.workingHoursPending, title: "Pending hours approvals", tone: "amber" }]
           : []
+      case "ai-workforce":
+        return (coownerStatus.pendingApprovals || 0) > 0
+          ? [{ count: coownerStatus.pendingApprovals || 0, title: "Pending AI Workforce approvals", tone: "amber" }]
+          : []
       case "chat":
         return navBadges.chatUnread > 0
           ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "sky" }]
@@ -477,12 +509,27 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     const role = user.role
     return OWNER_NAV.filter((item) => {
       if (item.roles && !item.roles.includes(role)) return false
+      if (item.page === "ai-workforce" && !coownerStatus.enabled) return false
       return true
     })
-  }, [user])
+  }, [user, coownerStatus.enabled])
 
   const actionCommands = useMemo((): CmdEntry[] => {
+    const workforceAsk =
+      coownerStatus.enabled && search.trim().length >= 3
+        ? [
+            {
+              kind: "action" as const,
+              id: "ask-ai-workforce",
+              name: `Ask AI Workforce: ${search.trim()}`,
+              href: "coowner:ask",
+              icon: Sparkles,
+              detail: "Opens the AI Workforce panel and sends this question",
+            },
+          ]
+        : []
     return [
+      ...workforceAsk,
       {
         kind: "action",
         id: "smart-assign",
@@ -533,7 +580,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
         icon: Mail,
       },
     ]
-  }, [wsHref])
+  }, [wsHref, coownerStatus.enabled, search])
 
   const pageCommands = useMemo((): CmdEntry[] => {
     return navigation.map((item) => ({
@@ -618,6 +665,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
   const jumpToHref = (href: string) => {
     closeCommandPalette()
+    if (href === "coowner:ask") {
+      setCoownerSeed(search.trim())
+      setCoownerDockOpen(true)
+      return
+    }
     if (href.includes("/jobs") && href.includes("create=1")) {
       openCreateJob()
       return
@@ -1022,6 +1074,25 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   Billing &amp; usage
                 </Link>
               )}
+            {coownerStatus.enabled ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCoownerSeed("")
+                  setCoownerDockOpen(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300"
+                title="AI Workforce · ⌘J"
+              >
+                <Sparkles size={14} className="text-amber-600" />
+                <span className="hidden sm:inline">AI Workforce</span>
+                {(coownerStatus.pendingApprovals || 0) > 0 ? (
+                  <span className="rounded-full bg-amber-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                    {coownerStatus.pendingApprovals}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={toggleTheme}
@@ -1107,6 +1178,17 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       </div>
 
       {/* ⌘K / Ctrl+K command palette */}
+      {coownerStatus.enabled ? (
+        <CoownerDock
+          open={coownerDockOpen}
+          seedPrompt={coownerSeed}
+          onClose={() => {
+            setCoownerDockOpen(false)
+            setCoownerSeed("")
+          }}
+        />
+      ) : null}
+
       {cmdOpen && (
         <div className="fixed inset-0 z-[80] flex items-start justify-center bg-navy-950/50 pt-[12vh] backdrop-blur-[2px]">
           <div

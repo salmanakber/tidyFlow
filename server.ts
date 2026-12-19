@@ -14,6 +14,7 @@ import { parse } from 'url';
 import next from 'next';
 import { initSocketIO } from './lib/socket-io';
 import { ensurePdfFontsAvailable } from './lib/pdf-fonts';
+import { initCronScheduler } from './lib/cron-scheduler';
 
 ensurePdfFontsAvailable();
 
@@ -59,6 +60,7 @@ app.prepare().then(() => {
     console.log(`> JWT_SECRET: ${jwtLoaded ? 'loaded from .env' : '⚠️  MISSING — socket auth will fail, set JWT_SECRET in web/.env'}`);
     console.log(`> Health: http://${hostname}:${port}/api/health`);
     console.log(`> Socket.io path: /socket.io`);
+    initCronScheduler();
   });
 }).catch((err) => {
   console.error('Failed to start server:', err);

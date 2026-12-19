@@ -83,6 +83,7 @@ const ADMIN_NAV: NavItem[] = [
   { name: "Super Admin", href: "/admin/super-admin", icon: Crown, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "platform" },
   { name: "Broadcast push", href: "/admin/broadcast", icon: Megaphone, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER"], group: "platform" },
   { name: "TidyFlow AI", href: "/admin/ai", icon: Sparkles, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
+  { name: "AI Workforce", href: "/admin/ai-workforce", icon: Sparkles, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "AI Sales Agent", href: "/admin/marketing/ai-sales-agent", icon: Target, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Partners & Investors", href: "/admin/partners", icon: Handshake, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Admin Management", href: "/admin/admin-management", icon: Shield, permission: "users.manage_admins", roles: null, group: "platform" },

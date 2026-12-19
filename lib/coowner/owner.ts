@@ -1,0 +1,375 @@
+import prisma from '@/lib/prisma';
+import type { Prisma } from '@prisma/client';
+import { evaluateBudget, monthKey, startOfUtcMonth } from './budget';
+import { parsePalette, normalizePermissionMode, CAPABILITY_CATALOG } from './capabilities';
+import { getAgentForCompany, listAgents } from './conversations';
+import { capabilitiesForPreset, getRoleTemplate, maxAgentsForPlan, ALL_CAPABILITIES } from './roles';
+import { requireCompanyId, scopedIdWhere } from './scope';
+import type { CoownerPreset, PermissionMode } from './types';
+
+export type OwnerAgentPatch = {
+  name?: string;
+  tone?: string;
+  status?: string;
+  authorityPreset?: string;
+  colorPalette?: string[];
+  rolePrompt?: string;
+  monthlyCreditLimit?: number;
+  monthlyBudgetCents?: number;
+};
+
+export async function getOwnerStatus(companyId: number) {
+  const scoped = requireCompanyId(companyId);
+  const [agents, pending, company] = await Promise.all([
+    listAgents(scoped),
+    prisma.coownerApproval.count({ where: { companyId: scoped, status: 'pending' } }),
+    prisma.company.findUnique({ where: { id: scoped }, select: { planTier: true } }),
+  ]);
+  const paused = agents.length > 0 && agents.every((agent) => agent.status === 'paused');
+  return {
+    agents: agents.map(serializeAgent),
+    pendingApprovals: pending,
+    presence: pending > 0 ? 'waiting' : paused ? 'paused' : 'idle',
+    needsSetup: agents.length === 0,
+    maxAgents: maxAgentsForPlan(company?.planTier),
+    planTier: company?.planTier || 'STARTUP',
+    voiceEnabled: true,
+  };
+}
+
+export function serializeAgent(agent: {
+  id: number;
+  name: string;
+  role: string;
+  tone: string;
+  status: string;
+  authorityPreset: string;
+  colorPalette: unknown;
+  avatarUrl?: string | null;
+  phoneStatus: string;
+  monthlyCreditLimit: number;
+  monthlyBudgetCents: number;
+  rolePrompt?: string | null;
+}) {
+  return {
+    id: agent.id,
+    name: agent.name,
+    role: agent.role,
+    roleLabel: getRoleTemplate(agent.role).label,
+    tone: agent.tone,
+    status: agent.status,
+    authorityPreset: agent.authorityPreset,
+    colorPalette: parsePalette(agent.colorPalette),
+    avatarUrl: agent.avatarUrl || null,
+    phoneStatus: agent.phoneStatus,
+    monthlyCreditLimit: agent.monthlyCreditLimit,
+    monthlyBudgetCents: agent.monthlyBudgetCents,
+    rolePrompt: agent.rolePrompt || null,
+    starterChips: getRoleTemplate(agent.role).starterChips,
+  };
+}
+
+export async function updateAgent(companyId: number, agentId: number, patch: OwnerAgentPatch) {
+  const existing = await getAgentForCompany(companyId, agentId);
+  if (!existing || existing.status === 'archived') throw new Error('Agent not found in this company');
+
+  const nextPreset = (patch.authorityPreset || existing.authorityPreset) as CoownerPreset;
+  const data: Record<string, unknown> = {};
+  if (patch.name != null) data.name = String(patch.name).trim().slice(0, 40) || existing.name;
+  if (patch.tone && ['professional', 'friendly', 'direct'].includes(patch.tone)) data.tone = patch.tone;
+  if (patch.status && ['active', 'paused', 'archived'].includes(patch.status)) data.status = patch.status;
+  if (patch.authorityPreset && ['cautious', 'balanced', 'trusted', 'custom'].includes(patch.authorityPreset)) {
+    data.authorityPreset = patch.authorityPreset;
+  }
+  if (patch.colorPalette) data.colorPalette = parsePalette(patch.colorPalette);
+  if (patch.rolePrompt !== undefined) data.rolePrompt = patch.rolePrompt;
+  if (patch.monthlyCreditLimit != null) data.monthlyCreditLimit = Math.max(0, Math.floor(patch.monthlyCreditLimit));
+  if (patch.monthlyBudgetCents != null) data.monthlyBudgetCents = Math.max(0, Math.floor(patch.monthlyBudgetCents));
+
+  const agent = await prisma.coownerAgent.update({
+    where: { id: existing.id },
+    data,
+  });
+
+  if (patch.authorityPreset && patch.authorityPreset !== 'custom' && patch.authorityPreset !== existing.authorityPreset) {
+    await applyPreset(companyId, agent.id, agent.role, nextPreset);
+  }
+
+  return serializeAgent(agent);
+}
+
+export async function applyPreset(companyId: number, agentId: number, role: string, preset: CoownerPreset | string) {
+  const scoped = requireCompanyId(companyId);
+  const caps = capabilitiesForPreset(role, preset);
+  await Promise.all(
+    ALL_CAPABILITIES.map((capability) =>
+      prisma.coownerPermission.upsert({
+        where: { agentId_capability: { agentId, capability } },
+        create: { agentId, companyId: scoped, capability, mode: caps[capability] },
+        update: { mode: caps[capability] },
+      })
+    )
+  );
+}
+
+export async function listPermissions(companyId: number, agentId: number) {
+  const agent = await getAgentForCompany(companyId, agentId);
+  if (!agent) throw new Error('Agent not found in this company');
+  const { ensureMissingCapabilities } = await import('./permissions');
+  await ensureMissingCapabilities(companyId, agent.id);
+  const rows = await prisma.coownerPermission.findMany({
+    where: { companyId: requireCompanyId(companyId), agentId: agent.id },
+  });
+  const byKey = new Map(rows.map((row) => [row.capability, row]));
+  return CAPABILITY_CATALOG.map((meta) => {
+    const row = byKey.get(meta.key);
+    return {
+      ...meta,
+      mode: (row?.mode || 'off') as PermissionMode,
+      limits: (row?.limits as Record<string, unknown> | null) || null,
+    };
+  });
+}
+
+export async function updatePermissions(
+  companyId: number,
+  agentId: number,
+  items: Array<{ capability: string; mode?: string; limits?: Record<string, unknown> | null }>
+) {
+  const agent = await getAgentForCompany(companyId, agentId);
+  if (!agent) throw new Error('Agent not found in this company');
+  const scoped = requireCompanyId(companyId);
+  for (const item of items) {
+    if (!ALL_CAPABILITIES.includes(item.capability as (typeof ALL_CAPABILITIES)[number])) continue;
+    const mode = normalizePermissionMode(item.capability, item.mode);
+    await prisma.coownerPermission.upsert({
+      where: { agentId_capability: { agentId: agent.id, capability: item.capability } },
+      create: {
+        agentId: agent.id,
+        companyId: scoped,
+        capability: item.capability,
+        mode,
+        limits: (item.limits ?? undefined) as Prisma.InputJsonValue | undefined,
+      },
+      update: {
+        mode,
+        ...(item.limits !== undefined ? { limits: item.limits as Prisma.InputJsonValue } : {}),
+      },
+    });
+  }
+  await prisma.coownerAgent.update({
+    where: { id: agent.id },
+    data: { authorityPreset: 'custom' },
+  });
+  return listPermissions(scoped, agent.id);
+}
+
+export async function applyGuardrailLimits(
+  companyId: number,
+  agentId: number,
+  limits: {
+    contactCleaners?: boolean;
+    contactClients?: boolean;
+    contactManagers?: boolean;
+    dailyActionCap?: number;
+    maxInvoiceAmount?: number;
+  }
+) {
+  const payload = {
+    contactCleaners: limits.contactCleaners !== false,
+    contactClients: limits.contactClients === true,
+    contactManagers: limits.contactManagers !== false,
+    dailyActionCap: limits.dailyActionCap && limits.dailyActionCap > 0 ? limits.dailyActionCap : undefined,
+    maxInvoiceAmount: limits.maxInvoiceAmount && limits.maxInvoiceAmount > 0 ? limits.maxInvoiceAmount : undefined,
+  };
+  const scoped = requireCompanyId(companyId);
+  const rows = await prisma.coownerPermission.findMany({
+    where: { companyId: scoped, agentId },
+  });
+  await Promise.all(
+    rows.map((row) =>
+      prisma.coownerPermission.update({
+        where: { id: row.id },
+        data: { limits: { ...((row.limits as object) || {}), ...payload } as Prisma.InputJsonValue },
+      })
+    )
+  );
+}
+
+export async function reservePhoneLine(companyId: number, agentId: number, reserved: boolean) {
+  const agent = await getAgentForCompany(companyId, agentId);
+  if (!agent) throw new Error('Agent not found in this company');
+  const updated = await prisma.coownerAgent.update({
+    where: { id: agent.id },
+    data: { phoneStatus: reserved ? 'reserved' : 'none' },
+  });
+  return serializeAgent(updated);
+}
+
+export async function listPendingApprovals(companyId: number, agentId?: number) {
+  return prisma.coownerApproval.findMany({
+    where: {
+      companyId: requireCompanyId(companyId),
+      status: 'pending',
+      ...(agentId ? { agentId } : {}),
+    },
+    include: {
+      action: true,
+      agent: { select: { id: true, name: true, colorPalette: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 40,
+  });
+}
+
+export async function listActivity(input: {
+  companyId: number;
+  agentId?: number;
+  status?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+}) {
+  const scoped = requireCompanyId(input.companyId);
+  const rows = await prisma.coownerAction.findMany({
+    where: {
+      companyId: scoped,
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      ...(input.status ? { status: input.status } : {}),
+      ...(input.from || input.to
+        ? {
+            createdAt: {
+              ...(input.from ? { gte: new Date(input.from) } : {}),
+              ...(input.to ? { lte: new Date(input.to) } : {}),
+            },
+          }
+        : {}),
+      ...(input.q
+        ? {
+            OR: [
+              { toolName: { contains: input.q, mode: 'insensitive' } },
+              { resultSummary: { contains: input.q, mode: 'insensitive' } },
+              { reason: { contains: input.q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    },
+    include: {
+      agent: { select: { id: true, name: true } },
+      approval: { select: { status: true, decidedBy: true, decidedAt: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  });
+  return rows;
+}
+
+export async function undoAction(companyId: number, actionId: number) {
+  const scoped = requireCompanyId(companyId);
+  const action = await prisma.coownerAction.findFirst({
+    where: scopedIdWhere(scoped, actionId),
+  });
+  if (!action) throw new Error('Action not found in this company');
+  if (!action.reversible || action.status !== 'executed') {
+    throw new Error('This action cannot be undone');
+  }
+  const payload = (action.undoPayload || {}) as Record<string, unknown>;
+  if (action.toolName === 'assign_cleaner') {
+    const taskId = Number(payload.taskId);
+    const previousCleanerId = payload.previousCleanerId == null ? null : Number(payload.previousCleanerId);
+    const task = await prisma.task.findFirst({ where: scopedIdWhere(scoped, taskId) });
+    if (!task) throw new Error('Job not found in this company');
+    await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        assignedUserId: previousCleanerId,
+        status: previousCleanerId ? task.status : task.status === 'ASSIGNED' ? 'PLANNED' : task.status,
+        taskAssignments: previousCleanerId
+          ? { deleteMany: {}, create: [{ userId: previousCleanerId }] }
+          : { deleteMany: {} },
+      },
+    });
+  } else if (action.toolName === 'create_task') {
+    const taskId = Number(payload.taskId);
+    const task = await prisma.task.findFirst({ where: scopedIdWhere(scoped, taskId) });
+    if (!task) throw new Error('Job not found in this company');
+    if (!['DRAFT', 'PLANNED', 'ASSIGNED'].includes(String(task.status))) {
+      throw new Error('This job has already started and cannot be undone');
+    }
+    await prisma.task.update({
+      where: { id: task.id },
+      data: { status: 'ARCHIVED' },
+    });
+  } else {
+    throw new Error('Undo is not available for this action yet');
+  }
+
+  return prisma.coownerAction.update({
+    where: { id: action.id },
+    data: { status: 'undone' },
+  });
+}
+
+export async function getUsage(companyId: number, agentId?: number) {
+  const scoped = requireCompanyId(companyId);
+  const monthStart = startOfUtcMonth();
+  const agents = agentId
+    ? [await getAgentForCompany(scoped, agentId)].filter(Boolean)
+    : await listAgents(scoped);
+  const rows = [];
+  for (const agent of agents) {
+    if (!agent) continue;
+    const usage = await prisma.coownerUsageDaily.aggregate({
+      where: { companyId: scoped, agentId: agent.id, date: { gte: monthStart } },
+      _sum: { creditsUsed: true, estimatedCostCents: true, tokensIn: true, tokensOut: true, callCount: true },
+    });
+    const daily = await prisma.coownerUsageDaily.findMany({
+      where: { companyId: scoped, agentId: agent.id, date: { gte: monthStart } },
+      orderBy: { date: 'asc' },
+    });
+    const snapshot = evaluateBudget({
+      creditsUsed: usage._sum.creditsUsed || 0,
+      creditLimit: agent.monthlyCreditLimit,
+      costCentsUsed: usage._sum.estimatedCostCents || 0,
+      budgetCents: agent.monthlyBudgetCents,
+    });
+    const dayOfMonth = new Date().getUTCDate();
+    const daysInMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 0)).getUTCDate();
+    const forecastCredits = dayOfMonth > 0 ? Math.round((snapshot.creditsUsed / dayOfMonth) * daysInMonth) : 0;
+    rows.push({
+      agent: serializeAgent(agent),
+      month: monthKey(),
+      snapshot,
+      forecastCredits,
+      tokensIn: usage._sum.tokensIn || 0,
+      tokensOut: usage._sum.tokensOut || 0,
+      callCount: usage._sum.callCount || 0,
+      daily: daily.map((row) => ({
+        date: row.date.toISOString().slice(0, 10),
+        creditsUsed: row.creditsUsed,
+        tokensIn: row.tokensIn,
+        tokensOut: row.tokensOut,
+        callCount: row.callCount,
+      })),
+    });
+  }
+  return rows;
+}
+
+export async function agentTodayStats(companyId: number, agentId: number) {
+  const scoped = requireCompanyId(companyId);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const [actionsToday, awaiting, usage] = await Promise.all([
+    prisma.coownerAction.count({
+      where: { companyId: scoped, agentId, createdAt: { gte: start }, status: { in: ['executed', 'approved'] } },
+    }),
+    prisma.coownerApproval.count({ where: { companyId: scoped, agentId, status: 'pending' } }),
+    getUsage(scoped, agentId),
+  ]);
+  return {
+    actionsToday,
+    awaiting,
+    budgetPercent: Math.round(usage[0]?.snapshot.percent || 0),
+  };
+}

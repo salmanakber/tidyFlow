@@ -1,0 +1,758 @@
+import { UserRole } from '@prisma/client';
+import prisma from '@/lib/prisma';
+import { recommendCleanersForTask } from '@/lib/ai/assignment-recommendations';
+import { getCompanyCleanerLocations } from '@/lib/cleaner-tracking';
+import { createNotification, sendTaskAssignmentNotifications } from '@/lib/notifications';
+import { validateAssignment } from '@/lib/rota-conflicts';
+import { getCompanySupplyForecast } from '@/lib/supply-forecast';
+import { checkPlanLimit } from '@/lib/subscription';
+import { sendTaskThreadMessage } from '@/lib/task-chat';
+import { creditsFromTokens, estimateCostCents, evaluateBudget, startOfUtcMonth } from './budget';
+import { getCoownerPlatformSettings } from './platform-settings';
+import { requireCompanyId, scopedCompanyWhere, scopedIdWhere } from './scope';
+import { ensureMissingCapabilities } from './permissions';
+import type {
+  CoownerRuntime,
+  DomainBooking,
+  DomainClient,
+  DomainSearchHit,
+  DomainTask,
+} from './runtime';
+import type { CoownerActionRecord, CoownerApprovalRecord } from './runtime-types';
+import type { CoownerAgentRecord, CoownerEvent, CoownerPermissionRecord } from './types';
+
+function asTask(row: {
+  id: number;
+  companyId: number;
+  propertyId: number;
+  title: string;
+  description: string | null;
+  status: string;
+  scheduledDate: Date | null;
+  assignedUserId: number | null;
+  estimatedDurationMinutes: number | null;
+}): DomainTask {
+  return row;
+}
+
+function asClient(row: {
+  id: number;
+  companyId: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  isActive: boolean;
+}): DomainClient {
+  return row;
+}
+
+function asBooking(row: {
+  id: number;
+  companyId: number;
+  clientId: number | null;
+  propertyId: number | null;
+  taskId: number | null;
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  address: string | null;
+  serviceType: string | null;
+  notes: string | null;
+  requestedStart: Date;
+  requestedEnd: Date | null;
+  status: string;
+  source: string;
+}): DomainBooking {
+  return row;
+}
+
+function jsonObject(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+export function createPrismaRuntime(): CoownerRuntime {
+  return {
+    async getPlatformEnabled() {
+      const settings = await getCoownerPlatformSettings();
+      return settings.platformEnabled === true;
+    },
+
+    async getCompanyFlag(companyId) {
+      const company = await prisma.company.findUnique({
+        where: { id: requireCompanyId(companyId) },
+        select: { aiCoownerEnabled: true },
+      });
+      return company?.aiCoownerEnabled === true;
+    },
+
+    async getCompanyPlan(companyId) {
+      const company = await prisma.company.findUnique({
+        where: { id: requireCompanyId(companyId) },
+        select: { planTier: true },
+      });
+      return company?.planTier || null;
+    },
+
+    async getAgent(companyId, agentId) {
+      const agent = await prisma.coownerAgent.findFirst({
+        where: scopedIdWhere(companyId, agentId),
+      });
+      if (!agent) return null;
+      return {
+        id: agent.id,
+        companyId: agent.companyId,
+        name: agent.name,
+        role: agent.role,
+        status: agent.status,
+        monthlyBudgetCents: agent.monthlyBudgetCents,
+        monthlyCreditLimit: agent.monthlyCreditLimit,
+        authorityPreset: agent.authorityPreset,
+      } satisfies CoownerAgentRecord;
+    },
+
+    async getPermissions(companyId, agentId) {
+      await ensureMissingCapabilities(companyId, agentId);
+      const rows = await prisma.coownerPermission.findMany({
+        where: { ...scopedCompanyWhere(companyId), agentId },
+      });
+      return rows.map(
+        (row) =>
+          ({
+            capability: row.capability,
+            mode: row.mode,
+            limits: (row.limits as Record<string, unknown> | null) || null,
+          }) satisfies CoownerPermissionRecord
+      );
+    },
+
+    async getBudget(companyId, agent) {
+      const scoped = requireCompanyId(companyId);
+      const monthStart = startOfUtcMonth();
+      const usage = await prisma.coownerUsageDaily.aggregate({
+        where: { agentId: agent.id, companyId: scoped, date: { gte: monthStart } },
+        _sum: { creditsUsed: true, estimatedCostCents: true },
+      });
+      const plan = await checkPlanLimit(scoped, 'ai_request');
+      return evaluateBudget({
+        creditsUsed: usage._sum.creditsUsed || 0,
+        creditLimit: agent.monthlyCreditLimit,
+        costCentsUsed: usage._sum.estimatedCostCents || 0,
+        budgetCents: agent.monthlyBudgetCents,
+        platformAiRequestsAllowed: plan.allowed,
+      });
+    },
+
+    async recordUsage(companyId, agentId, usage) {
+      const scoped = requireCompanyId(companyId);
+      const date = new Date(new Date().toISOString().slice(0, 10));
+      await prisma.coownerUsageDaily.upsert({
+        where: { agentId_date: { agentId, date } },
+        create: {
+          agentId,
+          companyId: scoped,
+          date,
+          tokensIn: usage.tokensIn,
+          tokensOut: usage.tokensOut,
+          creditsUsed: usage.creditsUsed,
+          estimatedCostCents: usage.costCents,
+          callCount: 1,
+        },
+        update: {
+          tokensIn: { increment: usage.tokensIn },
+          tokensOut: { increment: usage.tokensOut },
+          creditsUsed: { increment: usage.creditsUsed },
+          estimatedCostCents: { increment: usage.costCents },
+          callCount: { increment: 1 },
+        },
+      });
+    },
+
+    async createAction(input) {
+      const row = await prisma.coownerAction.create({
+        data: {
+          agentId: input.agentId,
+          companyId: requireCompanyId(input.companyId),
+          conversationId: input.conversationId ?? null,
+          toolName: input.toolName,
+          args: input.args as object,
+          resultSummary: input.resultSummary ?? null,
+          reason: input.reason ?? null,
+          dataUsed: (input.dataUsed as object) ?? undefined,
+          status: input.status,
+          riskTier: input.riskTier,
+          approvedBy: input.approvedBy ?? null,
+          reversible: input.reversible,
+          undoPayload: (input.undoPayload as object) ?? undefined,
+          tokens: input.tokens,
+          costCents: input.costCents,
+        },
+      });
+      return mapAction(row);
+    },
+
+    async updateAction(companyId, actionId, patch) {
+      const existing = await prisma.coownerAction.findFirst({
+        where: scopedIdWhere(companyId, actionId),
+      });
+      if (!existing) throw new Error('Action not found');
+      const row = await prisma.coownerAction.update({
+        where: { id: existing.id },
+        data: {
+          resultSummary: patch.resultSummary ?? existing.resultSummary,
+          status: patch.status ?? existing.status,
+          approvedBy: patch.approvedBy === undefined ? existing.approvedBy : patch.approvedBy,
+          undoPayload:
+            patch.undoPayload === undefined
+              ? (existing.undoPayload as object | undefined)
+              : ((patch.undoPayload as object) ?? undefined),
+          dataUsed:
+            patch.dataUsed === undefined
+              ? (existing.dataUsed as object | undefined)
+              : ((patch.dataUsed as object) ?? undefined),
+          args: (patch.args as object) ?? (existing.args as object),
+        },
+      });
+      return mapAction(row);
+    },
+
+    async getAction(companyId, actionId) {
+      const row = await prisma.coownerAction.findFirst({
+        where: scopedIdWhere(companyId, actionId),
+      });
+      return row ? mapAction(row) : null;
+    },
+
+    async createApproval(input) {
+      const row = await prisma.coownerApproval.create({
+        data: {
+          actionId: input.actionId,
+          agentId: input.agentId,
+          companyId: requireCompanyId(input.companyId),
+          status: input.status,
+          requestedArgs: input.requestedArgs as object,
+          editedArgs: (input.editedArgs as object) ?? undefined,
+          decidedBy: input.decidedBy ?? null,
+          decidedAt: input.decidedAt ?? null,
+        },
+      });
+      return mapApproval(row);
+    },
+
+    async getApproval(companyId, approvalId) {
+      const row = await prisma.coownerApproval.findFirst({
+        where: scopedIdWhere(companyId, approvalId),
+      });
+      return row ? mapApproval(row) : null;
+    },
+
+    async updateApproval(companyId, approvalId, patch) {
+      const existing = await prisma.coownerApproval.findFirst({
+        where: scopedIdWhere(companyId, approvalId),
+      });
+      if (!existing) throw new Error('Approval not found');
+      const row = await prisma.coownerApproval.update({
+        where: { id: existing.id },
+        data: {
+          status: patch.status ?? existing.status,
+          editedArgs:
+            patch.editedArgs === undefined
+              ? (existing.editedArgs as object | undefined)
+              : ((patch.editedArgs as object) ?? undefined),
+          decidedBy: patch.decidedBy === undefined ? existing.decidedBy : patch.decidedBy,
+          decidedAt: patch.decidedAt === undefined ? existing.decidedAt : patch.decidedAt,
+        },
+      });
+      return mapApproval(row);
+    },
+
+    async getBriefing(companyId, date) {
+      const row = await prisma.coownerBriefing.findFirst({
+        where: { companyId: requireCompanyId(companyId), date: new Date(date) },
+      });
+      if (!row) return null;
+      return { summary: row.summary, narrative: row.narrative };
+    },
+
+    async emit(_event: CoownerEvent) {
+      // Chat streaming is handled by runAgentTurn SSE events. Audit rows are persisted above.
+    },
+
+    domain: {
+      async listTasks(companyId, filters) {
+        const rows = await prisma.task.findMany({
+          where: {
+            ...scopedCompanyWhere(companyId),
+            ...(filters?.status ? { status: filters.status as any } : {}),
+            ...(filters?.cleanerId
+              ? {
+                  OR: [
+                    { assignedUserId: filters.cleanerId },
+                    { taskAssignments: { some: { userId: filters.cleanerId } } },
+                  ],
+                }
+              : {}),
+            ...(filters?.from || filters?.to
+              ? {
+                  scheduledDate: {
+                    ...(filters.from ? { gte: filters.from } : {}),
+                    ...(filters.to ? { lte: filters.to } : {}),
+                  },
+                }
+              : {}),
+          },
+          orderBy: { scheduledDate: 'asc' },
+          take: 100,
+        });
+        return rows.map(asTask);
+      },
+
+      async getTask(companyId, taskId) {
+        const row = await prisma.task.findFirst({
+          where: scopedIdWhere(companyId, taskId),
+        });
+        return row ? asTask(row) : null;
+      },
+
+      async listCleaners(companyId) {
+        return prisma.user.findMany({
+          where: { ...scopedCompanyWhere(companyId), role: 'CLEANER' },
+          select: {
+            id: true,
+            companyId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            isActive: true,
+          },
+        }).then((rows) =>
+          rows.map((row) => ({
+            ...row,
+            companyId: row.companyId || requireCompanyId(companyId),
+          }))
+        );
+      },
+
+      async getCleaner(companyId, cleanerId) {
+        const row = await prisma.user.findFirst({
+          where: { ...scopedIdWhere(companyId, cleanerId), role: 'CLEANER' },
+          select: {
+            id: true,
+            companyId: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            isActive: true,
+          },
+        });
+        if (!row) return null;
+        return { ...row, companyId: row.companyId || requireCompanyId(companyId) };
+      },
+
+      async getProperty(companyId, propertyId) {
+        return prisma.property.findFirst({
+          where: scopedIdWhere(companyId, propertyId),
+          select: { id: true, companyId: true, address: true },
+        });
+      },
+
+      async listNotesForTask(companyId, taskId) {
+        const task = await prisma.task.findFirst({
+          where: scopedIdWhere(companyId, taskId),
+          select: { id: true },
+        });
+        if (!task) return [];
+        return prisma.note.findMany({
+          where: { taskId: task.id },
+          select: {
+            id: true,
+            taskId: true,
+            propertyId: true,
+            content: true,
+            noteType: true,
+            status: true,
+          },
+        });
+      },
+
+      async listPhotosForTask(companyId, taskId) {
+        const task = await prisma.task.findFirst({
+          where: scopedIdWhere(companyId, taskId),
+          select: { id: true },
+        });
+        if (!task) return [];
+        return prisma.photo.findMany({
+          where: { taskId: task.id, task: { companyId: requireCompanyId(companyId) } },
+          select: { id: true, taskId: true, photoType: true },
+        });
+      },
+
+      async listOpenIssues(companyId) {
+        const scoped = requireCompanyId(companyId);
+        return prisma.note.findMany({
+          where: {
+            noteType: 'issue',
+            status: { in: ['OPEN', 'IN_PROGRESS'] },
+            OR: [{ task: { companyId: scoped } }, { property: { companyId: scoped } }],
+          },
+          select: {
+            id: true,
+            taskId: true,
+            propertyId: true,
+            content: true,
+            noteType: true,
+            status: true,
+          },
+          take: 50,
+        });
+      },
+
+      async listInvoices(companyId) {
+        const rows = await prisma.clientInvoice.findMany({
+          where: scopedCompanyWhere(companyId),
+          select: { id: true, companyId: true, status: true, totalAmount: true },
+          take: 200,
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          companyId: row.companyId,
+          status: row.status,
+          totalAmount: Number(row.totalAmount),
+        }));
+      },
+
+      async listClients(companyId, query) {
+        const scoped = requireCompanyId(companyId);
+        const q = String(query || '').trim();
+        const rows = await prisma.client.findMany({
+          where: {
+            companyId: scoped,
+            ...(q
+              ? {
+                  OR: [
+                    { name: { contains: q, mode: 'insensitive' } },
+                    { email: { contains: q, mode: 'insensitive' } },
+                    { phone: { contains: q, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+          },
+          orderBy: { name: 'asc' },
+          take: 40,
+        });
+        return rows.map(asClient);
+      },
+
+      async getClient(companyId, clientId) {
+        const row = await prisma.client.findFirst({
+          where: scopedIdWhere(companyId, clientId),
+        });
+        return row ? asClient(row) : null;
+      },
+
+      async listBookings(companyId, filters) {
+        const rows = await prisma.bookingRequest.findMany({
+          where: {
+            ...scopedCompanyWhere(companyId),
+            ...(filters?.status ? { status: filters.status } : {}),
+            ...(filters?.from || filters?.to
+              ? {
+                  requestedStart: {
+                    ...(filters.from ? { gte: filters.from } : {}),
+                    ...(filters.to ? { lte: filters.to } : {}),
+                  },
+                }
+              : {}),
+          },
+          orderBy: { requestedStart: 'asc' },
+          take: 40,
+        });
+        return rows.map(asBooking);
+      },
+
+      async getBooking(companyId, bookingId) {
+        const row = await prisma.bookingRequest.findFirst({
+          where: scopedIdWhere(companyId, bookingId),
+        });
+        return row ? asBooking(row) : null;
+      },
+
+      async listProperties(companyId, query) {
+        const q = String(query || '').trim();
+        return prisma.property.findMany({
+          where: {
+            ...scopedCompanyWhere(companyId),
+            ...(q
+              ? {
+                  OR: [
+                    { address: { contains: q, mode: 'insensitive' } },
+                    { clientName: { contains: q, mode: 'insensitive' } },
+                    { postcode: { contains: q, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true, companyId: true, address: true },
+          take: 40,
+        });
+      },
+
+      async searchWorkspace(companyId, query) {
+        const scoped = requireCompanyId(companyId);
+        const q = String(query || '').trim();
+        if (q.length < 2) return [];
+        const [clients, bookings, jobs, properties, cleaners] = await Promise.all([
+          prisma.client.findMany({
+            where: { companyId: scoped, name: { contains: q, mode: 'insensitive' } },
+            select: { id: true, name: true, email: true },
+            take: 8,
+          }),
+          prisma.bookingRequest.findMany({
+            where: {
+              companyId: scoped,
+              OR: [
+                { guestName: { contains: q, mode: 'insensitive' } },
+                { address: { contains: q, mode: 'insensitive' } },
+                { serviceType: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+            select: { id: true, guestName: true, status: true, requestedStart: true },
+            take: 8,
+          }),
+          prisma.task.findMany({
+            where: { companyId: scoped, title: { contains: q, mode: 'insensitive' } },
+            select: { id: true, title: true, status: true },
+            take: 8,
+          }),
+          prisma.property.findMany({
+            where: { companyId: scoped, address: { contains: q, mode: 'insensitive' } },
+            select: { id: true, address: true },
+            take: 8,
+          }),
+          prisma.user.findMany({
+            where: {
+              companyId: scoped,
+              role: 'CLEANER',
+              OR: [
+                { firstName: { contains: q, mode: 'insensitive' } },
+                { lastName: { contains: q, mode: 'insensitive' } },
+                { email: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+            select: { id: true, firstName: true, lastName: true, email: true },
+            take: 8,
+          }),
+        ]);
+        const hits: DomainSearchHit[] = [
+          ...clients.map((row) => ({ type: 'client' as const, id: row.id, label: row.name, extra: row.email })),
+          ...bookings.map((row) => ({
+            type: 'booking' as const,
+            id: row.id,
+            label: row.guestName,
+            extra: `${row.status} · ${row.requestedStart.toISOString()}`,
+          })),
+          ...jobs.map((row) => ({ type: 'job' as const, id: row.id, label: row.title, extra: row.status })),
+          ...properties.map((row) => ({ type: 'property' as const, id: row.id, label: row.address })),
+          ...cleaners.map((row) => ({
+            type: 'cleaner' as const,
+            id: row.id,
+            label: [row.firstName, row.lastName].filter(Boolean).join(' ') || row.email || `Cleaner ${row.id}`,
+          })),
+        ];
+        return hits.slice(0, 24);
+      },
+
+      async assignCleaner(companyId, taskId, cleanerId) {
+        const task = await prisma.task.findFirst({
+          where: scopedIdWhere(companyId, taskId),
+        });
+        if (!task) throw new Error('Job not found in this company');
+        const cleaner = await prisma.user.findFirst({
+          where: { ...scopedIdWhere(companyId, cleanerId), role: 'CLEANER', isActive: true },
+          select: { id: true },
+        });
+        if (!cleaner) throw new Error('Cleaner not found in this company');
+
+        const scheduledDate = task.scheduledDate || new Date();
+        await validateAssignment(
+          cleaner.id,
+          task.id,
+          scheduledDate,
+          task.propertyId,
+          task.estimatedDurationMinutes
+        );
+
+        const previousCleanerId = task.assignedUserId;
+        await prisma.task.update({
+          where: { id: task.id },
+          data: {
+            assignedUserId: cleaner.id,
+            status: task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status,
+            taskAssignments: {
+              deleteMany: {},
+              create: [{ userId: cleaner.id }],
+            },
+          },
+        });
+        await sendTaskAssignmentNotifications(task.id, [cleaner.id]);
+        return { previousCleanerId };
+      },
+
+      async createTask(companyId, input) {
+        const scoped = requireCompanyId(companyId);
+        const property = await prisma.property.findFirst({
+          where: scopedIdWhere(scoped, input.propertyId),
+          select: { id: true },
+        });
+        if (!property) throw new Error('Property not found in this company');
+        const row = await prisma.task.create({
+          data: {
+            companyId: scoped,
+            propertyId: property.id,
+            title: input.title,
+            description: input.description,
+            scheduledDate: input.scheduledDate ? new Date(input.scheduledDate) : undefined,
+            status: 'DRAFT',
+          },
+        });
+        return asTask(row);
+      },
+
+      async messageCleaner(companyId, input) {
+        const cleaner = await prisma.user.findFirst({
+          where: { ...scopedIdWhere(companyId, input.cleanerId), role: 'CLEANER' },
+          select: { id: true },
+        });
+        if (!cleaner) throw new Error('Cleaner not found in this company');
+
+        if (input.taskId) {
+          const task = await prisma.task.findFirst({
+            where: scopedIdWhere(companyId, input.taskId),
+            select: { id: true },
+          });
+          if (!task) throw new Error('Job not found in this company');
+          const sent = await sendTaskThreadMessage({
+            taskId: task.id,
+            senderId: input.senderId,
+            companyId: requireCompanyId(companyId),
+            messageText: input.message,
+            senderRole: input.senderRole as UserRole,
+            senderName: input.senderName,
+          });
+          if (!sent.ok) {
+            await createNotification({
+              userId: cleaner.id,
+              title: 'Message from AI Workforce',
+              message: input.message,
+              type: 'coowner_message',
+            });
+          }
+          return { delivered: true };
+        }
+
+        await createNotification({
+          userId: cleaner.id,
+          title: 'Message from AI Workforce',
+          message: input.message,
+          type: 'coowner_message',
+        });
+        return { delivered: true };
+      },
+
+      async listCleanerLocations(companyId) {
+        return getCompanyCleanerLocations(requireCompanyId(companyId)).map((row) => ({
+          userId: row.userId,
+          taskId: row.taskId,
+        }));
+      },
+
+      async getSupplyAlerts(companyId) {
+        const forecast = await getCompanySupplyForecast(requireCompanyId(companyId));
+        return forecast.items
+          .filter((item) => item.status !== 'ok')
+          .map((item) => ({
+            name: item.name,
+            currentStock: item.currentStock,
+            minStock: item.minStock,
+          }));
+      },
+
+      async recommendCleaners(companyId, taskId) {
+        const recs = await recommendCleanersForTask(taskId, requireCompanyId(companyId));
+        const rows = [recs.recommended, ...recs.alternatives].filter(Boolean);
+        return rows.map((row) => ({
+          userId: row!.userId,
+          name: row!.name,
+          reason: row!.reason,
+        }));
+      },
+    },
+  };
+}
+
+function mapAction(row: {
+  id: number;
+  agentId: number;
+  companyId: number;
+  conversationId: number | null;
+  toolName: string;
+  args: unknown;
+  resultSummary: string | null;
+  reason: string | null;
+  dataUsed: unknown;
+  status: string;
+  riskTier: string;
+  approvedBy: number | null;
+  reversible: boolean;
+  undoPayload: unknown;
+  tokens: number;
+  costCents: number;
+}): CoownerActionRecord {
+  return {
+    id: row.id,
+    agentId: row.agentId,
+    companyId: row.companyId,
+    conversationId: row.conversationId,
+    toolName: row.toolName,
+    args: jsonObject(row.args),
+    resultSummary: row.resultSummary,
+    reason: row.reason,
+    dataUsed: row.dataUsed,
+    status: row.status,
+    riskTier: row.riskTier,
+    approvedBy: row.approvedBy,
+    reversible: row.reversible,
+    undoPayload: row.undoPayload ? jsonObject(row.undoPayload) : null,
+    tokens: row.tokens,
+    costCents: row.costCents,
+  };
+}
+
+function mapApproval(row: {
+  id: number;
+  actionId: number;
+  agentId: number;
+  companyId: number;
+  status: string;
+  requestedArgs: unknown;
+  editedArgs: unknown;
+  decidedBy: number | null;
+  decidedAt: Date | null;
+}): CoownerApprovalRecord {
+  return {
+    id: row.id,
+    actionId: row.actionId,
+    agentId: row.agentId,
+    companyId: row.companyId,
+    status: row.status,
+    requestedArgs: jsonObject(row.requestedArgs),
+    editedArgs: row.editedArgs ? jsonObject(row.editedArgs) : null,
+    decidedBy: row.decidedBy,
+    decidedAt: row.decidedAt,
+  };
+}
+
+export { creditsFromTokens, estimateCostCents };

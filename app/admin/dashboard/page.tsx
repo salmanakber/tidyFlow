@@ -38,6 +38,7 @@ import {
 } from "lucide-react"
 import { JobStatusBadge } from "@/components/ops/JobInspectorDrawer"
 import OpsNeedsMeBrief, { buildNeedsMeItems, type NeedsMeItem } from "@/components/ops/OpsNeedsMeBrief"
+import CoownerBriefingCard from "@/components/coowner/CoownerBriefingCard"
 import DashboardWidget from "@/components/ops/DashboardWidget"
 import StaffingInsightsPanel from "@/components/ops/StaffingInsightsPanel"
 import {
@@ -582,6 +583,8 @@ export default function AdminDashboard() {
 
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
         {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
+
+        <CoownerBriefingCard />
 
         <StaffingInsightsPanel />
 

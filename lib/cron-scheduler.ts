@@ -97,5 +97,20 @@ export function initCronScheduler() {
     await callCron('/api/cron/account-deletion', 'Account Deletion Cleanup');
   });
 
+  // AI Workforce daily briefing — every 15 minutes; each company generates once after its local briefing hour.
+  cron.schedule('0 */15 * * * *', async () => {
+    await callCron('/api/cron/ai-workforce-briefing', 'AI Workforce Briefing');
+  });
+
+  // AI Workforce rule alerts — every 10 minutes. No LLM polling.
+  cron.schedule('0 */10 * * * *', async () => {
+    await callCron('/api/cron/ai-workforce-alerts', 'AI Workforce Alerts');
+  });
+
+  // AI Workforce standup invites — every 5 minutes. Email/SMS when the daily meeting time arrives.
+  cron.schedule('0 */5 * * * *', async () => {
+    await callCron('/api/cron/ai-workforce-meetings', 'AI Workforce Meetings');
+  });
+
   console.log('✅ Cron Scheduler Initialized');
 }
