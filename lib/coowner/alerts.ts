@@ -4,7 +4,8 @@ import { sendEmail } from '@/lib/email';
 import { getCompanySupplyForecast } from '@/lib/supply-forecast';
 import { getOrCreateCompanyGuardrails, type CoownerCompanyGuardrails } from './company-settings';
 import { executeTool } from './execute-tool';
-import { isAiCoownerEnabled, isAiCoownerGloballyEnabled, planAllowsAiWorkforce } from './flags';
+import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { createPrismaRuntime } from './prisma-runtime';
 import { requireCompanyId } from './scope';
@@ -428,7 +429,7 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
       companyEnabled: company?.aiCoownerEnabled,
       platformEnabled: settings.platformEnabled,
     }) ||
-    !planAllowsAiWorkforce(company?.planTier) ||
+    !(await getAiWorkforcePlanAllowance(company?.planTier)).enabled ||
     !settings.alertsEnabled
   ) {
     return { created: 0, skipped: true };
@@ -536,7 +537,7 @@ export async function runAlertScans(now = new Date()) {
     return { skipped: true, companies: 0, created: 0 };
   }
   const companies = await prisma.company.findMany({
-    where: { aiCoownerEnabled: true, planTier: { in: ['STANDARD', 'PREMIUM'] } },
+    where: { aiCoownerEnabled: true },
     select: { id: true },
   });
   let created = 0;

@@ -208,9 +208,9 @@ export default function CoownerMeeting({
       <div className="space-y-4">
         <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Standup room</p>
-          <h2 className="mt-1 text-xl font-extrabold">Meet the whole team</h2>
+          <h2 className="mt-1 text-xl font-extrabold">Standup with the whole team</h2>
           <p className="mt-2 text-sm text-slate-500">
-            Start now, or set a daily time. Each agent reports from its role. You can talk by typing or voice.
+            Start whenever you like, or pick a daily time. Each agent shares today’s work, then you can ask follow-up questions by typing or voice.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {agents.filter((agent) => agent.status === "active").map((agent) => (

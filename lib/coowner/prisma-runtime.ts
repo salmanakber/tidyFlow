@@ -6,6 +6,7 @@ import { createNotification, sendTaskAssignmentNotifications } from '@/lib/notif
 import { validateAssignment } from '@/lib/rota-conflicts';
 import { getCompanySupplyForecast } from '@/lib/supply-forecast';
 import { checkPlanLimit } from '@/lib/subscription';
+import { companyHasAiWorkforcePlan, effectiveCreditLimit } from './plan-access';
 import { sendTaskThreadMessage } from '@/lib/task-chat';
 import { creditsFromTokens, estimateCostCents, evaluateBudget, startOfUtcMonth } from './budget';
 import { getCoownerPlatformSettings } from './platform-settings';
@@ -136,10 +137,13 @@ export function createPrismaRuntime(): CoownerRuntime {
         where: { agentId: agent.id, companyId: scoped, date: { gte: monthStart } },
         _sum: { creditsUsed: true, estimatedCostCents: true },
       });
-      const plan = await checkPlanLimit(scoped, 'ai_request');
+      const [plan, allowance] = await Promise.all([
+        checkPlanLimit(scoped, 'ai_request'),
+        companyHasAiWorkforcePlan(scoped),
+      ]);
       return evaluateBudget({
         creditsUsed: usage._sum.creditsUsed || 0,
-        creditLimit: agent.monthlyCreditLimit,
+        creditLimit: effectiveCreditLimit(agent.monthlyCreditLimit, allowance.creditsPerAgent),
         costCentsUsed: usage._sum.estimatedCostCents || 0,
         budgetCents: agent.monthlyBudgetCents,
         platformAiRequestsAllowed: plan.allowed,

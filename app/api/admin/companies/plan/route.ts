@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
+import { enableAiWorkforceForPlan } from '@/lib/coowner/plan-access';
 
 function isPlatformAdmin(role: any) {
   return (
@@ -55,6 +56,8 @@ export async function PATCH(request: NextRequest) {
       trialEndsAt: true,
     },
   });
+
+  await enableAiWorkforceForPlan(company.id, company.planTier);
 
   return NextResponse.json({ success: true, data: company });
 }

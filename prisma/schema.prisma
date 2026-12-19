@@ -103,7 +103,7 @@ model Company {
   propertyCount      Int       @default(0) @map("property_count")
   trialEndsAt        DateTime? @map("trial_ends_at")
   isTrialActive      Boolean   @default(false) @map("is_trial_active")
-  aiCoownerEnabled   Boolean   @default(false) @map("ai_coowner_enabled")
+  aiCoownerEnabled   Boolean   @default(true) @map("ai_coowner_enabled")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -1413,6 +1413,9 @@ model SubscriptionPlanLimit {
   quickbooksEnabled             Boolean @default(false) @map("quickbooks_enabled")
   whatsappEnabled               Boolean @default(false) @map("whatsapp_enabled")
   twilioSmsEnabled              Boolean @default(false) @map("twilio_sms_enabled")
+  aiWorkforceEnabled            Boolean @default(false) @map("ai_workforce_enabled")
+  maxAiAgents                   Int     @default(0) @map("max_ai_agents")
+  aiWorkforceCredits            Int     @default(0) @map("ai_workforce_credits")
   monthlyPrice                  Decimal @default(55.00) @map("monthly_price") @db.Decimal(10, 2)
   updatedAt            DateTime @updatedAt @map("updated_at")
 

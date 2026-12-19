@@ -3,6 +3,7 @@
  * 1. Env kill switch AI_COOWNER_ENABLED=true
  * 2. Platform admin setting ai_coowner_platform_enabled=true
  * 3. companies.ai_coowner_enabled = true
+ *    Standard and Premium companies are enabled by default. Admins can still turn a company off.
  */
 
 export function isAiCoownerGloballyEnabled(

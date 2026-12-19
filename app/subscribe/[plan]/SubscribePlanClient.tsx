@@ -102,7 +102,9 @@ export default function PublicSubscribePlanPage() {
   }, [loggedIn, tier, loadingPlan, plan, canceled]);
 
   const scope = useMemo(() => (plan ? getPublicPlanScopeItems(plan) : []), [plan]);
-  const limits = scope.filter((s) => s.kind === 'limit' && s.included).slice(0, 4);
+  const limits = scope.filter(
+    (s) => s.kind === 'limit' && s.included && ['properties', 'cleaners', 'aiAgents', 'aiWorkforceCredits'].includes(s.id)
+  );
   const featureLabels = scope
     .filter((s) => s.kind === 'feature' && s.included)
     .slice(0, 5)

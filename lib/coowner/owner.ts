@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { evaluateBudget, monthKey, startOfUtcMonth } from './budget';
 import { parsePalette, normalizePermissionMode, CAPABILITY_CATALOG } from './capabilities';
 import { getAgentForCompany, listAgents } from './conversations';
-import { capabilitiesForPreset, getRoleTemplate, maxAgentsForPlan, ALL_CAPABILITIES } from './roles';
+import { capabilitiesForPreset, getRoleTemplate, ALL_CAPABILITIES } from './roles';
+import { clampCreditLimit, effectiveCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import type { CoownerPreset, PermissionMode } from './types';
 
@@ -26,12 +27,14 @@ export async function getOwnerStatus(companyId: number) {
     prisma.company.findUnique({ where: { id: scoped }, select: { planTier: true } }),
   ]);
   const paused = agents.length > 0 && agents.every((agent) => agent.status === 'paused');
+  const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
   return {
     agents: agents.map(serializeAgent),
     pendingApprovals: pending,
     presence: pending > 0 ? 'waiting' : paused ? 'paused' : 'idle',
     needsSetup: agents.length === 0,
-    maxAgents: maxAgentsForPlan(company?.planTier),
+    maxAgents: allowance.maxAgents,
+    planCredits: allowance.creditsPerAgent,
     planTier: company?.planTier || 'STARTUP',
     voiceEnabled: true,
   };
@@ -83,7 +86,18 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
   }
   if (patch.colorPalette) data.colorPalette = parsePalette(patch.colorPalette);
   if (patch.rolePrompt !== undefined) data.rolePrompt = patch.rolePrompt;
-  if (patch.monthlyCreditLimit != null) data.monthlyCreditLimit = Math.max(0, Math.floor(patch.monthlyCreditLimit));
+  if (patch.monthlyCreditLimit != null) {
+    const company = await prisma.company.findUnique({
+      where: { id: requireCompanyId(companyId) },
+      select: { planTier: true },
+    });
+    const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
+    data.monthlyCreditLimit = clampCreditLimit(
+      patch.monthlyCreditLimit,
+      allowance.creditsPerAgent,
+      existing.monthlyCreditLimit
+    );
+  }
   if (patch.monthlyBudgetCents != null) data.monthlyBudgetCents = Math.max(0, Math.floor(patch.monthlyBudgetCents));
 
   const agent = await prisma.coownerAgent.update({
@@ -316,6 +330,11 @@ export async function getUsage(companyId: number, agentId?: number) {
   const agents = agentId
     ? [await getAgentForCompany(scoped, agentId)].filter(Boolean)
     : await listAgents(scoped);
+  const company = await prisma.company.findUnique({
+    where: { id: scoped },
+    select: { planTier: true },
+  });
+  const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
   const rows = [];
   for (const agent of agents) {
     if (!agent) continue;
@@ -329,7 +348,7 @@ export async function getUsage(companyId: number, agentId?: number) {
     });
     const snapshot = evaluateBudget({
       creditsUsed: usage._sum.creditsUsed || 0,
-      creditLimit: agent.monthlyCreditLimit,
+      creditLimit: effectiveCreditLimit(agent.monthlyCreditLimit, allowance.creditsPerAgent),
       costCentsUsed: usage._sum.estimatedCostCents || 0,
       budgetCents: agent.monthlyBudgetCents,
     });

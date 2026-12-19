@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
-import { capabilitiesForPreset, getRoleTemplate, maxAgentsForPlan, planAllowsAiWorkforce } from './roles';
+import { capabilitiesForPreset, getRoleTemplate } from './roles';
 import { getCoownerPlatformSettings } from './platform-settings';
+import { clampCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId } from './scope';
 import type { CoownerPreset, CoownerRole } from './types';
 
@@ -25,10 +26,11 @@ export async function createAgent(input: {
   const existing = await prisma.coownerAgent.count({
     where: { companyId, status: { not: 'archived' } },
   });
-  if (!planAllowsAiWorkforce(company?.planTier)) {
+  const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
+  if (!allowance.enabled) {
     throw new Error('AI Workforce is available on Standard and Premium plans');
   }
-  if (existing >= maxAgentsForPlan(company?.planTier)) {
+  if (existing >= allowance.maxAgents) {
     throw new Error('This plan has reached its AI Workforce agent limit');
   }
 
@@ -44,10 +46,11 @@ export async function createAgent(input: {
       tone: input.tone || 'professional',
       authorityPreset: preset,
       colorPalette: input.colorPalette?.length === 3 ? input.colorPalette : DEFAULT_PALETTE,
-      monthlyCreditLimit:
-        input.monthlyCreditLimit && input.monthlyCreditLimit > 0
-          ? Math.floor(input.monthlyCreditLimit)
-          : settings.defaultCreditLimit,
+      monthlyCreditLimit: clampCreditLimit(
+        input.monthlyCreditLimit,
+        allowance.creditsPerAgent,
+        settings.defaultCreditLimit
+      ),
       monthlyBudgetCents:
         input.monthlyBudgetCents && input.monthlyBudgetCents > 0
           ? Math.floor(input.monthlyBudgetCents)

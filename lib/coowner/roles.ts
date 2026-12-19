@@ -283,6 +283,13 @@ export function maxAgentsForPlan(tier: string | null | undefined): number {
   return 0;
 }
 
+export function creditsForPlan(tier: string | null | undefined): number {
+  const plan = String(tier || '').toUpperCase();
+  if (plan === 'PREMIUM') return 25000;
+  if (plan === 'STANDARD') return 10000;
+  return 0;
+}
+
 export const HIGH_RISK_CAPABILITIES: CapabilityKey[] = [
   'invoicing.send',
   'payroll.write',

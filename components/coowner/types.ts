@@ -23,6 +23,7 @@ export type CoownerStatus = {
   presence?: string
   needsSetup?: boolean
   maxAgents?: number
+  planCredits?: number
   planTier?: string
   planBlocked?: boolean
 }

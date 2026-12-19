@@ -291,6 +291,11 @@ export async function PATCH(
       data: updateData,
     })
 
+    if (planTier !== undefined) {
+      const { enableAiWorkforceForPlan } = await import("@/lib/coowner/plan-access")
+      await enableAiWorkforceForPlan(company.id, company.planTier)
+    }
+
     return NextResponse.json({
       success: true,
       data: company,

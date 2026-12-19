@@ -27,6 +27,9 @@ interface PlanLimit {
   quickbooksEnabled: boolean
   whatsappEnabled: boolean
   twilioSmsEnabled: boolean
+  aiWorkforceEnabled: boolean
+  maxAiAgents: number
+  aiWorkforceCredits: number
 }
 
 interface CompanyRow {
@@ -129,6 +132,8 @@ export default function SubscriptionAdminPage() {
                     ["aiRequestsPerMonth", "AI requests / month"],
                     ["maxPhotoVerificationsPerMonth", "Photo verifications / month"],
                     ["maxPdfGenerationsPerMonth", "Task PDFs / month"],
+                    ["maxAiAgents", "AI Workforce agents"],
+                    ["aiWorkforceCredits", "AI Workforce credits / agent"],
                   ] as const
                 ).map(([field, label]) => (
                   <div key={field}>
@@ -157,6 +162,7 @@ export default function SubscriptionAdminPage() {
                     ["quickbooksEnabled", "QuickBooks integration"],
                     ["whatsappEnabled", "WhatsApp Business"],
                     ["twilioSmsEnabled", "Twilio SMS"],
+                    ["aiWorkforceEnabled", "AI Workforce"],
                   ] as const
                 ).map(([field, label]) => (
                   <label key={field} className="flex items-center gap-2 text-sm">

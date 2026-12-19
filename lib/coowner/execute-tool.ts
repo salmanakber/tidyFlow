@@ -1,5 +1,6 @@
 import { authorize } from './authorize';
-import { isAiCoownerEnabled, isAiCoownerGloballyEnabled, planAllowsAiWorkforce } from './flags';
+import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
 import { toolAllowedForRole } from './roles';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
@@ -34,17 +35,18 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   const companyEnabled = await input.runtime.getCompanyFlag(companyId);
   const platformEnabled = await input.runtime.getPlatformEnabled();
   const companyPlan = await input.runtime.getCompanyPlan(companyId);
+  const allowance = await getAiWorkforcePlanAllowance(companyPlan);
   const featureEnabled =
     isAiCoownerEnabled({
       companyEnabled,
       platformEnabled,
       env: process.env,
-    }) && planAllowsAiWorkforce(companyPlan);
+    }) && allowance.enabled;
 
   if (!isAiCoownerGloballyEnabled() || !platformEnabled || !companyEnabled) {
     return { ok: false, status: 'denied', decision: 'deny', reason: 'AI Workforce is turned off' };
   }
-  if (!planAllowsAiWorkforce(companyPlan)) {
+  if (!allowance.enabled) {
     return {
       ok: false,
       status: 'denied',

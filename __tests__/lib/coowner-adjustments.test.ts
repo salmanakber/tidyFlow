@@ -4,6 +4,7 @@ import { createMemoryRuntime } from '@/lib/coowner/memory-runtime';
 import { evaluateAlertRules, type AlertSnapshot } from '@/lib/coowner/alerts';
 import {
   capabilitiesForPreset,
+  creditsForPlan,
   maxAgentsForPlan,
   toolAllowedForRole,
 } from '@/lib/coowner/roles';
@@ -32,6 +33,9 @@ describe('pre-mobile AI Workforce adjustments', () => {
     expect(maxAgentsForPlan('STANDARD')).toBe(3);
     expect(maxAgentsForPlan('PREMIUM')).toBe(5);
     expect(maxAgentsForPlan('STARTUP')).toBe(0);
+    expect(creditsForPlan('STANDARD')).toBe(10000);
+    expect(creditsForPlan('PREMIUM')).toBe(25000);
+    expect(creditsForPlan('STARTUP')).toBe(0);
   });
 
   it('keeps job managers on assignment tools and insight agents read-only', () => {

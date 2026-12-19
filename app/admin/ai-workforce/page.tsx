@@ -345,7 +345,7 @@ export default function AdminAiWorkforcePage() {
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold">Company access</h2>
-                <p className="mt-1 text-xs text-slate-500">Standard can hire 3 agents. Premium can hire 5. Startup stays off even if the toggle is on.</p>
+                <p className="mt-1 text-xs text-slate-500">Standard and Premium include AI Workforce by default. Agent counts and credits come from Subscription Plans. You can still turn a company off here.</p>
               </div>
               <input
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950"

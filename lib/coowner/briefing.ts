@@ -2,7 +2,8 @@ import prisma from '@/lib/prisma';
 import { logAIUsage } from '@/lib/subscription';
 import { creditsFromTokens, estimateCostCents } from './budget';
 import { getOrCreateCompanyGuardrails } from './company-settings';
-import { isAiCoownerEnabled, isAiCoownerGloballyEnabled, planAllowsAiWorkforce } from './flags';
+import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { getAiWorkforcePlanAllowance } from './plan-access';
 import { createCoownerLlmAdapter, type LlmAdapter } from './llm-adapter';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { createPrismaRuntime } from './prisma-runtime';
@@ -161,7 +162,7 @@ export async function generateDailyBriefing(input: {
       companyEnabled: company?.aiCoownerEnabled,
       platformEnabled: settings.platformEnabled,
     }) ||
-    !planAllowsAiWorkforce(company?.planTier) ||
+    !(await getAiWorkforcePlanAllowance(company?.planTier)).enabled ||
     !settings.briefingEnabled
   ) {
     return { created: false, date: '', narrative: null };
@@ -231,7 +232,7 @@ export async function runDailyBriefings(now = new Date()) {
     return { skipped: true, companies: 0, created: 0 };
   }
   const companies = await prisma.company.findMany({
-    where: { aiCoownerEnabled: true, planTier: { in: ['STANDARD', 'PREMIUM'] } },
+    where: { aiCoownerEnabled: true },
     select: { id: true },
   });
   let created = 0;

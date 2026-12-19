@@ -60,8 +60,8 @@ interface PlanCard {
   monthlyPrice: number
   maxProperties?: number
   maxCleaners?: number
-  limits?: { properties?: number; cleaners?: number; maxProperties?: number; maxCleaners?: number }
-  scope?: { maxProperties?: number; maxCleaners?: number }
+  limits?: { properties?: number; cleaners?: number; maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number }
+  scope?: { maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number }
   features?: Record<string, boolean>
 }
 
@@ -119,6 +119,13 @@ function planPropertyLimit(p: PlanCard) {
 
 function planCleanerLimit(p: PlanCard) {
   return Number(p.limits?.cleaners ?? p.limits?.maxCleaners ?? p.scope?.maxCleaners ?? p.maxCleaners ?? 0)
+}
+
+function planAiWorkforceLine(p: PlanCard) {
+  const agents = Number(p.limits?.maxAiAgents ?? p.scope?.maxAiAgents ?? 0)
+  const credits = Number(p.limits?.aiWorkforceCredits ?? p.scope?.aiWorkforceCredits ?? 0)
+  if (!p.features?.aiWorkforceEnabled || agents <= 0) return "AI Workforce not included"
+  return `${agents} AI agent${agents === 1 ? "" : "s"} · ${credits.toLocaleString()} credits each`
 }
 
 function statusStyle(status: string): CSSProperties {
@@ -776,6 +783,8 @@ export default function CustomerBillingPage() {
                         </p>
                         <p style={{ margin: "8px 0 0", fontSize: 13, color: T.inkMid }}>
                           {planPropertyLimit(p)} properties · {planCleanerLimit(p)} cleaners
+                          <br />
+                          {planAiWorkforceLine(p)}
                         </p>
 
                         {!isCurrent && !isPending ? (
@@ -1093,6 +1102,7 @@ function UsageDashboard({
           <li>Google Sheets: {included.googleSheets ? "Yes" : "No"}</li>
           <li>QuickBooks: {included.quickbooks ? "Yes" : "No"}</li>
           <li>AI insights: {included.aiInsights ? "Yes" : "No"}</li>
+          <li>AI Workforce: {included.aiWorkforce ? "Yes" : "No"}</li>
           <li>Supply forecast: {included.aiSupplyForecast ? "Yes" : "No"}</li>
         </ul>
         <button type="button" onClick={onUpgrade} style={{ ...primaryBtn, marginTop: 14 }}>

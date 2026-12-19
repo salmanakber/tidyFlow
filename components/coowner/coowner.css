@@ -127,6 +127,15 @@
 .tfw-seg button.on-off { background: #fff; color: #0f172a; }
 .tfw-seg button.on-ask { background: #DB7A0A; color: #fff; }
 .tfw-seg button.on-auto { background: #0EA880; color: #fff; }
+.tfw-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tfw-tabs button { text-align: left; border: 1px solid rgba(148,163,184,.28); border-radius: 16px; padding: 12px 14px; background: #fff; box-shadow: 0 8px 20px -18px #0f172a; }
+@media (max-width: 720px) { .tfw-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tfw-tabs button b { display: block; font-size: 13px; color: #0f172a; }
+.tfw-tabs button span { display: block; margin-top: 2px; font-size: 11px; color: #64748b; }
+.tfw-tabs button.on { border-color: #d97706; background: #fff7ed; box-shadow: 0 0 0 1px #d97706 inset; }
+.dark .tfw-tabs button { background: #0E2130; border-color: #1e3a4c; }
+.dark .tfw-tabs button b { color: #EAF1F5; }
+.dark .tfw-tabs button.on { background: #3b2410; }
 .tfw-switch { display: flex; align-items: center; }
 .tfw-switch button { width: 38px; height: 38px; border-radius: 50%; margin-left: -8px; border: 3px solid transparent; display: grid; place-items: center; font-weight: 800; color: #06121a; }
 .tfw-switch button:first-child { margin: 0; }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
-import { getPlanLimits } from '@/lib/subscription';
+import { getPlanLimits, serializePublicPricingPlan } from '@/lib/subscription';
 import { getCompanyCurrency } from '@/lib/company-config';
 import { getTrialDays } from '@/lib/trial-settings';
 
@@ -38,6 +38,7 @@ export async function GET(request: NextRequest) {
     getCompanyCurrency(companyId),
     getTrialDays(),
   ]);
+  const plan = serializePublicPricingPlan(limits, trialDays);
 
   return NextResponse.json({
     success: true,
@@ -55,7 +56,14 @@ export async function GET(request: NextRequest) {
         currency,
         monthlyPrice: limits.monthlyPrice,
         trialDays,
+        aiWorkforceEnabled: limits.aiWorkforceEnabled,
+        maxAiAgents: limits.maxAiAgents,
+        aiWorkforceCredits: limits.aiWorkforceCredits,
       },
+      limits: plan.limits,
+      features: plan.features,
+      scope: plan.scope,
+      plan,
     },
   });
 }

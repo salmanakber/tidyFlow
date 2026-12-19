@@ -14,6 +14,8 @@ export type PublicPlanPayload = {
     invoicesPerMonth?: number;
     photoVerificationsPerMonth?: number;
     pdfGenerationsPerMonth?: number;
+    maxAiAgents?: number;
+    aiWorkforceCredits?: number;
   };
   scope?: {
     maxCleaners?: number;
@@ -23,6 +25,8 @@ export type PublicPlanPayload = {
     maxInvoicesPerMonth?: number;
     maxPhotoVerificationsPerMonth?: number;
     maxPdfGenerationsPerMonth?: number;
+    maxAiAgents?: number;
+    aiWorkforceCredits?: number;
   };
   features?: {
     aiPhotoAnalysis?: boolean;
@@ -36,6 +40,7 @@ export type PublicPlanPayload = {
     quickbooksEnabled?: boolean;
     whatsappEnabled?: boolean;
     twilioSmsEnabled?: boolean;
+    aiWorkforceEnabled?: boolean;
   };
 };
 
@@ -55,6 +60,13 @@ function formatLimit(n: number | undefined | null): string {
   return String(v);
 }
 
+function formatCount(n: number | undefined | null): string {
+  if (n == null || Number.isNaN(Number(n))) return '—';
+  const v = Number(n);
+  if (v <= 0) return '—';
+  return v.toLocaleString('en-US');
+}
+
 function lim(plan: PublicPlanPayload, key: keyof NonNullable<PublicPlanPayload['limits']>, scopeKey?: keyof NonNullable<PublicPlanPayload['scope']>) {
   const fromLimits = plan.limits?.[key];
   if (fromLimits != null) return Number(fromLimits);
@@ -72,12 +84,28 @@ export function getPublicPlanScopeItems(plan: PublicPlanPayload): ScopeItem[] {
   const invoices = lim(plan, 'invoicesPerMonth', 'maxInvoicesPerMonth');
   const photos = lim(plan, 'photoVerificationsPerMonth', 'maxPhotoVerificationsPerMonth');
   const pdfs = lim(plan, 'pdfGenerationsPerMonth', 'maxPdfGenerationsPerMonth');
+  const maxAiAgents = lim(plan, 'maxAiAgents', 'maxAiAgents');
+  const aiWorkforceCredits = lim(plan, 'aiWorkforceCredits', 'aiWorkforceCredits');
 
   return [
     { id: 'properties', label: 'Properties', value: formatLimit(properties), included: true, kind: 'limit' },
     { id: 'cleaners', label: 'Cleaners', value: formatLimit(cleaners), included: true, kind: 'limit' },
     { id: 'managers', label: 'Managers', value: formatLimit(managers), included: true, kind: 'limit' },
+    {
+      id: 'aiAgents',
+      label: 'AI Workforce agents',
+      value: formatCount(maxAiAgents),
+      included: !!f.aiWorkforceEnabled && Number(maxAiAgents || 0) > 0,
+      kind: 'limit',
+    },
     { id: 'aiRequests', label: 'AI requests / month', value: formatLimit(aiRequests), included: true, kind: 'limit' },
+    {
+      id: 'aiWorkforceCredits',
+      label: 'AI Workforce credits / agent',
+      value: formatCount(aiWorkforceCredits),
+      included: !!f.aiWorkforceEnabled && Number(aiWorkforceCredits || 0) > 0,
+      kind: 'limit',
+    },
     {
       id: 'invoices',
       label: 'Client invoices / month',
@@ -99,6 +127,7 @@ export function getPublicPlanScopeItems(plan: PublicPlanPayload): ScopeItem[] {
       included: true,
       kind: 'limit',
     },
+    { id: 'aiWorkforce', label: 'AI Workforce agents', included: !!f.aiWorkforceEnabled, kind: 'feature' },
     { id: 'aiPhoto', label: 'AI photo analysis', included: !!f.aiPhotoAnalysis, kind: 'feature' },
     { id: 'aiInsights', label: 'AI insights', included: !!f.aiInsights, kind: 'feature' },
     { id: 'aiAssign', label: 'AI assignment', included: !!f.aiAssignment, kind: 'feature' },
@@ -125,7 +154,7 @@ export function getPublicPlanBlurb(tier: string): string {
 /** Highlight metrics shown in the compact card grid. */
 export function getPublicPlanHighlightLimits(plan: PublicPlanPayload): ScopeItem[] {
   return getPublicPlanScopeItems(plan).filter(
-    (s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiRequests'].includes(s.id)
+    (s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiAgents', 'aiWorkforceCredits'].includes(s.id)
   );
 }
 

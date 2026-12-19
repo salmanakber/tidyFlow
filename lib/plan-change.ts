@@ -38,6 +38,8 @@ export async function applyPendingPlanChanges(companyId: number): Promise<boolea
       pendingPlanEffectiveAt: null,
     },
   });
+  const { enableAiWorkforceForPlan } = await import('@/lib/coowner/plan-access');
+  await enableAiWorkforceForPlan(companyId, company.pendingPlanTier);
 
   return true;
 }
@@ -216,6 +218,8 @@ export async function changeCompanyPlanTier(
           ...(isTrial ? { isTrialActive: false, trialEndsAt: null } : {}),
         },
       });
+      const { enableAiWorkforceForPlan } = await import('@/lib/coowner/plan-access');
+      await enableAiWorkforceForPlan(companyId, newTier);
 
       await prisma.billingRecord.update({
         where: { id: billing.id },
@@ -264,6 +268,8 @@ export async function changeCompanyPlanTier(
         ...(isTrial ? { isTrialActive: false, trialEndsAt: null } : {}),
       },
     });
+    const { enableAiWorkforceForPlan } = await import('@/lib/coowner/plan-access');
+    await enableAiWorkforceForPlan(companyId, newTier);
   }
 
   return { timing, effectiveAt, stripeUpdated, trialEnded };

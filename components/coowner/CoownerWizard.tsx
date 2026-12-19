@@ -13,9 +13,11 @@ const STEPS = ["Identity", "Authority", "Guardrails", "Budget", "Review"]
 export default function CoownerWizard({
   onHired,
   onCancel,
+  planCredits,
 }: {
   onHired: (agent: CoownerAgentView) => void
   onCancel?: () => void
+  planCredits?: number
 }) {
   const [step, setStep] = useState(0)
   const [name, setName] = useState("Aria")
@@ -36,7 +38,8 @@ export default function CoownerWizard({
   const [contactManagers, setContactManagers] = useState(true)
   const [dailyCap, setDailyCap] = useState(40)
   const [invoiceLimit, setInvoiceLimit] = useState("")
-  const [credits, setCredits] = useState(10000)
+  const planAllowance = planCredits && planCredits > 0 ? planCredits : 10000
+  const [credits, setCredits] = useState(planAllowance)
   const [briefingHour, setBriefingHour] = useState(7)
   const [notifyInApp, setNotifyInApp] = useState(true)
   const [notifyPush, setNotifyPush] = useState(true)
@@ -108,8 +111,9 @@ export default function CoownerWizard({
 
   return (
     <div className="tfw mx-auto max-w-3xl rounded-2xl border border-control-border bg-white p-6 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
-      <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Hire your Co-Owner</p>
-      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-navy-900 dark:text-white">Give your next teammate a name.</h1>
+      <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Meet your new teammate</p>
+      <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-navy-900 dark:text-white">Give them a name, a photo, and a job.</h1>
+      <p className="mt-2 text-sm text-slate-500">They start with your plan’s monthly credits and will ask before anything sensitive.</p>
       <div className="mt-4 flex gap-2">
         {STEPS.map((label, index) => (
           <div key={label} className={`h-1.5 flex-1 rounded-full ${index <= step ? "bg-amber-600" : "bg-slate-200 dark:bg-navy-800"}`} title={label} />
@@ -188,9 +192,9 @@ export default function CoownerWizard({
       {step === 3 && (
         <div className="mt-5 space-y-3">
           <label className="block text-sm font-semibold">Monthly AI allowance (credits)
-            <input type="number" value={credits} onChange={(e) => setCredits(Number(e.target.value))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
+            <input type="number" min={1} max={planAllowance} value={credits} onChange={(e) => setCredits(Math.min(planAllowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
           </label>
-          <p className="text-xs text-slate-500">Chat and background work spend credits. Reading the cached briefing does not. At 80% you’ll see a warning; at 100% the agent becomes read-only.</p>
+          <p className="text-xs text-slate-500">Your plan includes {planAllowance.toLocaleString()} credits for each agent. Chat and background work spend credits. Reading the cached briefing does not. At 80% you’ll see a warning; at 100% the agent becomes read-only.</p>
           <label className="block text-sm font-semibold">Daily briefing hour
             <input type="number" min={0} max={23} value={briefingHour} onChange={(e) => setBriefingHour(Number(e.target.value))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
           </label>

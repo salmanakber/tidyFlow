@@ -3,7 +3,8 @@ import { sendEmail } from '@/lib/email';
 import { createNotification } from '@/lib/notifications';
 import { sendSMS } from '@/lib/sms';
 import { buildCompanySlug } from '@/lib/company-slug';
-import { isAiCoownerEnabled, isAiCoownerGloballyEnabled, planAllowsAiWorkforce } from './flags';
+import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
@@ -222,7 +223,7 @@ async function inviteOwnerToMeeting(companyId: number) {
   if (
     !company ||
     !agents.length ||
-    !planAllowsAiWorkforce(company.planTier) ||
+    !(await getAiWorkforcePlanAllowance(company.planTier)).enabled ||
     !isAiCoownerEnabled({
       companyEnabled: company.aiCoownerEnabled,
       platformEnabled: settings.platformEnabled,
@@ -291,7 +292,7 @@ export async function runMeetingInvites() {
     return { skipped: true, companies: 0, invited: 0 };
   }
   const companies = await prisma.company.findMany({
-    where: { aiCoownerEnabled: true, planTier: { in: ['STANDARD', 'PREMIUM'] } },
+    where: { aiCoownerEnabled: true },
     select: { id: true },
   });
   let invited = 0;

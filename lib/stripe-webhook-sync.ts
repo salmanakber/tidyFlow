@@ -180,6 +180,10 @@ export async function syncStripeSubscriptionToDatabase(subscription: Stripe.Subs
         : {}),
     },
   });
+  if (planTierUpdate.planTier) {
+    const { enableAiWorkforceForPlan } = await import('@/lib/coowner/plan-access');
+    await enableAiWorkforceForPlan(billingRecord.companyId, planTierUpdate.planTier);
+  }
 
   return {
     billingRecord,

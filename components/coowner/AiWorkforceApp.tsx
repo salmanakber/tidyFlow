@@ -108,19 +108,19 @@ export default function AiWorkforceApp() {
       <div className="rounded-2xl border border-control-border bg-white p-8 dark:border-amber-900/30 dark:bg-control-darkCard">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">AI Workforce</p>
         <h1 className="mt-1 text-2xl font-extrabold text-navy-900 dark:text-white">
-          {status.planBlocked ? "AI Workforce is on Standard and Premium." : "This workspace is not turned on yet."}
+          {status.planBlocked ? "AI Workforce is included with Standard and Premium." : "This workspace is paused for AI Workforce."}
         </h1>
         <p className="mt-2 text-sm text-slate-500">
           {status.planBlocked
-            ? `This company is on ${status.planTier || "Startup"}. Upgrade to Standard for 3 agents or Premium for 5.`
-            : "Ask the platform owner to enable AI Workforce for this company."}
+            ? `This company is on ${status.planTier || "Startup"}. Upgrade to Standard or Premium to hire AI agents with monthly credits.`
+            : "A platform admin turned AI Workforce off for this company. Standard and Premium plans include it by default."}
         </p>
       </div>
     )
   }
 
   if (status.needsSetup || agents.length === 0) {
-    return <CoownerWizard onHired={() => void load()} />
+    return <CoownerWizard planCredits={status.planCredits} onHired={() => void load()} />
   }
 
   if (!agent) return null
@@ -150,6 +150,9 @@ export default function AiWorkforceApp() {
         <div>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">AI Workforce</p>
           <h1 className="text-3xl font-extrabold tracking-tight text-navy-900 dark:text-white">Your team never clocks out.</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Talk, hire, and review work in one place. {status.planTier || "Your plan"} includes {status.maxAgents || 0} agents and {(status.planCredits || 0).toLocaleString()} credits each.
+          </p>
         </div>
         <div className="ml-auto flex items-center gap-3">
           <div className="tfw-switch">
@@ -177,22 +180,23 @@ export default function AiWorkforceApp() {
         </div>
       </div>
 
-      <div className="flex gap-1 border-b border-slate-200 dark:border-navy-800">
+      <div className="tfw-tabs">
         {([
-          ["live", "Command center"],
-          ["team", "Agents"],
-          ["meeting", "Meeting"],
-          ["setup", "Authority"],
-          ["act", "Activity"],
-          ["usage", "Usage"],
-        ] as [Tab, string][]).map(([id, label]) => (
+          ["live", "Home", "Talk with your agent"],
+          ["team", "Team", "Names, photos and roles"],
+          ["meeting", "Standup", "Meet everyone together"],
+          ["setup", "Permissions", "What they can do alone"],
+          ["act", "Activity", "What they already did"],
+          ["usage", "Credits", "This month’s allowance"],
+        ] as [Tab, string, string][]).map(([id, label, hint]) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`px-4 py-2 text-sm font-semibold ${tab === id ? "border-b-2 border-amber-600 text-navy-900 dark:text-white" : "text-slate-500"}`}
+            className={tab === id ? "on" : ""}
           >
-            {label}
+            <b>{label}</b>
+            <span>{hint}</span>
           </button>
         ))}
       </div>
@@ -508,22 +512,24 @@ export default function AiWorkforceApp() {
       )}
 
       {tab === "usage" && (
-        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Usage & budget · {usageRow?.month}</p>
-          <p className="mt-2 text-3xl font-extrabold">{Math.round(usageRow?.snapshot?.percent || 0)}%</p>
-          <div className="tfw-meter mt-2"><i style={{ width: `${Math.min(100, usageRow?.snapshot?.percent || 0)}%` }} /></div>
+        <div className="rounded-2xl border border-control-border bg-white p-6 dark:border-amber-900/30 dark:bg-control-darkCard">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">This month’s credits · {usageRow?.month}</p>
+          <h2 className="mt-1 text-2xl font-extrabold text-navy-900 dark:text-white">{agent.name} has {Math.max(0, (usageRow?.snapshot?.creditLimit || status.planCredits || 0) - (usageRow?.snapshot?.creditsUsed || 0)).toLocaleString()} credits left</h2>
           <p className="mt-2 text-sm text-slate-500">
-            {usageRow?.snapshot?.creditsUsed || 0} of {usageRow?.snapshot?.creditLimit || agent.monthlyCreditLimit} credits this month.
-            Forecast {usageRow?.forecastCredits || 0} credits.
+            {status.planTier || "Your plan"} includes {(status.planCredits || usageRow?.snapshot?.creditLimit || 0).toLocaleString()} credits per agent. {agent.name} has used {(usageRow?.snapshot?.creditsUsed || 0).toLocaleString()} so far.
+          </p>
+          <div className="tfw-meter mt-4"><i style={{ width: `${Math.min(100, usageRow?.snapshot?.percent || 0)}%` }} /></div>
+          <p className="mt-2 text-sm text-slate-500">
+            {Math.round(usageRow?.snapshot?.percent || 0)}% used · forecast {(usageRow?.forecastCredits || 0).toLocaleString()} credits by month end.
           </p>
           {usageRow?.snapshot?.warning ? <p className="mt-2 text-sm text-amber-700">You have used 80% of this agent’s allowance.</p> : null}
           {usageRow?.snapshot?.exceeded ? <p className="mt-2 text-sm text-rose-600">Allowance used up. {agent.name} is read-only until the month resets.</p> : null}
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.callCount || 0}</b><p className="text-xs text-slate-500">Chat turns</p></div>
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.tokensIn || 0}</b><p className="text-xs text-slate-500">Tokens in</p></div>
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-navy-950"><b className="font-mono">{usageRow?.tokensOut || 0}</b><p className="text-xs text-slate-500">Tokens out</p></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.callCount || 0}</b><p className="text-xs text-slate-500">Conversations</p></div>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.tokensIn || 0}</b><p className="text-xs text-slate-500">Tokens in</p></div>
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.tokensOut || 0}</b><p className="text-xs text-slate-500">Tokens out</p></div>
           </div>
-          <Link href="/account/billing?tab=usage" className="mt-4 inline-block text-sm font-bold text-amber-700">Open Billing & usage →</Link>
+          <Link href="/account/billing?tab=plans" className="mt-4 inline-block text-sm font-bold text-amber-700">See plan credits →</Link>
         </div>
       )}
 
@@ -531,6 +537,7 @@ export default function AiWorkforceApp() {
         <div className="tfw-modal">
           <div className="w-full max-w-3xl">
             <CoownerWizard
+              planCredits={status.planCredits}
               onCancel={() => setHireOpen(false)}
               onHired={async () => {
                 setHireOpen(false)

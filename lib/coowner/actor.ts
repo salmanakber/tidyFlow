@@ -4,9 +4,9 @@ import {
   canAccessAiWorkforce,
   isAiCoownerEnabled,
   isAiCoownerGloballyEnabled,
-  planAllowsAiWorkforce,
 } from './flags';
 import { getCoownerPlatformSettings } from './platform-settings';
+import { getAiWorkforcePlanAllowance } from './plan-access';
 import { CoownerScopeError, resolveCoownerWorkspaceCompany } from './scope';
 import type { CoownerActor } from './types';
 import prisma from '@/lib/prisma';
@@ -77,7 +77,8 @@ export async function resolveCoownerSession(request: NextRequest): Promise<{
     companyEnabled: company?.aiCoownerEnabled,
     platformEnabled: settings.platformEnabled,
   });
-  const planAllowed = planAllowsAiWorkforce(company?.planTier);
+  const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
+  const planAllowed = allowance.enabled;
   const enabled = flagsEnabled && planAllowed;
 
   return {
