@@ -17,6 +17,10 @@ export type OwnerAgentPatch = {
   colorPalette?: string[];
   rolePrompt?: string;
   gender?: string;
+  avatarType?: string;
+  avatarRef?: string | null;
+  avatarOptions?: Record<string, unknown> | null;
+  readAloudDefault?: boolean;
   monthlyCreditLimit?: number;
   monthlyBudgetCents?: number;
 };
@@ -57,6 +61,10 @@ export function serializeAgent(agent: {
   monthlyBudgetCents: number;
   rolePrompt?: string | null;
   voiceId?: string | null;
+  avatarType?: string | null;
+  avatarRef?: string | null;
+  avatarOptions?: unknown;
+  readAloudDefault?: boolean | null;
 }) {
   return {
     id: agent.id,
@@ -73,6 +81,10 @@ export function serializeAgent(agent: {
     monthlyBudgetCents: agent.monthlyBudgetCents,
     rolePrompt: agent.rolePrompt || null,
     gender: agent.voiceId === 'male' ? 'male' : 'female',
+    avatarType: agent.avatarType || 'orb',
+    avatarRef: agent.avatarRef || null,
+    avatarOptions: agent.avatarOptions || null,
+    readAloudDefault: Boolean(agent.readAloudDefault),
     starterChips: getRoleTemplate(agent.role).starterChips,
   };
 }
@@ -95,6 +107,10 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
   if (patch.colorPalette) data.colorPalette = parsePalette(patch.colorPalette);
   if (patch.rolePrompt !== undefined) data.rolePrompt = patch.rolePrompt;
   if (patch.gender) data.voiceId = String(patch.gender).toLowerCase() === 'male' ? 'male' : 'female';
+  if (patch.avatarType && ['orb', '3d_builtin', '3d_custom'].includes(patch.avatarType)) data.avatarType = patch.avatarType;
+  if (patch.avatarRef !== undefined) data.avatarRef = patch.avatarRef;
+  if (patch.avatarOptions !== undefined) data.avatarOptions = patch.avatarOptions;
+  if (patch.readAloudDefault !== undefined) data.readAloudDefault = Boolean(patch.readAloudDefault);
   if (patch.monthlyCreditLimit != null) {
     const company = await prisma.company.findUnique({
       where: { id: requireCompanyId(companyId) },

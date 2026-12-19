@@ -7,7 +7,15 @@ import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './plat
 import { toolsAvailableNow } from './prompt';
 import { wrapUntrustedData } from './untrusted';
 import { getRoleTemplate } from './roles';
+import { sharedPersona } from './persona';
 import { friendlyTurnLimits, toolCallKey } from './credit-guard';
+import { getCachedBriefing, type BriefingStats } from './briefing';
+import { getOrCreateCompanyGuardrails } from './company-settings';
+import { companyLocalClock } from './time';
+import { consultAgent } from './consult';
+import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
+import { acceptSpeaker, routeOwnerTurn } from './route-turn';
+import { compactToolResult, toolsForIntent } from './turn-guard';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 import {
@@ -50,9 +58,14 @@ function meetingPrompt(input: {
 }) {
   const template = getRoleTemplate(input.role);
   return [
-    `You are ${input.agentName}, an AI Workforce teammate for ${input.companyName}.`,
+    sharedPersona({
+      agentName: input.agentName,
+      companyName: input.companyName,
+      role: input.role,
+      tone: input.tone,
+    }),
     `Role: ${template.label}. ${template.purpose}`,
-    `Tone: ${input.tone}. Speak in first person as a professional in a live meeting with the company owner.`,
+    'Speak in first person as a professional in a live meeting with the company owner.',
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
     'Do not invent counts, customers, bookings, jobs or money.',
     'Facts come from tools and the snapshot below.',
@@ -203,10 +216,67 @@ export async function runMeetingTurn(input: {
     where: { companyId: input.actor.companyId, status: 'active' },
     orderBy: { id: 'asc' },
   });
-  const speakers = pickMeetingSpeakers(agents, ownerText, kickoff);
+  const lastAgentMessage = [...meeting.messages].reverse().find((row) => row.speakerKind === 'agent' && row.agentId);
+  const route = routeOwnerTurn({
+    agents,
+    text: ownerText,
+    speakerKind: 'owner',
+    lastAgentId: lastAgentMessage?.agentId,
+    kickoff,
+  });
+  if (route.mode === 'clarify') {
+    const question = route.clarifyQuestion || 'Who should take this?';
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'system',
+      content: question,
+    });
+    emit({ type: 'offer_email', text: question });
+    emit({ type: 'meeting_done' });
+    return;
+  }
+  const speakers = agents.filter((agent) => route.agentIds.includes(agent.id));
   if (!speakers.length) {
     emit({ type: 'error', message: 'No active agents can join this meeting' });
     throw new Error('No active agents can join this meeting');
+  }
+
+  const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
+  const clock = companyLocalClock(guardrails.timezone);
+  const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
+  const stats = (cached?.summary || null) as BriefingStats | null;
+  const fast = !kickoff ? detectFastPath(ownerText) : null;
+
+  if (!kickoff && (route.mode === 'broadcast' || (fast && route.agentIds.length === 1))) {
+    const cards = route.mode === 'broadcast' ? speakers : speakers.slice(0, 1);
+    for (const speaker of cards) {
+      if (!acceptSpeaker(route.agentIds, speaker.id)) {
+        console.warn('[AI Workforce] Rejected meeting speaker', speaker.id);
+        continue;
+      }
+      const text =
+        route.mode === 'broadcast'
+          ? rollCallCard(speaker.name, getRoleTemplate(String(speaker.role)).label, stats)
+          : fastPathReply(fast!, stats, speaker.name);
+      emit({
+        type: 'agent_started',
+        agentId: speaker.id,
+        name: speaker.name,
+        roleLabel: getRoleTemplate(String(speaker.role)).label,
+      });
+      await appendMeetingMessage({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        speakerKind: 'agent',
+        agentId: speaker.id,
+        content: text,
+        inputMode: input.inputMode,
+      });
+      emit({ type: 'agent_done', agentId: speaker.id, name: speaker.name, text });
+    }
+    emit({ type: 'meeting_done' });
+    return;
   }
 
   const company = await prisma.company.findUnique({
@@ -220,6 +290,10 @@ export async function runMeetingTurn(input: {
   for (const speaker of speakers) {
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
     if (!agent) continue;
+    if (!acceptSpeaker(route.agentIds, agent.id)) {
+      console.warn('[AI Workforce] Rejected meeting speaker', agent.id);
+      continue;
+    }
 
     emit({
       type: 'agent_started',
@@ -248,11 +322,28 @@ export async function runMeetingTurn(input: {
     }
 
     const permissions = await input.runtime.getPermissions(input.actor.companyId, agent.id);
-    const tools = toolsAvailableNow({
-      role: String(agent.role),
-      permissions,
-      readOnly: true,
-    });
+    const tools = toolsForIntent(
+      ownerText,
+      toolsAvailableNow({
+        role: String(agent.role),
+        permissions,
+        readOnly: true,
+      })
+    );
+    const consultRole = route.consultRole;
+    let consultNote = '';
+    if (consultRole) {
+      const consulted = consultAgent({
+        from: { id: agent.id, name: agent.name, role: String(agent.role), status: 'active' },
+        agents,
+        role: consultRole,
+        question: ownerText,
+        facts: stats ? fastPathReply('status', stats, agent.name) : null,
+      });
+      if (consulted) {
+        consultNote = `Consulted facts only: ${consulted.facts} Offer a one-tap switch to that teammate. Do not speak as them.`;
+      }
+    }
 
     let snapshot = '';
     let snapshotTool = '';
@@ -282,12 +373,13 @@ export async function runMeetingTurn(input: {
       });
     }
 
-    const history = await prisma.coownerMeetingMessage.findMany({
+    const historyDesc = await prisma.coownerMeetingMessage.findMany({
       where: { companyId: input.actor.companyId, meetingId: meeting.id },
-      orderBy: { id: 'asc' },
-      take: 16,
+      orderBy: { id: 'desc' },
+      take: 6,
       include: { agent: { select: { name: true } } },
     });
+    const history = historyDesc.reverse();
     const transcript = history
       .map((row) => `${row.speakerKind === 'agent' ? row.agent?.name || 'Agent' : row.speakerKind}: ${row.content}`)
       .join('\n');
@@ -301,7 +393,7 @@ export async function runMeetingTurn(input: {
           role: String(agent.role),
           tone: speaker.tone || 'professional',
           toolNames: tools.map((tool) => tool.name),
-          snapshot,
+          snapshot: [snapshot, consultNote].filter(Boolean).join('\n'),
           transcript,
           voice: input.inputMode === 'voice',
           kickoff: false,
@@ -337,6 +429,10 @@ export async function runMeetingTurn(input: {
         finalText = turn.text || 'Nothing further from my side.';
         break;
       }
+      if (tokensIn + tokensOut >= limits.maxTokens * Math.max(1, limits.maxIterations)) {
+        finalText = turn.text || finalText || 'I stopped there to stay inside this turn’s token cap.';
+        break;
+      }
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
       for (const call of turn.toolCalls) {
         const key = toolCallKey(call.name, call.args);
@@ -367,7 +463,7 @@ export async function runMeetingTurn(input: {
         const payload = wrapUntrustedData(
           'tool_result',
           call.name,
-          JSON.stringify({ status: result.status, reason: result.reason, result: result.result || null })
+          JSON.stringify(compactToolResult({ status: result.status, reason: result.reason, result: result.result || null }))
         );
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
       }

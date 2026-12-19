@@ -4,6 +4,7 @@ import { useState } from "react"
 import { coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PALETTE_CHOICES, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
 import AgentAvatar from "./AgentAvatar"
+import AvatarPicker from "./AvatarPicker"
 import type { CoownerAgentView } from "./types"
 
 export default function CoownerAgentEditor({
@@ -110,6 +111,9 @@ export default function CoownerAgentEditor({
           {PALETTE_CHOICES.map((choice) => (
             <button key={choice[0]} type="button" onClick={() => setPalette(choice)} className="h-8 w-8 rounded-full border-2" style={{ background: `linear-gradient(135deg, ${choice[2]}, ${choice[0]})`, borderColor: palette[0] === choice[0] ? "#0D1F2D" : "transparent" }} />
           ))}
+        </div>
+        <div className="mt-4">
+          <AvatarPicker agent={agent} onSaved={onSaved} />
         </div>
         <label className="mt-4 block text-sm font-semibold">
           Monthly credits

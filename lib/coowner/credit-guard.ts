@@ -10,7 +10,7 @@ export function friendlyTurnLimits(input: {
   const tight = input.budget.exceeded || input.budget.warning || input.budget.percent >= 80;
   const maxIterations = Math.min(
     input.settings.maxToolIterations,
-    tight ? 2 : input.meeting ? 2 : 4
+    tight ? 2 : 3
   );
   const maxTokens = Math.min(
     input.settings.maxTokensPerTurn,

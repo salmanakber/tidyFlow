@@ -849,3 +849,34 @@ export async function uploadDocumentToCloudinary(
   }
 }
 
+export async function uploadCoownerModelToCloudinary(
+  modelBuffer: Buffer,
+  companyId: number,
+  agentId: number
+): Promise<CloudinaryUploadResult> {
+  try {
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      return { success: false, error: 'Cloudinary credentials are not configured' };
+    }
+    const result = await new Promise<any>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          folder: 'mayaops/coowner-models',
+          public_id: `company-${companyId}-agent-${agentId}-model`,
+          resource_type: 'raw',
+          overwrite: true,
+          context: { companyId: String(companyId), agentId: String(agentId), type: 'coowner_model' },
+        },
+        (error, uploaded) => {
+          if (error) reject(error);
+          else resolve(uploaded);
+        }
+      );
+      uploadStream.end(modelBuffer);
+    });
+    return { success: true, url: result.secure_url, secureUrl: result.secure_url, publicId: result.public_id };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Could not store that model' };
+  }
+}
+

@@ -11,7 +11,7 @@ import {
   stopVoiceCapture,
   voiceInputSupported,
 } from "@/lib/coowner/cloud-voice"
-import CoownerOrb from "./CoownerOrb"
+import AgentStage from "./AgentStage"
 import type { CoownerAgentView } from "./types"
 
 export default function CoownerCall({
@@ -153,7 +153,7 @@ export default function CoownerCall({
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${agent.name}`}>
       <p className="tfw-calltag">LIVE CALL</p>
       <div className="tfw-orbw">
-        <CoownerOrb palette={palette} presence={listening ? "thinking" : speaking ? "acting" : "idle"} pulseKey={seconds} />
+        <AgentStage agent={agent} presence={listening ? "thinking" : speaking ? "acting" : "idle"} pulseKey={seconds} />
       </div>
       <div className="tfw-name">{agent.name}</div>
       <p className="tfw-callclock">{clock} · {status}</p>

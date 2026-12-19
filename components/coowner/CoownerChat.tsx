@@ -10,6 +10,8 @@ import {
   type CoownerSseEvent,
 } from "@/lib/coowner/client"
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
+import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
+import { speakAvatarClip } from "./AgentStage"
 import type { ChatItem, CoownerAgentView } from "./types"
 
 const PRESENCE_LABEL: Record<string, string> = {
@@ -26,12 +28,14 @@ export default function CoownerChat({
   seedPrompt,
   onPresence,
   onPulse,
+  onSwitchAgent,
 }: {
   agent: CoownerAgentView
   compact?: boolean
   seedPrompt?: string
   onPresence?: (presence: string) => void
   onPulse?: () => void
+  onSwitchAgent?: (agentId: number) => void
 }) {
   const [items, setItems] = useState<ChatItem[]>([])
   const [text, setText] = useState("")
@@ -43,6 +47,7 @@ export default function CoownerChat({
   const feedRef = useRef<HTMLDivElement>(null)
   const seeded = useRef(false)
   const [listening, setListening] = useState(false)
+  const [readAloud, setReadAloud] = useState(Boolean(agent.readAloudDefault))
 
   const setLive = (next: string) => {
     setPresence(next)
@@ -131,9 +136,15 @@ export default function CoownerChat({
       setItems((prev) => {
         const last = prev[prev.length - 1]
         const done = prev.map((item) => (item.kind === "assistant" ? { ...item, streaming: false } : item))
-        if (last?.kind === "assistant") return done
+        if (last?.kind === "assistant") {
+          return done.map((item, index) =>
+            index === done.length - 1 && item.kind === "assistant"
+              ? { ...item, switchAgentId: Number(evt.switch_agent_id) || undefined }
+              : item
+          )
+        }
         if (typeof evt.text === "string" && evt.text) {
-          return [...done, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text) }]
+          return [...done, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text), switchAgentId: Number(evt.switch_agent_id) || undefined }]
         }
         return done
       })
@@ -165,7 +176,14 @@ export default function CoownerChat({
         controller.signal,
         inputMode
       )
-      if (inputMode === "voice" && reply.trim()) await speakCloud(reply, { agentId: agent.id, gender: agent.gender })
+      const shouldSpeak = inputMode === "voice" || readAloudAllowed({ readAloud, userGesture: true })
+      if (shouldSpeak && reply.trim()) {
+        if (readAloud && agent.avatarType && agent.avatarType !== "orb") {
+          const blob = await cloudTtsProvider.synthesize({ text: reply, agentId: agent.id, gender: agent.gender })
+          if (blob && (await speakAvatarClip(blob, true, true))) return
+        }
+        await speakCloud(reply, { agentId: agent.id, gender: agent.gender })
+      }
     } catch (err: any) {
       if (err.name !== "AbortError") setError(err.message || "Could not send")
       setLive("idle")
@@ -225,6 +243,15 @@ export default function CoownerChat({
                 <div className="tfw-bubble">
                   {item.text}
                   {item.kind === "assistant" && item.streaming ? <i className="tfw-caret" /> : null}
+                  {item.kind === "assistant" && item.switchAgentId ? (
+                    <button
+                      type="button"
+                      className="mt-2 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold"
+                      onClick={() => onSwitchAgent?.(item.switchAgentId!)}
+                    >
+                      Switch teammate
+                    </button>
+                  ) : null}
                 </div>
               </div>
             )
@@ -264,6 +291,10 @@ export default function CoownerChat({
         {error ? <p className="text-sm text-amber-300">{error}</p> : null}
       </div>
       <div className="tfw-foot">
+        <label className="mb-2 flex items-center gap-2 text-xs text-[#8FA5B5]">
+          <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
+          Read aloud
+        </label>
         <div className="tfw-chips">
           {(agent.starterChips || []).map((chip) => (
             <button key={chip} type="button" className="tfw-chip" disabled={busy} onClick={() => send(chip)}>

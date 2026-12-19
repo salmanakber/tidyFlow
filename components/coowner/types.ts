@@ -13,6 +13,10 @@ export type CoownerAgentView = {
   monthlyBudgetCents: number
   rolePrompt?: string | null
   gender?: "male" | "female"
+  avatarType?: "orb" | "3d_builtin" | "3d_custom" | "realistic"
+  avatarRef?: string | null
+  avatarOptions?: Record<string, unknown> | null
+  readAloudDefault?: boolean
   starterChips: string[]
   stats?: { actionsToday: number; awaiting: number; budgetPercent: number }
 }
@@ -31,7 +35,7 @@ export type CoownerStatus = {
 }
 
 export type ChatItem =
-  | { kind: "user" | "assistant"; id: string; text: string; streaming?: boolean }
+  | { kind: "user" | "assistant"; id: string; text: string; streaming?: boolean; switchAgentId?: number }
   | { kind: "tool"; id: string; tool: string; summary?: string; running: boolean; reason?: string }
   | {
       kind: "approval"

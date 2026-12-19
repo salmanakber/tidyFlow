@@ -10,6 +10,7 @@ import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import { getRoleTemplate } from './roles';
+import { isBroadcast, routeOwnerTurn } from './route-turn';
 import { checkReportEmailLimit } from './rate-limit';
 
 export {
@@ -40,33 +41,26 @@ const ROLE_HINTS: Record<string, RegExp> = {
 };
 
 export function wantsFullTeamRound(text: string): boolean {
-  return /\b(everyone|all of you|each of you|round table|go around)\b/i.test(String(text || ''));
+  return isBroadcast(text);
 }
 
 export function pickMeetingSpeakers(
   agents: MeetingAgent[],
   text: string,
-  kickoff = false
+  kickoff = false,
+  lastAgentId?: number | null
 ): MeetingAgent[] {
-  const active = agents
-    .filter((agent) => agent.status === 'active')
-    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
-  if (!active.length) return [];
-  const spoken = String(text || '');
-  if (kickoff || wantsFullTeamRound(spoken)) return active;
-  const named = active.filter((agent) => spoken.toLowerCase().includes(agent.name.toLowerCase()));
-  if (named.length) return named.slice(0, 1);
-  const matched = active.filter((agent) => ROLE_HINTS[agent.role]?.test(spoken));
-  if (matched.length === 1) return matched;
-  if (matched.length > 1) {
-    const lead = matched.find((agent) => agent.role === 'operations') || matched[0];
-    return [lead];
+  if (kickoff) {
+    return agents
+      .filter((agent) => agent.status === 'active')
+      .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
   }
-  const fallback =
-    active.find((agent) => agent.role === 'operations') ||
-    active.find((agent) => agent.role === 'insights') ||
-    active[0];
-  return fallback ? [fallback] : [];
+  const decision = routeOwnerTurn({ agents, text, kickoff, lastAgentId, speakerKind: 'owner' });
+  const picked = agents.filter((agent) => decision.agentIds.includes(agent.id));
+  if (decision.mode === 'broadcast') {
+    return picked.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
+  }
+  return picked.sort((a, b) => decision.agentIds.indexOf(a.id) - decision.agentIds.indexOf(b.id));
 }
 
 export function meetingWelcomeLine(agent: MeetingAgent): string {

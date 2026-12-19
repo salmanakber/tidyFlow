@@ -564,50 +564,73 @@ export default function CoownerMeeting({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">How this room works</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Every active agent joins and welcomes you. Ask one person by name, or ask for a report. Say “end the meeting” or “we’re done” to leave, the same way you would in a live room.
-          </p>
-        </div>
-        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Daily schedule</p>
-          <label className="mt-3 flex items-center justify-between text-sm font-semibold">
-            Send a join invite every day
-            <input
-              type="checkbox"
-              checked={Boolean(settings?.meetingEnabled)}
-              onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })}
-            />
+      <div className="tfw-meet-panels">
+        <section className="tfw-meet-card">
+          <div className="tfw-meet-head">
+            <p className="tfw-meet-kicker">How this room works</p>
+            <h3>Ask once. The right person answers.</h3>
+            <p>The room stays quiet until you speak. A name, a role, or “everyone” decides who talks.</p>
+          </div>
+          <ol className="tfw-meet-steps">
+            <li>
+              <i>01</i>
+              <div>
+                <b>Join</b>
+                <span>Each active teammate takes a seat and waits for you.</span>
+              </div>
+            </li>
+            <li>
+              <i>02</i>
+              <div>
+                <b>Address someone</b>
+                <span>Say “Hey Luna” or “Max,” and only that person replies.</span>
+              </div>
+            </li>
+            <li>
+              <i>03</i>
+              <div>
+                <b>Confirm the report</b>
+                <span>A standup email goes out once, and only after you say yes.</span>
+              </div>
+            </li>
+            <li>
+              <i>04</i>
+              <div>
+                <b>Leave</b>
+                <span>Say “end the meeting”, or use Leave when you are done.</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <section className="tfw-meet-card tfw-meet-schedule">
+          <div className="tfw-meet-head">
+            <p className="tfw-meet-kicker">Daily schedule</p>
+            <h3>A standing invite, on your clock</h3>
+            <p>The room can invite you at the same time each day. Nothing is sent until that time arrives.</p>
+          </div>
+          <label className="tfw-meet-switch">
+            <span>
+              <b>Daily invite</b>
+              <em>Send a join link once the meeting time arrives</em>
+            </span>
+            <input type="checkbox" checked={Boolean(settings?.meetingEnabled)} onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })} />
           </label>
-          <label className="mt-3 block text-sm font-semibold">
-            Meeting time
-            <input
-              type="time"
-              value={settings?.meetingTime || "09:00"}
-              onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-navy-800 dark:bg-navy-950"
-            />
+          <label className="tfw-meet-time">
+            <span>Meeting time</span>
+            <input type="time" value={settings?.meetingTime || "09:00"} onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })} />
           </label>
-          <p className="mt-2 text-xs text-slate-500">Timezone: {settings?.timezone || "company local"}.</p>
-          <label className="mt-3 flex items-center justify-between text-sm">
-            Email the join link
-            <input
-              type="checkbox"
-              checked={settings?.meetingNotifyEmail !== false}
-              onChange={(e) => void saveSchedule({ meetingNotifyEmail: e.target.checked })}
-            />
-          </label>
-          <label className="mt-2 flex items-center justify-between text-sm">
-            SMS the join link
-            <input
-              type="checkbox"
-              checked={settings?.meetingNotifySms !== false}
-              onChange={(e) => void saveSchedule({ meetingNotifySms: e.target.checked })}
-            />
-          </label>
-        </div>
+          <p className="tfw-meet-note">Times use {settings?.timezone || "the company timezone"}.</p>
+          <div className="tfw-meet-channels">
+            <label>
+              <input type="checkbox" checked={settings?.meetingNotifyEmail !== false} onChange={(e) => void saveSchedule({ meetingNotifyEmail: e.target.checked })} />
+              <span>Email</span>
+            </label>
+            <label>
+              <input type="checkbox" checked={settings?.meetingNotifySms !== false} onChange={(e) => void saveSchedule({ meetingNotifySms: e.target.checked })} />
+              <span>SMS</span>
+            </label>
+          </div>
+        </section>
       </div>
     </div>
   )

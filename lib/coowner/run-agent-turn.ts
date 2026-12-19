@@ -6,6 +6,13 @@ import { createCoownerLlmAdapter, type LlmAdapter, type LlmMessage } from './llm
 import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './platform-settings';
 import { buildSystemPrompt, toolsAvailableNow, trimHistory } from './prompt';
 import { friendlyTurnLimits, toolCallKey } from './credit-guard';
+import { compactToolResult, toolsForIntent } from './turn-guard';
+import { consultAgent } from './consult';
+import { routeOwnerTurn } from './route-turn';
+import { detectFastPath, fastPathReply } from './fast-path';
+import { getCachedBriefing, type BriefingStats } from './briefing';
+import { getOrCreateCompanyGuardrails } from './company-settings';
+import { companyLocalClock } from './time';
 import { wrapUntrustedData } from './untrusted';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
@@ -17,7 +24,7 @@ export type AgentStreamEvent =
   | { type: 'tool_finished'; tool: string; summary?: string; actionId?: number }
   | { type: 'approval_required'; approvalId?: number; actionId?: number; tool: string; reason?: string }
   | { type: 'presence'; state: 'idle' | 'thinking' | 'acting' | 'waiting' }
-  | { type: 'message_done'; text: string }
+  | { type: 'message_done'; text: string; speaker_agent_id?: number; switch_agent_id?: number }
   | { type: 'error'; message: string };
 
 export async function runAgentTurn(input: {
@@ -72,17 +79,81 @@ export async function runAgentTurn(input: {
     });
   }
 
+  const teammates = await prisma.coownerAgent.findMany({
+    where: { companyId: input.actor.companyId, status: 'active' },
+    select: { id: true, name: true, role: true, status: true },
+  });
+  const route = routeOwnerTurn({
+    agents: teammates,
+    text: input.userText,
+    speakerKind: 'owner',
+    boundAgentId: agent.id,
+  });
+  if ((route.mode === 'direct' || route.mode === 'role') && route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
+    const other = teammates.find((row) => row.id === route.agentIds[0]);
+    const text = `${agent.name} here. That looks like a question for ${other?.name || 'another teammate'}. Switch to them if you want that answer from their desk.`;
+    await appendMessage({
+      companyId: input.actor.companyId,
+      conversationId: conversation.id,
+      role: 'assistant',
+      content: text,
+      tokensIn: 0,
+      tokensOut: 0,
+    });
+    emit({ type: 'message_done', text, speaker_agent_id: agent.id, switch_agent_id: other?.id });
+    return { text, tokensIn: 0, tokensOut: 0 };
+  }
+  const fast = detectFastPath(input.userText);
+  if (fast) {
+    const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
+    const clock = companyLocalClock(guardrails.timezone);
+    const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
+    const text = fastPathReply(fast, (cached?.summary || null) as BriefingStats | null, agent.name);
+    await appendMessage({
+      companyId: input.actor.companyId,
+      conversationId: conversation.id,
+      role: 'assistant',
+      content: text,
+      tokensIn: 0,
+      tokensOut: 0,
+    });
+    emit({ type: 'message_done', text, speaker_agent_id: agent.id });
+    return { text, tokensIn: 0, tokensOut: 0 };
+  }
+
+  let consultNote = '';
+  let switchAgentId: number | undefined;
+  if (route.consultRole) {
+    const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
+    const clock = companyLocalClock(guardrails.timezone);
+    const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
+    const consulted = consultAgent({
+      from: { id: agent.id, name: agent.name, role: String(agent.role), status: 'active' },
+      agents: teammates,
+      role: route.consultRole,
+      question: input.userText,
+      facts: cached?.summary ? fastPathReply('status', cached.summary as BriefingStats, agent.name) : null,
+    });
+    if (consulted) {
+      switchAgentId = consulted.toAgentId;
+      consultNote = `Consulted facts only: ${consulted.facts} Offer a one-tap switch to agent ${consulted.toAgentId}. Do not post as that agent.`;
+    }
+  }
+
   const history = await listMessages(input.actor.companyId, conversation.id);
   const trimmed = trimHistory(
     history.map((m) => ({ role: m.role, content: m.content })),
-    settings.historyMessages
+    6
   );
 
-  const tools = toolsAvailableNow({
-    role: String(agent.role),
-    permissions,
-    readOnly: budget.exceeded,
-  });
+  const tools = toolsForIntent(
+    input.userText,
+    toolsAvailableNow({
+      role: String(agent.role),
+      permissions,
+      readOnly: budget.exceeded,
+    })
+  );
 
   const messages: LlmMessage[] = [
     {
@@ -97,7 +168,7 @@ export async function runAgentTurn(input: {
         readOnly: budget.exceeded,
         rolePrompt: agentRow.rolePrompt,
         inputMode: input.inputMode,
-      }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}`,
+      }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}${consultNote ? `\n${consultNote}` : ''}`,
     },
   ];
   if (trimmed.summary) {
@@ -133,6 +204,10 @@ export async function runAgentTurn(input: {
 
     if (!turn.toolCalls.length) {
       finalText = turn.text || 'Done.';
+      break;
+    }
+    if (tokensIn + tokensOut >= limits.maxTokens * Math.max(1, limits.maxIterations)) {
+      finalText = turn.text || finalText || 'I stopped there to stay inside this turn’s token cap.';
       break;
     }
 
@@ -190,7 +265,7 @@ export async function runAgentTurn(input: {
         JSON.stringify({
           status: result.status,
           reason: result.reason,
-          result: result.result || null,
+          result: compactToolResult(result.result || null),
         })
       );
       messages.push({
@@ -241,6 +316,14 @@ export async function runAgentTurn(input: {
   await logAIUsage(input.actor.companyId, 'ai_coowner');
 
   emit({ type: 'presence', state: 'idle' });
-  emit({ type: 'message_done', text: finalText });
+  console.info('[AI Workforce] turn', {
+    companyId: input.actor.companyId,
+    agentId: agent.id,
+    tokensIn,
+    tokensOut,
+    creditsUsed,
+    costCents,
+  });
+  emit({ type: 'message_done', text: finalText, speaker_agent_id: agent.id, switch_agent_id: switchAgentId });
   return { text: finalText, tokensIn, tokensOut };
 }

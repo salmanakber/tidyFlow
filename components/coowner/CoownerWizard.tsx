@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { coownerSend, coownerUpload } from "@/lib/coowner/client"
 import AgentAvatar from "./AgentAvatar"
+import AvatarPicker, { draftFromChoice, type AvatarChoice } from "./AvatarPicker"
 import { CAPABILITY_CATALOG, PALETTE_CHOICES, PRESET_COPY, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
 import { capabilitiesForPreset } from "@/lib/coowner/roles"
 import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
@@ -26,6 +27,7 @@ export default function CoownerWizard({
   const [role, setRole] = useState("operations")
   const [tone, setTone] = useState("professional")
   const [gender, setGender] = useState<"male" | "female">("female")
+  const [avatarChoice, setAvatarChoice] = useState<AvatarChoice>("orb")
   const [palette, setPalette] = useState<[string, string, string]>(PALETTE_CHOICES[0])
   const [preset, setPreset] = useState("balanced")
   const [rows, setRows] = useState(() => {
@@ -103,6 +105,7 @@ export default function CoownerWizard({
       if (photo) {
         await coownerUpload(`/api/coowner/agents/${agent.id}/avatar`, photo)
       }
+      await coownerSend(`/api/coowner/agents/${agent.id}`, "PATCH", draftFromChoice(avatarChoice))
       onHired(agent)
     } catch (err: any) {
       setError(err.message || "Could not hire this agent")
@@ -169,6 +172,27 @@ export default function CoownerWizard({
             </div>
             <p className="mt-1 text-xs text-slate-500">A female agent speaks with a female voice. A male agent speaks with a male voice.</p>
           </div>
+          <AvatarPicker
+            value={avatarChoice}
+            onChange={setAvatarChoice}
+            agent={{
+              id: 0,
+              name,
+              role,
+              roleLabel: ROLE_LABELS[role] || role,
+              tone,
+              status: "active",
+              authorityPreset: preset,
+              colorPalette: palette,
+              phoneStatus: "none",
+              monthlyCreditLimit: credits,
+              monthlyBudgetCents: 0,
+              gender,
+              avatarType: draftFromChoice(avatarChoice).avatarType,
+              avatarRef: draftFromChoice(avatarChoice).avatarRef,
+              starterChips: [],
+            }}
+          />
           <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-navy-950 dark:text-slate-300">{sample}</p>
         </div>
       )}

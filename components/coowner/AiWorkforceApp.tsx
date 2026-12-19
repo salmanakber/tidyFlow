@@ -12,7 +12,7 @@ import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
 import CoownerCall from "./CoownerCall"
 import CoownerChat from "./CoownerChat"
 import CoownerMeeting from "./CoownerMeeting"
-import CoownerOrb from "./CoownerOrb"
+import AgentStage from "./AgentStage"
 import CoownerAgentEditor from "./CoownerAgentEditor"
 import CoownerWizard from "./CoownerWizard"
 import "./coowner.css"
@@ -214,7 +214,7 @@ export default function AiWorkforceApp() {
             <div className="tfw-nz" />
             <div className="tfw-core">
               <div className="tfw-orbw">
-                <CoownerOrb palette={palette} presence={(agent.status === "paused" ? "paused" : presence) as any} pulseKey={pulse} />
+                <AgentStage agent={agent} presence={agent.status === "paused" ? "paused" : presence} pulseKey={pulse} />
               </div>
               <div className="mb-2">
                 <AgentAvatar agent={agent} size={56} />
@@ -258,7 +258,7 @@ export default function AiWorkforceApp() {
               </div>
               <div className="tfw-ticker"><span>{ticker} · {ticker}</span></div>
             </div>
-            <CoownerChat agent={agent} onPresence={setPresence} onPulse={() => setPulse((n) => n + 1)} />
+            <CoownerChat agent={agent} onPresence={setPresence} onPulse={() => setPulse((n) => n + 1)} onSwitchAgent={setAgentId} />
           </section>
 
           <div className="tfw-kpi">
@@ -359,6 +359,9 @@ export default function AiWorkforceApp() {
                     }}
                   />
                 </label>
+                <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-950">
+                  {item.avatarType === "3d_custom" ? "Custom 3D" : item.avatarType === "3d_builtin" ? (item.avatarRef === "male" ? "3D Male" : "3D Female") : "Orb"}
+                </span>
                 <div>
                   <input
                     defaultValue={item.name}

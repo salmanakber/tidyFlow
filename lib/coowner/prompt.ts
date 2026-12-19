@@ -1,4 +1,5 @@
 import { getRoleTemplate, toolAllowedForRole } from './roles';
+import { sharedPersona } from './persona';
 import { listTools } from './registry';
 import type { CoownerPermissionRecord } from './types';
 import { zodToToolParameters } from './tool-json-schema';
@@ -40,9 +41,14 @@ export function buildSystemPrompt(input: {
   const now = input.now || new Date();
   const template = getRoleTemplate(input.role);
   return [
-    `You are ${input.agentName}, an AI Workforce teammate for ${input.companyName}.`,
+    sharedPersona({
+      agentName: input.agentName,
+      companyName: input.companyName,
+      role: input.role,
+      tone: input.tone,
+      rolePrompt: input.rolePrompt,
+    }),
     `Role: ${template.label}. ${template.purpose}`,
-    `Tone: ${input.tone}. Speak in first person.`,
     `Current time: ${now.toISOString()} (${input.timezone}).`,
     'You know this company through tools: jobs, cleaners, customers, live bookings, properties, invoices, issues and the cached briefing.',
     'Facts come from tools. Never invent counts, revenue, customer details, booking status or job status.',

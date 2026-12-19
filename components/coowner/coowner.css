@@ -71,14 +71,14 @@
 .tfw-callmeter i { display: block; height: 100%; background: #34D399; transition: width .08s linear; }
 .tfw-callheard { margin-top: 12px; font-size: 13px; color: #9DB2C1; }
 .tfw-room {
-  min-height: 720px; border-radius: 28px; overflow: hidden; color: #EAF1F5;
+  min-height: 720px; border-radius: 32px; overflow: hidden; color: #EAF1F5;
   background:
     radial-gradient(900px 420px at 50% -10%, #1d4a63 0%, transparent 55%),
     linear-gradient(180deg, #0b1c28, #050d14 70%);
   border: 1px solid #1c384b; display: flex; flex-direction: column;
   box-shadow: 0 40px 80px -48px #000, inset 0 1px 0 #ffffff14;
 }
-.tfw-room-top { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid #ffffff12; background: #061018cc; }
+.tfw-room-top { display: flex; align-items: center; gap: 16px; padding: 16px 22px; border-bottom: 1px solid #ffffff12; background: #061018d9; backdrop-filter: blur(16px); }
 .tfw-room-live { display: inline-flex; align-items: center; gap: 8px; font: 700 11px var(--font-jetbrains-mono), ui-monospace, monospace; letter-spacing: .12em; }
 .tfw-room-live i { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
 .tfw-room.live .tfw-room-live i { background: #ef4444; box-shadow: 0 0 0 6px #ef444433; animation: tfw-pl 1.4s infinite; }
@@ -245,3 +245,26 @@
   .tfw * { animation: none !important; }
 }
 .dark .tfw-seg button.on-off { background: #0E2130; color: #EAF1F5; }
+.tfw-meet-panels { display: grid; grid-template-columns: 1.15fr .85fr; gap: 18px; }
+.tfw-meet-card { border: 1px solid rgba(148,163,184,.22); border-radius: 28px; padding: 26px; background: linear-gradient(180deg, #fff, #f7fafc); box-shadow: 0 24px 50px -36px #0f172a; }
+.dark .tfw-meet-card { background: linear-gradient(180deg, #102333, #0c1b27); border-color: #1e3a4c; }
+.tfw-meet-head h3 { margin-top: 8px; font-size: 24px; font-weight: 800; letter-spacing: -.04em; }
+.tfw-meet-head p { margin-top: 8px; max-width: 42ch; font-size: 14px; line-height: 1.5; color: #64748b; }
+.tfw-meet-kicker { font: 700 10px var(--font-jetbrains-mono), ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: #94a3b8; }
+.tfw-meet-steps { margin-top: 22px; display: grid; gap: 10px; }
+.tfw-meet-steps li { display: grid; grid-template-columns: 42px 1fr; gap: 12px; align-items: start; padding: 12px 14px; border-radius: 18px; background: #f8fafc; border: 1px solid #e8eef3; }
+.dark .tfw-meet-steps li { background: #0b1a26; border-color: #1e3a4c; }
+.tfw-meet-steps i { font: 800 12px var(--font-jetbrains-mono), ui-monospace, monospace; font-style: normal; color: #db7a0a; padding-top: 2px; }
+.tfw-meet-steps b { display: block; font-size: 14px; }
+.tfw-meet-steps span, .tfw-meet-note { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: #64748b; }
+.tfw-meet-switch { margin-top: 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-radius: 18px; background: #f8fafc; border: 1px solid #e8eef3; }
+.dark .tfw-meet-switch { background: #0b1a26; border-color: #1e3a4c; }
+.tfw-meet-switch b { display: block; font-size: 14px; }
+.tfw-meet-switch em { display: block; margin-top: 2px; font-style: normal; font-size: 12px; color: #64748b; }
+.tfw-meet-time { display: grid; gap: 8px; margin-top: 16px; font-size: 13px; font-weight: 700; }
+.tfw-meet-time input { width: 100%; border-radius: 16px; border: 1px solid #e2e8f0; background: #fff; padding: 12px 14px; font-size: 16px; }
+.dark .tfw-meet-time input { background: #08151f; border-color: #1e3a4c; color: #eaf1f5; }
+.tfw-meet-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.tfw-meet-channels label { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 16px; border: 1px solid #e8eef3; background: #fff; font-size: 13px; font-weight: 700; }
+.dark .tfw-meet-channels label { background: #08151f; border-color: #1e3a4c; }
+@media (max-width: 800px) { .tfw-meet-panels { grid-template-columns: 1fr; } }

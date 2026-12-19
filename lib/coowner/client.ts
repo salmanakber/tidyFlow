@@ -75,24 +75,53 @@ export async function readSse(
   }
 }
 
+async function streamOnce(
+  url: string,
+  body: Record<string, unknown>,
+  onEvent: (event: CoownerSseEvent) => void,
+  signal?: AbortSignal
+) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { ...getAdminAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json.message || 'Could not start the turn');
+  }
+  await readSse(res, onEvent);
+}
+
+async function streamWithReplay(
+  url: string,
+  body: Record<string, unknown>,
+  onEvent: (event: CoownerSseEvent) => void,
+  signal?: AbortSignal
+) {
+  try {
+    await streamOnce(url, body, onEvent, signal);
+  } catch (error: any) {
+    if (signal?.aborted || error?.name === 'AbortError') throw error;
+    await streamOnce(url, body, onEvent, signal);
+  }
+}
+
 export async function streamConversation(
   conversationId: number,
   message: string,
   onEvent: (event: CoownerSseEvent) => void,
   signal?: AbortSignal,
-  inputMode: 'text' | 'voice' = 'text'
+  inputMode: 'text' | 'voice' = 'text',
+  clientMessageId = crypto.randomUUID()
 ) {
-  const res = await fetch(`/api/coowner/conversations/${conversationId}/stream`, {
-    method: 'POST',
-    headers: { ...getAdminAuthHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, inputMode }),
-    signal,
-  });
-  if (!res.ok) {
-    const json = await res.json().catch(() => ({}));
-    throw new Error(json.message || 'Could not start the conversation');
-  }
-  await readSse(res, onEvent);
+  await streamWithReplay(
+    `/api/coowner/conversations/${conversationId}/stream`,
+    { message, inputMode, clientMessageId },
+    onEvent,
+    signal
+  );
 }
 
 export async function prepareAgentPhoto(file: File): Promise<File> {
@@ -146,17 +175,12 @@ export async function streamMeeting(
   inputMode: 'text' | 'voice' = 'text',
   kickoff = false
 ) {
-  const res = await fetch(`/api/coowner/meetings/${meetingId}/stream`, {
-    method: 'POST',
-    headers: { ...getAdminAuthHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, inputMode, kickoff }),
-    signal,
-  })
-  if (!res.ok) {
-    const json = await res.json().catch(() => ({}))
-    throw new Error(json.message || 'Could not start the meeting turn')
-  }
-  await readSse(res, onEvent)
+  await streamWithReplay(
+    `/api/coowner/meetings/${meetingId}/stream`,
+    { message, inputMode, kickoff, clientMessageId: crypto.randomUUID() },
+    onEvent,
+    signal
+  )
 }
 
 export async function decideApproval(
