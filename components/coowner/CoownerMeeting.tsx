@@ -407,16 +407,16 @@ export default function CoownerMeeting({
 
   return (
     <div className="space-y-4">
-      <div className={`tfw-room ${meetingId ? "live" : ""}`}>
+      <div className={`tfw-room ${meetingId ? "live" : "lobby"}`}>
         <div className="tfw-room-top">
           <div className="tfw-room-live">
             <i />
-            <b>{meetingId ? "LIVE" : "LOBBY"}</b>
+            <b>{meetingId ? "Live" : "Lobby"}</b>
             <span>{meetingId ? formatClock(elapsed) : "Standup"}</span>
           </div>
           <div className="tfw-room-title">
             <p>AI Workforce meeting</p>
-            <span>{status}</span>
+            <span>{meetingId ? status : `Standup · ${status}`}</span>
           </div>
           <div className="tfw-room-count">
             <Users size={14} />
@@ -425,8 +425,8 @@ export default function CoownerMeeting({
         </div>
 
         <div className="tfw-room-stage">
-          <div className={`tfw-room-spotlight ${speakingId ? "on" : ""}`}>
-            {speaker || meetingId ? (
+          {meetingId ? (
+            <div className={`tfw-room-spotlight ${speakingId ? "on" : ""}`}>
               <MeetingPerson
                 id={stagePerson.id}
                 name={stagePerson.name}
@@ -438,14 +438,45 @@ export default function CoownerMeeting({
                 speaking={Boolean(speakingId)}
                 size="stage"
               />
-            ) : (
-              <div className="tfw-room-wait">
-                <MeetingPerson id="host" name="You" role="Host" host speaking={false} size="stage" />
-                <p>Join and the team will take their seats, welcome you, then wait for your question.</p>
+            </div>
+          ) : (
+            <div className="tfw-lobby">
+              <div className="tfw-lobby-host">
+                <MeetingPerson id="host" name="You" role="Host" host speaking={false} />
+                <div>
+                  <p className="tfw-meet-kicker">Before you join</p>
+                  <h3>The room is ready</h3>
+                  <p>Join, and the team takes their seats. They welcome you, then wait for the person you ask.</p>
+                </div>
               </div>
-            )}
-          </div>
+              <div className="tfw-lobby-side">
+                <div className="tfw-lobby-side-head">
+                  <p className="tfw-meet-kicker">Seated for this standup</p>
+                  <span>{activeAgents.length + 1} people</span>
+                </div>
+                <div className="tfw-lobby-seats">
+                  <div className="tfw-room-seat host">
+                    <MeetingPerson id="owner" name="You" role="Host" host speaking={false} />
+                  </div>
+                  {activeAgents.map((agent) => (
+                    <div key={agent.id} className="tfw-room-seat">
+                      <MeetingPerson
+                        id={String(agent.id)}
+                        name={agent.name}
+                        role={agent.roleLabel}
+                        avatarUrl={agent.avatarUrl}
+                        palette={agent.colorPalette}
+                        gender={agent.gender || "female"}
+                        speaking={false}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
+          {meetingId ? (
           <div className="tfw-room-strip">
             <div className={`tfw-room-seat ${speakingId === "owner" ? "on" : ""}`}>
               <MeetingPerson id="owner" name="You" role="Host" host speaking={speakingId === "owner"} />
@@ -464,6 +495,7 @@ export default function CoownerMeeting({
               </div>
             ))}
           </div>
+          ) : null}
 
           {captionsOn && (caption || meetingId) ? (
             <div className="tfw-room-cc">

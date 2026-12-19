@@ -202,15 +202,40 @@
 .tfw-seg button.on-off { background: #fff; color: #0f172a; }
 .tfw-seg button.on-ask { background: #DB7A0A; color: #fff; }
 .tfw-seg button.on-auto { background: #0EA880; color: #fff; }
-.tfw-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.tfw-tabs button { text-align: left; border: 1px solid rgba(148,163,184,.28); border-radius: 16px; padding: 12px 14px; background: #fff; box-shadow: 0 8px 20px -18px #0f172a; }
+.tfw-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tfw-tabs button { display: flex; align-items: center; gap: 12px; text-align: left; border: 1px solid rgba(148,163,184,.18); border-radius: 22px; padding: 13px 14px; background: linear-gradient(180deg, #fff, #f7fafc); box-shadow: 0 16px 34px -26px #0f172a, inset 0 1px 0 #fff; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.tfw-tabs button:hover { transform: translateY(-1px); border-color: rgba(217,119,6,.35); box-shadow: 0 18px 34px -22px #0f172a; }
+.tfw-tabs button i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: linear-gradient(180deg, #f8fafc, #eef2f7); color: #0f172a; flex: none; box-shadow: inset 0 0 0 1px rgba(15,23,42,.06); }
+.tfw-tabs button i svg { width: 18px; height: 18px; }
+.tfw-tabs button b { display: block; font-size: 14px; letter-spacing: -.02em; color: #0f172a; }
+.tfw-tabs button em { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: #64748b; }
+.tfw-tabs button.on { border-color: #d97706; background: linear-gradient(180deg, #fffaf3, #ffedd5); box-shadow: 0 18px 34px -20px #d97706, inset 0 1px 0 #fff; }
+.tfw-tabs button.on i { background: linear-gradient(180deg, #1e293b, #0f172a); color: #fbbf24; box-shadow: 0 8px 16px -10px #0f172a; }
 @media (max-width: 720px) { .tfw-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.tfw-tabs button b { display: block; font-size: 13px; color: #0f172a; }
-.tfw-tabs button span { display: block; margin-top: 2px; font-size: 11px; color: #64748b; }
-.tfw-tabs button.on { border-color: #d97706; background: #fff7ed; box-shadow: 0 0 0 1px #d97706 inset; }
-.dark .tfw-tabs button { background: #0E2130; border-color: #1e3a4c; }
+.dark .tfw-tabs button { background: linear-gradient(180deg, #122433, #0E2130); border-color: #1e3a4c; }
+.dark .tfw-tabs button i { background: #0b1a26; color: #eaf1f5; }
 .dark .tfw-tabs button b { color: #EAF1F5; }
-.dark .tfw-tabs button.on { background: #3b2410; }
+.dark .tfw-tabs button.on { background: linear-gradient(180deg, #3b2410, #2a1a0c); }
+.tfw-avatar-orb { position: absolute; inset: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--orb-b) 28%, var(--orb-a) 70%); box-shadow: 0 0 24px color-mix(in srgb, var(--orb-a) 55%, transparent); }
+.tfw-room.lobby { min-height: 0; }
+.tfw-room.lobby .tfw-room-stage { min-height: 0; padding: 18px; }
+.tfw-room.lobby .tfw-room-live b { letter-spacing: .08em; }
+.tfw-lobby { display: grid; gap: 14px; }
+.tfw-lobby-host { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 18px; padding: 18px 20px; border-radius: 24px; background: linear-gradient(135deg, #17384c, #0b1c28 62%); border: 1px solid #ffffff14; text-align: left; }
+.tfw-lobby-host .tfw-person-ring { width: 108px; height: 124px; }
+.tfw-lobby-host h3 { margin-top: 6px; font-size: 28px; font-weight: 800; letter-spacing: -.045em; }
+.tfw-lobby-host p { margin-top: 8px; max-width: 46ch; color: #9DB2C1; font-size: 14px; line-height: 1.5; }
+.tfw-lobby-side { padding: 16px; border-radius: 24px; background: #ffffff08; border: 1px solid #ffffff10; }
+.tfw-lobby-side-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.tfw-lobby-side-head span { color: #9DB2C1; font-size: 12px; font-weight: 700; }
+.tfw-lobby-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin-top: 12px; }
+.tfw-room.lobby .tfw-room-seat { flex: none; min-height: 0; display: grid; place-items: center; padding: 12px 8px 10px; }
+.tfw-room.lobby .tfw-room-seat.host { border-color: #f59e0b55; background: #f59e0b14; }
+.tfw-room-bar button.join { width: 100%; min-width: 0; height: 54px; justify-content: center; box-shadow: 0 16px 30px -16px #db7a0a; }
+@media (max-width: 800px) {
+  .tfw-lobby-host { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .tfw-lobby-host p { max-width: 36ch; }
+}
 .tfw-switch { display: flex; align-items: center; }
 .tfw-switch button { width: 38px; height: 38px; border-radius: 50%; margin-left: -8px; border: 3px solid transparent; display: grid; place-items: center; font-weight: 800; color: #06121a; }
 .tfw-switch button:first-child { margin: 0; }

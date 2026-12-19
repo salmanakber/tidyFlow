@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { Phone } from "lucide-react"
+import { Activity, CreditCard, MessageCircle, Phone, ShieldCheck, Users, Video } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { coownerGet, coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PRESET_COPY } from "@/lib/coowner/capabilities"
@@ -184,21 +184,24 @@ export default function AiWorkforceApp() {
 
       <div className="tfw-tabs">
         {([
-          ["live", "Home", "Talk with your agent"],
-          ["team", "Team", "Edit names, roles and photos"],
-          ["meeting", "Meeting", "Join the team room"],
-          ["setup", "Permissions", "What they can do alone"],
-          ["act", "Activity", "What they already did"],
-          ["usage", "Credits", "This month’s allowance"],
-        ] as [Tab, string, string][]).map(([id, label, hint]) => (
+          ["live", "Home", "Talk with your agent", MessageCircle],
+          ["team", "Team", "Edit names, roles and photos", Users],
+          ["meeting", "Meeting", "Join the team room", Video],
+          ["setup", "Permissions", "What they can do alone", ShieldCheck],
+          ["act", "Activity", "What they already did", Activity],
+          ["usage", "Credits", "This month’s allowance", CreditCard],
+        ] as [Tab, string, string, typeof MessageCircle][]).map(([id, label, hint, Icon]) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
             className={tab === id ? "on" : ""}
           >
-            <b>{label}</b>
-            <span>{hint}</span>
+            <i><Icon size={16} /></i>
+            <span>
+              <b>{label}</b>
+              <em>{hint}</em>
+            </span>
           </button>
         ))}
       </div>

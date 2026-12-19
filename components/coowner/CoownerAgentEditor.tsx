@@ -54,7 +54,7 @@ export default function CoownerAgentEditor({
 
   return (
     <div className="tfw-modal">
-      <div className="w-full max-w-xl rounded-2xl border border-control-border bg-white p-5 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
+      <div className="max-h-[calc(100vh-40px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-control-border bg-white p-5 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Edit agent</p>
         <h2 className="mt-1 text-xl font-extrabold">{agent.name}</h2>
         <div className="mt-4 flex items-center gap-3">

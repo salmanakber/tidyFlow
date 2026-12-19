@@ -4,7 +4,6 @@ import { useMemo, useState } from "react"
 import { coownerSend, getCoownerAuthHeaders } from "@/lib/coowner/client"
 import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
 import AgentStage, { speakAvatarClip } from "./AgentStage"
-import CoownerOrb from "./CoownerOrb"
 import type { CoownerAgentView } from "./types"
 
 export type AvatarChoice = "orb" | "3d_builtin_female" | "3d_builtin_male" | "3d_custom" | "realistic"
@@ -113,10 +112,10 @@ export default function AvatarPicker({
             onClick={() => void select(item.id)}
             className={`overflow-hidden rounded-2xl border p-2 text-left ${choice === item.id ? "border-amber-600" : "border-slate-200"} ${item.locked ? "opacity-60" : ""}`}
           >
-            <div className="mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
+            <div className="relative mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
               {choice === item.id && !item.locked ? (
                 item.id === "orb" ? (
-                  <CoownerOrb palette={preview.colorPalette} presence="idle" pulseKey={0} />
+                  <div className="tfw-avatar-orb" style={{ ["--orb-a" as string]: preview.colorPalette[0], ["--orb-b" as string]: preview.colorPalette[2] }} />
                 ) : (
                   <AgentStage agent={preview} presence="idle" />
                 )
