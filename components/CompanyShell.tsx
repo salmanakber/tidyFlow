@@ -70,6 +70,7 @@ import OpenInDesktopBanner from "@/components/desktop/OpenInDesktopBanner"
 import CoownerDock from "@/components/coowner/CoownerDock"
 import { coownerGet } from "@/lib/coowner/client"
 import type { CoownerStatus } from "@/components/coowner/types"
+import { parseCompanyIdFromSlug } from "@/lib/company-slug"
 
 interface User {
   id: number
@@ -397,11 +398,26 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
         setCompanyName(res.data.data.company?.name || "")
         const roleUpper = String(res.data.data.user?.role || "").toUpperCase()
         if (roleUpper === "OWNER" || roleUpper === "COMPANY_ADMIN") {
-          try {
-            const status = await coownerGet<CoownerStatus>("/api/coowner/status")
+          const workspaceCompanyId =
+            parseCompanyIdFromSlug(companySlug || "") ||
+            Number(res.data.data.user?.companyId || res.data.data.company?.id || 0) ||
+            null
+          if (workspaceCompanyId) {
+            localStorage.setItem("selectedCompanyId", String(workspaceCompanyId))
+          }
+          const loadStatus = async () => {
+            const status = await coownerGet<CoownerStatus>("/api/coowner/status", workspaceCompanyId)
             setCoownerStatus(status || { enabled: false })
+          }
+          try {
+            await loadStatus()
           } catch {
-            setCoownerStatus({ enabled: false })
+            try {
+              await new Promise((resolve) => window.setTimeout(resolve, 400))
+              await loadStatus()
+            } catch {
+              setCoownerStatus({ enabled: false })
+            }
           }
         }
       } catch {
@@ -506,7 +522,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 
   const navigation = useMemo(() => {
     if (!user) return []
-    const role = user.role
+    const role = String(user.role || "").toUpperCase()
     return OWNER_NAV.filter((item) => {
       if (item.roles && !item.roles.includes(role)) return false
       if (item.page === "ai-workforce" && !coownerStatus.enabled) return false

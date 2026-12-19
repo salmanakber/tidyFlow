@@ -43,7 +43,7 @@ export type CoownerPlatformSettings = {
 };
 
 export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
-  platformEnabled: false,
+  platformEnabled: true,
   provider: 'auto',
   liteModel: '',
   proModel: '',

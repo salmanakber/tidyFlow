@@ -9,7 +9,7 @@ import {
   streamConversation,
   type CoownerSseEvent,
 } from "@/lib/coowner/client"
-import { createSpeechRecognition, speechSupported, type BrowserSpeechRecognition } from "@/lib/coowner/browser-voice"
+import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
 import type { ChatItem, CoownerAgentView } from "./types"
 
 const PRESENCE_LABEL: Record<string, string> = {
@@ -42,7 +42,6 @@ export default function CoownerChat({
   const abortRef = useRef<AbortController | null>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const seeded = useRef(false)
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
   const [listening, setListening] = useState(false)
 
   const setLive = (next: string) => {
@@ -153,8 +152,20 @@ export default function CoownerChat({
     setLive("thinking")
     const controller = new AbortController()
     abortRef.current = controller
+    let reply = ""
     try {
-      await streamConversation(conversationId, message, applyEvent, controller.signal, inputMode)
+      await streamConversation(
+        conversationId,
+        message,
+        (evt) => {
+          applyEvent(evt)
+          if (evt.type === "token" && typeof evt.text === "string") reply += evt.text
+          if (evt.type === "message_done" && typeof evt.text === "string") reply = String(evt.text)
+        },
+        controller.signal,
+        inputMode
+      )
+      if (inputMode === "voice" && reply.trim()) await speakCloud(reply)
     } catch (err: any) {
       if (err.name !== "AbortError") setError(err.message || "Could not send")
       setLive("idle")
@@ -292,31 +303,23 @@ export default function CoownerChat({
             disabled={busy || agent.status === "paused"}
             onClick={() => {
               if (listening) {
-                recognitionRef.current?.stop()
+                stopVoiceCapture()
+                stopCloudSpeaking()
                 setListening(false)
                 return
               }
-              if (!speechSupported()) {
-                setError("Voice needs Chrome or Safari with a microphone.")
+              if (!voiceInputSupported()) {
+                setError("Voice needs a microphone in this browser.")
                 return
               }
-              const rec = createSpeechRecognition()
-              if (!rec) return
-              rec.continuous = false
-              recognitionRef.current = rec
-              rec.onresult = (event) => {
-                const last = event.results[event.results.length - 1]
-                const spoken = last?.[0]?.transcript || ""
-                if (last?.isFinal && spoken.trim()) void send(spoken, "voice")
-              }
-              rec.onerror = () => setListening(false)
-              rec.onend = () => setListening(false)
-              try {
-                rec.start()
-                setListening(true)
-              } catch {
-                setError("Could not start the microphone.")
-              }
+              setListening(true)
+              setError("")
+              void listenForSpeech({ maxMs: 12000, silenceMs: 1100 })
+                .then((spoken) => {
+                  if (spoken.trim()) void send(spoken, "voice")
+                })
+                .catch((err: any) => setError(err.message || "Could not start the microphone."))
+                .finally(() => setListening(false))
             }}
           >
             <Mic size={16} />

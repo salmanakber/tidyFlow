@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react"
 import { Mic, Phone, Volume2 } from "lucide-react"
 import { coownerGet, coownerSend, streamConversation } from "@/lib/coowner/client"
 import {
-  createSpeechRecognition,
-  speakText,
-  speechSupported,
-  stopSpeaking,
-  type BrowserSpeechRecognition,
-} from "@/lib/coowner/browser-voice"
+  listenForSpeech,
+  speakCloud,
+  stopCloudSpeaking,
+  stopVoiceCapture,
+  voiceInputSupported,
+} from "@/lib/coowner/cloud-voice"
 import CoownerOrb from "./CoownerOrb"
 import type { CoownerAgentView } from "./types"
 
@@ -27,7 +27,6 @@ export default function CoownerCall({
   const [muted, setMuted] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const conversationId = useRef<number | null>(null)
-  const recognition = useRef<BrowserSpeechRecognition | null>(null)
   const busy = useRef(false)
   const live = useRef(true)
   const mutedRef = useRef(false)
@@ -35,16 +34,23 @@ export default function CoownerCall({
 
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
 
-  const startListening = () => {
+  const startListening = async () => {
     if (!live.current || busy.current || mutedRef.current) return
-    const rec = recognition.current
-    if (!rec) return
+    setListening(true)
+    setStatus("Listening…")
     try {
-      rec.start()
-      setListening(true)
-      setStatus("Listening…")
-    } catch {
-      setListening(true)
+      const said = await listenForSpeech({ maxMs: 14000, silenceMs: 1200 })
+      if (!live.current || mutedRef.current) return
+      setListening(false)
+      if (said) await handleUtterance(said)
+      else if (live.current && !busy.current && !mutedRef.current) void startListening()
+    } catch (err: any) {
+      setListening(false)
+      if (!live.current) return
+      setStatus(err.message || "I missed that. Try speaking again.")
+      if (live.current && !busy.current && !mutedRef.current) {
+        window.setTimeout(() => void startListening(), 700)
+      }
     }
   }
 
@@ -53,11 +59,7 @@ export default function CoownerCall({
     if (!message || busy.current || !conversationId.current || !live.current) return
     busy.current = true
     setListening(false)
-    try {
-      recognition.current?.stop()
-    } catch {
-      /* already stopped */
-    }
+    stopVoiceCapture()
     setCaption(message)
     setStatus(`${agent.name} is thinking…`)
     let reply = ""
@@ -82,9 +84,9 @@ export default function CoownerCall({
     if (!live.current) return
     setCaption(reply || "I am here.")
     setStatus(`${agent.name} is speaking…`)
-    await speakText(reply || "I am here.")
+    await speakCloud(reply || "I am here.")
     busy.current = false
-    if (live.current) startListening()
+    if (live.current && !mutedRef.current) void startListening()
   }
 
   useEffect(() => {
@@ -100,8 +102,8 @@ export default function CoownerCall({
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      if (!speechSupported()) {
-        setStatus("Voice needs Chrome or Safari with a microphone.")
+      if (!voiceInputSupported()) {
+        setStatus("Voice needs a microphone in this browser.")
         return
       }
       try {
@@ -109,31 +111,11 @@ export default function CoownerCall({
         const current = conversations[0] || (await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id }))
         if (cancelled) return
         conversationId.current = current.id
-        const rec = createSpeechRecognition()
-        if (!rec) {
-          setStatus("Speech recognition is not available in this browser.")
-          return
-        }
-        recognition.current = rec
-        rec.onresult = (event) => {
-          const last = event.results[event.results.length - 1]
-          const text = last?.[0]?.transcript || ""
-          setCaption(text)
-          if (last?.isFinal) void handleUtterance(text)
-        }
-        rec.onerror = (event) => {
-          if (event.error === "not-allowed") setStatus("Microphone permission is needed to talk.")
-          else if (event.error !== "aborted" && event.error !== "no-speech") setStatus("I missed that. Try speaking again.")
-        }
-        rec.onend = () => {
-          setListening(false)
-          if (live.current && !busy.current && !mutedRef.current) startListening()
-        }
         const hello = `Hi, I'm ${agent.name}. I'm listening.`
         setCaption(hello)
         setStatus(`${agent.name} is speaking…`)
-        await speakText(hello)
-        if (!cancelled) startListening()
+        await speakCloud(hello)
+        if (!cancelled) void startListening()
       } catch (err: any) {
         if (!cancelled) setStatus(err.message || "Could not start the call")
       }
@@ -141,19 +123,15 @@ export default function CoownerCall({
     return () => {
       cancelled = true
       live.current = false
-      try {
-        recognition.current?.abort()
-      } catch {
-        /* ignore */
-      }
-      stopSpeaking()
+      stopVoiceCapture()
+      stopCloudSpeaking()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent.id])
 
   return (
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${agent.name}`}>
-      <p className="tfw-calltag">IN-BROWSER VOICE · PHONE LINE COMES LATER</p>
+      <p className="tfw-calltag">GROQ / GEMINI VOICE · PHONE LINE COMES LATER</p>
       <div className="tfw-orbw">
         <CoownerOrb palette={palette} presence={listening ? "thinking" : "acting"} pulseKey={seconds} />
       </div>
@@ -169,21 +147,17 @@ export default function CoownerCall({
             setMuted(next)
             mutedRef.current = next
             if (next) {
-              try {
-                recognition.current?.stop()
-              } catch {
-                /* ignore */
-              }
+              stopVoiceCapture()
               setListening(false)
               setStatus("Microphone muted")
             } else {
-              startListening()
+              void startListening()
             }
           }}
         >
           <Mic size={18} />
         </button>
-        <button type="button" aria-label="Replay last reply" onClick={() => void speakText(caption)}>
+        <button type="button" aria-label="Replay last reply" onClick={() => void speakCloud(caption)}>
           <Volume2 size={18} />
         </button>
         <button type="button" className="end" aria-label="End call" onClick={onClose}>

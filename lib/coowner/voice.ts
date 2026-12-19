@@ -1,0 +1,294 @@
+import { getAIConfig, type AIConfig, type AIProviderId } from '@/lib/ai/config';
+import { getCoownerPlatformSettings } from './platform-settings';
+
+export type VoiceProviderId = 'groq' | 'google';
+
+export type TranscribeResult = {
+  text: string;
+  provider: VoiceProviderId;
+};
+
+export type SpeakResult = {
+  audio: Buffer;
+  mimeType: string;
+  provider: VoiceProviderId;
+};
+
+const GROQ_STT_MODEL = process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo';
+const GROQ_TTS_MODEL = process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english';
+const GROQ_TTS_VOICE = process.env.GROQ_TTS_VOICE || 'austin';
+const GEMINI_TTS_MODELS = [
+  process.env.GEMINI_TTS_MODEL,
+  'gemini-2.5-flash-preview-tts',
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts',
+  'gemini-2.5-pro-preview-tts',
+].filter((model, index, all): model is string => Boolean(model) && all.indexOf(model) === index);
+
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const GROQ_TTS_CHUNK = 180;
+const GEMINI_TTS_CHUNK = 400;
+
+export function cleanSpokenText(text: string): string {
+  return String(text || '')
+    .replace(/<<<UNTRUSTED_DATA>>>[\s\S]*?<<<END_UNTRUSTED_DATA>>>/g, '')
+    .replace(/[#*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function splitSpeechChunks(text: string, maxLen: number): string[] {
+  const spoken = cleanSpokenText(text);
+  if (!spoken) return [];
+  if (spoken.length <= maxLen) return [spoken];
+  const parts: string[] = [];
+  let remaining = spoken;
+  while (remaining.length) {
+    if (remaining.length <= maxLen) {
+      parts.push(remaining);
+      break;
+    }
+    const slice = remaining.slice(0, maxLen);
+    const breakAt = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('? '), slice.lastIndexOf('! '), slice.lastIndexOf(', '), slice.lastIndexOf(' '));
+    const cut = breakAt >= Math.floor(maxLen * 0.4) ? breakAt + 1 : maxLen;
+    parts.push(remaining.slice(0, cut).trim());
+    remaining = remaining.slice(cut).trim();
+  }
+  return parts.filter(Boolean);
+}
+
+export function pcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * channels * 2;
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+function concatWavs(chunks: Buffer[]): Buffer {
+  if (chunks.length === 1) return chunks[0];
+  const pcmParts: Buffer[] = [];
+  let sampleRate = 24000;
+  let channels = 1;
+  for (const wav of chunks) {
+    if (wav.length > 44 && wav.toString('ascii', 0, 4) === 'RIFF') {
+      channels = wav.readUInt16LE(22) || 1;
+      sampleRate = wav.readUInt32LE(24) || 24000;
+      pcmParts.push(wav.subarray(44));
+    } else {
+      pcmParts.push(wav);
+    }
+  }
+  return pcm16ToWav(Buffer.concat(pcmParts), sampleRate, channels);
+}
+
+function audioFilename(mimeType: string): string {
+  const mime = mimeType.toLowerCase();
+  if (mime.includes('wav')) return 'speech.wav';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'speech.mp3';
+  if (mime.includes('ogg')) return 'speech.ogg';
+  if (mime.includes('mp4') || mime.includes('m4a')) return 'speech.m4a';
+  return 'speech.webm';
+}
+
+let groqVoiceBlockedUntil = 0;
+
+function groqVoiceAvailable(config: AIConfig): boolean {
+  return Boolean(config.apiKey) && Date.now() >= groqVoiceBlockedUntil;
+}
+
+function noteGroqVoiceFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/invalid api key|unauthorized|401/i.test(message)) {
+    groqVoiceBlockedUntil = Date.now() + 10 * 60 * 1000;
+  }
+}
+
+async function voiceProviderOrder(): Promise<VoiceProviderId[]> {
+  const [settings, config] = await Promise.all([getCoownerPlatformSettings(), getAIConfig()]);
+  if (settings.provider === 'groq') return ['groq', 'google'];
+  if (settings.provider === 'google') return ['google', 'groq'];
+  const ordered = (config.providerPriority || ['groq', 'google']).filter(
+    (provider): provider is VoiceProviderId => provider === 'groq' || provider === 'google'
+  );
+  return ordered.length ? ordered : ['groq', 'google'];
+}
+
+async function groqTranscribe(config: AIConfig, audio: Buffer, mimeType: string): Promise<string> {
+  if (!config.apiKey) throw new Error('Groq key missing');
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(audio)], { type: mimeType || 'audio/webm' }), audioFilename(mimeType));
+  form.append('model', GROQ_STT_MODEL);
+  form.append('response_format', 'json');
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${config.apiKey}` },
+    body: form,
+  });
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(json?.error?.message || `Groq transcription failed (${response.status})`);
+  }
+  return String(json.text || '').trim();
+}
+
+async function googleTranscribe(config: AIConfig, audio: Buffer, mimeType: string): Promise<string> {
+  if (!config.googleApiKey) throw new Error('Gemini key missing');
+  const models = [config.googleModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.8-flash'].filter(
+    (model, index, all): model is string => Boolean(model) && all.indexOf(model) === index
+  );
+  let lastError = 'Gemini transcription failed';
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.googleApiKey}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: 'Transcribe this audio to plain text. Return only the spoken words.' },
+              { inlineData: { mimeType: mimeType || 'audio/webm', data: audio.toString('base64') } },
+            ],
+          },
+        ],
+      }),
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      lastError = json?.error?.message || `Gemini transcription failed (${response.status})`;
+      continue;
+    }
+    const text = String(json?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text || '').join(' ') || '').trim();
+    if (text) return text;
+    lastError = 'Gemini returned an empty transcript';
+  }
+  throw new Error(lastError);
+}
+
+async function groqSpeakChunk(config: AIConfig, text: string): Promise<Buffer> {
+  if (!config.apiKey) throw new Error('Groq key missing');
+  const response = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: GROQ_TTS_MODEL,
+      voice: GROQ_TTS_VOICE,
+      input: text,
+      response_format: 'wav',
+    }),
+  });
+  if (!response.ok) {
+    const json = await response.json().catch(() => ({}));
+    throw new Error(json?.error?.message || `Groq speech failed (${response.status})`);
+  }
+  return Buffer.from(await response.arrayBuffer());
+}
+
+function decodeGeminiAudio(json: any): { audio: Buffer; mimeType: string } {
+  const part =
+    json?.candidates?.[0]?.content?.parts?.find((item: any) => item?.inlineData?.data || item?.inline_data?.data) ||
+    json?.candidates?.[0]?.content?.parts?.[0];
+  const inline = part?.inlineData || part?.inline_data;
+  const data = inline?.data;
+  if (!data) throw new Error('Gemini speech returned no audio');
+  const mimeType = String(inline?.mimeType || inline?.mime_type || 'audio/wav');
+  const raw = Buffer.from(data, 'base64');
+  if (raw.toString('ascii', 0, 4) === 'RIFF' || /wav|mpeg|mp3|ogg|webm/i.test(mimeType)) {
+    return { audio: raw, mimeType: /mpeg|mp3/i.test(mimeType) ? 'audio/mpeg' : mimeType.includes('wav') || raw.toString('ascii', 0, 4) === 'RIFF' ? 'audio/wav' : mimeType };
+  }
+  const rateMatch = mimeType.match(/rate=(\d+)/i);
+  return { audio: pcm16ToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), mimeType: 'audio/wav' };
+}
+
+async function googleSpeakChunk(config: AIConfig, text: string): Promise<Buffer> {
+  if (!config.googleApiKey) throw new Error('Gemini key missing');
+  let lastError = 'Gemini speech failed';
+  for (const model of GEMINI_TTS_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.googleApiKey}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+          },
+        },
+      }),
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      lastError = json?.error?.message || `Gemini speech failed (${response.status})`;
+      continue;
+    }
+    try {
+      return decodeGeminiAudio(json).audio;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : lastError;
+    }
+  }
+  throw new Error(lastError);
+}
+
+export async function transcribeCoownerAudio(audio: Buffer, mimeType: string): Promise<TranscribeResult> {
+  if (!audio.length) throw new Error('No audio was recorded');
+  if (audio.length > MAX_AUDIO_BYTES) throw new Error('That recording is too long');
+  const config = await getAIConfig();
+  const order = (await voiceProviderOrder()).filter((provider) => provider !== 'groq' || groqVoiceAvailable(config));
+  const errors: string[] = [];
+  for (const provider of order) {
+    try {
+      const text = provider === 'groq' ? await groqTranscribe(config, audio, mimeType) : await googleTranscribe(config, audio, mimeType);
+      if (text) return { text, provider };
+      errors.push(`${provider} returned an empty transcript`);
+    } catch (error) {
+      if (provider === 'groq') noteGroqVoiceFailure(error);
+      errors.push(error instanceof Error ? error.message : `${provider} transcription failed`);
+    }
+  }
+  throw new Error(errors.filter(Boolean).join(' · ') || 'Voice transcription is unavailable');
+}
+
+export async function speakCoownerText(text: string): Promise<SpeakResult> {
+  const spoken = cleanSpokenText(text);
+  if (!spoken) throw new Error('Nothing to speak');
+  const config = await getAIConfig();
+  const order = (await voiceProviderOrder()).filter((provider) => provider !== 'groq' || groqVoiceAvailable(config));
+  const errors: string[] = [];
+  for (const provider of order) {
+    try {
+      const chunks = splitSpeechChunks(spoken, provider === 'groq' ? GROQ_TTS_CHUNK : GEMINI_TTS_CHUNK);
+      const audioChunks: Buffer[] = [];
+      for (const chunk of chunks) {
+        audioChunks.push(provider === 'groq' ? await groqSpeakChunk(config, chunk) : await googleSpeakChunk(config, chunk));
+      }
+      return { audio: concatWavs(audioChunks), mimeType: 'audio/wav', provider };
+    } catch (error) {
+      if (provider === 'groq') noteGroqVoiceFailure(error);
+      errors.push(error instanceof Error ? error.message : `${provider} speech failed`);
+    }
+  }
+  throw new Error(errors.filter(Boolean).join(' · ') || 'Voice playback is unavailable');
+}
+
+export async function coownerVoiceAvailable(): Promise<boolean> {
+  const config = await getAIConfig();
+  return Boolean(config.apiKey || config.googleApiKey);
+}

@@ -5,13 +5,25 @@ export type CoownerSseEvent = {
   [key: string]: unknown;
 };
 
-export async function coownerGet<T = any>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: getAdminAuthHeaders() });
+function coownerHeaders(companyId?: number | null): Record<string, string> {
+  const headers = getAdminAuthHeaders();
+  if (companyId && Number.isInteger(companyId) && companyId > 0) {
+    headers['X-Company-Id'] = String(companyId);
+  }
+  return headers;
+}
+
+export async function coownerGet<T = any>(url: string, companyId?: number | null): Promise<T> {
+  const res = await fetch(url, { headers: coownerHeaders(companyId) });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) {
     throw new Error(json.message || 'Request failed');
   }
   return json.data as T;
+}
+
+export function getCoownerAuthHeaders(companyId?: number | null): Record<string, string> {
+  return coownerHeaders(companyId);
 }
 
 export async function coownerSend<T = any>(

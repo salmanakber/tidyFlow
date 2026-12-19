@@ -1,5 +1,6 @@
 /**
- * In-browser voice uses the Web Speech API (speech-to-text and spoken replies).
+ * Talk, call, and standup use Groq Whisper/Orpheus when a Groq key is saved,
+ * then Gemini speech-to-text and text-to-speech. Browser speech is only a last fallback.
  * Phone numbers and telephony stay reserved for a later calling phase.
  */
 export type VoiceTranscriptEvent = {

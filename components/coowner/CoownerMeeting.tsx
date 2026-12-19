@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react"
 import { Mic, Send } from "lucide-react"
 import { coownerGet, coownerSend, streamMeeting } from "@/lib/coowner/client"
 import {
-  createSpeechRecognition,
-  speakText,
-  speechSupported,
-  stopSpeaking,
-  type BrowserSpeechRecognition,
-} from "@/lib/coowner/browser-voice"
+  listenForSpeech,
+  speakCloud,
+  stopCloudSpeaking,
+  stopVoiceCapture,
+  voiceInputSupported,
+} from "@/lib/coowner/cloud-voice"
 import AgentAvatar from "./AgentAvatar"
 import type { CoownerAgentView } from "./types"
 
@@ -44,7 +44,7 @@ export default function CoownerMeeting({
   const [error, setError] = useState("")
   const [listening, setListening] = useState(false)
   const [offerEmail, setOfferEmail] = useState(false)
-  const recognition = useRef<BrowserSpeechRecognition | null>(null)
+  const listeningRef = useRef(false)
   const feedRef = useRef<HTMLDivElement>(null)
   const joined = useRef(false)
 
@@ -124,7 +124,7 @@ export default function CoownerMeeting({
       )
       if (voice && spoken.length) {
         setStatus("Speaking the reports…")
-        for (const line of spoken) await speakText(line)
+        for (const line of spoken) await speakCloud(line)
       }
       setStatus(voice ? "Listening…" : "Your turn")
     } catch (err: any) {
@@ -173,29 +173,31 @@ export default function CoownerMeeting({
   }
 
   const toggleListen = () => {
-    if (!speechSupported()) {
-      setError("Voice needs Chrome or Safari with a microphone.")
+    if (!voiceInputSupported()) {
+      setError("Voice needs a microphone in this browser.")
       return
     }
     if (listening) {
-      recognition.current?.stop()
+      listeningRef.current = false
+      stopVoiceCapture()
       setListening(false)
-      stopSpeaking()
+      stopCloudSpeaking()
       return
     }
-    const rec = createSpeechRecognition()
-    if (!rec) return
-    recognition.current = rec
-    rec.onresult = (event) => {
-      const last = event.results[event.results.length - 1]
-      const said = last?.[0]?.transcript || ""
-      setText(said)
-      if (last?.isFinal && meetingId) void send(true, said)
-    }
-    rec.onend = () => setListening(false)
-    rec.start()
+    listeningRef.current = true
     setListening(true)
     setStatus("Listening…")
+    setError("")
+    void listenForSpeech({ maxMs: 14000, silenceMs: 1200 })
+      .then((said) => {
+        setText(said)
+        if (said && meetingId) void send(true, said)
+      })
+      .catch((err: any) => setError(err.message || "Could not hear that. Try again."))
+      .finally(() => {
+        listeningRef.current = false
+        setListening(false)
+      })
   }
 
   const saveSchedule = async (patch: Partial<MeetingSettings>) => {

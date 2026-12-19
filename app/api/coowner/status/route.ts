@@ -25,10 +25,15 @@ export async function GET(request: NextRequest) {
         },
       });
     }
-    const status = await getOwnerStatus(session.actor.companyId);
+    let status: Record<string, unknown> = { voiceEnabled: true };
+    try {
+      status = await getOwnerStatus(session.actor.companyId);
+    } catch (statusError) {
+      console.error('[AI Workforce] Status details failed', statusError);
+    }
     return NextResponse.json({
       success: true,
-      data: { enabled: true, ...status },
+      data: { enabled: true, voiceEnabled: true, ...status },
     });
   } catch (error) {
     return coownerErrorResponse(error);

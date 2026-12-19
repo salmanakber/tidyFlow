@@ -9,6 +9,9 @@ import {
   OpsFlash,
   OpsPrimaryButton,
   OpsEmpty,
+  OpsFilterChips,
+  OpsPagination,
+  useOpsPageSlice,
 } from "@/components/ops/OpsChrome"
 
 type Settings = {
@@ -53,6 +56,7 @@ export default function AdminAiWorkforcePage() {
   const [toast, setToast] = useState("")
   const [error, setError] = useState("")
   const [query, setQuery] = useState("")
+  const [planFilter, setPlanFilter] = useState("all")
   const [runningJob, setRunningJob] = useState("")
 
   const load = useCallback(async () => {
@@ -123,9 +127,16 @@ export default function AdminAiWorkforcePage() {
     }
   }
 
-  const filtered = companies.filter((c) =>
-    c.name.toLowerCase().includes(query.trim().toLowerCase())
-  )
+  const filtered = companies.filter((c) => {
+    const matchesQuery = c.name.toLowerCase().includes(query.trim().toLowerCase())
+    const matchesPlan =
+      planFilter === "all" ||
+      (planFilter === "enabled" && c.aiCoownerEnabled) ||
+      (planFilter === "off" && !c.aiCoownerEnabled) ||
+      c.planTier === planFilter
+    return matchesQuery && matchesPlan
+  })
+  const { page, setPage, pageSize, total, slice } = useOpsPageSlice(filtered, 8)
 
   return (
     <AdminLayout>
@@ -151,8 +162,9 @@ export default function AdminAiWorkforcePage() {
               </span>
             </div>
             <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-              AI Workforce stays off unless the env kill switch, this platform toggle, and the
-              company toggle are all on. Provider keys still come from TidyFlow AI settings.
+              Standard and Premium companies see AI Workforce when the platform toggle and the
+              company toggle are on. Set AI_COOWNER_ENABLED=false to hide it everywhere. Voice uses
+              the Groq or Gemini keys from TidyFlow AI settings.
             </p>
             <label className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <input
@@ -341,42 +353,87 @@ export default function AdminAiWorkforcePage() {
             </div>
           </OpsCard>
 
-          <OpsCard>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold">Company access</h2>
-                <p className="mt-1 text-xs text-slate-500">Standard and Premium include AI Workforce by default. Agent counts and credits come from Subscription Plans. You can still turn a company off here.</p>
+          <OpsCard padding={false}>
+            <div className="flex flex-col gap-3 border-b border-control-border px-5 py-4 dark:border-navy-800">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h2 className="text-sm font-bold">Company access</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Standard and Premium include AI Workforce by default. Agent counts and credits come from Subscription Plans. You can still turn a company off here.
+                  </p>
+                </div>
+                <input
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm lg:w-64 dark:border-navy-800 dark:bg-navy-950"
+                  placeholder="Search companies"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                  }}
+                />
               </div>
-              <input
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950"
-                placeholder="Search companies"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+              <OpsFilterChips
+                value={planFilter}
+                onChange={(value) => {
+                  setPlanFilter(value)
+                  setPage(1)
+                }}
+                options={[
+                  { id: "all", label: "All" },
+                  { id: "PREMIUM", label: "Premium" },
+                  { id: "STANDARD", label: "Standard" },
+                  { id: "STARTUP", label: "Startup" },
+                  { id: "enabled", label: "Enabled" },
+                  { id: "off", label: "Off" },
+                ]}
               />
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-navy-800">
-              {filtered.map((company) => (
-                <div key={company.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <div className="text-sm font-semibold">{company.name}</div>
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                      {company.planTier} · #{company.id}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void toggleCompany(company)}
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
-                      company.aiCoownerEnabled
-                        ? "bg-emerald-600 text-white"
-                        : "bg-slate-200 text-slate-700 dark:bg-navy-800 dark:text-slate-200"
-                    }`}
-                  >
-                    {company.aiCoownerEnabled ? "Enabled" : "Off"}
-                  </button>
-                </div>
-              ))}
-            </div>
+            {slice.length === 0 ? (
+              <div className="px-5 py-8">
+                <OpsEmpty message="No companies match" hint="Try another search or plan filter." />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:bg-navy-950">
+                    <tr>
+                      <th className="px-5 py-2.5">Company</th>
+                      <th className="px-5 py-2.5">Plan</th>
+                      <th className="px-5 py-2.5 text-right">AI Workforce</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-navy-800">
+                    {slice.map((company) => (
+                      <tr key={company.id}>
+                        <td className="px-5 py-3">
+                          <div className="font-semibold text-navy-900 dark:text-white">{company.name}</div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">#{company.id}</div>
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className="rounded-full bg-slate-100 px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:bg-navy-800 dark:text-slate-200">
+                            {company.planTier}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => void toggleCompany(company)}
+                            className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              company.aiCoownerEnabled
+                                ? "bg-emerald-600 text-white"
+                                : "bg-slate-200 text-slate-700 dark:bg-navy-800 dark:text-slate-200"
+                            }`}
+                          >
+                            {company.aiCoownerEnabled ? "Enabled" : "Off"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <OpsPagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} />
           </OpsCard>
         </div>
       )}

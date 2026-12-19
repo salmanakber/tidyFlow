@@ -1,8 +1,8 @@
 /**
  * AI Workforce is off unless ALL gates are true:
- * 1. Env kill switch AI_COOWNER_ENABLED=true
- * 2. Platform admin setting ai_coowner_platform_enabled=true
- * 3. companies.ai_coowner_enabled = true
+ * 1. Env kill switch is not explicitly off (`AI_COOWNER_ENABLED=false`)
+ * 2. Platform admin setting `ai_coowner_platform_enabled` (defaults on)
+ * 3. `companies.ai_coowner_enabled = true`
  *    Standard and Premium companies are enabled by default. Admins can still turn a company off.
  */
 
@@ -12,7 +12,8 @@ export function isAiCoownerGloballyEnabled(
   const raw = String(env.AI_COOWNER_ENABLED || '')
     .trim()
     .toLowerCase();
-  return raw === 'true' || raw === '1' || raw === 'yes';
+  if (!raw) return true;
+  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
 }
 
 export function isAiCoownerEnabled(input: {

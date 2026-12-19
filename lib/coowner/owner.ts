@@ -37,6 +37,7 @@ export async function getOwnerStatus(companyId: number) {
     planCredits: allowance.creditsPerAgent,
     planTier: company?.planTier || 'STARTUP',
     voiceEnabled: true,
+    voiceProvider: 'groq-or-gemini',
   };
 }
 

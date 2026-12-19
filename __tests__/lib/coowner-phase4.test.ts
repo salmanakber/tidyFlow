@@ -27,5 +27,12 @@ describe('phase 4 owner UI helpers', () => {
     expect(canAccessAiWorkforce('OWNER')).toBe(true);
     expect(canAccessAiWorkforce('COMPANY_ADMIN')).toBe(true);
     expect(planAllowsAiWorkforce('STARTUP')).toBe(false);
+    expect(
+      isAiCoownerEnabled({
+        companyEnabled: true,
+        platformEnabled: true,
+        env: { NODE_ENV: 'test' },
+      })
+    ).toBe(true);
   });
 });
