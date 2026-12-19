@@ -1,4 +1,5 @@
 import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
+import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
 import { cleanSpokenText, pcm16ToWav, splitSpeechChunks } from '@/lib/coowner/voice';
 import { isAiCoownerGloballyEnabled } from '@/lib/coowner/flags';
 
@@ -31,5 +32,14 @@ describe('AI Workforce voice helpers', () => {
     const wav = pcm16ToWav(Buffer.alloc(8), 24000, 1);
     expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
     expect(wav.toString('ascii', 8, 12)).toBe('WAVE');
+  });
+
+  it('maps agent gender to a matching spoken voice', () => {
+    expect(normalizeAgentGender('male')).toBe('male');
+    expect(normalizeAgentGender('female')).toBe('female');
+    expect(groqVoiceForGender('male')).toBe('austin');
+    expect(groqVoiceForGender('female')).toBe('hannah');
+    expect(geminiVoiceForGender('male')).toBe('Puck');
+    expect(geminiVoiceForGender('female')).toBe('Kore');
   });
 });

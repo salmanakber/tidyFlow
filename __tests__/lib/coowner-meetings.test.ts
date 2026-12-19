@@ -1,8 +1,14 @@
 import {
+  asksToEmailReport,
+  buildMeetingReportHtml,
+  confirmsEmailedReport,
   meetingInviteDue,
   pickMeetingSpeakers,
   wantsEmailedReport,
+  wantsEndMeeting,
 } from '@/lib/coowner/meetings';
+import { friendlyTurnLimits } from '@/lib/coowner/credit-guard';
+import { DEFAULT_COOWNER_PLATFORM_SETTINGS } from '@/lib/coowner/platform-settings';
 
 const agents = [
   { id: 1, name: 'Aria', role: 'operations', status: 'active' },
@@ -58,9 +64,47 @@ describe('AI Workforce meetings', () => {
     ).toBe(false);
   });
 
-  it('treats yes as email consent after the standup offer', () => {
-    expect(wantsEmailedReport('Please email the report', false)).toBe(true);
-    expect(wantsEmailedReport('yes', true)).toBe(true);
-    expect(wantsEmailedReport('yes', false)).toBe(false);
+  it('does not email a report until the owner confirms', () => {
+    expect(asksToEmailReport("What's the report today?")).toBe(false);
+    expect(confirmsEmailedReport("What's the report today?", true)).toBe(false);
+    expect(asksToEmailReport('Please email the report')).toBe(true);
+    expect(confirmsEmailedReport('Please email the report', false)).toBe(false);
+    expect(wantsEmailedReport('Please email the report', false)).toBe(false);
+    expect(confirmsEmailedReport('yes', true)).toBe(true);
+    expect(confirmsEmailedReport('yes', false)).toBe(false);
+  });
+
+  it('builds a branded standup email and escapes meeting text', () => {
+    const html = buildMeetingReportHtml({
+      companyName: 'North <Clean>',
+      dateKey: '2026-12-19',
+      hostName: 'Maya',
+      messages: [{ speakerKind: 'agent', content: 'Two jobs are late.', agent: { name: 'Aria', role: 'operations' } }],
+    });
+    expect(html).toContain('Standup report');
+    expect(html).toContain('North &lt;Clean&gt;');
+    expect(html).toContain('Two jobs are late.');
+    expect(html).not.toContain('North <Clean>');
+  });
+
+  it('tightens AI turns when credits are low', () => {
+    const normal = friendlyTurnLimits({
+      settings: DEFAULT_COOWNER_PLATFORM_SETTINGS,
+      budget: { warning: false, exceeded: false, percent: 20 },
+    });
+    const low = friendlyTurnLimits({
+      settings: DEFAULT_COOWNER_PLATFORM_SETTINGS,
+      budget: { warning: true, exceeded: false, percent: 85 },
+    });
+    expect(normal.maxIterations).toBeLessThanOrEqual(4);
+    expect(low.maxIterations).toBeLessThanOrEqual(2);
+    expect(low.maxTokens).toBeLessThan(normal.maxTokens);
+    expect(low.forceLite).toBe(true);
+  });
+
+  it('ends the meeting from a spoken or typed close phrase', () => {
+    expect(wantsEndMeeting('Please end the meeting')).toBe(true);
+    expect(wantsEndMeeting("We're done.")).toBe(true);
+    expect(wantsEndMeeting('Nia, which invoices are overdue?')).toBe(false);
   });
 });

@@ -165,7 +165,7 @@ export default function CoownerChat({
         controller.signal,
         inputMode
       )
-      if (inputMode === "voice" && reply.trim()) await speakCloud(reply)
+      if (inputMode === "voice" && reply.trim()) await speakCloud(reply, { agentId: agent.id, gender: agent.gender })
     } catch (err: any) {
       if (err.name !== "AbortError") setError(err.message || "Could not send")
       setLive("idle")

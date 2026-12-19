@@ -11,7 +11,10 @@ export async function POST(
 ) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const data = await emailMeetingReport(actor.companyId, Number(params.id), actor.userId);
+    const body = (await request.json().catch(() => ({}))) as { confirm?: boolean };
+    const data = await emailMeetingReport(actor.companyId, Number(params.id), actor.userId, {
+      confirm: body.confirm === true,
+    });
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return coownerErrorResponse(error);

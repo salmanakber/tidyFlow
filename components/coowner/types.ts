@@ -12,6 +12,7 @@ export type CoownerAgentView = {
   monthlyCreditLimit: number
   monthlyBudgetCents: number
   rolePrompt?: string | null
+  gender?: "male" | "female"
   starterChips: string[]
   stats?: { actionsToday: number; awaiting: number; budgetPercent: number }
 }

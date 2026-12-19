@@ -20,6 +20,7 @@ export default function CoownerAgentEditor({
   const [name, setName] = useState(agent.name)
   const [role, setRole] = useState(agent.role)
   const [tone, setTone] = useState(agent.tone)
+  const [gender, setGender] = useState<"male" | "female">(agent.gender === "male" ? "male" : "female")
   const [palette, setPalette] = useState(agent.colorPalette)
   const [credits, setCredits] = useState(agent.monthlyCreditLimit)
   const [instructions, setInstructions] = useState(agent.rolePrompt || "")
@@ -36,6 +37,7 @@ export default function CoownerAgentEditor({
         name,
         role,
         tone,
+        gender,
         colorPalette: palette,
         monthlyCreditLimit: credits,
         rolePrompt: instructions,
@@ -93,6 +95,16 @@ export default function CoownerAgentEditor({
               {item}
             </button>
           ))}
+        </div>
+        <div className="mt-3">
+          <p className="text-sm font-semibold">Voice</p>
+          <div className="mt-2 flex gap-2">
+            {(["female", "male"] as const).map((item) => (
+              <button key={item} type="button" onClick={() => setGender(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${gender === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
+                {item}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-3 flex gap-2">
           {PALETTE_CHOICES.map((choice) => (

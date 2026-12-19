@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { Mic, MicOff, Phone, Send } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Captions, MessageSquare, Mic, MicOff, Phone, Send, Users } from "lucide-react"
 import { coownerGet, coownerSend, streamMeeting } from "@/lib/coowner/client"
 import {
   listenForSpeech,
@@ -11,7 +11,8 @@ import {
   stopVoiceCapture,
   voiceInputSupported,
 } from "@/lib/coowner/cloud-voice"
-import AgentAvatar from "./AgentAvatar"
+import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
+import MeetingPerson from "./MeetingPerson"
 import type { CoownerAgentView } from "./types"
 
 type MeetingMessage = {
@@ -27,6 +28,19 @@ type MeetingSettings = {
   meetingNotifyEmail: boolean
   meetingNotifySms: boolean
   timezone: string
+}
+
+type SpokenLine = {
+  text: string
+  agentId: number | null
+  name: string
+  gender?: "male" | "female"
+}
+
+function formatClock(total: number) {
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
 }
 
 export default function CoownerMeeting({
@@ -48,6 +62,11 @@ export default function CoownerMeeting({
   const [muted, setMuted] = useState(false)
   const [speakingId, setSpeakingId] = useState<number | "owner" | null>(null)
   const [offerEmail, setOfferEmail] = useState(false)
+  const [captionsOn, setCaptionsOn] = useState(true)
+  const [caption, setCaption] = useState("")
+  const [captionName, setCaptionName] = useState("")
+  const [showChat, setShowChat] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
   const listeningRef = useRef(false)
   const liveRef = useRef(false)
   const mutedRef = useRef(false)
@@ -55,6 +74,26 @@ export default function CoownerMeeting({
   const meetingIdRef = useRef<number | null>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const joined = useRef(false)
+  const startedAt = useRef<number | null>(null)
+
+  const speaker = useMemo(() => {
+    if (speakingId === "owner") {
+      return { id: "owner", name: "You", role: "Host", host: true as const, gender: undefined, avatarUrl: null, palette: undefined }
+    }
+    const agent = activeAgents.find((item) => item.id === speakingId)
+    if (agent) {
+      return {
+        id: String(agent.id),
+        name: agent.name,
+        role: agent.roleLabel,
+        host: false as const,
+        gender: agent.gender || "female",
+        avatarUrl: agent.avatarUrl,
+        palette: agent.colorPalette,
+      }
+    }
+    return null
+  }, [activeAgents, speakingId])
 
   const loadLobby = async () => {
     const data = await coownerGet<{ live: { id: number } | null; settings: MeetingSettings }>(
@@ -90,7 +129,7 @@ export default function CoownerMeeting({
 
   useEffect(() => {
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight })
-  }, [messages])
+  }, [messages, showChat])
 
   useEffect(() => {
     busyRef.current = busy
@@ -100,11 +139,77 @@ export default function CoownerMeeting({
     mutedRef.current = muted
   }, [muted])
 
+  useEffect(() => {
+    if (!meetingId) {
+      startedAt.current = null
+      setElapsed(0)
+      return
+    }
+    if (!startedAt.current) startedAt.current = Date.now()
+    const timer = window.setInterval(() => {
+      if (startedAt.current) setElapsed(Math.floor((Date.now() - startedAt.current) / 1000))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [meetingId])
+
+  const resetRoom = (label: string) => {
+    liveRef.current = false
+    listeningRef.current = false
+    stopVoiceCapture()
+    releaseCallAudio()
+    stopCloudSpeaking()
+    setMeetingId(null)
+    meetingIdRef.current = null
+    setMessages([])
+    setOfferEmail(false)
+    setSpeakingId(null)
+    setCaption("")
+    setCaptionName("")
+    setListening(false)
+    setStatus(label)
+  }
+
+  const leave = async () => {
+    const id = meetingIdRef.current
+    if (!id) return
+    resetRoom("Meeting ended")
+    try {
+      await coownerSend(`/api/coowner/meetings/${id}`, "POST", { action: "end" })
+    } catch (err: any) {
+      setError(err.message || "Could not end the meeting")
+    }
+  }
+
+  const playLines = async (lines: SpokenLine[]) => {
+    for (const line of lines) {
+      if (!liveRef.current) return
+      if (line.agentId) setSpeakingId(line.agentId)
+      setCaptionName(line.name)
+      setCaption(line.text)
+      setStatus(`${line.name} is speaking`)
+      await speakCloud(line.text, {
+        agentId: line.agentId,
+        gender: line.gender,
+        onStart: () => {
+          if (line.agentId) setSpeakingId(line.agentId)
+          setCaptionName(line.name)
+        },
+        onCaption: (visible) => {
+          if (captionsOn) setCaption(visible)
+        },
+      })
+    }
+    setSpeakingId(null)
+    setCaption("")
+    setCaptionName("")
+  }
+
   const applyTurn = async (id: number, message: string, voice: boolean, kickoff = false) => {
     setBusy(true)
     busyRef.current = true
     setError("")
-    const spoken: string[] = []
+    const spoken: SpokenLine[] = []
+    let ended = false
     try {
       await streamMeeting(
         id,
@@ -112,22 +217,36 @@ export default function CoownerMeeting({
         (evt) => {
           if (evt.type === "owner_message") {
             setSpeakingId("owner")
+            setCaptionName("You")
+            setCaption(String(evt.text || message))
             setMessages((prev) => [...prev, { id: `o-${Date.now()}`, speakerKind: "owner", content: String(evt.text || message) }])
           }
           if (evt.type === "agent_started") {
             setSpeakingId(Number(evt.agentId))
+            setCaptionName(String(evt.name || "Agent"))
+            setCaption("")
             setStatus(`${evt.name} is speaking`)
+          }
+          if (evt.type === "token") {
+            setCaption((prev) => `${prev}${String(evt.text || "")}`.slice(-280))
           }
           if (evt.type === "agent_done") {
             const reply = String(evt.text || "")
-            spoken.push(reply)
+            const agent = agents.find((item) => item.id === Number(evt.agentId))
+            spoken.push({
+              text: reply,
+              agentId: Number(evt.agentId),
+              name: String(evt.name || agent?.name || "Agent"),
+              gender: agent?.gender || "female",
+            })
+            setCaption(reply)
             setMessages((prev) => [
               ...prev,
               {
                 id: `a-${evt.agentId}-${Date.now()}`,
                 speakerKind: "agent",
                 content: reply,
-                agent: agents.find((item) => item.id === evt.agentId) || { id: Number(evt.agentId), name: String(evt.name), role: "" },
+                agent: agent || { id: Number(evt.agentId), name: String(evt.name), role: "" },
               },
             ])
           }
@@ -139,8 +258,16 @@ export default function CoownerMeeting({
             setOfferEmail(false)
             setMessages((prev) => [
               ...prev,
-              { id: `e-${Date.now()}`, speakerKind: "system", content: `Standup report sent to ${evt.email}.` },
+              {
+                id: `e-${Date.now()}`,
+                speakerKind: "system",
+                content: String(evt.text || (evt.alreadySent ? "The standup report was already emailed." : `Standup report sent to ${evt.email}.`)),
+              },
             ])
+          }
+          if (evt.type === "meeting_ended") {
+            ended = true
+            setStatus(String(evt.text || "Meeting ended"))
           }
           if (evt.type === "error") setError(String(evt.message || "Meeting failed"))
         },
@@ -148,14 +275,17 @@ export default function CoownerMeeting({
         voice ? "voice" : "text",
         kickoff
       )
-      if (voice && spoken.length) {
-        setStatus("Speaking")
-        for (const line of spoken) await speakCloud(line)
-      } else if (kickoff && spoken.length) {
-        for (const line of spoken) await speakCloud(line)
+      if (ended) {
+        resetRoom("Meeting ended")
+        return
       }
-      setSpeakingId(null)
-      setStatus("Your turn")
+      if ((voice || kickoff) && spoken.length) {
+        await playLines(spoken)
+      } else {
+        setSpeakingId(null)
+        setCaption("")
+      }
+      if (liveRef.current) setStatus(mutedRef.current ? "Muted" : "Your turn")
     } catch (err: any) {
       setError(err.message || "Could not run the meeting")
     } finally {
@@ -176,12 +306,20 @@ export default function CoownerMeeting({
         silenceMs: 1500,
         onSpeechStart: () => {
           setSpeakingId("owner")
+          setCaptionName("You")
+          setCaption("Listening…")
           setStatus("Hearing you…")
         },
       })
       if (!liveRef.current || mutedRef.current || !listeningRef.current) return
       if (said && meetingIdRef.current && !busyRef.current) {
         setListening(false)
+        setCaption(said)
+        setCaptionName("You")
+        if (wantsEndMeeting(said)) {
+          await applyTurn(meetingIdRef.current, said, true)
+          return
+        }
         await applyTurn(meetingIdRef.current, said, true)
       }
       if (liveRef.current && listeningRef.current && !mutedRef.current) void listenLoop()
@@ -214,6 +352,7 @@ export default function CoownerMeeting({
       setMeetingId(meeting.id)
       meetingIdRef.current = meeting.id
       liveRef.current = true
+      startedAt.current = Date.now()
       const detail = await coownerGet<any>(`/api/coowner/meetings/${meeting.id}`)
       setMessages(
         (detail.messages || []).map((row: any) => ({
@@ -247,8 +386,8 @@ export default function CoownerMeeting({
     if (!message || !meetingId || busy) return
     setText("")
     stopListening()
-    await applyTurn(meetingId, message, voice)
-    if (!muted) startListening()
+    await applyTurn(meetingId, message, voice || wantsEndMeeting(message))
+    if (liveRef.current && !muted && meetingIdRef.current) startListening()
   }
 
   const saveSchedule = async (patch: Partial<MeetingSettings>) => {
@@ -256,40 +395,182 @@ export default function CoownerMeeting({
     setSettings((prev) => ({ ...(prev as MeetingSettings), ...next, ...patch }))
   }
 
-  const leave = async () => {
-    if (!meetingId) return
-    liveRef.current = false
-    stopListening()
-    releaseCallAudio()
-    stopCloudSpeaking()
-    await coownerSend(`/api/coowner/meetings/${meetingId}`, "POST", { action: "end" })
-    setMeetingId(null)
-    meetingIdRef.current = null
-    setMessages([])
-    setOfferEmail(false)
-    setSpeakingId(null)
-    setStatus("Meeting ended")
+  const stagePerson = speaker || {
+    id: "room",
+    name: meetingId ? "Standup" : "Meeting room",
+    role: meetingId ? status : "Waiting for you to join",
+    host: false,
+    gender: undefined,
+    avatarUrl: null,
+    palette: ["#0EA880", "#34D399", "#38BDF8"] as [string, string, string],
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Meeting room</p>
-          <h2 className="mt-1 text-xl font-extrabold">Join the team</h2>
-          <p className="mt-2 text-sm text-slate-500">
-            When you join, every active agent enters and welcomes you. Ask one person by name, or ask for a report. Only the agent you asked answers.
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void start(true)}
-            className="mt-4 w-full rounded-xl bg-amber-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
-          >
-            {meetingId ? "Return to meeting" : "Join meeting"}
-          </button>
+    <div className="space-y-4">
+      <div className={`tfw-room ${meetingId ? "live" : ""}`}>
+        <div className="tfw-room-top">
+          <div className="tfw-room-live">
+            <i />
+            <b>{meetingId ? "LIVE" : "LOBBY"}</b>
+            <span>{meetingId ? formatClock(elapsed) : "Standup"}</span>
+          </div>
+          <div className="tfw-room-title">
+            <p>AI Workforce meeting</p>
+            <span>{status}</span>
+          </div>
+          <div className="tfw-room-count">
+            <Users size={14} />
+            {activeAgents.length + 1}
+          </div>
         </div>
 
+        <div className="tfw-room-stage">
+          <div className={`tfw-room-spotlight ${speakingId ? "on" : ""}`}>
+            {speaker || meetingId ? (
+              <MeetingPerson
+                id={stagePerson.id}
+                name={stagePerson.name}
+                role={stagePerson.role}
+                avatarUrl={stagePerson.avatarUrl}
+                palette={stagePerson.palette}
+                gender={stagePerson.gender}
+                host={stagePerson.host}
+                speaking={Boolean(speakingId)}
+                size="stage"
+              />
+            ) : (
+              <div className="tfw-room-wait">
+                <MeetingPerson id="host" name="You" role="Host" host speaking={false} size="stage" />
+                <p>Join and the team will take their seats, welcome you, then wait for your question.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="tfw-room-strip">
+            <div className={`tfw-room-seat ${speakingId === "owner" ? "on" : ""}`}>
+              <MeetingPerson id="owner" name="You" role="Host" host speaking={speakingId === "owner"} />
+            </div>
+            {activeAgents.map((agent) => (
+              <div key={agent.id} className={`tfw-room-seat ${speakingId === agent.id ? "on" : ""}`}>
+                <MeetingPerson
+                  id={String(agent.id)}
+                  name={agent.name}
+                  role={agent.roleLabel}
+                  avatarUrl={agent.avatarUrl}
+                  palette={agent.colorPalette}
+                  gender={agent.gender || "female"}
+                  speaking={speakingId === agent.id}
+                />
+              </div>
+            ))}
+          </div>
+
+          {captionsOn && (caption || meetingId) ? (
+            <div className="tfw-room-cc">
+              {captionName ? <em>{captionName}</em> : null}
+              <p>{caption || "Captions appear here while someone is speaking."}</p>
+            </div>
+          ) : null}
+
+          {showChat ? (
+            <div ref={feedRef} className="tfw-room-chat">
+              {messages.length === 0 ? (
+                <p>The meeting notes will appear here.</p>
+              ) : (
+                messages.map((message) => (
+                  <div key={message.id} className={message.speakerKind === "owner" ? "me" : ""}>
+                    <b>{message.speakerKind === "agent" ? message.agent?.name || "Agent" : message.speakerKind === "owner" ? "You" : "Room"}</b>
+                    <span>{message.content}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        {offerEmail && meetingId ? (
+          <button
+            type="button"
+            className="tfw-room-offer"
+            onClick={async () => {
+              try {
+                const sent = await coownerSend<{ email: string; alreadySent?: boolean }>(`/api/coowner/meetings/${meetingId}/email-report`, "POST", { confirm: true })
+                setOfferEmail(false)
+                setMessages((prev) => [...prev, { id: `e-${Date.now()}`, speakerKind: "system", content: sent.alreadySent ? `The standup report was already sent to ${sent.email}.` : `Standup report sent to ${sent.email}.` }])
+              } catch (err: any) {
+                setError(err.message || "Could not email the report")
+              }
+            }}
+          >
+            Confirm and email one copy to me
+          </button>
+        ) : null}
+
+        {error ? <p className="tfw-room-error">{error}</p> : null}
+
+        <div className="tfw-room-bar">
+          {meetingId ? (
+            <>
+              <button
+                type="button"
+                className={muted ? "off" : listening ? "on" : ""}
+                onClick={() => {
+                  const next = !muted
+                  setMuted(next)
+                  mutedRef.current = next
+                  if (next) stopListening()
+                  else startListening()
+                }}
+                aria-label={muted ? "Unmute" : "Mute"}
+              >
+                {muted ? <MicOff size={18} /> : <Mic size={18} />}
+                <span>{muted ? "Unmute" : "Mute"}</span>
+              </button>
+              <button type="button" className={captionsOn ? "on" : ""} onClick={() => setCaptionsOn((value) => !value)}>
+                <Captions size={18} />
+                <span>Captions</span>
+              </button>
+              <button type="button" className={showChat ? "on" : ""} onClick={() => setShowChat((value) => !value)}>
+                <MessageSquare size={18} />
+                <span>Notes</span>
+              </button>
+              <form
+                className="tfw-room-ask"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void send(false)
+                }}
+              >
+                <input
+                  value={text}
+                  disabled={busy}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ask by name, or say end the meeting"
+                />
+                <button type="submit" disabled={busy || !text.trim()} aria-label="Send">
+                  <Send size={16} />
+                </button>
+              </form>
+              <button type="button" className="leave" onClick={() => void leave()}>
+                <Phone size={16} style={{ transform: "rotate(135deg)" }} />
+                <span>Leave</span>
+              </button>
+            </>
+          ) : (
+            <button type="button" className="join" disabled={busy} onClick={() => void start(true)}>
+              {busy ? "Joining…" : "Join meeting"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">How this room works</p>
+          <p className="mt-2 text-sm text-slate-500">
+            Every active agent joins and welcomes you. Ask one person by name, or ask for a report. Say “end the meeting” or “we’re done” to leave, the same way you would in a live room.
+          </p>
+        </div>
         <div className="rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Daily schedule</p>
           <label className="mt-3 flex items-center justify-between text-sm font-semibold">
@@ -326,116 +607,6 @@ export default function CoownerMeeting({
               onChange={(e) => void saveSchedule({ meetingNotifySms: e.target.checked })}
             />
           </label>
-        </div>
-      </div>
-
-      <div className="tfw-meet">
-        <div className="tfw-meet-h">
-          <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Live meeting</p>
-            <p className="text-sm text-slate-200">{status}</p>
-          </div>
-          {meetingId ? (
-            <button type="button" className="tfw-meet-end" onClick={() => void leave()}>
-              <Phone size={14} style={{ transform: "rotate(135deg)" }} />
-              Leave
-            </button>
-          ) : null}
-        </div>
-
-        <div className="tfw-meet-grid">
-          <div className={`tfw-meet-tile ${speakingId === "owner" ? "on" : ""}`}>
-            <div className="tfw-meet-face you">You</div>
-            <b>Owner</b>
-            <span>Host</span>
-          </div>
-          {activeAgents.map((agent) => (
-            <div key={agent.id} className={`tfw-meet-tile ${speakingId === agent.id ? "on" : ""}`}>
-              <AgentAvatar agent={agent} size={56} />
-              <b>{agent.name}</b>
-              <span>{agent.roleLabel}</span>
-            </div>
-          ))}
-        </div>
-
-        <div ref={feedRef} className="tfw-meet-feed">
-          {messages.length === 0 ? (
-            <p className="text-sm text-slate-400">Join the meeting. The team will welcome you, then wait for your question.</p>
-          ) : (
-            messages.map((message) => (
-              <div key={message.id} className={`flex gap-3 ${message.speakerKind === "owner" ? "justify-end" : ""}`}>
-                {message.speakerKind === "agent" && message.agent ? (
-                  <AgentAvatar
-                    agent={{
-                      name: message.agent.name,
-                      avatarUrl: message.agent.avatarUrl,
-                      colorPalette: (agents.find((item) => item.id === message.agent?.id)?.colorPalette || [
-                        "#0EA880",
-                        "#34D399",
-                        "#38BDF8",
-                      ]) as [string, string, string],
-                    }}
-                    size={36}
-                  />
-                ) : null}
-                <div className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-6 ${message.speakerKind === "owner" ? "bg-amber-600 text-white" : "bg-white/10"}`}>
-                  {message.speakerKind === "agent" ? <b className="mb-1 block text-xs">{message.agent?.name}</b> : null}
-                  {message.content}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {offerEmail && meetingId ? (
-          <button
-            type="button"
-            className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold"
-            onClick={async () => {
-              try {
-                const sent = await coownerSend<{ email: string }>(`/api/coowner/meetings/${meetingId}/email-report`, "POST", {})
-                setOfferEmail(false)
-                setMessages((prev) => [...prev, { id: `e-${Date.now()}`, speakerKind: "system", content: `Standup report sent to ${sent.email}.` }])
-              } catch (err: any) {
-                setError(err.message || "Could not email the report")
-              }
-            }}
-          >
-            Email this report to me
-          </button>
-        ) : null}
-
-        {error ? <p className="mt-2 text-sm text-amber-300">{error}</p> : null}
-
-        <div className="mt-3 flex items-center gap-2">
-          <input
-            value={text}
-            disabled={!meetingId || busy}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void send(false)
-            }}
-            placeholder="Ask one agent, for example: Nia, what is overdue?"
-            className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none"
-          />
-          <button
-            type="button"
-            disabled={!meetingId || busy}
-            onClick={() => {
-              const next = !muted
-              setMuted(next)
-              mutedRef.current = next
-              if (next) stopListening()
-              else startListening()
-            }}
-            className="rounded-xl border border-white/15 p-2"
-            aria-label={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? <MicOff size={16} /> : <Mic size={16} />}
-          </button>
-          <button type="button" disabled={!meetingId || busy || !text.trim()} onClick={() => void send(false)} className="rounded-xl bg-amber-600 p-2 text-white">
-            <Send size={16} />
-          </button>
         </div>
       </div>
     </div>

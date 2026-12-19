@@ -246,7 +246,22 @@ export function stopVoiceCapture() {
   currentUtteranceStop = null;
 }
 
-export async function speakCloud(text: string): Promise<void> {
+function captionThrough(text: string, ratio: number): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return text;
+  const count = Math.max(1, Math.min(words.length, Math.ceil(words.length * Math.min(1, ratio + 0.12))));
+  return words.slice(0, count).join(' ');
+}
+
+export async function speakCloud(
+  text: string,
+  options?: {
+    agentId?: number | null;
+    gender?: string | null;
+    onStart?: () => void;
+    onCaption?: (visible: string) => void;
+  }
+): Promise<void> {
   const spoken = String(text || '').trim();
   if (!spoken) return;
   stopCloudSpeaking();
@@ -254,7 +269,11 @@ export async function speakCloud(text: string): Promise<void> {
     const res = await fetch('/api/coowner/voice/speak', {
       method: 'POST',
       headers: { ...getCoownerAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: spoken }),
+      body: JSON.stringify({
+        text: spoken,
+        agentId: options?.agentId || undefined,
+        gender: options?.gender || undefined,
+      }),
     });
     if (!res.ok) {
       const json = await res.json().catch(() => ({}));
@@ -265,20 +284,36 @@ export async function speakCloud(text: string): Promise<void> {
     await new Promise<void>((resolve) => {
       const audio = new Audio(url);
       currentAudio = audio;
-      audio.onended = () => {
+      let frame = 0;
+      const tick = () => {
+        if (currentAudio !== audio) return;
+        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const ratio = duration ? audio.currentTime / duration : 0;
+        options?.onCaption?.(captionThrough(spoken, ratio));
+        frame = window.requestAnimationFrame(tick);
+      };
+      const finish = () => {
+        if (frame) window.cancelAnimationFrame(frame);
+        options?.onCaption?.(spoken);
         URL.revokeObjectURL(url);
-        currentAudio = null;
+        if (currentAudio === audio) currentAudio = null;
         resolve();
       };
-      audio.onerror = () => {
-        URL.revokeObjectURL(url);
-        currentAudio = null;
-        resolve();
-      };
-      void audio.play().catch(() => resolve());
+      audio.onended = finish;
+      audio.onerror = finish;
+      void audio
+        .play()
+        .then(() => {
+          options?.onStart?.();
+          options?.onCaption?.(captionThrough(spoken, 0));
+          frame = window.requestAnimationFrame(tick);
+        })
+        .catch(() => finish());
     });
   } catch {
-    await speakBrowser(spoken);
+    options?.onStart?.();
+    options?.onCaption?.(spoken);
+    await speakBrowser(spoken, options?.gender);
   }
 }
 

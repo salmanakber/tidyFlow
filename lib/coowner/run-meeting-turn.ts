@@ -7,15 +7,20 @@ import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './plat
 import { toolsAvailableNow } from './prompt';
 import { wrapUntrustedData } from './untrusted';
 import { getRoleTemplate } from './roles';
+import { friendlyTurnLimits, toolCallKey } from './credit-guard';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 import {
   appendMeetingMessage,
+  asksForMeetingReport,
+  asksToEmailReport,
+  confirmsEmailedReport,
   emailMeetingReport,
   getMeetingForHost,
   meetingWelcomeLine,
   pickMeetingSpeakers,
-  wantsEmailedReport,
+  endMeeting,
+  wantsEndMeeting,
   wantsFullTeamRound,
 } from './meetings';
 
@@ -26,7 +31,8 @@ export type MeetingStreamEvent =
   | { type: 'tool_finished'; agentId: number; tool: string; summary?: string }
   | { type: 'agent_done'; agentId: number; name: string; text: string }
   | { type: 'offer_email'; text: string }
-  | { type: 'report_emailed'; email: string }
+  | { type: 'report_emailed'; email: string; alreadySent?: boolean; text?: string }
+  | { type: 'meeting_ended'; text: string }
   | { type: 'meeting_done' }
   | { type: 'error'; message: string };
 
@@ -50,6 +56,8 @@ function meetingPrompt(input: {
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
     'Do not invent counts, customers, bookings, jobs or money.',
     'Facts come from tools and the snapshot below.',
+    'You cannot send email. Never say a report was emailed. If the owner wants a copy, say they can confirm after the report.',
+    'Keep the answer short so the meeting does not waste credits.',
     input.kickoff
       ? 'The owner just joined. Welcome them in one short sentence. Say your name and role. Do not give a report yet.'
       : input.askedDirectly
@@ -91,7 +99,7 @@ export async function runMeetingTurn(input: {
     throw new Error('Message required');
   }
 
-  if (!kickoff && wantsEmailedReport(ownerText, meeting.offerEmail)) {
+  if (!kickoff && wantsEndMeeting(ownerText)) {
     await appendMeetingMessage({
       companyId: input.actor.companyId,
       meetingId: meeting.id,
@@ -100,8 +108,82 @@ export async function runMeetingTurn(input: {
       inputMode: input.inputMode,
     });
     emit({ type: 'owner_message', text: ownerText });
-    const sent = await emailMeetingReport(input.actor.companyId, meeting.id, input.actor.userId);
-    emit({ type: 'report_emailed', email: sent.email });
+    await endMeeting(input.actor.companyId, meeting.id, input.actor.userId);
+    emit({ type: 'meeting_ended', text: 'Meeting ended.' });
+    emit({ type: 'meeting_done' });
+    return;
+  }
+
+  if (!kickoff && confirmsEmailedReport(ownerText, meeting.offerEmail)) {
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'owner',
+      content: ownerText,
+      inputMode: input.inputMode,
+    });
+    emit({ type: 'owner_message', text: ownerText });
+    try {
+      const sent = await emailMeetingReport(input.actor.companyId, meeting.id, input.actor.userId, { confirm: true });
+      const note = sent.alreadySent
+        ? `The standup report was already sent to ${sent.email}. I will not send it again.`
+        : `I sent the standup report to ${sent.email}.`;
+      if (sent.alreadySent) {
+        await appendMeetingMessage({
+          companyId: input.actor.companyId,
+          meetingId: meeting.id,
+          speakerKind: 'system',
+          content: note,
+        });
+      }
+      emit({ type: 'report_emailed', email: sent.email, alreadySent: sent.alreadySent, text: note });
+    } catch (error) {
+      const note = error instanceof Error ? error.message : 'Could not email the standup report';
+      await appendMeetingMessage({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        speakerKind: 'system',
+        content: note,
+      });
+      emit({ type: 'error', message: note });
+    }
+    emit({ type: 'meeting_done' });
+    return;
+  }
+
+  if (!kickoff && asksToEmailReport(ownerText) && !meeting.offerEmail) {
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'owner',
+      content: ownerText,
+      inputMode: input.inputMode,
+    });
+    emit({ type: 'owner_message', text: ownerText });
+    if (meeting.reportEmailSentAt) {
+      const note = 'The standup report was already emailed. I will not send another copy.';
+      await appendMeetingMessage({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        speakerKind: 'system',
+        content: note,
+      });
+      emit({ type: 'report_emailed', email: '', alreadySent: true, text: note });
+      emit({ type: 'meeting_done' });
+      return;
+    }
+    const offer = 'I can email this standup report to your account email. Please confirm and I will send one copy.';
+    await prisma.coownerMeeting.update({
+      where: { id: meeting.id },
+      data: { offerEmail: true },
+    });
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'system',
+      content: offer,
+    });
+    emit({ type: 'offer_email', text: offer });
     emit({ type: 'meeting_done' });
     return;
   }
@@ -133,7 +215,7 @@ export async function runMeetingTurn(input: {
   });
   const adapter = input.adapter || createCoownerLlmAdapter(settings);
   const askedDirectly = speakers.length === 1;
-  const reportTurn = /\b(report|standup|stand-up|overview|summary)\b/i.test(ownerText) || wantsFullTeamRound(ownerText);
+  const reportTurn = asksForMeetingReport(ownerText) || wantsFullTeamRound(ownerText);
 
   for (const speaker of speakers) {
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
@@ -173,10 +255,12 @@ export async function runMeetingTurn(input: {
     });
 
     let snapshot = '';
+    let snapshotTool = '';
     if (tools.some((tool) => tool.name === 'get_workspace_snapshot' || tool.name === 'get_todays_overview')) {
       const toolName = tools.some((tool) => tool.name === 'get_workspace_snapshot')
         ? 'get_workspace_snapshot'
         : 'get_todays_overview';
+      snapshotTool = toolName;
       const result = await executeTool({
         runtime: input.runtime,
         actor: input.actor,
@@ -201,7 +285,7 @@ export async function runMeetingTurn(input: {
     const history = await prisma.coownerMeetingMessage.findMany({
       where: { companyId: input.actor.companyId, meetingId: meeting.id },
       orderBy: { id: 'asc' },
-      take: 40,
+      take: 16,
       include: { agent: { select: { name: true } } },
     });
     const transcript = history
@@ -227,15 +311,24 @@ export async function runMeetingTurn(input: {
       { role: 'user', content: ownerText },
     ];
 
+    const budget = await input.runtime.getBudget(input.actor.companyId, agent);
+    const limits = friendlyTurnLimits({
+      settings,
+      budget,
+      voice: input.inputMode === 'voice',
+      meeting: true,
+    });
     let tokensIn = 0;
     let tokensOut = 0;
     let finalText = '';
-    for (let i = 0; i < Math.min(3, settings.maxToolIterations); i++) {
+    const seenTools = new Set<string>();
+    if (snapshotTool) seenTools.add(toolCallKey(snapshotTool, {}));
+    for (let i = 0; i < limits.maxIterations; i++) {
       const turn = await adapter.complete({
         messages,
         tools,
         modelTier: 'lite',
-        maxTokens: Math.min(settings.maxTokensPerTurn, 700),
+        maxTokens: limits.maxTokens,
         onToken: (token) => emit({ type: 'token', agentId: agent.id, text: token }),
       });
       tokensIn += turn.tokensIn;
@@ -246,6 +339,17 @@ export async function runMeetingTurn(input: {
       }
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
       for (const call of turn.toolCalls) {
+        const key = toolCallKey(call.name, call.args);
+        if (seenTools.has(key)) {
+          messages.push({
+            role: 'tool',
+            toolCallId: call.id,
+            name: call.name,
+            content: wrapUntrustedData('tool_result', call.name, JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })),
+          });
+          continue;
+        }
+        seenTools.add(key);
         const result = await executeTool({
           runtime: input.runtime,
           actor: input.actor,
@@ -289,8 +393,8 @@ export async function runMeetingTurn(input: {
     await logAIUsage(input.actor.companyId, 'ai_coowner');
   }
 
-  if (!kickoff && reportTurn) {
-    const offer = 'Would you like me to email this standup report to you?';
+  if (!kickoff && reportTurn && !meeting.reportEmailSentAt && !meeting.offerEmail) {
+    const offer = 'I can email this standup report to your account email. Please confirm and I will send one copy.';
     await prisma.coownerMeeting.update({
       where: { id: meeting.id },
       data: { offerEmail: true },

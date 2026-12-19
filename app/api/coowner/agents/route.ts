@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
       monthlyCreditLimit: body.monthlyCreditLimit,
       monthlyBudgetCents: body.monthlyBudgetCents,
       rolePrompt: body.rolePrompt,
+      gender: body.gender,
     });
     const { reservePhoneLine, applyGuardrailLimits, serializeAgent } = await import('@/lib/coowner/owner');
     if (body.reservePhone) {

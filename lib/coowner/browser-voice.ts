@@ -34,7 +34,7 @@ export function createSpeechRecognition(): BrowserSpeechRecognition | null {
   return recognition;
 }
 
-export function speakText(text: string): Promise<void> {
+export function speakText(text: string, gender?: string | null): Promise<void> {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) {
       resolve();
@@ -50,8 +50,16 @@ export function speakText(text: string): Promise<void> {
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(spoken);
+    const male = String(gender || '').toLowerCase() === 'male';
     utterance.rate = 1;
-    utterance.pitch = 1;
+    utterance.pitch = male ? 0.85 : 1.15;
+    const voices = window.speechSynthesis.getVoices();
+    const match = voices.find((voice) =>
+      male
+        ? /male|daniel|david|alex|fred|google uk english male/i.test(voice.name)
+        : /female|samantha|karen|moira|victoria|google uk english female/i.test(voice.name)
+    );
+    if (match) utterance.voice = match;
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     window.speechSynthesis.speak(utterance);

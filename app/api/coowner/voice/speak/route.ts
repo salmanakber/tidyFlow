@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
+import { getAgentForCompany } from '@/lib/coowner/conversations';
+import { normalizeAgentGender } from '@/lib/coowner/gender';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { speakCoownerText } from '@/lib/coowner/voice';
 
@@ -7,9 +9,14 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
-    await requireCoownerActor(request);
-    const body = (await request.json().catch(() => ({}))) as { text?: string };
-    const result = await speakCoownerText(String(body.text || ''));
+    const { actor } = await requireCoownerActor(request);
+    const body = (await request.json().catch(() => ({}))) as { text?: string; agentId?: number; gender?: string };
+    let gender = normalizeAgentGender(body.gender);
+    if (body.agentId) {
+      const agent = await getAgentForCompany(actor.companyId, Number(body.agentId));
+      if (agent) gender = normalizeAgentGender(agent.voiceId);
+    }
+    const result = await speakCoownerText(String(body.text || ''), gender);
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {

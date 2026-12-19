@@ -5,6 +5,7 @@ import { executeTool } from './execute-tool';
 import { createCoownerLlmAdapter, type LlmAdapter, type LlmMessage } from './llm-adapter';
 import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './platform-settings';
 import { buildSystemPrompt, toolsAvailableNow, trimHistory } from './prompt';
+import { friendlyTurnLimits, toolCallKey } from './credit-guard';
 import { wrapUntrustedData } from './untrusted';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
@@ -96,7 +97,7 @@ export async function runAgentTurn(input: {
         readOnly: budget.exceeded,
         rolePrompt: agentRow.rolePrompt,
         inputMode: input.inputMode,
-      }),
+      }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}`,
     },
   ];
   if (trimmed.summary) {
@@ -112,17 +113,19 @@ export async function runAgentTurn(input: {
   }
 
   const adapter = input.adapter || createCoownerLlmAdapter(settings);
+  const limits = friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' });
   let tokensIn = 0;
   let tokensOut = 0;
   let finalText = '';
+  const seenTools = new Set<string>();
   emit({ type: 'presence', state: 'thinking' });
 
-  for (let i = 0; i < settings.maxToolIterations; i++) {
+  for (let i = 0; i < limits.maxIterations; i++) {
     const turn = await adapter.complete({
       messages,
       tools,
-      modelTier: agentRow.modelTier === 'pro' ? 'pro' : 'lite',
-      maxTokens: settings.maxTokensPerTurn,
+      modelTier: limits.forceLite || agentRow.modelTier !== 'pro' ? 'lite' : 'pro',
+      maxTokens: limits.maxTokens,
       onToken: (token) => emit({ type: 'token', text: token }),
     });
     tokensIn += turn.tokensIn;
@@ -142,6 +145,17 @@ export async function runAgentTurn(input: {
 
     let waiting = false;
     for (const call of turn.toolCalls) {
+      const key = toolCallKey(call.name, call.args);
+      if (seenTools.has(key)) {
+        const payload = wrapUntrustedData(
+          'tool_result',
+          call.name,
+          JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })
+        );
+        messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
+        continue;
+      }
+      seenTools.add(key);
       emit({ type: 'tool_started', tool: call.name });
       const result = await executeTool({
         runtime: input.runtime,

@@ -16,6 +16,7 @@ export type OwnerAgentPatch = {
   authorityPreset?: string;
   colorPalette?: string[];
   rolePrompt?: string;
+  gender?: string;
   monthlyCreditLimit?: number;
   monthlyBudgetCents?: number;
 };
@@ -55,6 +56,7 @@ export function serializeAgent(agent: {
   monthlyCreditLimit: number;
   monthlyBudgetCents: number;
   rolePrompt?: string | null;
+  voiceId?: string | null;
 }) {
   return {
     id: agent.id,
@@ -70,6 +72,7 @@ export function serializeAgent(agent: {
     monthlyCreditLimit: agent.monthlyCreditLimit,
     monthlyBudgetCents: agent.monthlyBudgetCents,
     rolePrompt: agent.rolePrompt || null,
+    gender: agent.voiceId === 'male' ? 'male' : 'female',
     starterChips: getRoleTemplate(agent.role).starterChips,
   };
 }
@@ -91,6 +94,7 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
   }
   if (patch.colorPalette) data.colorPalette = parsePalette(patch.colorPalette);
   if (patch.rolePrompt !== undefined) data.rolePrompt = patch.rolePrompt;
+  if (patch.gender) data.voiceId = String(patch.gender).toLowerCase() === 'male' ? 'male' : 'female';
   if (patch.monthlyCreditLimit != null) {
     const company = await prisma.company.findUnique({
       where: { id: requireCompanyId(companyId) },

@@ -1,4 +1,5 @@
 import { getAIConfig, type AIConfig, type AIProviderId } from '@/lib/ai/config';
+import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender, type AgentGender } from './gender';
 import { getCoownerPlatformSettings } from './platform-settings';
 
 export type VoiceProviderId = 'groq' | 'google';
@@ -177,7 +178,7 @@ async function googleTranscribe(config: AIConfig, audio: Buffer, mimeType: strin
   throw new Error(lastError);
 }
 
-async function groqSpeakChunk(config: AIConfig, text: string): Promise<Buffer> {
+async function groqSpeakChunk(config: AIConfig, text: string, gender: AgentGender): Promise<Buffer> {
   if (!config.apiKey) throw new Error('Groq key missing');
   const response = await fetch('https://api.groq.com/openai/v1/audio/speech', {
     method: 'POST',
@@ -187,7 +188,7 @@ async function groqSpeakChunk(config: AIConfig, text: string): Promise<Buffer> {
     },
     body: JSON.stringify({
       model: GROQ_TTS_MODEL,
-      voice: GROQ_TTS_VOICE,
+      voice: groqVoiceForGender(gender) || GROQ_TTS_VOICE,
       input: text,
       response_format: 'wav',
     }),
@@ -215,7 +216,7 @@ function decodeGeminiAudio(json: any): { audio: Buffer; mimeType: string } {
   return { audio: pcm16ToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), mimeType: 'audio/wav' };
 }
 
-async function googleSpeakChunk(config: AIConfig, text: string): Promise<Buffer> {
+async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGender): Promise<Buffer> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
   let lastError = 'Gemini speech failed';
   for (const model of GEMINI_TTS_MODELS) {
@@ -228,7 +229,7 @@ async function googleSpeakChunk(config: AIConfig, text: string): Promise<Buffer>
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoiceForGender(gender) } },
           },
         },
       }),
@@ -266,9 +267,10 @@ export async function transcribeCoownerAudio(audio: Buffer, mimeType: string): P
   throw new Error(errors.filter(Boolean).join(' · ') || 'Voice transcription is unavailable');
 }
 
-export async function speakCoownerText(text: string): Promise<SpeakResult> {
+export async function speakCoownerText(text: string, genderInput?: unknown): Promise<SpeakResult> {
   const spoken = cleanSpokenText(text);
   if (!spoken) throw new Error('Nothing to speak');
+  const gender = normalizeAgentGender(genderInput);
   const config = await getAIConfig();
   const order = (await voiceProviderOrder()).filter((provider) => provider !== 'groq' || groqVoiceAvailable(config));
   const errors: string[] = [];
@@ -277,7 +279,9 @@ export async function speakCoownerText(text: string): Promise<SpeakResult> {
       const chunks = splitSpeechChunks(spoken, provider === 'groq' ? GROQ_TTS_CHUNK : GEMINI_TTS_CHUNK);
       const audioChunks: Buffer[] = [];
       for (const chunk of chunks) {
-        audioChunks.push(provider === 'groq' ? await groqSpeakChunk(config, chunk) : await googleSpeakChunk(config, chunk));
+        audioChunks.push(
+          provider === 'groq' ? await groqSpeakChunk(config, chunk, gender) : await googleSpeakChunk(config, chunk, gender)
+        );
       }
       return { audio: concatWavs(audioChunks), mimeType: 'audio/wav', provider };
     } catch (error) {

@@ -101,7 +101,7 @@ export default function CoownerCall({
     setCaption(reply || "I am here.")
     setStatus(`${agent.name} is speaking`)
     setSpeaking(true)
-    await speakCloud(reply || "I am here.")
+    await speakCloud(reply || "I am here.", { agentId: agent.id, gender: agent.gender })
     setSpeaking(false)
     busy.current = false
     if (live.current && !mutedRef.current) void startListening()
@@ -133,7 +133,7 @@ export default function CoownerCall({
         setCaption(hello)
         setStatus(`${agent.name} is speaking`)
         setSpeaking(true)
-        await speakCloud(hello)
+        await speakCloud(hello, { agentId: agent.id, gender: agent.gender })
         setSpeaking(false)
         if (!cancelled) void startListening()
       } catch (err: any) {
@@ -183,7 +183,7 @@ export default function CoownerCall({
         >
           {muted ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
-        <button type="button" aria-label="Replay last reply" onClick={() => void speakCloud(caption)}>
+        <button type="button" aria-label="Replay last reply" onClick={() => void speakCloud(caption, { agentId: agent.id, gender: agent.gender })}>
           <Volume2 size={18} />
         </button>
         <button type="button" className="end" aria-label="End call" onClick={onClose}>

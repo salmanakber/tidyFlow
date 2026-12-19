@@ -17,6 +17,7 @@ export async function createAgent(input: {
   monthlyCreditLimit?: number;
   monthlyBudgetCents?: number;
   rolePrompt?: string;
+  gender?: string;
 }) {
   const companyId = requireCompanyId(input.companyId);
   const company = await prisma.company.findUnique({
@@ -56,6 +57,7 @@ export async function createAgent(input: {
           ? Math.floor(input.monthlyBudgetCents)
           : settings.defaultBudgetCents,
       rolePrompt: input.rolePrompt || null,
+      voiceId: String(input.gender || '').toLowerCase() === 'male' ? 'male' : 'female',
       status: 'active',
     },
   });

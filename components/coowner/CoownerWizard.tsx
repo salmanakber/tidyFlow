@@ -25,6 +25,7 @@ export default function CoownerWizard({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [role, setRole] = useState("operations")
   const [tone, setTone] = useState("professional")
+  const [gender, setGender] = useState<"male" | "female">("female")
   const [palette, setPalette] = useState<[string, string, string]>(PALETTE_CHOICES[0])
   const [preset, setPreset] = useState("balanced")
   const [rows, setRows] = useState(() => {
@@ -81,6 +82,7 @@ export default function CoownerWizard({
         name,
         role,
         tone,
+        gender,
         authorityPreset: preset,
         colorPalette: palette,
         monthlyCreditLimit: credits,
@@ -157,6 +159,15 @@ export default function CoownerWizard({
             {["professional", "friendly", "direct"].map((item) => (
               <button key={item} type="button" onClick={() => setTone(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${tone === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>{item}</button>
             ))}
+          </div>
+          <div>
+            <p className="text-sm font-semibold">Voice</p>
+            <div className="mt-2 flex gap-2">
+              {(["female", "male"] as const).map((item) => (
+                <button key={item} type="button" onClick={() => setGender(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${gender === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>{item}</button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">A female agent speaks with a female voice. A male agent speaks with a male voice.</p>
           </div>
           <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-navy-950 dark:text-slate-300">{sample}</p>
         </div>

@@ -10,6 +10,15 @@ import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import { getRoleTemplate } from './roles';
+import { checkReportEmailLimit } from './rate-limit';
+
+export {
+  asksForMeetingReport,
+  asksToEmailReport,
+  confirmsEmailedReport,
+  wantsEmailedReport,
+  wantsEndMeeting,
+} from './meeting-phrases';
 
 export type MeetingAgent = {
   id: number;
@@ -63,14 +72,6 @@ export function pickMeetingSpeakers(
 export function meetingWelcomeLine(agent: MeetingAgent): string {
   const role = getRoleTemplate(agent.role).label;
   return `Good day. ${agent.name}, ${role}. Ready when you are.`;
-}
-
-export function wantsEmailedReport(text: string, offerPending: boolean): boolean {
-  const spoken = String(text || '').trim();
-  if (/\b(email|e-mail|send).{0,40}\b(report|summary|standup|stand-up|notes)\b/i.test(spoken)) return true;
-  if (/\b(send (it|that|this) to (my )?email)\b/i.test(spoken)) return true;
-  if (offerPending && /^(yes|yeah|yep|please|sure|ok|okay)\b/i.test(spoken)) return true;
-  return false;
 }
 
 export function meetingInviteDue(input: {
@@ -164,21 +165,64 @@ export async function endMeeting(companyId: number, meetingId: number, userId: n
 export function buildMeetingReportHtml(input: {
   companyName: string;
   dateKey: string;
+  hostName?: string | null;
   messages: Array<{ speakerKind: string; content: string; agent?: { name: string; role: string } | null }>;
 }) {
   const rows = input.messages
     .filter((message) => message.speakerKind !== 'system' || message.content)
     .map((message) => {
-      const who =
-        message.speakerKind === 'owner'
-          ? 'You'
-          : message.agent
-            ? `${message.agent.name} · ${getRoleTemplate(message.agent.role).label}`
-            : 'Standup';
-      return `<p><b>${who}</b><br/>${escapeHtml(message.content).replace(/\n/g, '<br/>')}</p>`;
+      const owner = message.speakerKind === 'owner';
+      const who = owner
+        ? 'You'
+        : message.agent
+          ? `${message.agent.name} · ${getRoleTemplate(message.agent.role).label}`
+          : 'AI Workforce';
+      return `<tr>
+        <td style="padding:0 0 14px 0;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${owner ? '#FFF7ED' : '#F8FAFC'};border:1px solid ${owner ? '#FDBA74' : '#E2E8F0'};border-radius:14px;">
+            <tr>
+              <td style="padding:14px 16px;">
+                <p style="margin:0 0 6px 0;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:${owner ? '#C2410C' : '#0F766E'};">${escapeHtml(who)}</p>
+                <p style="margin:0;font-size:14px;line-height:1.55;color:#0F172A;">${escapeHtml(message.content).replace(/\n/g, '<br/>')}</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>`;
     })
     .join('');
-  return `<h2>${escapeHtml(input.companyName)} standup · ${escapeHtml(input.dateKey)}</h2>${rows}`;
+
+  return `<!DOCTYPE html>
+<html>
+  <body style="margin:0;padding:0;background:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F7FB;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #E2E8F0;">
+            <tr>
+              <td style="background:#0B1C28;padding:28px 28px 24px 28px;">
+                <p style="margin:0 0 8px 0;color:#F59E0B;font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;">TidyFlow · AI Workforce</p>
+                <h1 style="margin:0;color:#ffffff;font-size:24px;line-height:1.25;">Standup report</h1>
+                <p style="margin:10px 0 0 0;color:#CBD5E1;font-size:14px;">${escapeHtml(input.companyName)} · ${escapeHtml(input.dateKey)}</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 28px 8px 28px;">
+                <p style="margin:0 0 18px 0;font-size:15px;line-height:1.6;color:#334155;">Hello ${escapeHtml(input.hostName || 'there')}, here is the confirmed standup from your AI Workforce meeting. This copy was sent only after you asked for it.</p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows || '<tr><td style="color:#64748B;font-size:14px;">No meeting notes were recorded.</td></tr>'}</table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 28px 28px 28px;">
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#94A3B8;">This report goes only to the meeting host. A second copy is not sent for the same meeting.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 }
 
 function escapeHtml(value: string) {
@@ -188,37 +232,72 @@ function escapeHtml(value: string) {
     .replace(/>/g, '&gt;');
 }
 
-export async function emailMeetingReport(companyId: number, meetingId: number, userId: number) {
+export async function emailMeetingReport(
+  companyId: number,
+  meetingId: number,
+  userId: number,
+  input?: { confirm?: boolean }
+) {
+  if (!input?.confirm) throw new Error('Please confirm before the standup report is emailed');
   const meeting = await getMeetingForHost(companyId, meetingId, userId);
   if (!meeting) throw new Error('Meeting not found');
+  if (!meeting.offerEmail && !meeting.reportEmailSentAt) {
+    throw new Error('Ask for the report first, then confirm the email');
+  }
   const [company, host, guardrails] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId }, select: { name: true } }),
-    prisma.user.findFirst({ where: { id: userId, companyId }, select: { email: true, firstName: true } }),
+    prisma.user.findFirst({
+      where: { id: userId, companyId, isActive: true, role: { in: ['OWNER', 'COMPANY_ADMIN'] } },
+      select: { email: true, firstName: true },
+    }),
     getOrCreateCompanyGuardrails(companyId),
   ]);
   if (!host?.email) throw new Error('Your account has no email address');
-  const clock = companyLocalClock(guardrails.timezone);
-  const sent = await sendEmail({
-    to: host.email,
-    subject: `${company?.name || 'Company'} AI Workforce standup · ${clock.dateKey}`,
-    html: buildMeetingReportHtml({
-      companyName: company?.name || 'Company',
-      dateKey: clock.dateKey,
-      messages: meeting.messages,
-    }),
-  });
-  if (!sent) throw new Error('Could not send the standup report email');
-  await prisma.coownerMeeting.update({
-    where: { id: meeting.id },
+  if (meeting.reportEmailSentAt) {
+    return { email: host.email, alreadySent: true };
+  }
+  if (!meeting.messages.some((message) => message.speakerKind === 'agent')) {
+    throw new Error('There is no standup report to email yet');
+  }
+  const rate = checkReportEmailLimit({ userId, companyId });
+  if (!rate.allowed) throw new Error('Please wait before sending another report email');
+
+  const claimed = await prisma.coownerMeeting.updateMany({
+    where: { id: meeting.id, companyId, hostUserId: userId, reportEmailSentAt: null },
     data: { reportEmailSentAt: new Date(), offerEmail: false },
   });
+  if (claimed.count === 0) {
+    return { email: host.email, alreadySent: true };
+  }
+
+  const clock = companyLocalClock(guardrails.timezone);
+  try {
+    const sent = await sendEmail({
+      to: host.email,
+      subject: `${company?.name || 'Company'} standup report · ${clock.dateKey}`,
+      html: buildMeetingReportHtml({
+        companyName: company?.name || 'Company',
+        dateKey: clock.dateKey,
+        hostName: host.firstName,
+        messages: meeting.messages,
+      }),
+    });
+    if (!sent) throw new Error('Could not send the standup report email');
+  } catch (error) {
+    await prisma.coownerMeeting.updateMany({
+      where: { id: meeting.id, companyId, hostUserId: userId },
+      data: { reportEmailSentAt: null, offerEmail: true },
+    });
+    throw error;
+  }
+
   await appendMeetingMessage({
     companyId,
     meetingId,
     speakerKind: 'system',
     content: `I sent the standup report to ${host.email}.`,
   });
-  return { email: host.email };
+  return { email: host.email, alreadySent: false };
 }
 
 async function inviteOwnerToMeeting(companyId: number) {
