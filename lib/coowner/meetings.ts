@@ -30,6 +30,10 @@ const ROLE_HINTS: Record<string, RegExp> = {
   hr: /\b(crew|cleaners?|shifts?|staff|late start|hiring)\b/i,
 };
 
+export function wantsFullTeamRound(text: string): boolean {
+  return /\b(everyone|all of you|each of you|round table|go around)\b/i.test(String(text || ''));
+}
+
 export function pickMeetingSpeakers(
   agents: MeetingAgent[],
   text: string,
@@ -40,18 +44,25 @@ export function pickMeetingSpeakers(
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
   if (!active.length) return [];
   const spoken = String(text || '');
-  if (
-    kickoff ||
-    /\b(everyone|all of you|stand[\s-]?up|round table|what'?s the report|report today|team report)\b/i.test(spoken)
-  ) {
-    return active;
-  }
+  if (kickoff || wantsFullTeamRound(spoken)) return active;
   const named = active.filter((agent) => spoken.toLowerCase().includes(agent.name.toLowerCase()));
-  if (named.length) return named;
+  if (named.length) return named.slice(0, 1);
   const matched = active.filter((agent) => ROLE_HINTS[agent.role]?.test(spoken));
-  if (matched.length) return matched;
-  const fallback = active.filter((agent) => agent.role === 'operations' || agent.role === 'insights');
-  return fallback.length ? fallback.slice(0, 2) : active.slice(0, 1);
+  if (matched.length === 1) return matched;
+  if (matched.length > 1) {
+    const lead = matched.find((agent) => agent.role === 'operations') || matched[0];
+    return [lead];
+  }
+  const fallback =
+    active.find((agent) => agent.role === 'operations') ||
+    active.find((agent) => agent.role === 'insights') ||
+    active[0];
+  return fallback ? [fallback] : [];
+}
+
+export function meetingWelcomeLine(agent: MeetingAgent): string {
+  const role = getRoleTemplate(agent.role).label;
+  return `Good day. ${agent.name}, ${role}. Ready when you are.`;
 }
 
 export function wantsEmailedReport(text: string, offerPending: boolean): boolean {
@@ -297,8 +308,12 @@ export async function runMeetingInvites() {
   });
   let invited = 0;
   for (const company of companies) {
-    const result = await inviteOwnerToMeeting(company.id);
-    invited += result.invited;
+    try {
+      const result = await inviteOwnerToMeeting(company.id);
+      invited += result.invited;
+    } catch (error) {
+      console.error('[AI Workforce] Meeting invite failed for company', company.id, error);
+    }
   }
   return { skipped: false, companies: companies.length, invited };
 }

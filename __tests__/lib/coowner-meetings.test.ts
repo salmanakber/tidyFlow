@@ -13,14 +13,15 @@ const agents = [
 ];
 
 describe('AI Workforce meetings', () => {
-  it('asks every active agent for a standup report', () => {
-    expect(pickMeetingSpeakers(agents, "What's the report today?", true).map((row) => row.name)).toEqual([
+  it('welcomes with every active agent, then keeps later answers to the asked person', () => {
+    expect(pickMeetingSpeakers(agents, 'Joined the meeting', true).map((row) => row.name)).toEqual([
       'Mo',
       'Aria',
       'Bea',
       'Nia',
     ]);
-    expect(pickMeetingSpeakers(agents, 'everyone, standup please').map((row) => row.id)).toEqual([3, 1, 5, 2]);
+    expect(pickMeetingSpeakers(agents, 'everyone, please share').map((row) => row.id)).toEqual([3, 1, 5, 2]);
+    expect(pickMeetingSpeakers(agents, "What's the report today?").map((row) => row.name)).toEqual(['Aria']);
   });
 
   it('routes a named or topical question to the right agent', () => {

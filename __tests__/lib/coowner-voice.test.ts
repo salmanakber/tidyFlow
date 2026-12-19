@@ -1,3 +1,4 @@
+import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
 import { cleanSpokenText, pcm16ToWav, splitSpeechChunks } from '@/lib/coowner/voice';
 import { isAiCoownerGloballyEnabled } from '@/lib/coowner/flags';
 
@@ -19,6 +20,11 @@ describe('AI Workforce voice helpers', () => {
 
   it('strips markup before speaking', () => {
     expect(cleanSpokenText('**Hello** `there`')).toBe('Hello there');
+  });
+
+  it('treats speech as louder than the calibrated room floor', () => {
+    expect(speechAboveFloor(0.04, 0.01)).toBe(true);
+    expect(speechAboveFloor(0.01, 0.01)).toBe(false);
   });
 
   it('wraps raw PCM as WAV', () => {

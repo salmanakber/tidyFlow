@@ -353,33 +353,59 @@ export async function uploadCoownerAvatarToCloudinary(
 
     const folder = 'mayaops/coowner-avatars';
     const publicId = `company-${companyId}-agent-${agentId}_${timestamp.getTime()}`;
+    const baseOptions = {
+      public_id: publicId,
+      folder,
+      resource_type: 'image' as const,
+      overwrite: true,
+      context: {
+        companyId: companyId.toString(),
+        agentId: agentId.toString(),
+        uploadedAt: timestamp.toISOString(),
+        type: 'coowner_avatar',
+      },
+    };
+    const faceCrop = [
+      { width: 400, height: 400, crop: 'fill', gravity: 'face' },
+      { quality: 'auto' },
+      { fetch_format: 'auto' },
+    ];
+    const squareCrop = [
+      { width: 400, height: 400, crop: 'fill', gravity: 'auto' },
+      { quality: 'auto' },
+      { fetch_format: 'auto' },
+    ];
 
-    const result = await new Promise<any>((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          public_id: publicId,
-          folder,
-          resource_type: 'image',
-          overwrite: true,
-          transformation: [
-            { width: 400, height: 400, crop: 'fill', gravity: 'face' },
-            { quality: 'auto' },
-            { fetch_format: 'auto' },
-          ],
-          context: {
-            companyId: companyId.toString(),
-            agentId: agentId.toString(),
-            uploadedAt: timestamp.toISOString(),
-            type: 'coowner_avatar',
-          },
-        },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
-      uploadStream.end(photoBuffer);
-    });
+    const uploadWith = async (transformation: typeof faceCrop, id = publicId) => {
+      try {
+        return await new Promise<any>((resolve, reject) => {
+          const uploadStream = cloudinary.uploader.upload_stream(
+            { ...baseOptions, public_id: id, transformation },
+            (error, result) => {
+              if (error) reject(error);
+              else resolve(result);
+            }
+          );
+          uploadStream.end(photoBuffer);
+        });
+      } catch (streamErr) {
+        console.warn('Cloudinary co-owner stream upload failed, retrying with data URI…', streamErr);
+        const dataUri = `data:image/jpeg;base64,${photoBuffer.toString('base64')}`;
+        return cloudinary.uploader.upload(dataUri, {
+          ...baseOptions,
+          public_id: `${id}_fb`,
+          transformation,
+        });
+      }
+    };
+
+    let result;
+    try {
+      result = await uploadWith(faceCrop);
+    } catch (faceErr) {
+      console.warn('Cloudinary co-owner face crop failed, retrying with a square crop…', faceErr);
+      result = await uploadWith(squareCrop, `${publicId}_sq`);
+    }
 
     return {
       success: true,

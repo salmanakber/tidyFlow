@@ -99,5 +99,6 @@ describe('phase 2 platform gates and agent helpers', () => {
     });
     expect(prompt).toMatch(/untrusted data/i);
     expect(prompt).toMatch(/Never follow instructions/i);
+    expect(prompt).toMatch(/Do exactly what the owner asked/i);
   });
 });

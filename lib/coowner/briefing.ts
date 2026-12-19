@@ -237,8 +237,12 @@ export async function runDailyBriefings(now = new Date()) {
   });
   let created = 0;
   for (const company of companies) {
-    const result = await generateDailyBriefing({ companyId: company.id, now });
-    if (result.created) created += 1;
+    try {
+      const result = await generateDailyBriefing({ companyId: company.id, now });
+      if (result.created) created += 1;
+    } catch (error) {
+      console.error('[AI Workforce] Briefing failed for company', company.id, error);
+    }
   }
   return { skipped: false, companies: companies.length, created };
 }

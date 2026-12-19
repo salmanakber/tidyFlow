@@ -48,36 +48,92 @@ function rmsLevel(analyser: AnalyserNode, buffer: Uint8Array<ArrayBuffer>): numb
   return Math.sqrt(sum / buffer.length);
 }
 
+export function speechAboveFloor(level: number, noiseFloor: number): boolean {
+  return level >= Math.max(0.012, noiseFloor * 2.8);
+}
+
+let sharedStream: MediaStream | null = null;
+let sharedContext: AudioContext | null = null;
+
+async function getCallStream(): Promise<MediaStream> {
+  if (sharedStream && sharedStream.getTracks().some((track) => track.readyState === 'live')) {
+    return sharedStream;
+  }
+  sharedStream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+    },
+  });
+  return sharedStream;
+}
+
+function getCallContext(): AudioContext {
+  if (!sharedContext || sharedContext.state === 'closed') {
+    sharedContext = new AudioContext();
+  }
+  return sharedContext;
+}
+
+export function releaseCallAudio() {
+  stopVoiceCapture();
+  sharedStream?.getTracks().forEach((track) => track.stop());
+  sharedStream = null;
+  if (sharedContext && sharedContext.state !== 'closed') {
+    void sharedContext.close().catch(() => undefined);
+  }
+  sharedContext = null;
+}
+
 export async function captureSpeech(options?: {
   maxMs?: number;
   silenceMs?: number;
+  waitForSpeechMs?: number;
+  keepMicOpen?: boolean;
   onLevel?: (level: number) => void;
+  onSpeechStart?: () => void;
 }): Promise<string> {
   if (!microphoneSupported()) {
     throw new Error('This browser cannot record from the microphone.');
   }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const stream = options?.keepMicOpen ? await getCallStream() : await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+  });
   const mimeType = pickMimeType();
   const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
   const chunks: BlobPart[] = [];
-  const audioContext = new AudioContext();
+  const audioContext = options?.keepMicOpen ? getCallContext() : new AudioContext();
+  if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined);
   const source = audioContext.createMediaStreamSource(stream);
   const analyser = audioContext.createAnalyser();
   analyser.fftSize = 2048;
   source.connect(analyser);
   const samples = new Uint8Array(new ArrayBuffer(analyser.fftSize));
-  const maxMs = options?.maxMs ?? 12000;
-  const silenceMs = options?.silenceMs ?? 1100;
+  const maxMs = options?.maxMs ?? 28000;
+  const silenceMs = options?.silenceMs ?? 1600;
+  const waitForSpeechMs = options?.waitForSpeechMs ?? 18000;
   let heardSpeech = false;
   let silentFor = 0;
   let lastTick = Date.now();
   let stopped = false;
   let timer = 0;
+  let noiseFloor = 0.008;
+  let calibrated = 0;
+  const startedAt = Date.now();
 
   const cleanup = () => {
     if (timer) window.clearInterval(timer);
-    stream.getTracks().forEach((track) => track.stop());
-    void audioContext.close().catch(() => undefined);
+    try {
+      source.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    if (!options?.keepMicOpen) {
+      stream.getTracks().forEach((track) => track.stop());
+      void audioContext.close().catch(() => undefined);
+    }
   };
 
   const finished = new Promise<Blob>((resolve, reject) => {
@@ -101,30 +157,39 @@ export async function captureSpeech(options?: {
   };
 
   recorder.start(200);
-  const startedAt = Date.now();
   timer = window.setInterval(() => {
     const now = Date.now();
     const delta = now - lastTick;
     lastTick = now;
     const level = rmsLevel(analyser, samples);
     options?.onLevel?.(level);
-    if (level > 0.035) {
+    if (!heardSpeech && now - startedAt < 450) {
+      noiseFloor = Math.max(noiseFloor * 0.7 + level * 0.3, 0.004);
+      calibrated += 1;
+      return;
+    }
+    if (!heardSpeech && calibrated > 0) {
+      noiseFloor = Math.min(0.03, noiseFloor * 0.95 + Math.min(level, noiseFloor) * 0.05);
+    }
+    if (speechAboveFloor(level, noiseFloor)) {
+      if (!heardSpeech) options?.onSpeechStart?.();
       heardSpeech = true;
       silentFor = 0;
     } else if (heardSpeech) {
       silentFor += delta;
     }
-    if ((heardSpeech && silentFor >= silenceMs) || now - startedAt >= maxMs) {
+    const waitedTooLong = !heardSpeech && now - startedAt >= waitForSpeechMs;
+    if ((heardSpeech && silentFor >= silenceMs) || now - startedAt >= maxMs || waitedTooLong) {
       stop();
     }
-  }, 120);
+  }, 80);
 
   currentUtteranceStop = stop;
 
   try {
     const blob = await finished;
     currentUtteranceStop = null;
-    if (!blob.size) return '';
+    if (!heardSpeech || blob.size < 800) return '';
     return await transcribeBlob(blob);
   } catch (error) {
     cleanup();
@@ -158,12 +223,16 @@ function listenWithBrowser(): Promise<string> {
 export async function listenForSpeech(options?: {
   maxMs?: number;
   silenceMs?: number;
+  waitForSpeechMs?: number;
+  keepMicOpen?: boolean;
   onLevel?: (level: number) => void;
+  onSpeechStart?: () => void;
 }): Promise<string> {
   if (microphoneSupported()) {
     try {
       const text = await captureSpeech(options);
       if (text) return text;
+      return '';
     } catch (error) {
       if (!speechSupported()) throw error;
     }

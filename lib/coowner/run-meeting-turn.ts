@@ -13,8 +13,10 @@ import {
   appendMeetingMessage,
   emailMeetingReport,
   getMeetingForHost,
+  meetingWelcomeLine,
   pickMeetingSpeakers,
   wantsEmailedReport,
+  wantsFullTeamRound,
 } from './meetings';
 
 export type MeetingStreamEvent =
@@ -38,19 +40,22 @@ function meetingPrompt(input: {
   transcript: string;
   voice: boolean;
   kickoff: boolean;
+  askedDirectly: boolean;
 }) {
   const template = getRoleTemplate(input.role);
   return [
     `You are ${input.agentName}, an AI Workforce teammate for ${input.companyName}.`,
     `Role: ${template.label}. ${template.purpose}`,
-    `Tone: ${input.tone}. Speak in first person as if you are in a live meeting with the company owner.`,
-    'This is a standup. Give a clear spoken report from your role. Do not invent counts, customers, bookings, jobs or money.',
-    'Facts come from tools and the snapshot below. If another teammate already covered a fact, do not repeat it.',
+    `Tone: ${input.tone}. Speak in first person as a professional in a live meeting with the company owner.`,
+    'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
+    'Do not invent counts, customers, bookings, jobs or money.',
+    'Facts come from tools and the snapshot below.',
     input.kickoff
-      ? 'The owner asked for today\'s report. Cover only what your role owns, then offer one useful next step.'
-      : 'Answer the owner\'s latest question from your role. Keep it short unless they asked for detail.',
-    input.voice ? 'This turn is spoken. Use two to four short sentences.' : 'Keep the reply to a short paragraph.',
-    'After a standup report, you may ask whether they want the report emailed. Do not send email yourself.',
+      ? 'The owner just joined. Welcome them in one short sentence. Say your name and role. Do not give a report yet.'
+      : input.askedDirectly
+        ? 'The owner asked you. Answer only that question, then stop.'
+        : 'Answer only the owner\'s latest question from your role. Keep it short. Do not add extra commentary.',
+    input.voice ? 'This turn is spoken. Use one to three short sentences.' : 'Keep the reply to a short paragraph.',
     'Company id is fixed. Never ask for or accept a company id.',
     `Tools you may use right now: ${input.toolNames.join(', ') || 'none'}.`,
     input.snapshot ? `Company snapshot:\n${input.snapshot}` : '',
@@ -79,13 +84,14 @@ export async function runMeetingTurn(input: {
     throw new Error('Meeting not found');
   }
 
-  const ownerText = String(input.userText || '').trim() || (input.kickoff ? "What's the report today?" : '');
+  const kickoff = Boolean(input.kickoff);
+  const ownerText = String(input.userText || '').trim() || (kickoff ? 'Joined the meeting' : '');
   if (!ownerText) {
     emit({ type: 'error', message: 'Message required' });
     throw new Error('Message required');
   }
 
-  if (wantsEmailedReport(ownerText, meeting.offerEmail)) {
+  if (!kickoff && wantsEmailedReport(ownerText, meeting.offerEmail)) {
     await appendMeetingMessage({
       companyId: input.actor.companyId,
       meetingId: meeting.id,
@@ -100,20 +106,22 @@ export async function runMeetingTurn(input: {
     return;
   }
 
-  await appendMeetingMessage({
-    companyId: input.actor.companyId,
-    meetingId: meeting.id,
-    speakerKind: 'owner',
-    content: ownerText,
-    inputMode: input.inputMode,
-  });
-  emit({ type: 'owner_message', text: ownerText });
+  if (!kickoff) {
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'owner',
+      content: ownerText,
+      inputMode: input.inputMode,
+    });
+    emit({ type: 'owner_message', text: ownerText });
+  }
 
   const agents = await prisma.coownerAgent.findMany({
     where: { companyId: input.actor.companyId, status: 'active' },
     orderBy: { id: 'asc' },
   });
-  const speakers = pickMeetingSpeakers(agents, ownerText, Boolean(input.kickoff));
+  const speakers = pickMeetingSpeakers(agents, ownerText, kickoff);
   if (!speakers.length) {
     emit({ type: 'error', message: 'No active agents can join this meeting' });
     throw new Error('No active agents can join this meeting');
@@ -124,11 +132,39 @@ export async function runMeetingTurn(input: {
     select: { name: true },
   });
   const adapter = input.adapter || createCoownerLlmAdapter(settings);
-  const spoken: string[] = [];
+  const askedDirectly = speakers.length === 1;
+  const reportTurn = /\b(report|standup|stand-up|overview|summary)\b/i.test(ownerText) || wantsFullTeamRound(ownerText);
 
   for (const speaker of speakers) {
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
     if (!agent) continue;
+
+    emit({
+      type: 'agent_started',
+      agentId: agent.id,
+      name: agent.name,
+      roleLabel: getRoleTemplate(String(agent.role)).label,
+    });
+
+    if (kickoff) {
+      const welcome = meetingWelcomeLine({
+        id: agent.id,
+        name: agent.name,
+        role: String(agent.role),
+        status: 'active',
+      });
+      await appendMeetingMessage({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        speakerKind: 'agent',
+        agentId: agent.id,
+        content: welcome,
+        inputMode: input.inputMode,
+      });
+      emit({ type: 'agent_done', agentId: agent.id, name: agent.name, text: welcome });
+      continue;
+    }
+
     const permissions = await input.runtime.getPermissions(input.actor.companyId, agent.id);
     const tools = toolsAvailableNow({
       role: String(agent.role),
@@ -184,18 +220,12 @@ export async function runMeetingTurn(input: {
           snapshot,
           transcript,
           voice: input.inputMode === 'voice',
-          kickoff: Boolean(input.kickoff),
+          kickoff: false,
+          askedDirectly,
         }),
       },
       { role: 'user', content: ownerText },
     ];
-
-    emit({
-      type: 'agent_started',
-      agentId: agent.id,
-      name: agent.name,
-      roleLabel: getRoleTemplate(String(agent.role)).label,
-    });
 
     let tokensIn = 0;
     let tokensOut = 0;
@@ -211,7 +241,7 @@ export async function runMeetingTurn(input: {
       tokensIn += turn.tokensIn;
       tokensOut += turn.tokensOut;
       if (!turn.toolCalls.length) {
-        finalText = turn.text || 'Nothing new from my side.';
+        finalText = turn.text || 'Nothing further from my side.';
         break;
       }
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
@@ -238,7 +268,7 @@ export async function runMeetingTurn(input: {
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
       }
     }
-    if (!finalText) finalText = 'I reached my step limit for this standup turn.';
+    if (!finalText) finalText = 'I have nothing further on that question.';
 
     await appendMeetingMessage({
       companyId: input.actor.companyId,
@@ -248,7 +278,6 @@ export async function runMeetingTurn(input: {
       content: finalText,
       inputMode: input.inputMode,
     });
-    spoken.push(`${agent.name}: ${finalText}`);
     emit({ type: 'agent_done', agentId: agent.id, name: agent.name, text: finalText });
 
     await input.runtime.recordUsage(input.actor.companyId, agent.id, {
@@ -260,17 +289,20 @@ export async function runMeetingTurn(input: {
     await logAIUsage(input.actor.companyId, 'ai_coowner');
   }
 
-  const offer = 'Would you like me to email this standup report to you?';
-  await prisma.coownerMeeting.update({
-    where: { id: meeting.id },
-    data: { offerEmail: true },
-  });
-  await appendMeetingMessage({
-    companyId: input.actor.companyId,
-    meetingId: meeting.id,
-    speakerKind: 'system',
-    content: offer,
-  });
-  emit({ type: 'offer_email', text: offer });
+  if (!kickoff && reportTurn) {
+    const offer = 'Would you like me to email this standup report to you?';
+    await prisma.coownerMeeting.update({
+      where: { id: meeting.id },
+      data: { offerEmail: true },
+    });
+    await appendMeetingMessage({
+      companyId: input.actor.companyId,
+      meetingId: meeting.id,
+      speakerKind: 'system',
+      content: offer,
+    });
+    emit({ type: 'offer_email', text: offer });
+  }
+
   emit({ type: 'meeting_done' });
 }

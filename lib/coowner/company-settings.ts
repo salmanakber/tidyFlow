@@ -3,6 +3,15 @@ import { getCoownerPlatformSettings } from './platform-settings';
 import { requireCompanyId } from './scope';
 import { parseHhMm } from './time';
 
+export function isPrismaUniqueConflict(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+  );
+}
+
 export type CoownerCompanyGuardrails = {
   companyId: number;
   timezone: string;
@@ -30,25 +39,52 @@ export async function getCompanyTimezone(companyId: number): Promise<string> {
   return config?.timezone || 'UTC';
 }
 
+async function loadOrCreateCompanySettings(
+  companyId: number,
+  defaults: {
+    quietHoursStart: string;
+    quietHoursEnd: string;
+    briefingHour: number;
+    clockInGraceMinutes: number;
+    followupWaitMinutes: number;
+  }
+) {
+  const existing = await prisma.coownerCompanySettings.findUnique({ where: { companyId } });
+  if (existing) return existing;
+  try {
+    return await prisma.coownerCompanySettings.upsert({
+      where: { companyId },
+      create: {
+        companyId,
+        quietHoursStart: defaults.quietHoursStart,
+        quietHoursEnd: defaults.quietHoursEnd,
+        briefingHour: defaults.briefingHour,
+        clockInGraceMinutes: defaults.clockInGraceMinutes,
+        followupWaitMinutes: defaults.followupWaitMinutes,
+      },
+      update: {},
+    });
+  } catch (error) {
+    if (!isPrismaUniqueConflict(error)) throw error;
+    const raced = await prisma.coownerCompanySettings.findUnique({ where: { companyId } });
+    if (raced) return raced;
+    throw error;
+  }
+}
+
 export async function getOrCreateCompanyGuardrails(companyId: number): Promise<CoownerCompanyGuardrails> {
   const scoped = requireCompanyId(companyId);
-  const [existing, platform, timezone] = await Promise.all([
-    prisma.coownerCompanySettings.findUnique({ where: { companyId: scoped } }),
+  const [platform, timezone] = await Promise.all([
     getCoownerPlatformSettings(),
     getCompanyTimezone(scoped),
   ]);
-  const row =
-    existing ||
-    (await prisma.coownerCompanySettings.create({
-      data: {
-        companyId: scoped,
-        quietHoursStart: platform.defaultQuietHoursStart,
-        quietHoursEnd: platform.defaultQuietHoursEnd,
-        briefingHour: platform.defaultBriefingHour,
-        clockInGraceMinutes: platform.defaultClockInGraceMinutes,
-        followupWaitMinutes: platform.defaultFollowupWaitMinutes,
-      },
-    }));
+  const row = await loadOrCreateCompanySettings(scoped, {
+    quietHoursStart: platform.defaultQuietHoursStart,
+    quietHoursEnd: platform.defaultQuietHoursEnd,
+    briefingHour: platform.defaultBriefingHour,
+    clockInGraceMinutes: platform.defaultClockInGraceMinutes,
+    followupWaitMinutes: platform.defaultFollowupWaitMinutes,
+  });
   return {
     companyId: scoped,
     timezone,

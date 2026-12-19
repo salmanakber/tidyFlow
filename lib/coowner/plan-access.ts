@@ -27,6 +27,12 @@ export async function getAiWorkforcePlanAllowance(
   const fallback = fallbackAllowance(tier);
   try {
     const limits = await getPlanLimits(fallback.planTier);
+    const uninitializedIncludedPlan =
+      fallback.enabled &&
+      limits.aiWorkforceEnabled !== true &&
+      Number(limits.maxAiAgents || 0) <= 0 &&
+      Number(limits.aiWorkforceCredits || 0) <= 0;
+    if (uninitializedIncludedPlan) return fallback;
     const enabled = limits.aiWorkforceEnabled === true && limits.maxAiAgents > 0;
     return {
       enabled,

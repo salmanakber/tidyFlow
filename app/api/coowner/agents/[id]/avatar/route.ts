@@ -26,15 +26,19 @@ export async function POST(
     if (!file) {
       return NextResponse.json({ success: false, message: 'Image file is required' }, { status: 400 });
     }
-    if (!file.type?.startsWith('image/')) {
+    const looksLikeImage =
+      file.type?.startsWith('image/') ||
+      /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(file.name || '');
+    if (!looksLikeImage) {
       return NextResponse.json({ success: false, message: 'File must be an image' }, { status: 400 });
     }
     if (file.size > MAX_BYTES) {
       return NextResponse.json({ success: false, message: 'Image must be 5MB or smaller' }, { status: 400 });
     }
 
+    const buffer = Buffer.from(await file.arrayBuffer());
     const uploaded = await uploadCoownerAvatarToCloudinary(
-      Buffer.from(await file.arrayBuffer()),
+      buffer,
       actor.companyId,
       agent.id,
       new Date()

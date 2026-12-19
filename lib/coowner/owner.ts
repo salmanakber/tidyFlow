@@ -10,6 +10,7 @@ import type { CoownerPreset, PermissionMode } from './types';
 
 export type OwnerAgentPatch = {
   name?: string;
+  role?: string;
   tone?: string;
   status?: string;
   authorityPreset?: string;
@@ -80,6 +81,9 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
   const nextPreset = (patch.authorityPreset || existing.authorityPreset) as CoownerPreset;
   const data: Record<string, unknown> = {};
   if (patch.name != null) data.name = String(patch.name).trim().slice(0, 40) || existing.name;
+  if (patch.role && ['dispatcher', 'operations', 'insights', 'finance', 'customer_care', 'hr', 'custom'].includes(patch.role)) {
+    data.role = patch.role;
+  }
   if (patch.tone && ['professional', 'friendly', 'direct'].includes(patch.tone)) data.tone = patch.tone;
   if (patch.status && ['active', 'paused', 'archived'].includes(patch.status)) data.status = patch.status;
   if (patch.authorityPreset && ['cautious', 'balanced', 'trusted', 'custom'].includes(patch.authorityPreset)) {
@@ -106,7 +110,11 @@ export async function updateAgent(companyId: number, agentId: number, patch: Own
     data,
   });
 
-  if (patch.authorityPreset && patch.authorityPreset !== 'custom' && patch.authorityPreset !== existing.authorityPreset) {
+  const roleChanged = Boolean(data.role && data.role !== existing.role);
+  if (
+    (patch.authorityPreset && patch.authorityPreset !== 'custom' && patch.authorityPreset !== existing.authorityPreset) ||
+    (roleChanged && nextPreset !== 'custom')
+  ) {
     await applyPreset(companyId, agent.id, agent.role, nextPreset);
   }
 

@@ -95,9 +95,34 @@ export async function streamConversation(
   await readSse(res, onEvent);
 }
 
+export async function prepareAgentPhoto(file: File): Promise<File> {
+  if (typeof window === 'undefined') return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const maxEdge = 800
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height, 1))
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    bitmap.close()
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+    if (!blob) return file
+    const name = file.name.replace(/\.[^.]+$/, '') || 'agent-photo'
+    return new File([blob], `${name}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return file
+  }
+}
+
 export async function coownerUpload<T = any>(url: string, file: File, field = 'image'): Promise<T> {
+  const photo = await prepareAgentPhoto(file)
   const body = new FormData()
-  body.append(field, file)
+  body.append(field, photo)
   const res = await fetch(url, {
     method: 'POST',
     headers: getAdminAuthHeaders(),
@@ -105,7 +130,10 @@ export async function coownerUpload<T = any>(url: string, file: File, field = 'i
   })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json.success === false) {
-    throw new Error(json.message || 'Upload failed')
+    if (res.status === 413) {
+      throw new Error('That photo is too large to upload. Try a smaller image.')
+    }
+    throw new Error(json.message || 'Failed to upload image')
   }
   return json.data as T
 }

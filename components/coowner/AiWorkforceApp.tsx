@@ -13,6 +13,7 @@ import CoownerCall from "./CoownerCall"
 import CoownerChat from "./CoownerChat"
 import CoownerMeeting from "./CoownerMeeting"
 import CoownerOrb from "./CoownerOrb"
+import CoownerAgentEditor from "./CoownerAgentEditor"
 import CoownerWizard from "./CoownerWizard"
 import "./coowner.css"
 import type { CoownerAgentView, CoownerStatus } from "./types"
@@ -50,6 +51,7 @@ export default function AiWorkforceApp() {
   const [activityQ, setActivityQ] = useState("")
   const [activityStatus, setActivityStatus] = useState("")
   const [hireOpen, setHireOpen] = useState(false)
+  const [editing, setEditing] = useState<CoownerAgentView | null>(null)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [calling, setCalling] = useState(false)
@@ -183,8 +185,8 @@ export default function AiWorkforceApp() {
       <div className="tfw-tabs">
         {([
           ["live", "Home", "Talk with your agent"],
-          ["team", "Team", "Names, photos and roles"],
-          ["meeting", "Standup", "Meet everyone together"],
+          ["team", "Team", "Edit names, roles and photos"],
+          ["meeting", "Meeting", "Join the team room"],
           ["setup", "Permissions", "What they can do alone"],
           ["act", "Activity", "What they already did"],
           ["usage", "Credits", "This month’s allowance"],
@@ -397,6 +399,7 @@ export default function AiWorkforceApp() {
               </div>
               <div className="mt-4 flex gap-2">
                 <button type="button" className="flex-1 rounded-xl bg-navy-900 px-3 py-2 text-xs font-bold text-white" onClick={() => { setAgentId(item.id); setTab("live") }}>Open</button>
+                <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => setEditing(item)}>Edit</button>
                 <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => { setAgentId(item.id); setTab("setup") }}>Authority</button>
               </div>
             </div>
@@ -548,6 +551,19 @@ export default function AiWorkforceApp() {
           </div>
         </div>
       )}
+      {editing ? (
+        <CoownerAgentEditor
+          agent={editing}
+          planCredits={status.planCredits}
+          onCancel={() => setEditing(null)}
+          onSaved={(next) => {
+            setAgents((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)).filter((row) => row.status !== "archived"))
+            setEditing(null)
+            setToast(`${next.name} updated`)
+            void load()
+          }}
+        />
+      ) : null}
       {calling && agent ? <CoownerCall agent={agent} onClose={() => setCalling(false)} /> : null}
       {toast ? <div className="tfw-toast">{toast}</div> : null}
     </div>

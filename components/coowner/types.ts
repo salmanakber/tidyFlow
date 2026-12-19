@@ -11,6 +11,7 @@ export type CoownerAgentView = {
   phoneStatus: string
   monthlyCreditLimit: number
   monthlyBudgetCents: number
+  rolePrompt?: string | null
   starterChips: string[]
   stats?: { actionsToday: number; awaiting: number; budgetPercent: number }
 }

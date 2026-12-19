@@ -150,6 +150,10 @@ export function evaluateAlertRules(snapshot: AlertSnapshot): AlertDraft[] {
         entityId: task.id,
         dedupeKey: `unassigned_soon:task:${task.id}:${snapshot.dateKey}`,
         capability: 'scheduling.assign',
+        suggestedAction: {
+          tool: 'assign_cleaner',
+          args: { taskId: task.id },
+        },
       });
     }
   }
@@ -324,12 +328,28 @@ async function maybeAutoHandle(input: {
   if (!action?.tool || !action.args) return;
   // Quiet hours keep humans asleep. Agents still assign work; they do not message staff overnight.
   if (input.quiet && String(action.tool).includes('message')) return;
+  const runtime = createPrismaRuntime();
+  let args = { ...(action.args as Record<string, unknown>) };
+  if (input.draft.kind === 'unassigned_soon') {
+    const recs = await executeTool({
+      runtime,
+      actor: input.actor,
+      agentId: input.agentId,
+      toolName: 'recommend_cleaners',
+      args: { taskId: Number(args.taskId) },
+      reason: 'Proactive alert: recommend cleaner',
+    });
+    const first = ((recs.result as any)?.data?.recommendations || [])[0];
+    const cleanerId = Number(first?.userId);
+    if (!cleanerId) return;
+    args = { taskId: Number(args.taskId), cleanerId };
+  }
   const result = await executeTool({
-    runtime: createPrismaRuntime(),
+    runtime,
     actor: input.actor,
     agentId: input.agentId,
     toolName: String(action.tool),
-    args: action.args as Record<string, unknown>,
+    args,
     reason: `Proactive alert: ${input.draft.kind}`,
   });
   if (result.ok && input.draft.kind === 'missing_photos' && input.draft.entityType === 'task') {
@@ -542,8 +562,12 @@ export async function runAlertScans(now = new Date()) {
   });
   let created = 0;
   for (const company of companies) {
-    const result = await scanCompanyAlerts(company.id, now);
-    created += result.created;
+    try {
+      const result = await scanCompanyAlerts(company.id, now);
+      created += result.created;
+    } catch (error) {
+      console.error('[AI Workforce] Alert scan failed for company', company.id, error);
+    }
   }
   return { skipped: false, companies: companies.length, created };
 }

@@ -1,0 +1,128 @@
+"use client"
+
+import { useState } from "react"
+import { coownerSend, coownerUpload } from "@/lib/coowner/client"
+import { PALETTE_CHOICES, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
+import AgentAvatar from "./AgentAvatar"
+import type { CoownerAgentView } from "./types"
+
+export default function CoownerAgentEditor({
+  agent,
+  planCredits,
+  onSaved,
+  onCancel,
+}: {
+  agent: CoownerAgentView
+  planCredits?: number
+  onSaved: (agent: CoownerAgentView) => void
+  onCancel: () => void
+}) {
+  const [name, setName] = useState(agent.name)
+  const [role, setRole] = useState(agent.role)
+  const [tone, setTone] = useState(agent.tone)
+  const [palette, setPalette] = useState(agent.colorPalette)
+  const [credits, setCredits] = useState(agent.monthlyCreditLimit)
+  const [instructions, setInstructions] = useState(agent.rolePrompt || "")
+  const [status, setStatus] = useState(agent.status)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const allowance = planCredits && planCredits > 0 ? planCredits : agent.monthlyCreditLimit
+
+  const save = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      const next = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${agent.id}`, "PATCH", {
+        name,
+        role,
+        tone,
+        colorPalette: palette,
+        monthlyCreditLimit: credits,
+        rolePrompt: instructions,
+        status,
+      })
+      onSaved(next)
+    } catch (err: any) {
+      setError(err.message || "Could not save this agent")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="tfw-modal">
+      <div className="w-full max-w-xl rounded-2xl border border-control-border bg-white p-5 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Edit agent</p>
+        <h2 className="mt-1 text-xl font-extrabold">{agent.name}</h2>
+        <div className="mt-4 flex items-center gap-3">
+          <label className="relative cursor-pointer" title="Upload profile photo">
+            <AgentAvatar agent={{ ...agent, name, colorPalette: palette }} />
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ""
+                if (!file) return
+                try {
+                  const next = await coownerUpload<CoownerAgentView>(`/api/coowner/agents/${agent.id}/avatar`, file)
+                  onSaved({ ...agent, ...next })
+                } catch (err: any) {
+                  setError(err.message || "Could not upload photo")
+                }
+              }}
+            />
+          </label>
+          <label className="flex-1 text-sm font-semibold">
+            Name
+            <input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
+          </label>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {Object.entries(ROLE_LABELS).map(([key, label]) => (
+            <button key={key} type="button" onClick={() => setRole(key)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === key ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{ROLE_PURPOSES[role]}</p>
+        <div className="mt-3 flex gap-2">
+          {["professional", "friendly", "direct"].map((item) => (
+            <button key={item} type="button" onClick={() => setTone(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${tone === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
+              {item}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2">
+          {PALETTE_CHOICES.map((choice) => (
+            <button key={choice[0]} type="button" onClick={() => setPalette(choice)} className="h-8 w-8 rounded-full border-2" style={{ background: `linear-gradient(135deg, ${choice[2]}, ${choice[0]})`, borderColor: palette[0] === choice[0] ? "#0D1F2D" : "transparent" }} />
+          ))}
+        </div>
+        <label className="mt-4 block text-sm font-semibold">
+          Monthly credits
+          <input type="number" min={1} max={allowance} value={credits} onChange={(e) => setCredits(Math.min(allowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
+        </label>
+        <label className="mt-3 block text-sm font-semibold">
+          Standing instructions
+          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950" placeholder="Optional. Keep this agent focused on the work you assigned." />
+        </label>
+        <label className="mt-3 block text-sm font-semibold">
+          Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950">
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+        {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
+        <div className="mt-5 flex gap-2">
+          <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-bold">Cancel</button>
+          <button type="button" disabled={busy || !name.trim()} onClick={() => void save()} className="ml-auto rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            {busy ? "Saving…" : "Save changes"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

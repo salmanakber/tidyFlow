@@ -64,7 +64,26 @@
 .tfw-callcap { max-width: 520px; min-height: 64px; margin: 18px 0 28px; font-size: 18px; line-height: 1.45; color: #EAF1F5; }
 .tfw-callctl { display: flex; gap: 16px; }
 .tfw-callctl button { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: #ffffff14; color: #fff; border: 1px solid #ffffff22; }
+.tfw-callctl button.live { background: #0EA88033; border-color: #0EA880; }
+.tfw-callctl button.muted { background: #DC262633; border-color: #DC2626; }
 .tfw-callctl button.end { background: #DC2626; border-color: #DC2626; }
+.tfw-callmeter { width: min(280px, 70vw); height: 6px; border-radius: 99px; background: #ffffff14; overflow: hidden; margin-top: 12px; }
+.tfw-callmeter i { display: block; height: 100%; background: #34D399; transition: width .08s linear; }
+.tfw-callheard { margin-top: 12px; font-size: 13px; color: #9DB2C1; }
+.tfw-meet {
+  min-height: 640px; border-radius: 28px; padding: 20px; color: #EAF1F5;
+  background: linear-gradient(180deg, #102839, #08151F);
+  border: 1px solid #1c384b; display: flex; flex-direction: column;
+}
+.tfw-meet-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tfw-meet-end { display: inline-flex; align-items: center; gap: 6px; border-radius: 10px; background: #DC2626; color: #fff; padding: 8px 12px; font-size: 12px; font-weight: 700; }
+.tfw-meet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 16px; }
+.tfw-meet-tile { border: 1px solid #ffffff14; border-radius: 16px; background: #ffffff08; padding: 12px 8px; text-align: center; }
+.tfw-meet-tile.on { border-color: #34D399; box-shadow: 0 0 0 1px #34D39955; }
+.tfw-meet-tile b { display: block; margin-top: 8px; font-size: 13px; }
+.tfw-meet-tile span { display: block; margin-top: 2px; font-size: 10px; color: #8FA5B5; text-transform: uppercase; letter-spacing: .08em; }
+.tfw-meet-face { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #F59E0B; color: #1f1303; }
+.tfw-meet-feed { flex: 1; margin-top: 16px; overflow: auto; display: flex; flex-direction: column; gap: 12px; min-height: 180px; }
 .tfw-ticker { position: relative; width: 100%; overflow: hidden; white-space: nowrap; margin-top: 16px; font: 600 11px var(--font-jetbrains-mono), ui-monospace, monospace; color: #6F8798; mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
 .tfw-ticker span { display: inline-block; animation: tfw-mq 34s linear infinite; padding-left: 100%; }
 .tfw-chat {
@@ -141,7 +160,7 @@
 .tfw-switch button:first-child { margin: 0; }
 .tfw-switch button.on { box-shadow: 0 0 0 2px currentColor; transform: scale(1.08); }
 .tfw-dock { position: fixed; top: 0; right: 0; z-index: 70; height: 100vh; width: min(420px, 100vw); display: flex; flex-direction: column; background: #08151F; color: #EAF1F5; box-shadow: -20px 0 50px -20px #000; }
-.tfw-modal { position: fixed; inset: 0; z-index: 90; background: #030a10cc; backdrop-filter: blur(8px); display: grid; place-items: center; padding: 20px; }
+.tfw-modal { position: fixed; inset: 0; z-index: 110; background: #030a10cc; backdrop-filter: blur(8px); display: grid; place-items: center; padding: 20px; }
 .tfw-toast { position: fixed; right: 22px; bottom: 22px; z-index: 95; background: #0D1F2D; color: #fff; padding: 12px 18px; border-radius: 14px; border-left: 4px solid #DB7A0A; font-weight: 600; }
 
 @keyframes tfw-sp { to { transform: rotate(360deg); } }
