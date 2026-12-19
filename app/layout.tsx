@@ -1,18 +1,30 @@
+
 import type { Metadata } from 'next'
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 import RootClientProviders from './providers'
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
+const plusJakarta = localFont({
+  src: [
+    { path: '../public/fonts/jakarta-400.ttf', weight: '400' },
+    { path: '../public/fonts/jakarta-500.ttf', weight: '500' },
+    { path: '../public/fonts/jakarta-600.ttf', weight: '600' },
+    { path: '../public/fonts/jakarta-700.ttf', weight: '700' },
+    { path: '../public/fonts/jakarta-800.ttf', weight: '800' },
+  ],
   variable: '--font-plus-jakarta',
-  weight: ['400', '500', '600', '700', '800'],
+  display: 'swap',
 })
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: [
+    { path: '../public/fonts/jetbrains-400.ttf', weight: '400' },
+    { path: '../public/fonts/jetbrains-500.ttf', weight: '500' },
+    { path: '../public/fonts/jetbrains-600.ttf', weight: '600' },
+    { path: '../public/fonts/jetbrains-700.ttf', weight: '700' },
+  ],
   variable: '--font-jetbrains-mono',
-  weight: ['400', '500', '600', '700'],
+  display: 'swap',
 })
 
 export const metadata: Metadata = {
@@ -29,7 +41,14 @@ export const metadata: Metadata = {
     description: 'Cloud-based cleaning and property management platform',
     url: 'https://tidyflowapp.com',
     siteName: 'TidyFlow',
-    images: [{ url: '/assets/new-icon.png', width: 512, height: 512, alt: 'TidyFlow' }],
+    images: [
+      {
+        url: '/assets/new-icon.png',
+        width: 512,
+        height: 512,
+        alt: 'TidyFlow',
+      },
+    ],
   },
 }
 
