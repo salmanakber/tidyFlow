@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
         aiWorkforceEnabled: limits.aiWorkforceEnabled,
         maxAiAgents: limits.maxAiAgents,
         aiWorkforceCredits: limits.aiWorkforceCredits,
+        aiWorkforceLiveMinutes: limits.aiWorkforceLiveMinutes,
       },
       limits: plan.limits,
       features: plan.features,

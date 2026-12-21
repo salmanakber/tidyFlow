@@ -7,15 +7,15 @@ import { Activity, CreditCard, MessageCircle, Phone, ShieldCheck, Users, Video }
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { coownerGet, coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PRESET_COPY } from "@/lib/coowner/capabilities"
-import { avatarLookFor } from "@/lib/coowner/avatar"
 import AgentAvatar from "./AgentAvatar"
+import AgentPortrait from "./AgentPortrait"
 import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
 import CoownerCall from "./CoownerCall"
 import CoownerChat from "./CoownerChat"
 import CoownerMeeting from "./CoownerMeeting"
-import AgentStage from "./AgentStage"
 import CoownerAgentEditor from "./CoownerAgentEditor"
 import CoownerWizard from "./CoownerWizard"
+import LiveMinuteMeter from "./LiveMinuteMeter"
 import "./coowner.css"
 import type { CoownerAgentView, CoownerStatus } from "./types"
 
@@ -72,6 +72,17 @@ export default function AiWorkforceApp() {
   useEffect(() => {
     void load().catch((err) => setError(err.message))
   }, [load])
+
+  useEffect(() => {
+    const sessionId = searchParams.get("session_id")
+    if (searchParams.get("liveMinutes") !== "success" || !sessionId) return
+    void coownerSend("/api/coowner/live-minutes/confirm", "POST", { sessionId })
+      .then(() => {
+        setToast("Extra live minutes added")
+        return load()
+      })
+      .catch((err) => setError(err.message))
+  }, [load, searchParams])
 
   useEffect(() => {
     if (!status?.enabled || !agent) return
@@ -185,7 +196,8 @@ export default function AiWorkforceApp() {
       </div>
       )}
 
-      <div className={`tfw-tabs ${tab === "meeting" ? "tfw-tabs-sticky" : ""}`}>
+      {tab !== "meeting" && (
+      <div className="tfw-tabs">
         {([
           ["live", "Home", "Talk with your agent", MessageCircle],
           ["team", "Team", "Edit names, roles and photos", Users],
@@ -208,6 +220,7 @@ export default function AiWorkforceApp() {
           </button>
         ))}
       </div>
+      )}
 
       {error ? <p className="text-sm text-rose-600">{error}</p> : null}
 
@@ -219,15 +232,8 @@ export default function AiWorkforceApp() {
             <div className="tfw-au a2" />
             <div className="tfw-nz" />
             <div className="tfw-core">
-              <div className="tfw-orbw">
-                {avatarLookFor(agent) === "photo" && agent.avatarUrl ? (
-                  <img src={agent.avatarUrl} alt="" className="h-full w-full rounded-[28px] object-cover" />
-                ) : (
-                  <AgentStage agent={agent} presence={agent.status === "paused" ? "paused" : presence} pulseKey={pulse} />
-                )}
-              </div>
-              <div className="mb-2">
-                <AgentAvatar agent={agent} size={56} />
+              <div className="tfw-orbw overflow-hidden rounded-[28px]">
+                <AgentPortrait name={agent.name} avatarUrl={agent.avatarUrl} palette={agent.colorPalette} className="text-7xl" />
               </div>
               <div className="tfw-name">{agent.name}</div>
               <div className="tfw-role">{agent.roleLabel}</div>
@@ -246,11 +252,14 @@ export default function AiWorkforceApp() {
               <button
                 type="button"
                 className="tfw-call"
-                disabled={agent.status === "paused"}
+                disabled={agent.status === "paused" || Boolean(status.liveMinutes?.exceeded)}
                 onClick={() => setCalling(true)}
               >
-                Call {agent.name}
+                {status.liveMinutes?.exceeded ? "Live minutes used up" : `Call ${agent.name}`}
               </button>
+              <div className="mt-3 w-full">
+                <LiveMinuteMeter quota={status.liveMinutes} onBought={() => void load()} />
+              </div>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
@@ -342,7 +351,7 @@ export default function AiWorkforceApp() {
         </>
       )}
 
-      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} />}
+      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} onExit={() => setTab("live")} />}
 
       {tab === "team" && (
         <div className="tfw-roster">
@@ -370,7 +379,7 @@ export default function AiWorkforceApp() {
                   />
                 </label>
                 <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-950">
-                  {avatarLookFor(item) === "photo" ? "Profile photo" : "Talking portrait"}
+                  {item.avatarUrl ? "Photo" : "Initial"}
                 </span>
                 <div>
                   <input
@@ -566,12 +575,16 @@ export default function AiWorkforceApp() {
           <p className="mt-2 text-sm text-slate-500">
             {Math.round(usageRow?.snapshot?.percent || 0)}% used · forecast {(usageRow?.forecastCredits || 0).toLocaleString()} credits by month end.
           </p>
+          <p className="mt-1 text-xs text-slate-500">About 100 tokens use 1 credit. Spoken replies count a little more. The forecast uses the days this agent actually worked.</p>
           {usageRow?.snapshot?.warning ? <p className="mt-2 text-sm text-amber-700">You have used 80% of this agent’s allowance.</p> : null}
           {usageRow?.snapshot?.exceeded ? <p className="mt-2 text-sm text-rose-600">Allowance used up. {agent.name} is read-only until the month resets.</p> : null}
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.callCount || 0}</b><p className="text-xs text-slate-500">Conversations</p></div>
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.tokensIn || 0}</b><p className="text-xs text-slate-500">Tokens in</p></div>
             <div className="rounded-xl bg-slate-50 p-4 dark:bg-navy-950"><b className="font-mono text-xl">{usageRow?.tokensOut || 0}</b><p className="text-xs text-slate-500">Tokens out</p></div>
+          </div>
+          <div className="mt-4">
+            <LiveMinuteMeter quota={status.liveMinutes} onBought={() => void load()} />
           </div>
           <Link href="/account/billing?tab=plans" className="mt-4 inline-block text-sm font-bold text-amber-700">See plan credits →</Link>
         </div>

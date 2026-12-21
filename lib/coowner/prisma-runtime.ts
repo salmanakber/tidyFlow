@@ -157,16 +157,18 @@ export function createPrismaRuntime(): CoownerRuntime {
       const monthStart = startOfUtcMonth();
       const usage = await prisma.coownerUsageDaily.aggregate({
         where: { agentId: agent.id, companyId: scoped, date: { gte: monthStart } },
-        _sum: { creditsUsed: true, estimatedCostCents: true },
+        _sum: { creditsUsed: true, estimatedCostCents: true, tokensIn: true, tokensOut: true },
       });
       const [plan, allowance] = await Promise.all([
         checkPlanLimit(scoped, 'ai_request'),
         companyHasAiWorkforcePlan(scoped),
       ]);
+      const tokensIn = usage._sum.tokensIn || 0;
+      const tokensOut = usage._sum.tokensOut || 0;
       return evaluateBudget({
-        creditsUsed: usage._sum.creditsUsed || 0,
+        creditsUsed: creditsFromTokens(tokensIn, tokensOut),
         creditLimit: effectiveCreditLimit(agent.monthlyCreditLimit, allowance.creditsPerAgent),
-        costCentsUsed: usage._sum.estimatedCostCents || 0,
+        costCentsUsed: estimateCostCents(tokensIn, tokensOut),
         budgetCents: agent.monthlyBudgetCents,
         platformAiRequestsAllowed: plan.allowed,
       });

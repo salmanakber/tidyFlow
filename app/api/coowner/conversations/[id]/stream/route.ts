@@ -12,7 +12,6 @@ import {
   releaseTurnLock,
 } from '@/lib/coowner/turn-guard';
 import { coownerErrorResponse, sseEncode } from '@/lib/coowner/http';
-
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 

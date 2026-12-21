@@ -4,7 +4,6 @@ import { useState } from "react"
 import { coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PALETTE_CHOICES, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
 import AgentAvatar from "./AgentAvatar"
-import AvatarPicker from "./AvatarPicker"
 import LanguagePicker from "./LanguagePicker"
 import type { CoownerAgentView } from "./types"
 
@@ -122,9 +121,18 @@ export default function CoownerAgentEditor({
             <button key={choice[0]} type="button" onClick={() => setPalette(choice)} className="h-8 w-8 rounded-full border-2" style={{ background: `linear-gradient(135deg, ${choice[2]}, ${choice[0]})`, borderColor: palette[0] === choice[0] ? "#0D1F2D" : "transparent" }} />
           ))}
         </div>
-        <div className="mt-4">
-          <AvatarPicker agent={agent} onSaved={onPatched} />
-        </div>
+        <label className="mt-4 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={Boolean(agent.readAloudDefault)}
+            onChange={async (e) => {
+              const saved = await coownerSend<CoownerAgentView>(`/api/coowner/agents/${agent.id}`, "PATCH", { readAloudDefault: e.target.checked })
+              onPatched?.(saved)
+            }}
+          />
+          Read replies aloud
+        </label>
+        <p className="mt-1 text-xs text-slate-500">The agent shows the uploaded photo, or the first letter if no photo is set.</p>
         <label className="mt-4 block text-sm font-semibold">
           Monthly credits
           <input type="number" min={1} max={allowance} value={credits} onChange={(e) => setCredits(Math.min(allowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />

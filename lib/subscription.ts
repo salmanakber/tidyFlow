@@ -80,6 +80,7 @@ const NO_PLAN_LIMITS: PlanLimits = {
   aiWorkforceEnabled: false,
   maxAiAgents: 0,
   aiWorkforceCredits: 0,
+  aiWorkforceLiveMinutes: 0,
 };
 
 export interface PlanLimits {
@@ -107,6 +108,7 @@ export interface PlanLimits {
   aiWorkforceEnabled: boolean;
   maxAiAgents: number;
   aiWorkforceCredits: number;
+  aiWorkforceLiveMinutes: number;
 }
 
 export interface PlanUsageSnapshot {
@@ -205,6 +207,7 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     aiWorkforceEnabled: false,
     maxAiAgents: 0,
     aiWorkforceCredits: 0,
+    aiWorkforceLiveMinutes: 0,
   },
   STANDARD: {
     tier: 'STANDARD',
@@ -231,6 +234,7 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     aiWorkforceEnabled: true,
     maxAiAgents: 3,
     aiWorkforceCredits: 10000,
+    aiWorkforceLiveMinutes: 120,
   },
   PREMIUM: {
     tier: 'PREMIUM',
@@ -257,6 +261,7 @@ const DEFAULT_LIMITS: Record<PlanTier, PlanLimits> = {
     aiWorkforceEnabled: true,
     maxAiAgents: 5,
     aiWorkforceCredits: 25000,
+    aiWorkforceLiveMinutes: 300,
   },
 };
 
@@ -353,6 +358,8 @@ export async function getAllSubscriptionPlansForAdmin(): Promise<PlanLimits[]> {
       maxAiAgents: (row as { maxAiAgents?: number }).maxAiAgents ?? fallback.maxAiAgents,
       aiWorkforceCredits:
         (row as { aiWorkforceCredits?: number }).aiWorkforceCredits ?? fallback.aiWorkforceCredits,
+      aiWorkforceLiveMinutes:
+        (row as { aiWorkforceLiveMinutes?: number }).aiWorkforceLiveMinutes ?? fallback.aiWorkforceLiveMinutes,
     };
   });
 }
@@ -373,6 +380,7 @@ export function serializePublicPricingPlan(plan: PlanLimits, trialDays?: number)
       pdfGenerationsPerMonth: plan.maxPdfGenerationsPerMonth,
       maxAiAgents: plan.maxAiAgents,
       aiWorkforceCredits: plan.aiWorkforceCredits,
+      aiWorkforceLiveMinutes: plan.aiWorkforceLiveMinutes,
     },
     scope: {
       maxCleaners: plan.maxCleaners,
@@ -384,6 +392,7 @@ export function serializePublicPricingPlan(plan: PlanLimits, trialDays?: number)
       maxPdfGenerationsPerMonth: plan.maxPdfGenerationsPerMonth,
       maxAiAgents: plan.maxAiAgents,
       aiWorkforceCredits: plan.aiWorkforceCredits,
+      aiWorkforceLiveMinutes: plan.aiWorkforceLiveMinutes,
     },
     features: {
       aiPhotoAnalysis: plan.aiPhotoAnalysis,
@@ -447,6 +456,9 @@ export async function upsertSubscriptionPlanTier(
       aiWorkforceCredits: Number(
         fields.aiWorkforceCredits ?? (tierUpper === 'PREMIUM' ? 25000 : tierUpper === 'STANDARD' ? 10000 : 0)
       ),
+      aiWorkforceLiveMinutes: Number(
+        fields.aiWorkforceLiveMinutes ?? (tierUpper === 'PREMIUM' ? 300 : tierUpper === 'STANDARD' ? 120 : 0)
+      ),
     },
     update: {
       ...(fields.label !== undefined ? { label: String(fields.label) } : {}),
@@ -502,6 +514,9 @@ export async function upsertSubscriptionPlanTier(
       ...(fields.aiWorkforceCredits !== undefined
         ? { aiWorkforceCredits: Number(fields.aiWorkforceCredits) }
         : {}),
+      ...(fields.aiWorkforceLiveMinutes !== undefined
+        ? { aiWorkforceLiveMinutes: Number(fields.aiWorkforceLiveMinutes) }
+        : {}),
     },
   });
 }
@@ -554,6 +569,8 @@ export async function getPlanLimits(tier?: string | null): Promise<PlanLimits> {
     maxAiAgents: (row as { maxAiAgents?: number }).maxAiAgents ?? fallback.maxAiAgents,
     aiWorkforceCredits:
       (row as { aiWorkforceCredits?: number }).aiWorkforceCredits ?? fallback.aiWorkforceCredits,
+    aiWorkforceLiveMinutes:
+      (row as { aiWorkforceLiveMinutes?: number }).aiWorkforceLiveMinutes ?? fallback.aiWorkforceLiveMinutes,
   };
 }
 

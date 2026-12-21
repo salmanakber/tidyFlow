@@ -91,6 +91,7 @@ type NavItem = {
   roles?: string[]
   /** One-line distinction under the label (Bookings vs Calendar) */
   hint?: string
+  beta?: boolean
 }
 
 /**
@@ -115,6 +116,7 @@ const OWNER_NAV: NavItem[] = [
     group: "navigate",
     roles: ["OWNER", "COMPANY_ADMIN"],
     hint: "Co-Owner agents",
+    beta: true,
   },
   {
     name: "Bookings",
@@ -938,7 +940,14 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                         ) : null}
                       </span>
                       <span className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
-                        <span className="block truncate">{item.name}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate">{item.name}</span>
+                          {item.beta ? (
+                            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${active ? "bg-white/20 text-white" : "bg-amber-500/20 text-amber-300"}`}>
+                              Beta
+                            </span>
+                          ) : null}
+                        </span>
                         {item.hint ? (
                           <span
                             className={`mt-0.5 block truncate text-[9px] font-normal normal-case tracking-normal ${
@@ -1102,6 +1111,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               >
                 <Sparkles size={14} className="text-amber-600" />
                 <span className="hidden sm:inline">AI Workforce</span>
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">Beta</span>
                 {(coownerStatus.pendingApprovals || 0) > 0 ? (
                   <span className="rounded-full bg-amber-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                     {coownerStatus.pendingApprovals}

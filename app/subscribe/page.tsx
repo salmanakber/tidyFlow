@@ -248,7 +248,7 @@ export default function SubscribeIndexPage() {
 
               <div className="sp-mgrid">
                 {mobileScope
-                  .filter((s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiAgents', 'aiWorkforceCredits'].includes(s.id))
+                  .filter((s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiAgents', 'aiWorkforceCredits', 'aiWorkforceLiveMinutes'].includes(s.id))
                   .map((s) => (
                     <div key={s.id} className="sp-mstat">
                       <strong>{s.value}</strong>

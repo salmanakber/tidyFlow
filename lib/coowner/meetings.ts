@@ -5,6 +5,7 @@ import { sendSMS } from '@/lib/sms';
 import { buildCompanySlug } from '@/lib/company-slug';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { getAiWorkforcePlanAllowance } from './plan-access';
+import { assertLiveMinutesAvailable } from './live-minutes';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
@@ -114,6 +115,7 @@ export async function startMeeting(input: {
     orderBy: { id: 'desc' },
   });
   if (existing) return existing;
+  await assertLiveMinutesAvailable(companyId);
   return prisma.coownerMeeting.create({
     data: {
       companyId,

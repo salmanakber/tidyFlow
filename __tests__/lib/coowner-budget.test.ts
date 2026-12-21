@@ -1,4 +1,4 @@
-import { creditsFromTokens, evaluateBudget } from '@/lib/coowner/budget';
+import { creditsFromTokens, evaluateBudget, forecastMonthCredits } from '@/lib/coowner/budget';
 import { executeTool } from '@/lib/coowner/execute-tool';
 import { createMemoryRuntime } from '@/lib/coowner/memory-runtime';
 
@@ -8,7 +8,12 @@ describe('budget guard', () => {
   });
 
   it('weights output tokens more heavily than input tokens', () => {
-    expect(creditsFromTokens(100, 50)).toBe(200);
+    expect(creditsFromTokens(100, 50)).toBe(2);
+    expect(creditsFromTokens(22185, 2427)).toBe(271);
+  });
+
+  it('forecasts from the days that actually used credits', () => {
+    expect(forecastMonthCredits(271, 1, 31)).toBe(8401);
   });
 
   it('warns at 80% and exceeds at 100%', () => {

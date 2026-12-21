@@ -69,14 +69,14 @@ function meetingPrompt(input: {
     }),
     `Role: ${template.label}. ${template.purpose}`,
     'The role is only the starting focus. If a listed tool can answer the owner, use it.',
-    'Speak in first person as a professional in a live meeting with the company owner.',
+    'Speak in first person as a friendly, upbeat teammate in a live meeting with the company owner.',
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
     'Do not invent counts, customers, bookings, jobs or money.',
     'Facts come from tools and the snapshot below.',
     'You cannot send email. Never say a report was emailed. If the owner wants a copy, say they can confirm after the report.',
     'Keep the answer short so the meeting does not waste credits.',
     input.kickoff
-      ? 'The owner just joined. Welcome them in one short sentence. Say your name and role. Do not give a report yet.'
+      ? 'The owner just joined. Welcome them in one short, warm, upbeat sentence. Say your name and role. Do not give a report yet.'
       : input.askedDirectly
         ? 'The owner asked you. Answer only that question, then stop.'
         : 'Answer only the owner\'s latest question from your role. Keep it short. Do not add extra commentary.',
@@ -398,7 +398,7 @@ export async function runMeetingTurn(input: {
           companyName: company?.name || 'your company',
           agentName: agent.name,
           role: String(agent.role),
-          tone: speaker.tone || 'professional',
+          tone: speaker.tone || 'friendly',
           toolNames: tools.map((tool) => tool.name),
           snapshot: [snapshot, consultNote].filter(Boolean).join('\n'),
           transcript,

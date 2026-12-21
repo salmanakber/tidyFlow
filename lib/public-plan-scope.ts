@@ -16,6 +16,7 @@ export type PublicPlanPayload = {
     pdfGenerationsPerMonth?: number;
     maxAiAgents?: number;
     aiWorkforceCredits?: number;
+    aiWorkforceLiveMinutes?: number;
   };
   scope?: {
     maxCleaners?: number;
@@ -27,6 +28,7 @@ export type PublicPlanPayload = {
     maxPdfGenerationsPerMonth?: number;
     maxAiAgents?: number;
     aiWorkforceCredits?: number;
+    aiWorkforceLiveMinutes?: number;
   };
   features?: {
     aiPhotoAnalysis?: boolean;
@@ -86,6 +88,7 @@ export function getPublicPlanScopeItems(plan: PublicPlanPayload): ScopeItem[] {
   const pdfs = lim(plan, 'pdfGenerationsPerMonth', 'maxPdfGenerationsPerMonth');
   const maxAiAgents = lim(plan, 'maxAiAgents', 'maxAiAgents');
   const aiWorkforceCredits = lim(plan, 'aiWorkforceCredits', 'aiWorkforceCredits');
+  const aiWorkforceLiveMinutes = lim(plan, 'aiWorkforceLiveMinutes', 'aiWorkforceLiveMinutes');
 
   return [
     { id: 'properties', label: 'Properties', value: formatLimit(properties), included: true, kind: 'limit' },
@@ -104,6 +107,13 @@ export function getPublicPlanScopeItems(plan: PublicPlanPayload): ScopeItem[] {
       label: 'AI Workforce credits / agent',
       value: formatCount(aiWorkforceCredits),
       included: !!f.aiWorkforceEnabled && Number(aiWorkforceCredits || 0) > 0,
+      kind: 'limit',
+    },
+    {
+      id: 'aiWorkforceLiveMinutes',
+      label: 'Live call and meeting minutes / month',
+      value: formatCount(aiWorkforceLiveMinutes),
+      included: !!f.aiWorkforceEnabled && Number(aiWorkforceLiveMinutes || 0) > 0,
       kind: 'limit',
     },
     {
@@ -154,7 +164,7 @@ export function getPublicPlanBlurb(tier: string): string {
 /** Highlight metrics shown in the compact card grid. */
 export function getPublicPlanHighlightLimits(plan: PublicPlanPayload): ScopeItem[] {
   return getPublicPlanScopeItems(plan).filter(
-    (s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiAgents', 'aiWorkforceCredits'].includes(s.id)
+    (s) => s.kind === 'limit' && ['properties', 'cleaners', 'managers', 'aiAgents', 'aiWorkforceCredits', 'aiWorkforceLiveMinutes'].includes(s.id)
   );
 }
 

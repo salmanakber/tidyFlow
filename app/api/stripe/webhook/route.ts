@@ -12,6 +12,7 @@ import {
   syncStripeSubscriptionToDatabase,
 } from '@/lib/stripe-webhook-sync';
 import { formatBillingDate } from '@/lib/billing-notification-jobs';
+import { creditPurchasedMinutes } from '@/lib/coowner/live-minutes';
 
 /** Stripe requires the exact raw request bytes — never parse as JSON first. */
 export const runtime = 'nodejs';
@@ -97,6 +98,22 @@ export async function POST(request: NextRequest) {
 
       case 'invoice.payment_action_required':
         break;
+
+      case 'checkout.session.completed': {
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.metadata?.kind === 'ai_live_minutes' && session.payment_status === 'paid') {
+          const companyId = Number(session.metadata.companyId || 0);
+          const minutes = Number(session.metadata.minutes || 0);
+          if (companyId > 0 && minutes > 0) {
+            await creditPurchasedMinutes({
+              companyId,
+              minutes,
+              stripeSessionId: session.id,
+            });
+          }
+        }
+        break;
+      }
 
       default:
         break;

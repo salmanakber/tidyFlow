@@ -4,7 +4,6 @@ import { getCoownerPlatformSettings } from './platform-settings';
 import { clampCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId } from './scope';
 import { normalizeAgentLanguage } from './languages';
-import { storkFaceFor } from './avatar';
 import type { CoownerPreset, CoownerRole } from './types';
 
 const DEFAULT_PALETTE = ['#0EA880', '#34D399', '#38BDF8'];
@@ -49,7 +48,7 @@ export async function createAgent(input: {
       companyId,
       name: input.name.trim() || template.label,
       role: template.role,
-      tone: input.tone || 'professional',
+      tone: input.tone || 'friendly',
       authorityPreset: preset,
       colorPalette: input.colorPalette?.length === 3 ? input.colorPalette : DEFAULT_PALETTE,
       monthlyCreditLimit: clampCreditLimit(
@@ -64,8 +63,8 @@ export async function createAgent(input: {
       rolePrompt: input.rolePrompt || null,
       voiceId: String(input.gender || '').toLowerCase() === 'male' ? 'male' : 'female',
       voiceLanguage: normalizeAgentLanguage(input.language),
-      avatarType: input.avatarType === 'photo' ? 'photo' : 'stork',
-      avatarRef: input.avatarType === 'photo' ? null : storkFaceFor({ avatarRef: input.avatarRef, gender: input.gender }),
+      avatarType: 'photo',
+      avatarRef: null,
       status: 'active',
     },
   });

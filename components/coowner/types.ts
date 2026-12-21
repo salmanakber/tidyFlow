@@ -33,6 +33,15 @@ export type CoownerStatus = {
   planCredits?: number
   planTier?: string
   planBlocked?: boolean
+  liveMinutes?: {
+    includedMinutes: number
+    usedMinutes: number
+    remainingMinutes: number
+    remainingSeconds: number
+    extraSeconds: number
+    exceeded: boolean
+    packs?: Array<{ id: string; minutes: number; amountCents: number; label: string }>
+  } | null
 }
 
 export type ChatItem =

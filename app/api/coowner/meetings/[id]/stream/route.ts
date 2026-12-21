@@ -12,6 +12,7 @@ import {
   releaseTurnLock,
 } from '@/lib/coowner/turn-guard';
 import { coownerErrorResponse, sseEncode } from '@/lib/coowner/http';
+import { assertLiveMinutesAvailable } from '@/lib/coowner/live-minutes';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -36,6 +37,7 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}));
+    await assertLiveMinutesAvailable(actor.companyId);
     const kickoff = Boolean(body.kickoff);
     const text = String(body.message || body.text || '').trim();
     if (!text && !kickoff) {

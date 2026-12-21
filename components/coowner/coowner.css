@@ -317,3 +317,67 @@
   .tfw-meet-panels.tfw-meet-sticky { position: sticky; top: auto; bottom: 0; max-height: none; }
   .tfw-meeting .tfw-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.tfw-livequota { display: grid; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #ffffff10; border: 1px solid #ffffff18; color: #eaf1f5; text-align: left; }
+.tfw-livequota b { display: block; font-size: 14px; }
+.tfw-livequota span { display: block; margin-top: 3px; font-size: 12px; color: #9db2c1; }
+.tfw-livequota-packs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tfw-livequota-packs button { border-radius: 999px; border: 1px solid #f59e0b66; background: #f59e0b22; color: #fde68a; padding: 6px 10px; font-size: 11px; font-weight: 800; }
+.tfw-livequota.compact { padding: 8px 10px; }
+.tfw-room-top .tfw-livequota { min-width: 220px; }
+.tfw-meet-full {
+  position: fixed; inset: 0; z-index: 90; display: block; min-height: 100vh; padding: 0; background: #050d14;
+}
+.tfw-meet-full .tfw-room,
+.tfw-meet-full .tfw-room.lobby {
+  height: 100vh; min-height: 100vh; border-radius: 0; border: 0;
+  background:
+    radial-gradient(1200px 520px at 50% -8%, #24556f 0%, transparent 58%),
+    radial-gradient(700px 380px at 100% 100%, #db7a0a22 0%, transparent 55%),
+    linear-gradient(180deg, #0b1c28, #050d14 72%);
+}
+.tfw-meet-full .tfw-room-top { padding: 18px 24px; }
+.tfw-meet-full .tfw-lobby { width: min(980px, 100%); margin: 0 auto; }
+.tfw-meet-full .tfw-room.lobby .tfw-room-stage { justify-content: center; padding: 28px; }
+.tfw-meet-full .tfw-room-spotlight { background: linear-gradient(180deg, #163246, #08141d); }
+.tfw-room-icon, .tfw-room-guidebtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid #ffffff18; background: #ffffff10; color: #fff; border-radius: 14px;
+}
+.tfw-room-icon { width: 42px; height: 42px; }
+.tfw-room-guidebtn { height: 42px; padding: 0 14px; font-size: 12px; font-weight: 800; }
+.tfw-meet-modal {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px;
+  background: #02070bcc; backdrop-filter: blur(16px);
+}
+.tfw-meet-dialog {
+  position: relative; width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto;
+  border-radius: 28px; padding: 28px; color: #0f172a;
+  background: linear-gradient(180deg, #fff, #f8fafc);
+  box-shadow: 0 40px 80px -36px #000;
+  animation: tfw-meet-pop .22s ease-out;
+}
+@keyframes tfw-meet-pop {
+  from { opacity: 0; transform: translateY(10px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.dark .tfw-meet-dialog { color: #eaf1f5; background: linear-gradient(180deg, #122433, #0c1b27); }
+.tfw-meet-dialog h3 { margin-top: 8px; font-size: 28px; font-weight: 800; letter-spacing: -.04em; }
+.tfw-meet-dialog > p { margin-top: 8px; color: #64748b; line-height: 1.5; }
+.tfw-meet-dialog-close {
+  position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 12px;
+  display: grid; place-items: center; border: 1px solid #e2e8f0; background: #fff;
+}
+.tfw-meet-schedule { margin-top: 22px; padding-top: 8px; }
+.tfw-meet-end { text-align: center; }
+.tfw-meet-end-mark {
+  width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 22px;
+  display: grid; place-items: center; color: #fff; background: linear-gradient(180deg, #fb7185, #e11d48);
+  box-shadow: 0 16px 30px -16px #e11d48;
+}
+.tfw-meet-end-actions { display: flex; justify-content: center; gap: 10px; margin-top: 22px; }
+.tfw-meet-end-actions button { border-radius: 14px; padding: 12px 16px; font-weight: 800; border: 1px solid #e2e8f0; background: #fff; }
+.tfw-meet-end-actions button.end { border: 0; color: #fff; background: #e11d48; }
+@media (max-width: 800px) {
+  .tfw-meet-full .tfw-room, .tfw-meet-full .tfw-room.lobby { height: 100vh; min-height: 100vh; }
+  .tfw-room-guidebtn { padding: 0 10px; }
+}

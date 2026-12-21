@@ -30,6 +30,7 @@ interface PlanLimit {
   aiWorkforceEnabled: boolean
   maxAiAgents: number
   aiWorkforceCredits: number
+  aiWorkforceLiveMinutes: number
 }
 
 interface CompanyRow {
@@ -134,6 +135,7 @@ export default function SubscriptionAdminPage() {
                     ["maxPdfGenerationsPerMonth", "Task PDFs / month"],
                     ["maxAiAgents", "AI Workforce agents"],
                     ["aiWorkforceCredits", "AI Workforce credits / agent"],
+                    ["aiWorkforceLiveMinutes", "Live call and meeting minutes / month"],
                   ] as const
                 ).map(([field, label]) => (
                   <div key={field}>

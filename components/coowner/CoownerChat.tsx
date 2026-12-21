@@ -10,9 +10,7 @@ import {
   type CoownerSseEvent,
 } from "@/lib/coowner/client"
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
-import { avatarLookFor } from "@/lib/coowner/avatar"
-import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
-import { speakAvatarClip, stopAvatarSpeech } from "./AgentStage"
+import { readAloudAllowed } from "@/lib/coowner/tts"
 import type { ChatItem, CoownerAgentView } from "./types"
 
 const PRESENCE_LABEL: Record<string, string> = {
@@ -179,10 +177,6 @@ export default function CoownerChat({
       )
       const shouldSpeak = inputMode === "voice" || readAloudAllowed({ readAloud, userGesture: true })
       if (shouldSpeak && reply.trim()) {
-        if (readAloud && avatarLookFor(agent) === "stork") {
-          const blob = await cloudTtsProvider.synthesize({ text: reply, agentId: agent.id, gender: agent.gender, language: agent.language })
-          if (blob && (await speakAvatarClip(blob, true, true))) return
-        }
         await speakCloud(reply, { agentId: agent.id, gender: agent.gender, language: agent.language })
       }
     } catch (err: any) {
@@ -337,7 +331,6 @@ export default function CoownerChat({
               if (listening) {
                 stopVoiceCapture()
                 stopCloudSpeaking()
-                stopAvatarSpeech()
                 setListening(false)
                 return
               }

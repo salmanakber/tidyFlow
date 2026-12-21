@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react"
 import { coownerSend, coownerUpload } from "@/lib/coowner/client"
 import AgentAvatar from "./AgentAvatar"
-import AvatarPicker, { draftFromChoice, type AvatarChoice } from "./AvatarPicker"
 import LanguagePicker from "./LanguagePicker"
 import { CAPABILITY_CATALOG, PALETTE_CHOICES, PRESET_COPY, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capabilities"
 import { capabilitiesForPreset } from "@/lib/coowner/roles"
@@ -26,10 +25,9 @@ export default function CoownerWizard({
   const [photo, setPhoto] = useState<File | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [role, setRole] = useState("operations")
-  const [tone, setTone] = useState("professional")
+  const [tone, setTone] = useState("friendly")
   const [gender, setGender] = useState<"male" | "female">("female")
   const [language, setLanguage] = useState("en")
-  const [avatarChoice, setAvatarChoice] = useState<AvatarChoice>("portrait")
   const [palette, setPalette] = useState<[string, string, string]>(PALETTE_CHOICES[0])
   const [preset, setPreset] = useState("balanced")
   const [rows, setRows] = useState(() => {
@@ -53,9 +51,9 @@ export default function CoownerWizard({
   const [error, setError] = useState("")
 
   const sample = useMemo(() => {
-    if (tone === "friendly") return `Hey — ${name} here. I’ll keep an eye on today’s jobs and ping you if anything needs you.`
-    if (tone === "direct") return `${name}. I’ll tell you what slipped, what I handled, and what still needs you.`
-    return `Good morning. I’m ${name}. I’ll review today’s work and ask before anything that needs your approval.`
+    if (tone === "direct") return `${name} here. I’ll tell you what slipped, what I handled, and what still needs you.`
+    if (tone === "professional") return `Good morning. I’m ${name}. I’ll review today’s work and ask before anything that needs your approval.`
+    return `Hey, ${name} here! I’ll keep a bright eye on today’s jobs and jump in as soon as something needs you.`
   }, [name, tone])
 
   const rowsFor = (nextRole: string, nextPreset: string) => {
@@ -88,8 +86,7 @@ export default function CoownerWizard({
         tone,
         gender,
         language,
-        avatarType: draftFromChoice(avatarChoice, gender === "male" ? "c" : "a").avatarType,
-        avatarRef: draftFromChoice(avatarChoice, gender === "male" ? "c" : "a").avatarRef,
+        avatarType: "photo",
         authorityPreset: preset,
         colorPalette: palette,
         monthlyCreditLimit: credits,
@@ -110,7 +107,6 @@ export default function CoownerWizard({
       if (photo) {
         await coownerUpload(`/api/coowner/agents/${agent.id}/avatar`, photo)
       }
-      await coownerSend(`/api/coowner/agents/${agent.id}`, "PATCH", draftFromChoice(avatarChoice, gender === "male" ? "c" : "a"))
       onHired(agent)
     } catch (err: any) {
       setError(err.message || "Could not hire this agent")
@@ -178,29 +174,7 @@ export default function CoownerWizard({
             <p className="mt-1 text-xs text-slate-500">A female agent speaks with a female voice. A male agent speaks with a male voice.</p>
           </div>
           <LanguagePicker value={language} onChange={setLanguage} />
-          <AvatarPicker
-            value={avatarChoice}
-            onChange={setAvatarChoice}
-            agent={{
-              id: 0,
-              name,
-              role,
-              roleLabel: ROLE_LABELS[role] || role,
-              tone,
-              status: "active",
-              authorityPreset: preset,
-              colorPalette: palette,
-              phoneStatus: "none",
-              monthlyCreditLimit: credits,
-              monthlyBudgetCents: 0,
-              gender,
-              language,
-              avatarUrl: photoPreview,
-              avatarType: draftFromChoice(avatarChoice, gender === "male" ? "c" : "a").avatarType,
-              avatarRef: draftFromChoice(avatarChoice, gender === "male" ? "c" : "a").avatarRef,
-              starterChips: [],
-            }}
-          />
+          <p className="text-xs text-slate-500">If you skip the photo, the agent shows their first letter.</p>
           <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-navy-950 dark:text-slate-300">{sample}</p>
         </div>
       )}

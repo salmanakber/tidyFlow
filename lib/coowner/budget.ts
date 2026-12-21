@@ -1,20 +1,30 @@
 import type { BudgetSnapshot } from './types';
 
-/** Output tokens cost more credits than input, matching typical provider pricing. */
+/** About 100 weighted tokens use 1 credit. Output tokens count double. */
+export const TOKENS_PER_CREDIT = 100;
+
 export function creditsFromTokens(tokensIn: number, tokensOut: number): number {
   const input = Math.max(0, Math.floor(tokensIn || 0));
   const output = Math.max(0, Math.floor(tokensOut || 0));
-  return input + output * 2;
+  const weighted = input + output * 2;
+  if (weighted <= 0) return 0;
+  return Math.max(1, Math.ceil(weighted / TOKENS_PER_CREDIT));
 }
 
 /**
  * Rough estimated cents for Groq/Gemini-class models.
- * 1 credit ≈ 0.01 cent so a 10_000 credit month is about $1 of model spend
- * at this coarse rate. Display uses the percent meter, not this estimate.
+ * Display uses the percent meter, not this estimate.
  */
 export function estimateCostCents(tokensIn: number, tokensOut: number): number {
   const credits = creditsFromTokens(tokensIn, tokensOut);
-  return Math.max(0, Math.ceil(credits / 100));
+  return Math.max(0, Math.ceil(credits / 10));
+}
+
+export function forecastMonthCredits(creditsUsed: number, activeDays: number, daysInMonth: number): number {
+  const used = Math.max(0, creditsUsed || 0);
+  const days = Math.max(1, Math.floor(activeDays || 0));
+  const monthDays = Math.max(1, Math.floor(daysInMonth || 0));
+  return Math.round((used / days) * monthDays);
 }
 
 export function monthKey(date = new Date()): string {

@@ -163,7 +163,7 @@ export async function runAgentTurn(input: {
         companyName: company?.name || 'your company',
         agentName: agent.name,
         role: String(agent.role),
-        tone: agentRow.tone || 'professional',
+        tone: agentRow.tone || 'friendly',
         timezone: adminConfig?.timezone || 'UTC',
         toolNames: tools.map((t) => t.name),
         readOnly: budget.exceeded,

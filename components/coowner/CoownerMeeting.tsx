@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Captions, MessageSquare, Mic, MicOff, Phone, Send, Users } from "lucide-react"
+import { ArrowLeft, Captions, CircleHelp, MessageSquare, Mic, MicOff, Phone, Send, Users, X } from "lucide-react"
 import { coownerGet, coownerSend, streamMeeting } from "@/lib/coowner/client"
 import {
   listenForSpeech,
@@ -13,9 +13,7 @@ import {
 } from "@/lib/coowner/cloud-voice"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import MeetingPerson from "./MeetingPerson"
-import { speakAvatarClip, stopAvatarSpeech } from "./AgentStage"
-import { cloudTtsProvider } from "@/lib/coowner/tts"
-import { avatarLookFor } from "@/lib/coowner/avatar"
+import LiveMinuteMeter, { type LiveMinuteView } from "./LiveMinuteMeter"
 import type { CoownerAgentView } from "./types"
 
 type MeetingMessage = {
@@ -49,9 +47,11 @@ function formatClock(total: number) {
 export default function CoownerMeeting({
   agents,
   autoJoin,
+  onExit,
 }: {
   agents: CoownerAgentView[]
   autoJoin?: boolean
+  onExit?: () => void
 }) {
   const activeAgents = agents.filter((agent) => agent.status === "active")
   const [settings, setSettings] = useState<MeetingSettings | null>(null)
@@ -70,6 +70,10 @@ export default function CoownerMeeting({
   const [captionName, setCaptionName] = useState("")
   const [showChat, setShowChat] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  const [quota, setQuota] = useState<LiveMinuteView | null>(null)
+  const liveSessionId = useRef<number | null>(null)
   const listeningRef = useRef(false)
   const liveRef = useRef(false)
   const mutedRef = useRef(false)
@@ -101,11 +105,19 @@ export default function CoownerMeeting({
   }, [activeAgents, speakingId])
 
   const loadLobby = async () => {
-    const data = await coownerGet<{ live: { id: number } | null; settings: MeetingSettings }>(
-      "/api/coowner/meetings"
-    )
+    const [data, minutes] = await Promise.all([
+      coownerGet<{ live: { id: number } | null; settings: MeetingSettings }>("/api/coowner/meetings"),
+      coownerGet<LiveMinuteView>("/api/coowner/live-minutes").catch(() => null),
+    ])
     setSettings(data.settings)
+    if (minutes) setQuota(minutes)
     if (data.live) {
+      const started = await coownerSend<{ session: { id: number }; quota: LiveMinuteView }>("/api/coowner/live-sessions", "POST", {
+        kind: "meeting",
+        refId: data.live.id,
+      })
+      liveSessionId.current = started.session.id
+      setQuota(started.quota)
       setMeetingId(data.live.id)
       meetingIdRef.current = data.live.id
       const detail = await coownerGet<any>(`/api/coowner/meetings/${data.live.id}`)
@@ -123,15 +135,50 @@ export default function CoownerMeeting({
   }
 
   useEffect(() => {
+    const previous = document.body.style.overflow
+    document.body.style.overflow = "hidden"
     void loadLobby().catch((err) => setError(err.message))
     return () => {
+      document.body.style.overflow = previous
       liveRef.current = false
       listeningRef.current = false
       releaseCallAudio()
       stopCloudSpeaking()
-      stopAvatarSpeech()
+      if (liveSessionId.current) {
+        void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
+        liveSessionId.current = null
+      }
     }
   }, [])
+
+  useEffect(() => {
+    if (!meetingId) return
+    const beat = window.setInterval(() => {
+      if (!liveSessionId.current) return
+      void coownerSend<{ quota: LiveMinuteView }>(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "heartbeat" })
+        .then((next) => {
+          setQuota(next.quota)
+          if (next.quota.exceeded) {
+            setError("This month’s live minutes are used up. Buy extra minutes to keep meeting.")
+            void leave()
+          }
+        })
+        .catch(() => null)
+    }, 15000)
+    return () => window.clearInterval(beat)
+  }, [meetingId])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      if (confirmEnd) setConfirmEnd(false)
+      else if (guideOpen) setGuideOpen(false)
+      else if (meetingIdRef.current) setConfirmEnd(true)
+      else onExit?.()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [confirmEnd, guideOpen, onExit])
 
   useEffect(() => {
     feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight })
@@ -164,7 +211,10 @@ export default function CoownerMeeting({
     stopVoiceCapture()
     releaseCallAudio()
     stopCloudSpeaking()
-    stopAvatarSpeech()
+    if (liveSessionId.current) {
+      void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
+      liveSessionId.current = null
+    }
     setMeetingId(null)
     meetingIdRef.current = null
     setMessages([])
@@ -195,13 +245,6 @@ export default function CoownerMeeting({
       setCaption(line.text)
       setStatus(`${line.name} is speaking`)
       const agent = agents.find((item) => item.id === line.agentId)
-      if (agent && avatarLookFor(agent) === "stork") {
-        const blob = await cloudTtsProvider.synthesize({ text: line.text, agentId: agent.id, gender: line.gender, language: agent.language })
-        if (blob && (await speakAvatarClip(blob, true, true))) {
-          setCaption(line.text)
-          continue
-        }
-      }
       await speakCloud(line.text, {
         agentId: line.agentId,
         gender: line.gender,
@@ -364,6 +407,9 @@ export default function CoownerMeeting({
   const start = async (kickoff = true) => {
     setBusy(true)
     try {
+      const started = await coownerSend<{ session: { id: number }; quota: LiveMinuteView }>("/api/coowner/live-sessions", "POST", { kind: "meeting" })
+      liveSessionId.current = started.session.id
+      setQuota(started.quota)
       const meeting = await coownerSend<{ id: number }>("/api/coowner/meetings", "POST", { kind: "instant" })
       setMeetingId(meeting.id)
       meetingIdRef.current = meeting.id
@@ -386,6 +432,10 @@ export default function CoownerMeeting({
       }
       startListening()
     } catch (err: any) {
+      if (liveSessionId.current) {
+        void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
+        liveSessionId.current = null
+      }
       setError(err.message)
       setBusy(false)
     }
@@ -437,22 +487,38 @@ export default function CoownerMeeting({
       })
 
   return (
-    <div className="tfw-meet-screen">
+    <div className="tfw-meet-screen tfw-meet-full">
       <div className={`tfw-room ${meetingId ? "live" : "lobby"}`}>
         <div className="tfw-room-top">
+          <button
+            type="button"
+            className="tfw-room-icon"
+            aria-label={meetingId ? "Close meeting" : "Back"}
+            onClick={() => {
+              if (meetingId) setConfirmEnd(true)
+              else onExit?.()
+            }}
+          >
+            {meetingId ? <X size={18} /> : <ArrowLeft size={18} />}
+          </button>
           <div className="tfw-room-live">
             <i />
             <b>{meetingId ? "Live" : "Lobby"}</b>
             <span>{meetingId ? formatClock(elapsed) : "Standup"}</span>
           </div>
           <div className="tfw-room-title">
-            <p>AI Workforce meeting</p>
-            <span>{meetingId ? status : `Standup · ${status}`}</span>
+            <p>Team meeting</p>
+            <span>{meetingId ? status : `The room is ready · ${status}`}</span>
           </div>
           <div className="tfw-room-count">
             <Users size={14} />
             {activeAgents.length + 1}
           </div>
+          {quota ? <LiveMinuteMeter quota={quota} compact /> : null}
+          <button type="button" className="tfw-room-guidebtn" onClick={() => setGuideOpen(true)}>
+            <CircleHelp size={16} />
+            How it works
+          </button>
         </div>
 
         <div className="tfw-room-stage">
@@ -479,7 +545,7 @@ export default function CoownerMeeting({
                 <div>
                   <p className="tfw-meet-kicker">Before you join</p>
                   <h3>The room is ready</h3>
-                  <p>Join, and the team takes their seats. They welcome you, then wait for the person you ask.</p>
+                  <p>Join, and the team takes their seats. They welcome you, then wait until you ask someone.</p>
                 </div>
               </div>
               <div className="tfw-lobby-side">
@@ -620,87 +686,114 @@ export default function CoownerMeeting({
                   <Send size={16} />
                 </button>
               </form>
-              <button type="button" className="leave" onClick={() => void leave()}>
+              <button type="button" className="leave" onClick={() => setConfirmEnd(true)}>
                 <Phone size={16} style={{ transform: "rotate(135deg)" }} />
-                <span>Leave</span>
+                <span>End</span>
               </button>
             </>
           ) : (
-            <button type="button" className="join" disabled={busy} onClick={() => void start(true)}>
-              {busy ? "Joining…" : "Join meeting"}
+            <button type="button" className="join" disabled={busy || Boolean(quota?.exceeded)} onClick={() => void start(true)}>
+              {busy ? "Joining…" : quota?.exceeded ? "Live minutes used up" : "Join meeting"}
             </button>
           )}
         </div>
       </div>
 
-      <div className="tfw-meet-panels tfw-meet-sticky">
-        <section className="tfw-meet-card">
-          <div className="tfw-meet-head">
+      {guideOpen ? (
+        <div className="tfw-meet-modal" role="dialog" aria-modal="true" aria-label="How the meeting works" onClick={() => setGuideOpen(false)}>
+          <div className="tfw-meet-dialog" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="tfw-meet-dialog-close" aria-label="Close guide" onClick={() => setGuideOpen(false)}>
+              <X size={16} />
+            </button>
             <p className="tfw-meet-kicker">How this room works</p>
             <h3>Ask once. The right person answers.</h3>
             <p>The room stays quiet until you speak. A name, a role, or “everyone” decides who talks.</p>
+            <ol className="tfw-meet-steps">
+              <li>
+                <i>01</i>
+                <div>
+                  <b>Join</b>
+                  <span>Each active teammate takes a seat and waits for you.</span>
+                </div>
+              </li>
+              <li>
+                <i>02</i>
+                <div>
+                  <b>Address someone</b>
+                  <span>Say “Hey Luna” or “Max,” and only that person replies.</span>
+                </div>
+              </li>
+              <li>
+                <i>03</i>
+                <div>
+                  <b>Confirm the report</b>
+                  <span>A standup email goes out once, and only after you say yes.</span>
+                </div>
+              </li>
+              <li>
+                <i>04</i>
+                <div>
+                  <b>End</b>
+                  <span>Say “end the meeting”, or close the room when you are done.</span>
+                </div>
+              </li>
+            </ol>
+            <div className="tfw-meet-schedule">
+              <p className="tfw-meet-kicker">Daily schedule</p>
+              <h3>A standing invite, on your clock</h3>
+              <p>The room can invite you at the same time each day. Nothing is sent until that time arrives.</p>
+              <label className="tfw-meet-switch">
+                <span>
+                  <b>Daily invite</b>
+                  <em>Send a join link once the meeting time arrives</em>
+                </span>
+                <input type="checkbox" checked={Boolean(settings?.meetingEnabled)} onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })} />
+              </label>
+              <label className="tfw-meet-time">
+                <span>Meeting time</span>
+                <input type="time" value={settings?.meetingTime || "09:00"} onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })} />
+              </label>
+              <p className="tfw-meet-note">Times use {settings?.timezone || "the company timezone"}.</p>
+              <div className="tfw-meet-channels">
+                <label>
+                  <input type="checkbox" checked={settings?.meetingNotifyEmail !== false} onChange={(e) => void saveSchedule({ meetingNotifyEmail: e.target.checked })} />
+                  <span>Email</span>
+                </label>
+                <label>
+                  <input type="checkbox" checked={settings?.meetingNotifySms !== false} onChange={(e) => void saveSchedule({ meetingNotifySms: e.target.checked })} />
+                  <span>SMS</span>
+                </label>
+              </div>
+            </div>
           </div>
-          <ol className="tfw-meet-steps">
-            <li>
-              <i>01</i>
-              <div>
-                <b>Join</b>
-                <span>Each active teammate takes a seat and waits for you.</span>
-              </div>
-            </li>
-            <li>
-              <i>02</i>
-              <div>
-                <b>Address someone</b>
-                <span>Say “Hey Luna” or “Max,” and only that person replies.</span>
-              </div>
-            </li>
-            <li>
-              <i>03</i>
-              <div>
-                <b>Confirm the report</b>
-                <span>A standup email goes out once, and only after you say yes.</span>
-              </div>
-            </li>
-            <li>
-              <i>04</i>
-              <div>
-                <b>Leave</b>
-                <span>Say “end the meeting”, or use Leave when you are done.</span>
-              </div>
-            </li>
-          </ol>
-        </section>
-        <section className="tfw-meet-card tfw-meet-schedule">
-          <div className="tfw-meet-head">
-            <p className="tfw-meet-kicker">Daily schedule</p>
-            <h3>A standing invite, on your clock</h3>
-            <p>The room can invite you at the same time each day. Nothing is sent until that time arrives.</p>
+        </div>
+      ) : null}
+
+      {confirmEnd ? (
+        <div className="tfw-meet-modal" role="dialog" aria-modal="true" aria-label="End meeting" onClick={() => setConfirmEnd(false)}>
+          <div className="tfw-meet-dialog tfw-meet-end" onClick={(event) => event.stopPropagation()}>
+            <div className="tfw-meet-end-mark">
+              <Phone size={22} style={{ transform: "rotate(135deg)" }} />
+            </div>
+            <p className="tfw-meet-kicker">Leave the room</p>
+            <h3>End this meeting?</h3>
+            <p>The team will stop listening, and this standup will close. You can join again whenever you want.</p>
+            <div className="tfw-meet-end-actions">
+              <button type="button" onClick={() => setConfirmEnd(false)}>Keep talking</button>
+              <button
+                type="button"
+                className="end"
+                onClick={() => {
+                  setConfirmEnd(false)
+                  void leave()
+                }}
+              >
+                End meeting
+              </button>
+            </div>
           </div>
-          <label className="tfw-meet-switch">
-            <span>
-              <b>Daily invite</b>
-              <em>Send a join link once the meeting time arrives</em>
-            </span>
-            <input type="checkbox" checked={Boolean(settings?.meetingEnabled)} onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })} />
-          </label>
-          <label className="tfw-meet-time">
-            <span>Meeting time</span>
-            <input type="time" value={settings?.meetingTime || "09:00"} onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })} />
-          </label>
-          <p className="tfw-meet-note">Times use {settings?.timezone || "the company timezone"}.</p>
-          <div className="tfw-meet-channels">
-            <label>
-              <input type="checkbox" checked={settings?.meetingNotifyEmail !== false} onChange={(e) => void saveSchedule({ meetingNotifyEmail: e.target.checked })} />
-              <span>Email</span>
-            </label>
-            <label>
-              <input type="checkbox" checked={settings?.meetingNotifySms !== false} onChange={(e) => void saveSchedule({ meetingNotifySms: e.target.checked })} />
-              <span>SMS</span>
-            </label>
-          </div>
-        </section>
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 }

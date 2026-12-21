@@ -1,10 +1,11 @@
 import prisma from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
-import { evaluateBudget, monthKey, startOfUtcMonth } from './budget';
+import { creditsFromTokens, estimateCostCents, evaluateBudget, forecastMonthCredits, monthKey, startOfUtcMonth } from './budget';
 import { parsePalette, normalizePermissionMode, CAPABILITY_CATALOG } from './capabilities';
 import { getAgentForCompany, listAgents } from './conversations';
 import { capabilitiesForPreset, getRoleTemplate, ALL_CAPABILITIES } from './roles';
 import { clampCreditLimit, effectiveCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
+import { getLiveMinuteSnapshot } from './live-minutes';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import { avatarLookFor } from './avatar';
 import { normalizeAgentLanguage } from './languages';
@@ -37,6 +38,7 @@ export async function getOwnerStatus(companyId: number) {
   ]);
   const paused = agents.length > 0 && agents.every((agent) => agent.status === 'paused');
   const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
+  const liveMinutes = await getLiveMinuteSnapshot(scoped).catch(() => null);
   return {
     agents: agents.map(serializeAgent),
     pendingApprovals: pending,
@@ -47,6 +49,7 @@ export async function getOwnerStatus(companyId: number) {
     planTier: company?.planTier || 'STARTUP',
     voiceEnabled: true,
     voiceProvider: 'groq-or-gemini',
+    liveMinutes,
   };
 }
 
@@ -430,15 +433,17 @@ export async function getUsage(companyId: number, agentId?: number) {
       where: { companyId: scoped, agentId: agent.id, date: { gte: monthStart } },
       orderBy: { date: 'asc' },
     });
+    const tokensIn = usage._sum.tokensIn || 0;
+    const tokensOut = usage._sum.tokensOut || 0;
     const snapshot = evaluateBudget({
-      creditsUsed: usage._sum.creditsUsed || 0,
+      creditsUsed: creditsFromTokens(tokensIn, tokensOut),
       creditLimit: effectiveCreditLimit(agent.monthlyCreditLimit, allowance.creditsPerAgent),
-      costCentsUsed: usage._sum.estimatedCostCents || 0,
+      costCentsUsed: estimateCostCents(tokensIn, tokensOut),
       budgetCents: agent.monthlyBudgetCents,
     });
-    const dayOfMonth = new Date().getUTCDate();
     const daysInMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 0)).getUTCDate();
-    const forecastCredits = dayOfMonth > 0 ? Math.round((snapshot.creditsUsed / dayOfMonth) * daysInMonth) : 0;
+    const activeDays = daily.filter((row) => (row.tokensIn || 0) + (row.tokensOut || 0) > 0).length;
+    const forecastCredits = forecastMonthCredits(snapshot.creditsUsed, activeDays, daysInMonth);
     rows.push({
       agent: serializeAgent(agent),
       month: monthKey(),
@@ -449,7 +454,7 @@ export async function getUsage(companyId: number, agentId?: number) {
       callCount: usage._sum.callCount || 0,
       daily: daily.map((row) => ({
         date: row.date.toISOString().slice(0, 10),
-        creditsUsed: row.creditsUsed,
+        creditsUsed: creditsFromTokens(row.tokensIn, row.tokensOut),
         tokensIn: row.tokensIn,
         tokensOut: row.tokensOut,
         callCount: row.callCount,

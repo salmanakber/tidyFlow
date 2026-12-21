@@ -104,6 +104,7 @@ model Company {
   trialEndsAt        DateTime? @map("trial_ends_at")
   isTrialActive      Boolean   @default(false) @map("is_trial_active")
   aiCoownerEnabled   Boolean   @default(true) @map("ai_coowner_enabled")
+  aiLiveExtraSeconds Int       @default(0) @map("ai_live_extra_seconds")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -148,6 +149,9 @@ model Company {
   coownerAttentionItems      CoownerAttentionItem[]
   coownerCompanySettings     CoownerCompanySettings?
   coownerMeetings            CoownerMeeting[]
+  coownerLiveMonths          CoownerLiveMonth[]
+  coownerLiveSessions        CoownerLiveSession[]
+  coownerLiveMinutePurchases CoownerLiveMinutePurchase[]
 
   @@index([referredByPartnerId])
   @@map("companies")
@@ -1416,6 +1420,7 @@ model SubscriptionPlanLimit {
   aiWorkforceEnabled            Boolean @default(false) @map("ai_workforce_enabled")
   maxAiAgents                   Int     @default(0) @map("max_ai_agents")
   aiWorkforceCredits            Int     @default(0) @map("ai_workforce_credits")
+  aiWorkforceLiveMinutes        Int     @default(0) @map("ai_workforce_live_minutes")
   monthlyPrice                  Decimal @default(55.00) @map("monthly_price") @db.Decimal(10, 2)
   updatedAt            DateTime @updatedAt @map("updated_at")
 
@@ -2608,7 +2613,7 @@ model CoownerAgent {
   rolePrompt          String?  @map("role_prompt") @db.Text
   colorPalette        Json     @map("color_palette")
   avatarUrl           String?  @map("avatar_url")
-  tone                String   @default("professional") // professional | friendly | direct
+  tone                String   @default("friendly") // professional | friendly | direct
   status              String   @default("active") // active | paused | archived
   modelTier           String   @default("lite") @map("model_tier") // lite | pro
   monthlyBudgetCents  Int      @default(500) @map("monthly_budget_cents")
@@ -2898,4 +2903,49 @@ model CoownerMeetingMessage {
   @@index([meetingId])
   @@index([companyId])
   @@map("coowner_meeting_messages")
+}
+
+model CoownerLiveMonth {
+  id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
+  monthKey    String   @map("month_key")
+  secondsUsed Int      @default(0) @map("seconds_used")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, monthKey])
+  @@map("coowner_live_months")
+}
+
+model CoownerLiveSession {
+  id         Int       @id @default(autoincrement())
+  companyId  Int       @map("company_id")
+  userId     Int       @map("user_id")
+  kind       String
+  refId      Int?      @map("ref_id")
+  seconds    Int       @default(0)
+  startedAt  DateTime  @default(now()) @map("started_at")
+  lastBeatAt DateTime  @default(now()) @map("last_beat_at")
+  endedAt    DateTime? @map("ended_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, endedAt])
+  @@map("coowner_live_sessions")
+}
+
+model CoownerLiveMinutePurchase {
+  id              Int      @id @default(autoincrement())
+  companyId       Int      @map("company_id")
+  minutes         Int
+  stripeSessionId String   @unique @map("stripe_session_id")
+  status          String   @default("paid")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("coowner_live_minute_purchases")
 }

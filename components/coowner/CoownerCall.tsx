@@ -12,7 +12,8 @@ import {
   voiceInputSupported,
 } from "@/lib/coowner/cloud-voice"
 import { localizedCallHello } from "@/lib/coowner/languages"
-import AgentStage from "./AgentStage"
+import AgentPortrait from "./AgentPortrait"
+import LiveMinuteMeter, { type LiveMinuteView } from "./LiveMinuteMeter"
 import type { CoownerAgentView } from "./types"
 
 export default function CoownerCall({
@@ -32,10 +33,12 @@ export default function CoownerCall({
   const [level, setLevel] = useState(0)
   const [seconds, setSeconds] = useState(0)
   const conversationId = useRef<number | null>(null)
+  const sessionId = useRef<number | null>(null)
   const busy = useRef(false)
   const live = useRef(true)
   const mutedRef = useRef(false)
   const startedAt = useRef(Date.now())
+  const [quota, setQuota] = useState<LiveMinuteView | null>(null)
 
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
 
@@ -121,6 +124,25 @@ export default function CoownerCall({
   }, [])
 
   useEffect(() => {
+    const beat = window.setInterval(() => {
+      if (!sessionId.current || !live.current) return
+      void coownerSend<{ quota: LiveMinuteView }>(`/api/coowner/live-sessions/${sessionId.current}`, "POST", { action: "heartbeat" })
+        .then((next) => {
+          setQuota(next.quota)
+          if (next.quota.exceeded) {
+            live.current = false
+            stopVoiceCapture()
+            stopCloudSpeaking()
+            setStatus("Live minutes used up")
+            setCaption("This month’s live minutes are used up. Buy extra minutes to keep calling.")
+          }
+        })
+        .catch(() => null)
+    }, 15000)
+    return () => window.clearInterval(beat)
+  }, [])
+
+  useEffect(() => {
     let cancelled = false
     ;(async () => {
       if (!voiceInputSupported()) {
@@ -128,6 +150,10 @@ export default function CoownerCall({
         return
       }
       try {
+        const started = await coownerSend<{ session: { id: number }; quota: LiveMinuteView }>("/api/coowner/live-sessions", "POST", { kind: "call", refId: agent.id })
+        if (cancelled) return
+        sessionId.current = started.session.id
+        setQuota(started.quota)
         const conversations = await coownerGet<any[]>(`/api/coowner/conversations?agentId=${agent.id}`)
         const current = conversations[0] || (await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id }))
         if (cancelled) return
@@ -148,6 +174,10 @@ export default function CoownerCall({
       live.current = false
       releaseCallAudio()
       stopCloudSpeaking()
+      if (sessionId.current) {
+        void coownerSend(`/api/coowner/live-sessions/${sessionId.current}`, "POST", { action: "end" }).catch(() => null)
+        sessionId.current = null
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent.id])
@@ -156,10 +186,11 @@ export default function CoownerCall({
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${agent.name}`}>
       <p className="tfw-calltag">LIVE CALL</p>
       <div className="tfw-orbw">
-        <AgentStage agent={agent} presence={listening ? "thinking" : speaking ? "acting" : "idle"} pulseKey={seconds} />
+        <AgentPortrait name={agent.name} avatarUrl={agent.avatarUrl} palette={agent.colorPalette} className="rounded-[28px] text-6xl" />
       </div>
       <div className="tfw-name">{agent.name}</div>
       <p className="tfw-callclock">{clock} · {status}</p>
+      <LiveMinuteMeter quota={quota} compact />
       <div className="tfw-callmeter" aria-hidden>
         <i style={{ width: `${Math.min(100, Math.round(level * 420))}%` }} />
       </div>

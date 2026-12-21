@@ -60,8 +60,8 @@ interface PlanCard {
   monthlyPrice: number
   maxProperties?: number
   maxCleaners?: number
-  limits?: { properties?: number; cleaners?: number; maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number }
-  scope?: { maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number }
+  limits?: { properties?: number; cleaners?: number; maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number; aiWorkforceLiveMinutes?: number }
+  scope?: { maxProperties?: number; maxCleaners?: number; maxAiAgents?: number; aiWorkforceCredits?: number; aiWorkforceLiveMinutes?: number }
   features?: Record<string, boolean>
 }
 
@@ -124,8 +124,9 @@ function planCleanerLimit(p: PlanCard) {
 function planAiWorkforceLine(p: PlanCard) {
   const agents = Number(p.limits?.maxAiAgents ?? p.scope?.maxAiAgents ?? 0)
   const credits = Number(p.limits?.aiWorkforceCredits ?? p.scope?.aiWorkforceCredits ?? 0)
+  const minutes = Number(p.limits?.aiWorkforceLiveMinutes ?? p.scope?.aiWorkforceLiveMinutes ?? 0)
   if (!p.features?.aiWorkforceEnabled || agents <= 0) return "AI Workforce not included"
-  return `${agents} AI agent${agents === 1 ? "" : "s"} · ${credits.toLocaleString()} credits each`
+  return `${agents} AI agent${agents === 1 ? "" : "s"} · ${credits.toLocaleString()} credits each · ${minutes} live minutes / month`
 }
 
 function statusStyle(status: string): CSSProperties {
