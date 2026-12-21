@@ -9,7 +9,9 @@ export type CapabilityGroup =
   | 'Money'
   | 'Records'
   | 'Supplies'
-  | 'Properties';
+  | 'Properties'
+  | 'Background work'
+  | 'Teamwork';
 
 export type CapabilityMeta = {
   key: CapabilityKey;
@@ -42,6 +44,10 @@ export const CAPABILITY_CATALOG: CapabilityMeta[] = [
   { key: 'records.delete', group: 'Records', label: 'Delete records', explanation: 'Cannot be undone. Always needs your approval.', highRisk: true },
   { key: 'supplies.write', group: 'Supplies', label: 'Update supply quantities', explanation: 'Change stock levels, minimums and supply names.', highRisk: false },
   { key: 'properties.write', group: 'Properties', label: 'Update properties', explanation: 'Change a property address, postcode, notes or site contact.', highRisk: false },
+  { key: 'background.execute', group: 'Background work', label: 'Work in the background', explanation: 'Let this agent act on scheduled work while you are away. Off means it can still watch and report.', highRisk: false },
+  { key: 'agents.request', group: 'Teamwork', label: 'Ask another agent for information', explanation: 'Request facts from another department. The other agent still uses its own permissions.', highRisk: false },
+  { key: 'agents.delegate', group: 'Teamwork', label: 'Delegate work to another agent', explanation: 'Hand a task to another department. The receiving agent cannot gain extra permission.', highRisk: false },
+  { key: 'integrations.access', group: 'Teamwork', label: 'Use connected integrations', explanation: 'Read or act through connected services. Off by default.', highRisk: false },
 ];
 
 export function isHighRiskCapability(capability: string): boolean {

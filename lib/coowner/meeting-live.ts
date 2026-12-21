@@ -6,6 +6,7 @@ type LiveHandlers = {
   onInterrupted: () => void;
   onReady: () => void;
   onFailed: (reason: string) => void;
+  onDisconnected?: (reason: string) => void;
 };
 
 function downsample(buffer: Float32Array, fromRate: number, toRate: number): Float32Array {
@@ -57,23 +58,48 @@ export class MeetingLiveController {
   private ready = false;
   private speakDone: ((played: boolean) => void) | null = null;
   private heardAudio = false;
+  private resumeHandle = '';
+  private stream: MediaStream | null = null;
+  private model = '';
+  private reconnecting = false;
 
   constructor(private handlers: LiveHandlers) {}
 
   async start(input: { wsUrl: string; model: string; stream: MediaStream }) {
     this.closed = false;
+    this.stream = input.stream;
+    this.model = input.model;
+    await this.openSocket(input.wsUrl, input.model);
+    if (!this.audioContext) await this.startMic(input.stream);
+  }
+
+  async reconnect(input: { wsUrl: string; model: string }) {
+    if (this.closed) return;
+    this.reconnecting = true;
+    this.ready = false;
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.close(1000, 'Reconnecting');
+    this.socket = null;
+    try {
+      await this.openSocket(input.wsUrl, input.model || this.model);
+    } finally {
+      this.reconnecting = false;
+    }
+  }
+
+  private async openSocket(wsUrl: string, model: string) {
     await new Promise<void>((resolve, reject) => {
-      const socket = new WebSocket(input.wsUrl);
+      const socket = new WebSocket(wsUrl);
       this.socket = socket;
       const timer = window.setTimeout(() => reject(new Error('Gemini Live did not start')), 8000);
       socket.onopen = () => {
         socket.send(
           JSON.stringify({
             setup: {
-              model: `models/${input.model}`,
+              model: `models/${model}`,
               generationConfig: { responseModalities: ['AUDIO'] },
               inputAudioTranscription: {},
               outputAudioTranscription: {},
+              sessionResumption: this.resumeHandle ? { handle: this.resumeHandle } : {},
               systemInstruction: {
                 parts: [
                   {
@@ -90,10 +116,14 @@ export class MeetingLiveController {
         reject(new Error('Gemini Live connection failed'));
       };
       socket.onclose = () => {
-        if (!this.closed && !this.ready) {
+        if (this.closed || this.reconnecting) return;
+        if (!this.ready) {
           window.clearTimeout(timer);
           reject(new Error('Gemini Live closed before it was ready'));
+          return;
         }
+        this.ready = false;
+        this.handlers.onDisconnected?.('Gemini Live disconnected');
       };
       socket.onmessage = async (event) => {
         const raw = typeof event.data === 'string' ? event.data : await event.data.text();
@@ -105,10 +135,16 @@ export class MeetingLiveController {
           resolve();
           return;
         }
+        if (message.sessionResumptionUpdate?.newHandle) {
+          this.resumeHandle = String(message.sessionResumptionUpdate.newHandle);
+        }
+        if (message.goAway) {
+          this.handlers.onDisconnected?.('Gemini Live session is ending');
+          return;
+        }
         this.onServerMessage(message);
       };
     });
-    await this.startMic(input.stream);
   }
 
   setMuted(muted: boolean) {

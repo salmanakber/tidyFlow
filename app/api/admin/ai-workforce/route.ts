@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/rbac';
 import { isPlatformAiAdmin, envKillSwitchOn } from '@/lib/coowner/actor';
+import { getGeminiLiveRuntime } from '@/lib/coowner/gemini-live';
 import {
   getCoownerPlatformSettings,
   saveCoownerPlatformSettings,
@@ -19,12 +20,13 @@ export async function GET(request: NextRequest) {
   if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   if (!isPlatformAiAdmin(auth.tokenUser.role)) return forbid();
 
-  const [settings, companies] = await Promise.all([
+  const [settings, companies, live] = await Promise.all([
     getCoownerPlatformSettings(),
     prisma.company.findMany({
       select: { id: true, name: true, planTier: true, aiCoownerEnabled: true },
       orderBy: { name: 'asc' },
     }),
+    getGeminiLiveRuntime(),
   ]);
 
   return NextResponse.json({
@@ -33,6 +35,7 @@ export async function GET(request: NextRequest) {
       envKillSwitch: envKillSwitchOn(),
       settings,
       companies,
+      live,
     },
   });
 }
@@ -65,9 +68,12 @@ export async function PATCH(request: NextRequest) {
   if (body.defaultFollowupWaitMinutes !== undefined) {
     patch.defaultFollowupWaitMinutes = Number(body.defaultFollowupWaitMinutes);
   }
+  if (body.geminiLiveEnabled !== undefined) patch.geminiLiveEnabled = body.geminiLiveEnabled === true;
+  if (body.geminiLiveModel !== undefined) patch.geminiLiveModel = String(body.geminiLiveModel || '');
   const settings = await saveCoownerPlatformSettings(patch, Number(auth.tokenUser.userId));
+  const live = await getGeminiLiveRuntime();
   return NextResponse.json({
     success: true,
-    data: { envKillSwitch: envKillSwitchOn(), settings },
+    data: { envKillSwitch: envKillSwitchOn(), settings, live },
   });
 }

@@ -28,6 +28,13 @@ export type CoownerCompanyGuardrails = {
   meetingNotifyEmail: boolean;
   meetingNotifySms: boolean;
   lastMeetingInviteDate: string | null;
+  autonomousEnabled: boolean;
+  backgroundAiEnabled: boolean;
+  notifySms: boolean;
+  dailyAnalysisLimit: number;
+  emergencyPaused: boolean;
+  meetingVoicePaused: boolean;
+  pauseReason: string | null;
 };
 
 export async function getCompanyTimezone(companyId: number): Promise<string> {
@@ -101,6 +108,13 @@ export async function getOrCreateCompanyGuardrails(companyId: number): Promise<C
     meetingNotifyEmail: row.meetingNotifyEmail,
     meetingNotifySms: row.meetingNotifySms,
     lastMeetingInviteDate: row.lastMeetingInviteDate,
+    autonomousEnabled: row.autonomousEnabled,
+    backgroundAiEnabled: row.backgroundAiEnabled,
+    notifySms: row.notifySms,
+    dailyAnalysisLimit: row.dailyAnalysisLimit,
+    emergencyPaused: Boolean(row.emergencyPaused),
+    meetingVoicePaused: Boolean(row.meetingVoicePaused),
+    pauseReason: row.pauseReason || null,
   };
 }
 
@@ -119,6 +133,13 @@ export async function updateCompanyGuardrails(
     meetingTime: string;
     meetingNotifyEmail: boolean;
     meetingNotifySms: boolean;
+    autonomousEnabled: boolean;
+    backgroundAiEnabled: boolean;
+    notifySms: boolean;
+    dailyAnalysisLimit: number;
+    emergencyPaused: boolean;
+    meetingVoicePaused: boolean;
+    pauseReason: string | null;
   }>
 ): Promise<CoownerCompanyGuardrails> {
   const current = await getOrCreateCompanyGuardrails(companyId);
@@ -149,6 +170,23 @@ export async function updateCompanyGuardrails(
       meetingTime: patch.meetingTime ? parseHhMm(patch.meetingTime, current.meetingTime) : current.meetingTime,
       meetingNotifyEmail: patch.meetingNotifyEmail ?? current.meetingNotifyEmail,
       meetingNotifySms: patch.meetingNotifySms ?? current.meetingNotifySms,
+      autonomousEnabled: patch.autonomousEnabled ?? current.autonomousEnabled,
+      backgroundAiEnabled: patch.backgroundAiEnabled ?? current.backgroundAiEnabled,
+      emergencyPaused: patch.emergencyPaused ?? current.emergencyPaused,
+      meetingVoicePaused: patch.meetingVoicePaused ?? current.meetingVoicePaused,
+      pauseReason:
+        patch.pauseReason !== undefined
+          ? patch.pauseReason
+          : patch.emergencyPaused === true
+            ? current.pauseReason || 'AI Workforce is paused by the owner.'
+            : patch.emergencyPaused === false
+              ? null
+              : current.pauseReason,
+      notifySms: patch.notifySms ?? current.notifySms,
+      dailyAnalysisLimit:
+        patch.dailyAnalysisLimit == null
+          ? current.dailyAnalysisLimit
+          : Math.min(12, Math.max(0, Number(patch.dailyAnalysisLimit))),
     },
   });
   return getOrCreateCompanyGuardrails(scoped);

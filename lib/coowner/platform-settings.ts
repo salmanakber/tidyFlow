@@ -18,6 +18,8 @@ export const COOWNER_SETTING_KEYS = {
   defaultQuietHoursEnd: 'ai_coowner_default_quiet_hours_end',
   defaultClockInGraceMinutes: 'ai_coowner_default_clock_in_grace_minutes',
   defaultFollowupWaitMinutes: 'ai_coowner_default_followup_wait_minutes',
+  geminiLiveEnabled: 'ai_coowner_gemini_live_enabled',
+  geminiLiveModel: 'ai_coowner_gemini_live_model',
 } as const;
 
 export type CoownerProviderChoice = 'auto' | 'groq' | 'google' | 'openai';
@@ -40,6 +42,8 @@ export type CoownerPlatformSettings = {
   defaultQuietHoursEnd: string;
   defaultClockInGraceMinutes: number;
   defaultFollowupWaitMinutes: number;
+  geminiLiveEnabled: boolean;
+  geminiLiveModel: string;
 };
 
 export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
@@ -60,6 +64,8 @@ export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
   defaultQuietHoursEnd: '07:00',
   defaultClockInGraceMinutes: 15,
   defaultFollowupWaitMinutes: 45,
+  geminiLiveEnabled: true,
+  geminiLiveModel: '',
 };
 
 function asBool(value: string | undefined, fallback: boolean): boolean {
@@ -121,6 +127,10 @@ export async function getCoownerPlatformSettings(): Promise<CoownerPlatformSetti
       10,
       720
     ),
+    geminiLiveEnabled: map.has(COOWNER_SETTING_KEYS.geminiLiveEnabled)
+      ? asBool(map.get(COOWNER_SETTING_KEYS.geminiLiveEnabled), defaults.geminiLiveEnabled)
+      : asBool(process.env.GEMINI_LIVE_ENABLED, defaults.geminiLiveEnabled),
+    geminiLiveModel: (map.get(COOWNER_SETTING_KEYS.geminiLiveModel) || '').trim(),
   };
 }
 
@@ -159,6 +169,8 @@ export async function saveCoownerPlatformSettings(
       10,
       720
     ),
+    geminiLiveEnabled: merged.geminiLiveEnabled === true,
+    geminiLiveModel: String(merged.geminiLiveModel || '').trim().slice(0, 120),
   };
   const entries: Array<[string, string]> = [
     [COOWNER_SETTING_KEYS.platformEnabled, next.platformEnabled ? 'true' : 'false'],
@@ -178,6 +190,8 @@ export async function saveCoownerPlatformSettings(
     [COOWNER_SETTING_KEYS.defaultQuietHoursEnd, next.defaultQuietHoursEnd],
     [COOWNER_SETTING_KEYS.defaultClockInGraceMinutes, String(next.defaultClockInGraceMinutes)],
     [COOWNER_SETTING_KEYS.defaultFollowupWaitMinutes, String(next.defaultFollowupWaitMinutes)],
+    [COOWNER_SETTING_KEYS.geminiLiveEnabled, next.geminiLiveEnabled ? 'true' : 'false'],
+    [COOWNER_SETTING_KEYS.geminiLiveModel, next.geminiLiveModel || ''],
   ];
 
   for (const [key, value] of entries) {

@@ -46,7 +46,7 @@ export async function buildAgentOpeningReport(input: {
 }): Promise<string> {
   const companyId = requireCompanyId(input.companyId);
   const since = await meetingReportSince(companyId, input.meetingId);
-  const [actions, approvals, attention] = await Promise.all([
+  const [actions, approvals, attention, work] = await Promise.all([
     prisma.coownerAction.findMany({
       where: {
         companyId,
@@ -70,16 +70,27 @@ export async function buildAgentOpeningReport(input: {
       take: 6,
       select: { title: true, severity: true },
     }),
+    prisma.coownerWorkItem.findMany({
+      where: { companyId, agentId: input.agentId, status: { in: ['pending', 'in_progress', 'waiting_approval', 'failed', 'completed'] } },
+      orderBy: { id: 'desc' },
+      take: 8,
+      select: { title: true, status: true, outcome: true },
+    }),
   ]);
 
-  const completed = actions
-    .filter((row) => row.status === 'executed')
-    .map((row) => row.resultSummary || row.toolName);
+  const completed = [
+    ...actions.filter((row) => row.status === 'executed').map((row) => row.resultSummary || row.toolName),
+    ...work.filter((row) => row.status === 'completed').map((row) => row.outcome || row.title),
+  ];
   const blockers = [
     ...actions.filter((row) => row.status === 'failed').map((row) => row.resultSummary || row.toolName),
+    ...work.filter((row) => row.status === 'failed').map((row) => row.title),
     ...attention.filter((row) => row.severity === 'high').map((row) => row.title),
   ];
-  const pending = attention.filter((row) => row.severity !== 'high').map((row) => row.title);
+  const pending = [
+    ...attention.filter((row) => row.severity !== 'high').map((row) => row.title),
+    ...work.filter((row) => ['pending', 'in_progress', 'waiting_approval'].includes(row.status)).map((row) => row.title),
+  ];
   const waiting = approvals.map((row) => row.action.reason || row.action.toolName);
   const recommendations = attention.slice(0, 2).map((row) => `review ${row.title}`);
 

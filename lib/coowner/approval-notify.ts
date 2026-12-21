@@ -1,18 +1,8 @@
 import prisma from '@/lib/prisma';
-import { createNotification } from '@/lib/notifications';
-import { sendEmail } from '@/lib/email';
-import { sendSMS } from '@/lib/sms';
 import { getOrCreateCompanyGuardrails } from './company-settings';
+import { enqueueNotice, flushCompanyNotices } from './notices';
 import { requireCompanyId } from './scope';
 import { companyLocalClock, isInQuietHours } from './time';
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export async function notifyPendingApproval(companyId: number, approvalId: number): Promise<boolean> {
   const scoped = requireCompanyId(companyId);
@@ -35,36 +25,21 @@ export async function notifyPendingApproval(companyId: number, approvalId: numbe
   const why = approval.action.reason || approval.action.resultSummary || 'This action needs your confirmation.';
   const body = `${approval.agent.name} wants to run ${approval.action.toolName}. ${why}`;
 
-  const owners = await prisma.user.findMany({
-    where: { companyId: scoped, isActive: true, role: { in: ['OWNER', 'COMPANY_ADMIN'] } },
-    select: { id: true, email: true, phone: true },
+  await enqueueNotice({
+    companyId: scoped,
+    kind: 'approval',
+    priority: 'high',
+    dedupeKey: `approval:${approval.id}`,
+    title,
+    body,
+    entityType: 'approval',
+    entityId: approval.id,
   });
-
-  for (const owner of owners) {
-    if (guardrails.notifyInApp || guardrails.notifyPush) {
-      await createNotification({
-        userId: owner.id,
-        title,
-        message: body,
-        type: 'coowner_approval',
-        skipPush: !guardrails.notifyPush,
-        metadata: { approvalId: approval.id, agentId: approval.agentId },
-      });
-    }
-    if (guardrails.notifyEmail && owner.email) {
-      await sendEmail({
-        to: owner.email,
-        subject: title,
-        html: `<p>${escapeHtml(body)}</p><p>Open AI Workforce to approve or decline. The agent will keep working on other tasks meanwhile.</p>`,
-      }).catch(() => undefined);
-    }
-    if (guardrails.meetingNotifySms && owner.phone) {
-      await sendSMS({
-        to: owner.phone,
-        message: `${title}. ${body}`.slice(0, 300),
-      }).catch(() => false);
-    }
-  }
+  await flushCompanyNotices(scoped);
+  const notice = await prisma.coownerNotice.findUnique({
+    where: { companyId_dedupeKey: { companyId: scoped, dedupeKey: `approval:${approval.id}` } },
+  });
+  if (notice?.status !== 'delivered') return false;
 
   await prisma.coownerApproval.update({
     where: { id: approval.id },

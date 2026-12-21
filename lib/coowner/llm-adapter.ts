@@ -217,6 +217,7 @@ async function completeOpenAiCompatible(input: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
     throw new Error(`LLM error (${response.status}): ${await response.text()}`);
@@ -294,6 +295,7 @@ async function completeGemini(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
   });
   if (!response.ok) {
     throw new Error(`Google AI error (${response.status}): ${await response.text()}`);

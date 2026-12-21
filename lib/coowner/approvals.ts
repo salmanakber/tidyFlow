@@ -1,5 +1,6 @@
 import { executeTool } from './execute-tool';
-import { CoownerScopeError, requireCompanyId } from './scope';
+import { companyPauseState } from './pause';
+import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 
@@ -15,9 +16,16 @@ export async function approveAction(input: {
   if (approval.status !== 'pending') {
     return { ok: false, status: approval.status, reason: 'Approval is no longer pending' };
   }
+  const pause = await companyPauseState(companyId);
+  if (pause.emergencyPaused) {
+    return { ok: false, status: 'paused', reason: pause.pauseReason || 'AI Workforce is paused' };
+  }
 
   const action = await input.runtime.getAction(companyId, approval.actionId);
   if (!action) throw new CoownerScopeError('Action not found in this company');
+  if (action.status === 'executed' || action.status === 'declined') {
+    return { ok: false, status: action.status, reason: 'This action is no longer waiting' };
+  }
 
   await input.runtime.updateApproval(companyId, approval.id, {
     status: 'approved',
@@ -36,7 +44,7 @@ export async function approveAction(input: {
     actor: input.actor,
     agentId: action.agentId,
     toolName: action.toolName,
-    args: input.editedArgs || action.args,
+    args: stripTenantArgs((input.editedArgs || action.args || {}) as Record<string, unknown>),
     conversationId: action.conversationId,
     reason: action.reason || 'Approved by owner',
     approvalGranted: true,

@@ -102,9 +102,14 @@ export function initCronScheduler() {
     await callCron('/api/cron/ai-workforce-briefing', 'AI Workforce Briefing');
   });
 
-  // AI Workforce rule alerts — every 10 minutes. No LLM polling.
+  // AI Workforce rule alerts — every 10 minutes. Enqueues company cycles.
   cron.schedule('0 */10 * * * *', async () => {
     await callCron('/api/cron/ai-workforce-alerts', 'AI Workforce Alerts');
+  });
+
+  // AI Workforce worker — every minute. Claims queued company work with a lease.
+  cron.schedule('0 * * * * *', async () => {
+    await callCron('/api/cron/ai-workforce-worker', 'AI Workforce Worker');
   });
 
   // AI Workforce standup invites — every 5 minutes. Email/SMS when the daily meeting time arrives.

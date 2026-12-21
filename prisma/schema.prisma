@@ -152,6 +152,12 @@ model Company {
   coownerLiveMonths          CoownerLiveMonth[]
   coownerLiveSessions        CoownerLiveSession[]
   coownerLiveMinutePurchases CoownerLiveMinutePurchase[]
+  coownerWorkItems           CoownerWorkItem[]
+  coownerMemories            CoownerMemory[]
+  coownerCollabs             CoownerCollab[]
+  coownerJobs                CoownerJob[]
+  coownerNotices             CoownerNotice[]
+  coownerExecutionLogs       CoownerExecutionLog[]
 
   @@index([referredByPartnerId])
   @@map("companies")
@@ -2642,6 +2648,10 @@ model CoownerAgent {
   approvals     CoownerApproval[]
   attentionItems CoownerAttentionItem[]
   meetingMessages CoownerMeetingMessage[]
+  workItems     CoownerWorkItem[]
+  memories      CoownerMemory[]
+  collabsFrom   CoownerCollab[] @relation("CollabFrom")
+  collabsTo     CoownerCollab[] @relation("CollabTo")
 
   @@index([companyId])
   @@index([companyId, status])
@@ -2857,6 +2867,13 @@ model CoownerCompanySettings {
   meetingNotifyEmail   Boolean  @default(true) @map("meeting_notify_email")
   meetingNotifySms     Boolean  @default(true) @map("meeting_notify_sms")
   lastMeetingInviteDate String? @map("last_meeting_invite_date")
+  autonomousEnabled    Boolean  @default(false) @map("autonomous_enabled")
+  backgroundAiEnabled  Boolean  @default(false) @map("background_ai_enabled")
+  notifySms            Boolean  @default(false) @map("notify_sms")
+  dailyAnalysisLimit   Int      @default(4) @map("daily_analysis_limit")
+  emergencyPaused      Boolean  @default(false) @map("emergency_paused")
+  meetingVoicePaused   Boolean  @default(false) @map("meeting_voice_paused")
+  pauseReason          String?  @map("pause_reason")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 
@@ -2874,6 +2891,9 @@ model CoownerMeeting {
   title              String?
   offerEmail         Boolean   @default(false) @map("offer_email")
   reportEmailSentAt  DateTime? @map("report_email_sent_at")
+  summary            String?   @db.Text
+  decisions          Json?
+  actionItems        Json?     @map("action_items")
   startedAt          DateTime  @default(now()) @map("started_at")
   endedAt            DateTime? @map("ended_at")
   createdAt          DateTime  @default(now()) @map("created_at")
@@ -2949,4 +2969,172 @@ model CoownerLiveMinutePurchase {
 
   @@index([companyId])
   @@map("coowner_live_minute_purchases")
+}
+
+model CoownerLease {
+  key       String   @id
+  owner     String
+  expiresAt DateTime @map("expires_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("coowner_leases")
+}
+
+model CoownerJob {
+  id          Int       @id @default(autoincrement())
+  companyId   Int       @map("company_id")
+  kind        String
+  dedupeKey   String    @map("dedupe_key")
+  payload     Json?
+  status      String    @default("queued") // queued | running | done | failed | dead
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  runAfter    DateTime  @default(now()) @map("run_after")
+  lockedBy    String?   @map("locked_by")
+  lockedUntil DateTime? @map("locked_until")
+  lastError   String?   @map("last_error") @db.Text
+  startedAt   DateTime? @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, dedupeKey])
+  @@index([status, runAfter])
+  @@index([companyId, status])
+  @@map("coowner_jobs")
+}
+
+model CoownerWorkItem {
+  id               Int       @id @default(autoincrement())
+  companyId        Int       @map("company_id")
+  agentId          Int?      @map("agent_id")
+  parentId         Int?      @map("parent_id")
+  kind             String
+  priority         String    @default("medium") // low | medium | high | critical
+  status           String    @default("pending") // pending | planning | in_progress | waiting_approval | waiting_collab | completed | failed | cancelled
+  title            String
+  description      String    @db.Text
+  reason           String    @db.Text
+  entityType       String?   @map("entity_type")
+  entityId         Int?      @map("entity_id")
+  dedupeKey        String    @map("dedupe_key")
+  source           String    @default("rule") // rule | analysis | meeting | collab | followup | owner
+  plan             Json?
+  relatedRecords   Json?     @map("related_records")
+  approvalRequired Boolean   @default(false) @map("approval_required")
+  dependsOn        Json?     @map("depends_on")
+  dueAt            DateTime? @map("due_at")
+  history          Json?
+  outcome          String?   @db.Text
+  decisionNote     String?   @map("decision_note") @db.Text
+  evidence         Json?
+  attempts         Int       @default(0)
+  lastError        String?   @map("last_error") @db.Text
+  verifyKind       String?   @map("verify_kind")
+  verifyAfter      DateTime? @map("verify_after")
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agent   CoownerAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, status])
+  @@index([agentId, status])
+  @@index([companyId, verifyAfter])
+  @@map("coowner_work_items")
+}
+
+model CoownerMemory {
+  id        Int       @id @default(autoincrement())
+  companyId Int       @map("company_id")
+  agentId   Int?      @map("agent_id")
+  role      String?
+  kind      String
+  key       String
+  content   String    @db.Text
+  source    String    @default("system")
+  status    String    @default("active") // active | corrected | deleted
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agent   CoownerAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, kind, key])
+  @@index([companyId, status])
+  @@index([agentId, status])
+  @@map("coowner_memories")
+}
+
+model CoownerCollab {
+  id            Int       @id @default(autoincrement())
+  companyId     Int       @map("company_id")
+  fromAgentId   Int       @map("from_agent_id")
+  toAgentId     Int       @map("to_agent_id")
+  workItemId    Int?      @map("work_item_id")
+  kind          String
+  question      String    @db.Text
+  response      String?   @db.Text
+  status        String    @default("pending") // pending | answered | declined | cancelled
+  hop           Int       @default(1)
+  correlationId String    @map("correlation_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  answeredAt    DateTime? @map("answered_at")
+
+  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fromAgent CoownerAgent @relation("CollabFrom", fields: [fromAgentId], references: [id], onDelete: Cascade)
+  toAgent   CoownerAgent @relation("CollabTo", fields: [toAgentId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([toAgentId, status])
+  @@index([correlationId])
+  @@map("coowner_collabs")
+}
+
+model CoownerNotice {
+  id          Int       @id @default(autoincrement())
+  companyId   Int       @map("company_id")
+  kind        String
+  priority    String    @default("normal") // low | normal | high | critical
+  dedupeKey   String    @map("dedupe_key")
+  title       String
+  body        String    @db.Text
+  entityType  String?   @map("entity_type")
+  entityId    Int?      @map("entity_id")
+  status      String    @default("pending") // pending | delivered | partial | failed
+  channels    Json?
+  attempts    Int       @default(0)
+  nextRetryAt DateTime? @map("next_retry_at")
+  deliveredAt DateTime? @map("delivered_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, status, nextRetryAt])
+  @@map("coowner_notices")
+}
+
+model CoownerExecutionLog {
+  id         Int      @id @default(autoincrement())
+  companyId  Int      @map("company_id")
+  jobId      Int?     @map("job_id")
+  workItemId Int?     @map("work_item_id")
+  agentId    Int?     @map("agent_id")
+  event      String
+  detail     Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([jobId])
+  @@map("coowner_execution_logs")
 }

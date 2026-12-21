@@ -11,13 +11,19 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const [live, settings, agents] = await Promise.all([
+    const [live, settings, agents, history] = await Promise.all([
       prisma.coownerMeeting.findFirst({
         where: { companyId: actor.companyId, hostUserId: actor.userId, status: 'live' },
         orderBy: { id: 'desc' },
       }),
       getOrCreateCompanyGuardrails(actor.companyId),
       listActiveMeetingAgents(actor.companyId),
+      prisma.coownerMeeting.findMany({
+        where: { companyId: actor.companyId, status: 'ended' },
+        orderBy: { endedAt: 'desc' },
+        take: 8,
+        select: { id: true, title: true, summary: true, decisions: true, actionItems: true, endedAt: true, startedAt: true },
+      }),
     ]);
     return NextResponse.json({
       success: true,
@@ -31,6 +37,7 @@ export async function GET(request: NextRequest) {
           timezone: settings.timezone,
         },
         agents: agents.map(serializeAgent),
+        history,
       },
     });
   } catch (error) {

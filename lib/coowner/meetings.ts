@@ -152,10 +152,15 @@ export async function endMeeting(companyId: number, meetingId: number, userId: n
     where: { ...scopedIdWhere(companyId, meetingId), hostUserId: userId },
   });
   if (!meeting) throw new Error('Meeting not found');
-  return prisma.coownerMeeting.update({
+  const ended = await prisma.coownerMeeting.update({
     where: { id: meeting.id },
     data: { status: 'ended', endedAt: new Date() },
   });
+  const { recordMeetingOutcomes } = await import('./meeting-close');
+  await recordMeetingOutcomes(companyId, meeting.id).catch((error) => {
+    console.error('[AI Workforce] Meeting outcome recording failed', meeting.id, error);
+  });
+  return prisma.coownerMeeting.findUnique({ where: { id: ended.id } });
 }
 
 export function buildMeetingReportHtml(input: {

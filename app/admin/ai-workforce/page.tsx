@@ -32,6 +32,16 @@ type Settings = {
   defaultQuietHoursEnd: string
   defaultClockInGraceMinutes: number
   defaultFollowupWaitMinutes: number
+  geminiLiveEnabled: boolean
+  geminiLiveModel: string
+}
+
+type LiveStatus = {
+  enabled: boolean
+  model: string
+  modelSource: "admin" | "environment" | "default"
+  keyConfigured: boolean
+  keySource: "database" | "environment" | null
 }
 
 type CompanyRow = {
@@ -51,6 +61,7 @@ export default function AdminAiWorkforcePage() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [companies, setCompanies] = useState<CompanyRow[]>([])
   const [envKillSwitch, setEnvKillSwitch] = useState(false)
+  const [live, setLive] = useState<LiveStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState("")
@@ -68,6 +79,7 @@ export default function AdminAiWorkforcePage() {
       setSettings(res.data.data.settings)
       setCompanies(res.data.data.companies || [])
       setEnvKillSwitch(!!res.data.data.envKillSwitch)
+      setLive(res.data.data.live || null)
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Could not load settings")
     } finally {
@@ -88,6 +100,7 @@ export default function AdminAiWorkforcePage() {
       if (!res.data?.success) throw new Error(res.data?.message || "Save failed")
       setSettings(res.data.data.settings)
       setEnvKillSwitch(!!res.data.data.envKillSwitch)
+      setLive(res.data.data.live || null)
       setToast("AI Workforce settings saved")
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Save failed")
@@ -96,14 +109,18 @@ export default function AdminAiWorkforcePage() {
     }
   }
 
-  const runJob = async (job: "briefing" | "alerts") => {
+  const runJob = async (job: "briefing" | "alerts" | "worker" | "health") => {
     setRunningJob(job)
     setError("")
     try {
       const res = await axios.post("/api/admin/ai-workforce/jobs", { job }, { headers: authHeaders() })
       if (!res.data?.success) throw new Error(res.data?.message || "Job failed")
-      const created = res.data.data?.created ?? 0
-      setToast(`${job === "briefing" ? "Briefing" : "Alert"} job finished · ${created} created`)
+      const created = res.data.data?.created ?? res.data.data?.completed ?? 0
+      setToast(
+        job === "health"
+          ? `Worker health · queued ${res.data.data?.queued ?? 0}, failed ${res.data.data?.failed ?? 0}, dead ${res.data.data?.dead ?? 0}`
+          : `${job === "briefing" ? "Briefing" : job === "worker" ? "Worker" : "Alert"} job finished · ${created} completed`
+      )
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Job failed")
     } finally {
@@ -324,6 +341,58 @@ export default function AdminAiWorkforcePage() {
                 />
               </label>
             </div>
+            <div className="mt-5 overflow-hidden rounded-2xl border border-[#1c384b] bg-[linear-gradient(160deg,#102839,#08151F)] p-5 text-[#EAF1F5]">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[.16em] text-[#F59E0B]">Gemini Live</p>
+                  <h2 className="mt-1 text-lg font-extrabold tracking-tight">Meeting voice</h2>
+                  <p className="mt-1 max-w-xl text-sm leading-6 text-[#9DB2C1]">
+                    The meeting room uses the Gemini key from TidyFlow AI settings. If that key is empty, the app falls back to the server environment. The Live model below follows the same rule.
+                  </p>
+                </div>
+                <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${live?.keyConfigured && settings.geminiLiveEnabled ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/15 text-amber-200"}`}>
+                  {settings.geminiLiveEnabled ? (live?.keyConfigured ? "Ready" : "Key missing") : "Turned off"}
+                </span>
+              </div>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8FA5B5]">Gemini key</p>
+                  <p className="mt-1 text-sm font-bold">{live?.keyConfigured ? "Configured" : "Not set"}</p>
+                  <p className="mt-1 text-xs text-[#9DB2C1]">
+                    {live?.keySource === "database" ? "From admin AI settings" : live?.keySource === "environment" ? "From server environment" : "Add it in TidyFlow AI"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8FA5B5]">Active model</p>
+                  <p className="mt-1 truncate text-sm font-bold">{live?.model || "gemini-live-1"}</p>
+                  <p className="mt-1 text-xs text-[#9DB2C1]">
+                    {live?.modelSource === "admin" ? "Chosen here" : live?.modelSource === "environment" ? "From GEMINI_LIVE_MODEL" : "Built-in default"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8FA5B5]">Fallback</p>
+                  <p className="mt-1 text-sm font-bold">Cloud voice</p>
+                  <p className="mt-1 text-xs text-[#9DB2C1]">If Live cannot start, the meeting keeps the existing speech path.</p>
+                </div>
+              </div>
+              <label className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-sm font-semibold">
+                <span>Use Gemini Live in meetings</span>
+                <input
+                  type="checkbox"
+                  checked={settings.geminiLiveEnabled}
+                  onChange={(e) => setSettings({ ...settings, geminiLiveEnabled: e.target.checked })}
+                />
+              </label>
+              <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                Live model
+                <input
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                  value={settings.geminiLiveModel}
+                  placeholder="Leave blank to use GEMINI_LIVE_MODEL or gemini-live-1"
+                  onChange={(e) => setSettings({ ...settings, geminiLiveModel: e.target.value })}
+                />
+              </label>
+            </div>
             <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
               <input
                 type="checkbox"
@@ -349,6 +418,12 @@ export default function AdminAiWorkforcePage() {
               </OpsPrimaryButton>
               <OpsPrimaryButton onClick={() => void runJob("alerts")} disabled={!!runningJob}>
                 {runningJob === "alerts" ? "Running…" : "Run alert scan"}
+              </OpsPrimaryButton>
+              <OpsPrimaryButton onClick={() => void runJob("worker")} disabled={!!runningJob}>
+                {runningJob === "worker" ? "Running…" : "Run background worker"}
+              </OpsPrimaryButton>
+              <OpsPrimaryButton onClick={() => void runJob("health")} disabled={!!runningJob}>
+                {runningJob === "health" ? "Checking…" : "Check worker health"}
               </OpsPrimaryButton>
             </div>
           </OpsCard>

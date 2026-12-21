@@ -4,6 +4,7 @@ import { requireCoownerActor } from '@/lib/coowner/actor';
 import { createPrismaRuntime } from '@/lib/coowner/prisma-runtime';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { stripTenantArgs } from '@/lib/coowner/scope';
+import { resumeApprovedWork } from '@/lib/coowner/followup-engine';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,6 +22,7 @@ export async function POST(
 
     if (decision === 'decline') {
       const result = await declineAction({ runtime, actor, approvalId });
+      await resumeApprovedWork(actor.companyId).catch(() => 0);
       return Response.json({ success: result.ok, data: result });
     }
 
@@ -34,6 +36,7 @@ export async function POST(
       approvalId,
       editedArgs,
     });
+    await resumeApprovedWork(actor.companyId).catch(() => 0);
 
     const action = result.actionId
       ? await runtime.getAction(actor.companyId, result.actionId)

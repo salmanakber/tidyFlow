@@ -2,7 +2,7 @@ import prisma from '@/lib/prisma';
 import { createNotification } from '@/lib/notifications';
 import { sendEmail } from '@/lib/email';
 import { getCompanySupplyForecast } from '@/lib/supply-forecast';
-import { getOrCreateCompanyGuardrails, type CoownerCompanyGuardrails } from './company-settings';
+import { getOrCreateCompanyGuardrails, isPrismaUniqueConflict, type CoownerCompanyGuardrails } from './company-settings';
 import { executeTool } from './execute-tool';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { getAiWorkforcePlanAllowance } from './plan-access';
@@ -360,7 +360,7 @@ async function maybeAutoHandle(input: {
     quiet: input.quiet,
     entityId: input.draft.entityId,
   });
-  if (outcome === 'executed' && input.draft.kind === 'missing_photos' && input.draft.entityType === 'task') {
+  if (outcome.status === 'executed' && input.draft.kind === 'missing_photos' && input.draft.entityType === 'task') {
     await prisma.coownerFollowup.create({
       data: {
         agentId: input.agentId,
@@ -445,7 +445,11 @@ async function resolveClearedItems(companyId: number, snapshot: AlertSnapshot) {
   }
 }
 
-export async function scanCompanyAlerts(companyId: number, now = new Date()) {
+export async function scanCompanyAlerts(
+  companyId: number,
+  now = new Date(),
+  options: { deferActions?: boolean; skipNotify?: boolean } = {}
+) {
   const scoped = requireCompanyId(companyId);
   const settings = await getCoownerPlatformSettings();
   const company = await prisma.company.findUnique({
@@ -522,26 +526,32 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
     });
     if (existing) continue;
 
-    const item = await prisma.coownerAttentionItem.create({
-      data: {
-        companyId: scoped,
-        agentId: handler?.id ?? agent?.id ?? null,
-        kind: draft.kind,
-        severity: draft.severity,
-        title: draft.title,
-        body: draft.body,
-        status: 'open',
-        entityType: draft.entityType,
-        entityId: draft.entityId,
-        dedupeKey: draft.dedupeKey,
-        suggestedAction: draft.suggestedAction as object | undefined,
-        capability: draft.capability || null,
-        permissionMode,
-      },
-    });
+    let item;
+    try {
+      item = await prisma.coownerAttentionItem.create({
+        data: {
+          companyId: scoped,
+          agentId: handler?.id ?? agent?.id ?? null,
+          kind: draft.kind,
+          severity: draft.severity,
+          title: draft.title,
+          body: draft.body,
+          status: 'open',
+          entityType: draft.entityType,
+          entityId: draft.entityId,
+          dedupeKey: draft.dedupeKey,
+          suggestedAction: draft.suggestedAction as object | undefined,
+          capability: draft.capability || null,
+          permissionMode,
+        },
+      });
+    } catch (error) {
+      if (isPrismaUniqueConflict(error)) continue;
+      throw error;
+    }
     created += 1;
 
-    if (handler && actor) {
+    if (!options.deferActions && handler && actor) {
       await maybeAutoHandle({
         companyId: scoped,
         agentId: handler.id,
@@ -553,14 +563,16 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
       });
     }
 
-    await notifyOwners(scoped, item, guardrails, quiet);
-    await prisma.coownerAttentionItem.update({
-      where: { id: item.id },
-      data: { notifiedAt: quiet ? null : new Date() },
-    });
+    if (!options.skipNotify) {
+      await notifyOwners(scoped, item, guardrails, quiet);
+      await prisma.coownerAttentionItem.update({
+        where: { id: item.id },
+        data: { notifiedAt: quiet ? null : new Date() },
+      });
+    }
   }
 
-  if (!quiet) {
+  if (!quiet && !options.skipNotify) {
     const pendingNotify = await prisma.coownerAttentionItem.findMany({
       where: { companyId: scoped, status: 'open', notifiedAt: null },
       take: 40,
@@ -579,25 +591,6 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
 }
 
 export async function runAlertScans(now = new Date()) {
-  if (!isAiCoownerGloballyEnabled()) {
-    return { skipped: true, companies: 0, created: 0 };
-  }
-  const settings = await getCoownerPlatformSettings();
-  if (!settings.platformEnabled || !settings.alertsEnabled) {
-    return { skipped: true, companies: 0, created: 0 };
-  }
-  const companies = await prisma.company.findMany({
-    where: { aiCoownerEnabled: true },
-    select: { id: true },
-  });
-  let created = 0;
-  for (const company of companies) {
-    try {
-      const result = await scanCompanyAlerts(company.id, now);
-      created += result.created;
-    } catch (error) {
-      console.error('[AI Workforce] Alert scan failed for company', company.id, error);
-    }
-  }
-  return { skipped: false, companies: companies.length, created };
+  const { runWorkforceWorker } = await import('./worker');
+  return runWorkforceWorker(now);
 }

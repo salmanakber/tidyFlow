@@ -127,6 +127,7 @@ export interface CoownerRuntime {
   getAction(companyId: number, actionId: number): Promise<CoownerActionRecord | null>;
   createApproval(input: Omit<CoownerApprovalRecord, 'id' | 'createdAt' | 'updatedAt'>): Promise<CoownerApprovalRecord>;
   getApproval(companyId: number, approvalId: number): Promise<CoownerApprovalRecord | null>;
+  getApprovalForAction(companyId: number, actionId: number): Promise<CoownerApprovalRecord | null>;
   updateApproval(
     companyId: number,
     approvalId: number,

@@ -12,6 +12,7 @@ import { routeOwnerTurn } from './route-turn';
 import { detectFastPath, fastPathReply } from './fast-path';
 import { getCachedBriefing, type BriefingStats } from './briefing';
 import { getOrCreateCompanyGuardrails } from './company-settings';
+import { memoryPrompt } from './memory-store';
 import { companyLocalClock } from './time';
 import { wrapUntrustedData } from './untrusted';
 import type { CoownerRuntime } from './runtime';
@@ -148,6 +149,8 @@ export async function runAgentTurn(input: {
     6
   );
 
+  const memoryNote = await memoryPrompt(input.actor.companyId, String(agent.role)).catch(() => '');
+
   const tools = toolsForIntent(
     input.userText,
     toolsAvailableNow({
@@ -171,6 +174,7 @@ export async function runAgentTurn(input: {
         rolePrompt: agentRow.rolePrompt,
         inputMode: input.inputMode,
         language: agentRow.voiceLanguage,
+        memoryNote,
       }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}${consultNote ? `\n${consultNote}` : ''}`,
     },
   ];

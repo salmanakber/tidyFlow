@@ -340,6 +340,10 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       return actions.find((a) => a.id === actionId && a.companyId === requireCompanyId(companyId)) || null;
     },
     async createApproval(input) {
+      const existing = approvals.find(
+        (row) => row.companyId === requireCompanyId(input.companyId) && row.actionId === input.actionId
+      );
+      if (existing) return existing;
       const row = { ...input, id: nextApprovalId++ } as CoownerApprovalRecord;
       approvals.push(row);
       return row;
@@ -347,6 +351,11 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
     async getApproval(companyId, approvalId) {
       return (
         approvals.find((a) => a.id === approvalId && a.companyId === requireCompanyId(companyId)) || null
+      );
+    },
+    async getApprovalForAction(companyId, actionId) {
+      return (
+        approvals.find((a) => a.actionId === actionId && a.companyId === requireCompanyId(companyId)) || null
       );
     },
     async updateApproval(companyId, approvalId, patch) {

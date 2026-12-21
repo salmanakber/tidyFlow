@@ -9,6 +9,7 @@ import {
 } from '@/lib/coowner/meetings';
 import { friendlyTurnLimits } from '@/lib/coowner/credit-guard';
 import { DEFAULT_COOWNER_PLATFORM_SETTINGS } from '@/lib/coowner/platform-settings';
+import { resolveGeminiLiveRuntime } from '@/lib/coowner/gemini-live';
 
 const agents = [
   { id: 1, name: 'Aria', role: 'operations', status: 'active' },
@@ -102,6 +103,36 @@ describe('AI Workforce meetings', () => {
     expect(low.maxIterations).toBeLessThanOrEqual(2);
     expect(low.maxTokens).toBeLessThan(normal.maxTokens);
     expect(low.forceLite).toBe(true);
+  });
+
+  it('uses the admin Live model first, then the environment, then the default', () => {
+    expect(
+      resolveGeminiLiveRuntime({
+        enabled: true,
+        adminModel: 'gemini-4-live',
+        envModel: 'gemini-live-1',
+        keyConfigured: true,
+        keySource: 'database',
+      })
+    ).toMatchObject({ model: 'gemini-4-live', modelSource: 'admin', keySource: 'database' });
+    expect(
+      resolveGeminiLiveRuntime({
+        enabled: true,
+        adminModel: '',
+        envModel: 'gemini-2.5-flash-native-audio-preview-12-2025',
+        keyConfigured: true,
+        keySource: 'environment',
+      })
+    ).toMatchObject({ model: 'gemini-2.5-flash-native-audio-preview-12-2025', modelSource: 'environment' });
+    expect(
+      resolveGeminiLiveRuntime({
+        enabled: false,
+        adminModel: '',
+        envModel: '',
+        keyConfigured: false,
+        keySource: null,
+      })
+    ).toMatchObject({ enabled: false, model: 'gemini-live-1', modelSource: 'default' });
   });
 
   it('ends the meeting from a spoken or typed close phrase', () => {

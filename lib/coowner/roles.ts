@@ -25,7 +25,11 @@ export type CapabilityKey =
   | 'clients.write'
   | 'bookings.write'
   | 'issues.write'
-  | 'properties.write';
+  | 'properties.write'
+  | 'background.execute'
+  | 'agents.delegate'
+  | 'agents.request'
+  | 'integrations.access';
 
 export type RoleTemplate = {
   role: CoownerRole;
@@ -93,6 +97,10 @@ export const ALL_CAPABILITIES: CapabilityKey[] = [
   'bookings.write',
   'issues.write',
   'properties.write',
+  'background.execute',
+  'agents.delegate',
+  'agents.request',
+  'integrations.access',
 ];
 
 function modes(
@@ -125,6 +133,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'reports.read': 'auto',
       'scheduling.assign': 'auto',
       'jobs.write': 'ask',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: ["Fill tomorrow's open jobs", 'Who is free for the next job?', 'Which jobs are unassigned?'],
   },
@@ -148,6 +159,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'jobs.write': 'ask',
       'issues.write': 'ask',
       'properties.write': 'ask',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: [
       'What happened today?',
@@ -169,6 +183,8 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'reports.read': 'auto',
       'issues.read': 'auto',
       'supplies.read': 'auto',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
     }),
     starterChips: ['How is the business doing?', 'Which customers need attention?', 'What bookings came in?'],
   },
@@ -200,6 +216,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'invoicing.send': 'ask',
       'payroll.write': 'ask',
       'pricing.write': 'ask',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: ['Which jobs are ready to bill?', 'What is overdue?'],
   },
@@ -231,6 +250,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'clients.write': 'ask',
       'bookings.write': 'ask',
       'issues.write': 'ask',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: ['Any client complaints?', 'Any pending bookings?', 'Which jobs are missing photos?'],
   },
@@ -250,6 +272,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'cleaners.read': 'auto',
       'jobs.read': 'auto',
       'messaging.cleaners': 'ask',
+      'background.execute': 'auto',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: ['Who is on shift today?', 'Who is running late?'],
   },
@@ -266,6 +291,9 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'reports.read': 'auto',
       'issues.read': 'auto',
       'supplies.read': 'auto',
+      'background.execute': 'ask',
+      'agents.request': 'auto',
+      'agents.delegate': 'ask',
     }),
     starterChips: ['What can you do for me?'],
   },

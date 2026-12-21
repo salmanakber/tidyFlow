@@ -86,9 +86,9 @@ export async function requestPermittedAction(input: {
   permissionMode: string | null;
   quiet: boolean;
   entityId?: number | null;
-}): Promise<'executed' | 'waiting' | 'skipped'> {
-  if (input.permissionMode !== 'auto' && input.permissionMode !== 'ask') return 'skipped';
-  if (input.quiet && input.toolName.includes('message')) return 'skipped';
+}): Promise<{ status: 'executed' | 'waiting' | 'skipped'; actionId?: number; approvalId?: number }> {
+  if (input.permissionMode !== 'auto' && input.permissionMode !== 'ask') return { status: 'skipped' };
+  if (input.quiet && input.toolName.includes('message')) return { status: 'skipped' };
 
   const open = await loadOpenWork(input.companyId);
   if (
@@ -99,7 +99,7 @@ export async function requestPermittedAction(input: {
       entityId: input.entityId,
     })
   ) {
-    return 'skipped';
+    return { status: 'skipped' };
   }
 
   const result = await executeTool({
@@ -110,9 +110,11 @@ export async function requestPermittedAction(input: {
     args: input.args,
     reason: input.reason,
   });
-  if (result.status === 'executed') return 'executed';
-  if (result.status === 'awaiting_approval') return 'waiting';
-  return 'skipped';
+  if (result.status === 'executed') return { status: 'executed', actionId: result.actionId };
+  if (result.status === 'awaiting_approval') {
+    return { status: 'waiting', actionId: result.actionId, approvalId: result.approvalId };
+  }
+  return { status: 'skipped', actionId: result.actionId };
 }
 
 export async function scanRoleWatch(input: {

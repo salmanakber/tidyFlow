@@ -1,6 +1,8 @@
 import { notifyPendingApproval } from './approval-notify';
 import { authorize } from './authorize';
+import { isReadRisk } from './budget';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
@@ -55,7 +57,25 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     };
   }
 
+  const pause = await companyPauseState(companyId);
   const tool = getTool(input.toolName);
+  if (pause.emergencyPaused && tool && !isReadRisk(tool.risk) && !input.approvalGranted) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: pause.pauseReason || 'AI Workforce is paused',
+    };
+  }
+  if (pause.emergencyPaused && input.approvalGranted) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: 'AI Workforce is paused. Approvals cannot run until the owner resumes it.',
+    };
+  }
+
   if (!tool) {
     return { ok: false, status: 'failed', reason: `Unknown tool ${input.toolName}` };
   }
@@ -107,6 +127,24 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   if (!action) {
     throw new CoownerScopeError('Action not found in this company');
   }
+  if (action.status === 'declined') {
+    return { ok: false, status: 'denied', decision: 'deny', reason: 'The owner declined this action', actionId: action.id };
+  }
+  if (action.status === 'executed' && input.existingActionId) {
+    return { ok: true, status: 'executed', decision: 'allow', actionId: action.id, reason: 'This action already ran' };
+  }
+  if (input.approvalGranted) {
+    const approval = await input.runtime.getApprovalForAction(companyId, action.id);
+    if (!approval || approval.status !== 'approved') {
+      return {
+        ok: false,
+        status: 'denied',
+        decision: 'deny',
+        reason: 'This action is not approved',
+        actionId: action.id,
+      };
+    }
+  }
 
   await input.runtime.emit({
     type: 'tool_started',
@@ -133,13 +171,15 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       status: 'awaiting_approval',
       resultSummary: authz.reason,
     });
-    const approval = await input.runtime.createApproval({
-      actionId: action.id,
-      agentId: agent.id,
-      companyId,
-      status: 'pending',
-      requestedArgs: args,
-    });
+    const approval =
+      (await input.runtime.getApprovalForAction(companyId, action.id)) ||
+      (await input.runtime.createApproval({
+        actionId: action.id,
+        agentId: agent.id,
+        companyId,
+        status: 'pending',
+        requestedArgs: args,
+      }));
     await input.runtime.emit({
       type: 'approval_required',
       companyId,

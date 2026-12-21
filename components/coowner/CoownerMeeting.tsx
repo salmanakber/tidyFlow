@@ -94,6 +94,7 @@ export default function CoownerMeeting({
   const [deciding, setDeciding] = useState(false)
   const [voiceMode, setVoiceMode] = useState<"live" | "fallback">("fallback")
   const [pendingApprovals, setPendingApprovals] = useState<Array<{ id: number; agent?: { name: string }; action?: { toolName?: string; reason?: string } }>>([])
+  const [history, setHistory] = useState<Array<{ id: number; summary?: string | null; endedAt?: string | null; actionItems?: Array<{ title: string }> | null }>>([])
   const liveSessionId = useRef<number | null>(null)
   const listeningRef = useRef(false)
   const liveRef = useRef(false)
@@ -130,10 +131,11 @@ export default function CoownerMeeting({
 
   const loadLobby = async () => {
     const [data, minutes] = await Promise.all([
-      coownerGet<{ live: { id: number } | null; settings: MeetingSettings }>("/api/coowner/meetings"),
+      coownerGet<{ live: { id: number } | null; settings: MeetingSettings; history?: Array<{ id: number; summary?: string | null; endedAt?: string | null; actionItems?: Array<{ title: string }> | null }> }>("/api/coowner/meetings"),
       coownerGet<LiveMinuteView>("/api/coowner/live-minutes").catch(() => null),
     ])
     setSettings(data.settings)
+    setHistory(data.history || [])
     if (minutes) setQuota(minutes)
     if (data.live) {
       const started = await coownerSend<{ session: { id: number }; quota: LiveMinuteView }>("/api/coowner/live-sessions", "POST", {
@@ -455,12 +457,21 @@ export default function CoownerMeeting({
   }
 
   const startLiveVoice = async (id: number) => {
-    try {
-      const session = await coownerSend<{ available: boolean; wsUrl?: string; model?: string }>(
+    let reconnects = 0
+    const fallbackToCloud = (listen = false) => {
+      liveVoice.current?.close()
+      liveVoice.current = null
+      setVoiceMode("fallback")
+      if (listen && liveRef.current && !mutedRef.current) startListening()
+    }
+    const mint = () =>
+      coownerSend<{ available: boolean; wsUrl?: string; model?: string }>(
         `/api/coowner/meetings/${id}/live-session`,
         "POST",
         {}
       )
+    try {
+      const session = await mint()
       if (!session.available || !session.wsUrl || !session.model) {
         setVoiceMode("fallback")
         return false
@@ -468,7 +479,24 @@ export default function CoownerMeeting({
       const stream = await getMeetingMicStream()
       const controller = new MeetingLiveController({
         onReady: () => setVoiceMode("live"),
-        onFailed: () => setVoiceMode("fallback"),
+        onFailed: () => fallbackToCloud(true),
+        onDisconnected: () => {
+          if (!liveRef.current || reconnects >= 2) {
+            fallbackToCloud(true)
+            return
+          }
+          reconnects += 1
+          setStatus("Reconnecting meeting voice…")
+          void mint()
+            .then(async (next) => {
+              if (!next.available || !next.wsUrl || !next.model || !liveVoice.current) {
+                fallbackToCloud(true)
+                return
+              }
+              await liveVoice.current.reconnect({ wsUrl: next.wsUrl, model: next.model })
+            })
+            .catch(() => fallbackToCloud(true))
+        },
         onSpeechStart: () => {
           setSpeakingId("owner")
           setCaptionName("You")
@@ -505,9 +533,7 @@ export default function CoownerMeeting({
       setVoiceMode("live")
       return true
     } catch {
-      liveVoice.current?.close()
-      liveVoice.current = null
-      setVoiceMode("fallback")
+      fallbackToCloud()
       return false
     }
   }
@@ -843,6 +869,21 @@ export default function CoownerMeeting({
                     </div>
                   ))}
                 </div>
+                {history.length ? (
+                  <div className="tfw-past">
+                    <div className="tfw-lobby-side-head">
+                      <p className="tfw-meet-kicker">Previous meetings</p>
+                      <span>{history.length} saved</span>
+                    </div>
+                    {history.map((row) => (
+                      <article key={row.id} className="tfw-past-card">
+                        <p className="tfw-past-when">{row.endedAt ? new Date(row.endedAt).toLocaleString() : "Meeting"}</p>
+                        <p>{row.summary || "Summary saved after the meeting."}</p>
+                        <span>{row.actionItems?.length ? `${row.actionItems.length} follow-up item${row.actionItems.length === 1 ? "" : "s"} assigned` : "No follow-up items"}</span>
+                      </article>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
           )}

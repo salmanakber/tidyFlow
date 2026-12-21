@@ -49,6 +49,12 @@ export default function AiWorkforceApp() {
   const [activity, setActivity] = useState<any[]>([])
   const [usage, setUsage] = useState<any[]>([])
   const [matrix, setMatrix] = useState<MatrixRow[]>([])
+  const [performance, setPerformance] = useState<any[]>([])
+  const [work, setWork] = useState<any[]>([])
+  const [health, setHealth] = useState<any>(null)
+  const [guardrails, setGuardrails] = useState<any>(null)
+  const [memories, setMemories] = useState<any[]>([])
+  const [memoryDraft, setMemoryDraft] = useState("")
   const [activityQ, setActivityQ] = useState("")
   const [activityStatus, setActivityStatus] = useState("")
   const [hireOpen, setHireOpen] = useState(false)
@@ -94,6 +100,11 @@ export default function AiWorkforceApp() {
       coownerGet<any[]>(`/api/coowner/activity?agentId=${agent.id}`).then(setActivity).catch(() => []),
       coownerGet<any[]>(`/api/coowner/usage?agentId=${agent.id}`).then(setUsage).catch(() => []),
       coownerGet<MatrixRow[]>(`/api/coowner/agents/${agent.id}/permissions`).then(setMatrix).catch(() => []),
+      coownerGet<any[]>("/api/coowner/performance").then(setPerformance).catch(() => []),
+      coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork).catch(() => []),
+      coownerGet("/api/coowner/health").then(setHealth).catch(() => null),
+      coownerGet("/api/coowner/settings").then(setGuardrails).catch(() => null),
+      coownerGet<any[]>("/api/coowner/memory").then(setMemories).catch(() => []),
     ])
   }, [status?.enabled, agent?.id])
 
@@ -321,8 +332,32 @@ export default function AiWorkforceApp() {
                 <div key={`a-${row.id}`} className="tfw-need">
                   <span className="tfw-dot" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{row.action?.toolName?.replace(/_/g, " ")}</p>
-                    <p className="text-xs text-slate-500">{row.action?.reason || "Waiting for your approval"}</p>
+                    <p className="text-sm font-semibold">{row.agent?.name || agent.name} · {row.action?.toolName?.replace(/_/g, " ")}</p>
+                    <p className="text-xs text-slate-500">{row.action?.reason || "Waiting for your approval"} · {row.action?.riskTier || "medium"} risk</p>
+                    <div className="tfw-approve">
+                      <button
+                        type="button"
+                        className="ok"
+                        onClick={async () => {
+                          await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "approve" })
+                          setApprovals((prev) => prev.filter((item) => item.id !== row.id))
+                          setToast("Approved")
+                        }}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="no"
+                        onClick={async () => {
+                          await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "decline" })
+                          setApprovals((prev) => prev.filter((item) => item.id !== row.id))
+                          setToast("Declined")
+                        }}
+                      >
+                        Decline
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -501,7 +536,67 @@ export default function AiWorkforceApp() {
             ))}
             <div className="rounded-2xl bg-[#102839] p-4 text-sm leading-6 text-[#DCE7EE]">
               {agent.name} is on <b className="text-amber-400">{PRESET_COPY[agent.authorityPreset]?.title || "Custom"}</b> authority. High-risk actions always need you.
+              {guardrails?.pauseReason ? <p className="mt-2 text-amber-200">{guardrails.pauseReason}</p> : null}
             </div>
+            {guardrails ? (
+              <div className="tfw-guard mt-3">
+                <p className="tfw-kicker">Background team</p>
+                <p className="tfw-guard-lead">Agents keep watching when you leave. These switches decide how far they can go.</p>
+                {[
+                  {
+                    key: "emergencyPaused",
+                    title: "Pause the whole AI Workforce",
+                    body: "Stop new actions, delegation, and automatic approvals until you resume.",
+                    on: Boolean(guardrails.emergencyPaused),
+                  },
+                  {
+                    key: "meetingVoicePaused",
+                    title: "Pause meeting voice",
+                    body: "Keep meetings on the existing cloud voice path.",
+                    on: Boolean(guardrails.meetingVoicePaused),
+                  },
+                  {
+                    key: "autonomousEnabled",
+                    title: "Work while you are away",
+                    body: "Let agents pick up scheduled work without waiting for the dashboard.",
+                    on: Boolean(guardrails.autonomousEnabled),
+                  },
+                  {
+                    key: "backgroundAiEnabled",
+                    title: "Look for new problems",
+                    body: "Use a short AI review when the routine checks are not enough.",
+                    on: Boolean(guardrails.backgroundAiEnabled),
+                  },
+                  {
+                    key: "notifySms",
+                    title: "Text important alerts",
+                    body: "Send an SMS when something needs you and email is not enough.",
+                    on: Boolean(guardrails.notifySms),
+                  },
+                  {
+                    key: "notifyEmail",
+                    title: "Email me",
+                    body: "Keep a written trail of approvals, risks, and unfinished work.",
+                    on: Boolean(guardrails.notifyEmail),
+                  },
+                ].map((row) => (
+                  <label key={row.key} className={`tfw-switch ${row.on ? "on" : ""}`}>
+                    <span>
+                      <b>{row.title}</b>
+                      <em>{row.body}</em>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={row.on}
+                      onChange={async (e) => {
+                        const next = await coownerSend("/api/coowner/settings", "PATCH", { [row.key]: e.target.checked })
+                        setGuardrails(next)
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            ) : null}
           </div>
           <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
             <p className="mb-3 text-sm text-slate-500">These controls match the tools {agent.name} can actually use. Off blocks the work. Ask first creates an approval and lets the agent continue with other tasks. Auto lets {agent.name} do routine work. Money, payroll, pricing and deletes always wait for you. You can change this at any time.</p>
@@ -522,64 +617,179 @@ export default function AiWorkforceApp() {
       )}
 
       {tab === "act" && (
-        <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
-          <div className="mb-3 flex flex-wrap gap-2">
-            <input value={activityQ} onChange={(e) => setActivityQ(e.target.value)} placeholder="Search activity" className="rounded-lg border px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950" />
-            <select value={activityStatus} onChange={(e) => setActivityStatus(e.target.value)} className="rounded-lg border px-3 py-1.5 text-sm dark:border-navy-800 dark:bg-navy-950">
-              <option value="">All statuses</option>
-              {["executed", "awaiting_approval", "declined", "failed", "undone"].map((item) => <option key={item}>{item}</option>)}
-            </select>
-            <button
-              type="button"
-              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-              onClick={async () => {
-                const params = new URLSearchParams({ agentId: String(agent.id) })
-                if (activityQ) params.set("q", activityQ)
-                if (activityStatus) params.set("status", activityStatus)
-                setActivity(await coownerGet(`/api/coowner/activity?${params}`))
-              }}
-            >
-              Filter
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border px-3 py-1.5 text-xs font-bold"
-              onClick={() => {
-                const blob = new Blob([JSON.stringify(activity, null, 2)], { type: "application/json" })
-                const url = URL.createObjectURL(blob)
-                const a = document.createElement("a")
-                a.href = url
-                a.download = `${agent.name}-activity.json`
-                a.click()
-                URL.revokeObjectURL(url)
-              }}
-            >
-              Export
-            </button>
+        <div className="tfw-ops">
+          <div className="tfw-ops-grid">
+            {performance.map((row) => (
+              <article key={row.id} className={`tfw-ops-card ${row.status === "paused" ? "paused" : ""}`}>
+                <div className="tfw-ops-card-top">
+                  <div>
+                    <p className="tfw-kicker">{row.roleLabel}</p>
+                    <h3>{row.name}</h3>
+                  </div>
+                  <span className="tfw-ops-state">{row.status === "paused" ? "Paused" : "On duty"}</span>
+                </div>
+                <p className="tfw-ops-now">{row.status === "paused" ? "This agent is paused" : row.currentTask ? row.currentTask.title : "Watching the department"}</p>
+                <div className="tfw-ops-stats">
+                  <div><b>{row.completed}</b><span>Done</span></div>
+                  <div><b>{row.inProgress}</b><span>Open</span></div>
+                  <div><b>{row.failed}</b><span>Failed</span></div>
+                </div>
+                <p className="tfw-ops-meta">{row.pendingApprovals} waiting for you · {row.creditsUsed} credits this month{row.resolved ? ` · ${row.resolved} issues closed` : ""}</p>
+              </article>
+            ))}
           </div>
-          {activity.length === 0 ? <p className="py-8 text-center text-sm text-slate-400">No activity yet.</p> : null}
-          {activity.map((row) => (
-            <div key={row.id} className="flex items-center gap-3 border-t border-slate-100 py-3 first:border-0 dark:border-navy-800">
-              <span className="rounded-full bg-emerald-50 px-2 py-1 font-mono text-[10px] font-bold uppercase text-emerald-700">{row.status}</span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{row.agent?.name} · {row.resultSummary || row.toolName}</p>
-                <p className="text-xs text-slate-500">{row.reason || "Recorded in the audit log"} · {new Date(row.createdAt).toLocaleString()}</p>
+          {health ? (
+            <div className="tfw-health">
+              <div>
+                <p className="tfw-kicker">Background health</p>
+                <h3>{health.company?.ok === false || health.failedWork ? "Some work needs a look" : health.pauseReason ? "The team is paused" : "The team is running"}</h3>
+                {health.pauseReason ? <p className="text-sm text-slate-500">{health.pauseReason}</p> : null}
               </div>
-              {row.reversible && row.status === "executed" ? (
+              <div className="tfw-health-pills">
+                <span><b>{health.openWork || 0}</b> open</span>
+                <span><b>{health.failedWork || 0}</b> failed</span>
+                <span><b>{health.company?.queued || 0}</b> queued</span>
+                <span><b>{health.company?.dead || 0}</b> stopped</span>
+              </div>
+            </div>
+          ) : null}
+          {health?.collaborations?.length ? (
+            <section className="tfw-panel">
+              <div className="tfw-panel-head">
+                <p className="tfw-kicker">Department collaboration</p>
+                <span>{health.collaborations.length} recent</span>
+              </div>
+              {health.collaborations.slice(0, 8).map((row: any) => (
+                <article key={row.id} className="tfw-work">
+                  <div className="tfw-work-top">
+                    <b>{row.from} asked {row.to}</b>
+                    <em>{row.status}</em>
+                  </div>
+                  <p>{row.question}</p>
+                  {row.response ? <small>{row.response}</small> : null}
+                </article>
+              ))}
+            </section>
+          ) : null}
+          <div className="tfw-ops-split">
+            <section className="tfw-panel">
+              <div className="tfw-panel-head">
+                <p className="tfw-kicker">Current work</p>
+                <span>{work.length} task{work.length === 1 ? "" : "s"}</span>
+              </div>
+              {work.length === 0 ? <p className="tfw-empty">No background tasks yet. The next scan will place real work here.</p> : null}
+              {work.map((row) => (
+                <article key={row.id} className="tfw-work">
+                  <div className="tfw-work-top">
+                    <b>{row.title}</b>
+                    <em className={`st-${String(row.status || "").replace(/_/g, "-")}`}>{row.displayStatus || String(row.status || "").replace(/_/g, " ")}</em>
+                  </div>
+                  <p>{row.decisionNote || row.reason}</p>
+                  {row.outcome ? <small>{row.outcome}</small> : null}
+                </article>
+              ))}
+            </section>
+            <section className="tfw-panel">
+              <div className="tfw-panel-head">
+                <p className="tfw-kicker">Company memory</p>
+                <span>{memories.length} saved</span>
+              </div>
+              <div className="tfw-memory-add">
+                <input
+                  value={memoryDraft}
+                  onChange={(e) => setMemoryDraft(e.target.value)}
+                  placeholder="Example: Do not assign cleaner 12 to property 4"
+                />
                 <button
                   type="button"
-                  className="text-xs font-bold text-amber-700"
                   onClick={async () => {
-                    await coownerSend(`/api/coowner/activity/${row.id}/undo`, "POST", {})
-                    setActivity(await coownerGet(`/api/coowner/activity?agentId=${agent.id}`))
-                    setToast("Action undone")
+                    if (!memoryDraft.trim()) return
+                    await coownerSend("/api/coowner/memory", "POST", { content: memoryDraft, kind: "owner_instruction" })
+                    setMemoryDraft("")
+                    setMemories(await coownerGet("/api/coowner/memory"))
                   }}
                 >
-                  Undo
+                  Save rule
                 </button>
-              ) : null}
+              </div>
+              {memories.length === 0 ? <p className="tfw-empty">Owner instructions and lasting decisions will stay here.</p> : null}
+              {memories.map((row) => (
+                <div key={row.id} className="tfw-memory">
+                  <p>{row.content}</p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await coownerSend("/api/coowner/memory", "PATCH", { id: row.id, delete: true })
+                      setMemories((prev) => prev.filter((item) => item.id !== row.id))
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </section>
+          </div>
+          <section className="tfw-panel">
+            <div className="tfw-panel-head">
+              <p className="tfw-kicker">Decision history</p>
+              <span>{agent.name}</span>
             </div>
-          ))}
+            <div className="tfw-history-tools">
+              <input value={activityQ} onChange={(e) => setActivityQ(e.target.value)} placeholder="Search activity" />
+              <select value={activityStatus} onChange={(e) => setActivityStatus(e.target.value)}>
+                <option value="">All statuses</option>
+                {["executed", "awaiting_approval", "declined", "failed", "undone"].map((item) => <option key={item}>{item}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={async () => {
+                  const params = new URLSearchParams({ agentId: String(agent.id) })
+                  if (activityQ) params.set("q", activityQ)
+                  if (activityStatus) params.set("status", activityStatus)
+                  setActivity(await coownerGet(`/api/coowner/activity?${params}`))
+                }}
+              >
+                Filter
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(activity, null, 2)], { type: "application/json" })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement("a")
+                  a.href = url
+                  a.download = `${agent.name}-activity.json`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                }}
+              >
+                Export
+              </button>
+            </div>
+            {activity.length === 0 ? <p className="tfw-empty">No activity yet.</p> : null}
+            {activity.map((row) => (
+              <article key={row.id} className="tfw-log">
+                <span className={`tfw-log-status ${row.status}`}>{String(row.status || "").replace(/_/g, " ")}</span>
+                <div>
+                  <b>{row.agent?.name} · {row.resultSummary || row.toolName}</b>
+                  <p>{row.reason || "Recorded in the audit log"} · {new Date(row.createdAt).toLocaleString()}</p>
+                </div>
+                {row.reversible && row.status === "executed" ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await coownerSend(`/api/coowner/activity/${row.id}/undo`, "POST", {})
+                      setActivity(await coownerGet(`/api/coowner/activity?agentId=${agent.id}`))
+                      setToast("Action undone")
+                    }}
+                  >
+                    Undo
+                  </button>
+                ) : null}
+              </article>
+            ))}
+          </section>
         </div>
       )}
 

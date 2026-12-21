@@ -255,11 +255,16 @@ export function createPrismaRuntime(): CoownerRuntime {
     },
 
     async createApproval(input) {
+      const companyId = requireCompanyId(input.companyId);
+      const existing = await prisma.coownerApproval.findFirst({
+        where: { companyId, actionId: input.actionId },
+      });
+      if (existing) return mapApproval(existing);
       const row = await prisma.coownerApproval.create({
         data: {
           actionId: input.actionId,
           agentId: input.agentId,
-          companyId: requireCompanyId(input.companyId),
+          companyId,
           status: input.status,
           requestedArgs: input.requestedArgs as object,
           editedArgs: (input.editedArgs as object) ?? undefined,
@@ -273,6 +278,13 @@ export function createPrismaRuntime(): CoownerRuntime {
     async getApproval(companyId, approvalId) {
       const row = await prisma.coownerApproval.findFirst({
         where: scopedIdWhere(companyId, approvalId),
+      });
+      return row ? mapApproval(row) : null;
+    },
+
+    async getApprovalForAction(companyId, actionId) {
+      const row = await prisma.coownerApproval.findFirst({
+        where: { companyId: requireCompanyId(companyId), actionId },
       });
       return row ? mapApproval(row) : null;
     },
