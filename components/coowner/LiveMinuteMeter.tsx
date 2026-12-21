@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { coownerSend } from "@/lib/coowner/client"
 
 export type LiveMinuteView = {
@@ -22,16 +23,20 @@ export function formatLiveMinutes(seconds: number) {
 export default function LiveMinuteMeter({
   quota,
   compact,
+  meeting,
   onBought,
 }: {
   quota?: LiveMinuteView | null
   compact?: boolean
+  meeting?: boolean
   onBought?: () => void
 }) {
+  const [packsOpen, setPacksOpen] = useState(false)
   if (!quota) return null
   const extraMinutes = Math.floor((quota.extraSeconds || 0) / 60)
+  const showPacks = !meeting || packsOpen || quota.exceeded
   return (
-    <div className={compact ? "tfw-livequota compact" : "tfw-livequota"}>
+    <div className={`${compact ? "tfw-livequota compact" : "tfw-livequota"}${meeting ? " meeting" : ""}`}>
       <div>
         <b>{quota.exceeded ? "Live minutes used up" : `${formatLiveMinutes(quota.remainingSeconds)} left`}</b>
         <span>
@@ -39,6 +44,12 @@ export default function LiveMinuteMeter({
           {extraMinutes > 0 ? ` · ${extraMinutes} extra minutes left` : ""}
         </span>
       </div>
+      {meeting && !showPacks ? (
+        <button type="button" className="tfw-livequota-add" onClick={() => setPacksOpen(true)}>
+          Add time
+        </button>
+      ) : null}
+      {showPacks ? (
       <div className="tfw-livequota-packs">
         {(quota.packs || []).map((pack) => (
           <button
@@ -54,6 +65,7 @@ export default function LiveMinuteMeter({
           </button>
         ))}
       </div>
+      ) : null}
     </div>
   )
 }

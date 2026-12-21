@@ -260,35 +260,68 @@ function captionThrough(text: string, ratio: number): string {
   return words.slice(0, count).join(' ');
 }
 
-export async function speakCloud(
-  text: string,
-  options?: {
-    agentId?: number | null;
-    gender?: string | null;
-    language?: string | null;
-    onStart?: () => void;
-    onCaption?: (visible: string) => void;
+type SpeakOptions = {
+  agentId?: number | null;
+  gender?: string | null;
+  language?: string | null;
+  onStart?: () => void;
+  onCaption?: (visible: string) => void;
+};
+
+const speakCache = new Map<string, Promise<Blob>>();
+
+function speakKey(text: string, options?: SpeakOptions) {
+  return `${options?.agentId || 0}|${options?.gender || ''}|${options?.language || ''}|${text}`;
+}
+
+async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<Blob> {
+  const res = await fetch('/api/coowner/voice/speak', {
+    method: 'POST',
+    headers: { ...getCoownerAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text,
+      agentId: options?.agentId || undefined,
+      gender: options?.gender || undefined,
+      language: options?.language || undefined,
+    }),
+  });
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json.message || 'Could not play the spoken reply');
   }
-): Promise<void> {
+  return res.blob();
+}
+
+export function firstSpokenChunk(text: string): string {
+  const spoken = String(text || '').trim();
+  const match = spoken.match(/^(.+?[.!?])(?:\s+|$)/);
+  if (match && match[1].length >= 12 && match[1].length < spoken.length) return match[1];
+  return spoken;
+}
+
+export function prefetchSpeak(text: string, options?: SpeakOptions) {
+  const spoken = String(text || '').trim();
+  if (!spoken) return;
+  const key = speakKey(spoken, options);
+  if (!speakCache.has(key)) {
+    speakCache.set(
+      key,
+      requestSpeakBlob(spoken, options).catch((error) => {
+        speakCache.delete(key);
+        throw error;
+      })
+    );
+  }
+}
+
+export async function speakCloud(text: string, options?: SpeakOptions): Promise<void> {
   const spoken = String(text || '').trim();
   if (!spoken) return;
   stopCloudSpeaking();
   try {
-    const res = await fetch('/api/coowner/voice/speak', {
-      method: 'POST',
-      headers: { ...getCoownerAuthHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: spoken,
-        agentId: options?.agentId || undefined,
-        gender: options?.gender || undefined,
-        language: options?.language || undefined,
-      }),
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      throw new Error(json.message || 'Could not play the spoken reply');
-    }
-    const blob = await res.blob();
+    prefetchSpeak(spoken, options);
+    const blob = await speakCache.get(speakKey(spoken, options))!;
+    speakCache.delete(speakKey(spoken, options));
     const url = URL.createObjectURL(blob);
     await new Promise<void>((resolve) => {
       const audio = new Audio(url);

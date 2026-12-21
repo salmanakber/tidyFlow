@@ -10,6 +10,7 @@ export type RouteDecision = {
   agentIds: number[];
   clarifyQuestion?: string;
   consultRole?: string;
+  switchedFromAgentId?: number;
   modelCalls: number;
 };
 
@@ -28,8 +29,18 @@ const INTENT_ROLE: Array<{ role: string; test: RegExp }> = [
   { role: 'dispatcher', test: /\b(assign|unassigned|who is free|fill .*jobs?)\b/i },
   { role: 'hr', test: /\b(who'?s on shift|crew|cleaners?|shifts?|staff|hiring)\b/i },
   { role: 'insights', test: /\b(how is the business|overview|summary)\b/i },
-  { role: 'operations', test: /\b(what'?s going on|late|jobs?|today|supplies|status)\b/i },
+  { role: 'operations', test: /\b(what'?s going on|what is going on|late|jobs?|today|supplies|status)\b/i },
 ];
+
+const COMMON_WORDS = new Set([
+  'a', 'about', 'all', 'an', 'and', 'any', 'are', 'ask', 'at', 'be', 'bill', 'bills', 'booking', 'bookings',
+  'can', 'change', 'check', 'client', 'clients', 'could', 'customer', 'customers', 'day', 'do', 'does',
+  'everyone', 'for', 'from', 'going', 'hello', 'hey', 'hi', 'how', 'i', 'in', 'invoice', 'invoices',
+  'is', 'it', 'job', 'jobs', 'late', 'look', 'me', 'meeting', 'money', 'my', 'of', 'ok', 'okay', 'on',
+  'open', 'or', 'our', 'please', 'revenue', 'set', 'shift', 'staff', 'status', 'stock', 'supplies',
+  'supply', 'team', 'tell', 'that', 'the', 'this', 'to', 'today', 'update', 'us', 'we', 'what', 'when',
+  'where', 'which', 'who', 'why', 'with', 'would', 'you', 'your',
+]);
 
 function activeAgents(agents: RouteAgent[]) {
   return agents.filter((agent) => agent.status === 'active');
@@ -54,13 +65,13 @@ function tokenMatchesName(token: string, name: string): boolean {
   const right = name.toLowerCase();
   if (!left || !right) return false;
   if (left === right) return true;
-  if (right.length < 3 || left.length < 3) return false;
+  if (COMMON_WORDS.has(left) || right.length < 4 || left.length < 4) return false;
   const allowed = right.length >= 6 ? 2 : 1;
   return Math.abs(left.length - right.length) <= allowed && distance(left, right) <= allowed;
 }
 
 export function isBroadcast(text: string): boolean {
-  return /\b(everyone|all agents|all of you|each of you|the team|team|roll call|round table|go around)\b/i.test(
+  return /\b(everyone|all agents|all of you|each of you|the team|roll call|round table|go around)\b/i.test(
     String(text || '')
   );
 }
@@ -73,7 +84,7 @@ export function namedAgents(agents: RouteAgent[], text: string): RouteAgent[] {
     if (!name) continue;
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const direct = new RegExp(
-      `(?:^|\\b)(?:@${escaped}|${escaped}\\s*,|(?:hey|hi|hello|ok|okay|ask|tell)\\s+${escaped})\\b`,
+      `(?:^|\\b)(?:@${escaped}|${escaped}\\s*[,:]|(?:hey|hi|hello|ok|okay|ask|tell|can|could)\\s+${escaped}|${escaped}\\s+(?:can|could|please|what|how|any|update|check|tell))\\b`,
       'i'
     );
     if (direct.test(spoken)) {
@@ -116,6 +127,24 @@ export function consultRoleFor(agent: RouteAgent, text: string): string | null {
   return null;
 }
 
+function switchIfOutOfRole(agents: RouteAgent[], current: RouteAgent, text: string, mode: RouteDecision['mode']): RouteDecision {
+  const consultRole = consultRoleFor(current, text);
+  if (!consultRole) {
+    return { mode, agentIds: [current.id], modelCalls: 1 };
+  }
+  const owner = activeAgents(agents).find((agent) => agent.role === consultRole);
+  if (!owner || owner.id === current.id) {
+    return { mode, agentIds: [current.id], consultRole, modelCalls: 1 };
+  }
+  return {
+    mode: 'role',
+    agentIds: [owner.id],
+    consultRole,
+    switchedFromAgentId: current.id,
+    modelCalls: 1,
+  };
+}
+
 export function routeOwnerTurn(input: {
   agents: RouteAgent[];
   text: string;
@@ -138,7 +167,6 @@ export function routeOwnerTurn(input: {
     return {
       mode: 'direct',
       agentIds: [named[0].id],
-      consultRole: consultRoleFor(named[0], input.text) || undefined,
       modelCalls: 1,
     };
   }
@@ -157,22 +185,12 @@ export function routeOwnerTurn(input: {
 
   if (input.boundAgentId && agents.some((agent) => agent.id === input.boundAgentId)) {
     const bound = agents.find((agent) => agent.id === input.boundAgentId)!;
-    return {
-      mode: 'bound',
-      agentIds: [bound.id],
-      consultRole: consultRoleFor(bound, input.text) || undefined,
-      modelCalls: 1,
-    };
+    return switchIfOutOfRole(agents, bound, input.text, 'bound');
   }
 
   if (input.lastAgentId && agents.some((agent) => agent.id === input.lastAgentId)) {
     const last = agents.find((agent) => agent.id === input.lastAgentId)!;
-    return {
-      mode: 'followup',
-      agentIds: [last.id],
-      consultRole: consultRoleFor(last, input.text) || undefined,
-      modelCalls: 1,
-    };
+    return switchIfOutOfRole(agents, last, input.text, 'followup');
   }
 
   const intent = intentAgents(agents, input.text);

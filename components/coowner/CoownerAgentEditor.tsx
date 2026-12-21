@@ -59,11 +59,14 @@ export default function CoownerAgentEditor({
   }
 
   return (
-    <div className="tfw-modal">
-      <div className="max-h-[calc(100vh-40px)] w-full max-w-xl overflow-y-auto rounded-2xl border border-control-border bg-white p-5 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
+    <div className="tfw-drawer-scrim" onClick={onCancel}>
+      <aside className="tfw-drawer" onClick={(event) => event.stopPropagation()}>
+      <div className="tfw-drawer-panel bg-white p-7 dark:bg-control-darkCard">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Edit agent</p>
         <h2 className="mt-1 text-xl font-extrabold">{agent.name}</h2>
-        <div className="mt-4 flex items-center gap-3">
+        <div className="tfw-drawer-grid mt-5">
+        <div>
+        <div className="flex items-center gap-3">
           <label className="relative cursor-pointer" title="Upload profile photo">
             <AgentAvatar agent={{ ...agent, name, colorPalette: palette }} />
             <input
@@ -88,7 +91,25 @@ export default function CoownerAgentEditor({
             <input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
           </label>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <label className="mt-4 block text-sm font-semibold">
+          Monthly credits
+          <input type="number" min={1} max={allowance} value={credits} onChange={(e) => setCredits(Math.min(allowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
+        </label>
+        <label className="mt-3 block text-sm font-semibold">
+          Standing instructions
+          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950" placeholder="Optional. Keep this agent focused on the work you assigned." />
+        </label>
+        <label className="mt-3 block text-sm font-semibold">
+          Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950">
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+        </div>
+        <div>
+        <div className="flex flex-wrap gap-2">
           {Object.entries(ROLE_LABELS).map(([key, label]) => (
             <button key={key} type="button" onClick={() => setRole(key)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === key ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
               {label}
@@ -133,22 +154,6 @@ export default function CoownerAgentEditor({
           Read replies aloud
         </label>
         <p className="mt-1 text-xs text-slate-500">The agent shows the uploaded photo, or the first letter if no photo is set.</p>
-        <label className="mt-4 block text-sm font-semibold">
-          Monthly credits
-          <input type="number" min={1} max={allowance} value={credits} onChange={(e) => setCredits(Math.min(allowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
-        </label>
-        <label className="mt-3 block text-sm font-semibold">
-          Standing instructions
-          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950" placeholder="Optional. Keep this agent focused on the work you assigned." />
-        </label>
-        <label className="mt-3 block text-sm font-semibold">
-          Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950">
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="archived">Archived</option>
-          </select>
-        </label>
         {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-bold">Cancel</button>
@@ -180,7 +185,10 @@ export default function CoownerAgentEditor({
             {busy ? "Saving…" : "Save changes"}
           </button>
         </div>
+        </div>
+        </div>
       </div>
+      </aside>
     </div>
   )
 }

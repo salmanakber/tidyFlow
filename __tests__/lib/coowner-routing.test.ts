@@ -52,10 +52,27 @@ describe('AI Workforce routing', () => {
     expect(routeOwnerTurn({ agents, text: 'I agree', speakerKind: 'agent' }).mode).toBe('ignored');
   });
 
-  it('lets Luna consult finance without Max posting', () => {
+  it('switches to the teammate whose role matches an out-of-role question', () => {
     const route = routeOwnerTurn({ agents, text: 'Any overdue invoices?', boundAgentId: 1 });
-    expect(route.agentIds).toEqual([1]);
+    expect(route.agentIds).toEqual([2]);
+    expect(route.switchedFromAgentId).toBe(1);
     expect(route.consultRole).toBe('finance');
+  });
+
+  it('lets the named agent answer even when the topic belongs to another role', () => {
+    const named = [
+      { id: 8, name: 'Jani', role: 'finance', status: 'active' },
+      { id: 9, name: 'Aria', role: 'operations', status: 'active' },
+    ];
+    expect(routeOwnerTurn({ agents: named, text: "Jani, what is going on?" }).agentIds).toEqual([8]);
+    expect(routeOwnerTurn({ agents: named, text: 'what is going on' }).agentIds).toEqual([9]);
+  });
+
+  it('does not treat a welcome speaker as the person the owner just asked', () => {
+    expect(routeOwnerTurn({ agents, text: "what's going on", lastAgentId: null }).agentIds).toEqual([3]);
+  });
+
+  it('still consults without posting as the other agent when no switch target exists', () => {
     const consulted = consultAgent({ from: agents[0], agents, role: 'finance', question: 'Any overdue invoices?', facts: 'Two invoices are overdue.' });
     expect(consulted?.postedByConsultedAgent).toBe(false);
     expect(consultLogForTests()).toHaveLength(1);

@@ -53,6 +53,7 @@ export default function AiWorkforceApp() {
   const [activityStatus, setActivityStatus] = useState("")
   const [hireOpen, setHireOpen] = useState(false)
   const [editing, setEditing] = useState<CoownerAgentView | null>(null)
+  const [handoff, setHandoff] = useState("")
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [calling, setCalling] = useState(false)
@@ -170,17 +171,23 @@ export default function AiWorkforceApp() {
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <div className="tfw-switch">
+          <div className="tfw-roster">
             {agents.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className={item.id === agent.id ? "on" : ""}
-                title={item.name}
-                onClick={() => setAgentId(item.id)}
-                style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})`, overflow: "hidden", padding: 0 }}
+                title={`${item.name} · ${item.roleLabel}`}
+                onClick={() => {
+                  setHandoff("")
+                  setAgentId(item.id)
+                }}
               >
-                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : item.name[0]}
+                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : <i style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})` }}>{item.name[0]}</i>}
+                <span>
+                  <b>{item.name}</b>
+                  <em>{item.roleLabel}</em>
+                </span>
               </button>
             ))}
           </div>
@@ -277,7 +284,18 @@ export default function AiWorkforceApp() {
               </div>
               <div className="tfw-ticker"><span>{ticker} · {ticker}</span></div>
             </div>
-            <CoownerChat agent={agent} onPresence={setPresence} onPulse={() => setPulse((n) => n + 1)} onSwitchAgent={setAgentId} />
+            <CoownerChat
+              key={agent.id}
+              agent={agent}
+              seedPrompt={handoff || undefined}
+              onHandoffConsumed={() => setHandoff("")}
+              onPresence={setPresence}
+              onPulse={() => setPulse((n) => n + 1)}
+              onSwitchAgent={(id, prompt) => {
+                setHandoff(prompt || "")
+                setAgentId(id)
+              }}
+            />
           </section>
 
           <div className="tfw-kpi">
@@ -591,9 +609,10 @@ export default function AiWorkforceApp() {
       )}
 
       {hireOpen && (
-        <div className="tfw-modal">
-          <div className="w-full max-w-3xl">
+        <div className="tfw-drawer-scrim" onClick={() => setHireOpen(false)}>
+          <aside className="tfw-drawer" onClick={(event) => event.stopPropagation()}>
             <CoownerWizard
+              layout="drawer"
               planCredits={status.planCredits}
               onCancel={() => setHireOpen(false)}
               onHired={async () => {
@@ -602,7 +621,7 @@ export default function AiWorkforceApp() {
                 setToast("Agent hired")
               }}
             />
-          </div>
+          </aside>
         </div>
       )}
       {editing ? (

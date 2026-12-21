@@ -90,9 +90,10 @@ export async function runAgentTurn(input: {
     speakerKind: 'owner',
     boundAgentId: agent.id,
   });
-  if (usesEnglishVoice(agentRow.voiceLanguage) && (route.mode === 'direct' || route.mode === 'role') && route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
+  if (route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
     const other = teammates.find((row) => row.id === route.agentIds[0]);
-    const text = `${agent.name} here. That looks like a question for ${other?.name || 'another teammate'}. Switch to them if you want that answer from their desk.`;
+    const roleLabel = other ? other.name : 'another teammate';
+    const text = `${agent.name} here. That belongs with ${roleLabel}. Switching you over now.`;
     await appendMessage({
       companyId: input.actor.companyId,
       conversationId: conversation.id,

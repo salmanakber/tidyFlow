@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, Captions, CircleHelp, MessageSquare, Mic, MicOff, Phone, Send, Users, X } from "lucide-react"
-import { coownerGet, coownerSend, streamMeeting } from "@/lib/coowner/client"
+import { coownerGet, coownerSend, decideApproval, streamMeeting } from "@/lib/coowner/client"
 import {
+  firstSpokenChunk,
   listenForSpeech,
+  prefetchSpeak,
   releaseCallAudio,
   speakCloud,
   stopCloudSpeaking,
@@ -44,6 +46,16 @@ function formatClock(total: number) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
 }
 
+function activityLabel(tool: string) {
+  if (tool.includes("supply")) return tool.startsWith("update") ? "Updating supplies" : "Checking supplies"
+  if (tool.includes("job") || tool.includes("overview") || tool.includes("snapshot")) return "Checking today’s jobs"
+  if (tool.includes("invoice") || tool.includes("revenue")) return "Checking the books"
+  if (tool.includes("booking") || tool.includes("client")) return "Checking customers"
+  if (tool.includes("cleaner") || tool.includes("assign")) return "Checking the crew"
+  if (tool.includes("issue")) return "Checking open issues"
+  return "Working on that now"
+}
+
 export default function CoownerMeeting({
   agents,
   autoJoin,
@@ -73,6 +85,10 @@ export default function CoownerMeeting({
   const [guideOpen, setGuideOpen] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [quota, setQuota] = useState<LiveMinuteView | null>(null)
+  const [activity, setActivity] = useState<{ name: string; label: string } | null>(null)
+  const [approval, setApproval] = useState<{ approvalId: number; tool: string; reason: string; name: string } | null>(null)
+  const [roleSwitch, setRoleSwitch] = useState("")
+  const [deciding, setDeciding] = useState(false)
   const liveSessionId = useRef<number | null>(null)
   const listeningRef = useRef(false)
   const liveRef = useRef(false)
@@ -223,6 +239,9 @@ export default function CoownerMeeting({
     setCaption("")
     setCaptionName("")
     setListening(false)
+    setActivity(null)
+    setApproval(null)
+    setRoleSwitch("")
     setStatus(label)
   }
 
@@ -245,10 +264,13 @@ export default function CoownerMeeting({
       setCaption(line.text)
       setStatus(`${line.name} is speaking`)
       const agent = agents.find((item) => item.id === line.agentId)
-      await speakCloud(line.text, {
-        agentId: line.agentId,
-        gender: line.gender,
-        language: agent?.language,
+      const voice = { agentId: line.agentId, gender: line.gender, language: agent?.language }
+      const first = firstSpokenChunk(line.text)
+      const rest = line.text.slice(first.length).trim()
+      prefetchSpeak(first, voice)
+      if (rest) prefetchSpeak(rest, voice)
+      await speakCloud(first, {
+        ...voice,
         onStart: () => {
           if (line.agentId) setSpeakingId(line.agentId)
           setCaptionName(line.name)
@@ -257,6 +279,14 @@ export default function CoownerMeeting({
           if (captionsOn) setCaption(visible)
         },
       })
+      if (rest && liveRef.current) {
+        await speakCloud(rest, {
+          ...voice,
+          onCaption: (visible) => {
+            if (captionsOn) setCaption(`${first} ${visible}`.trim())
+          },
+        })
+      }
     }
     setSpeakingId(null)
     setCaption("")
@@ -267,13 +297,19 @@ export default function CoownerMeeting({
     setBusy(true)
     busyRef.current = true
     setError("")
+    setRoleSwitch("")
     const spoken: SpokenLine[] = []
     let ended = false
+    let heard = ""
     try {
       await streamMeeting(
         id,
         message,
         (evt) => {
+          if (evt.type === "role_switch") {
+            setRoleSwitch(`${evt.name} · ${evt.roleLabel}`)
+            setStatus(`Switching to ${evt.name}`)
+          }
           if (evt.type === "owner_message") {
             setSpeakingId("owner")
             setCaptionName("You")
@@ -281,24 +317,51 @@ export default function CoownerMeeting({
             setMessages((prev) => [...prev, { id: `o-${Date.now()}`, speakerKind: "owner", content: String(evt.text || message) }])
           }
           if (evt.type === "agent_started") {
+            heard = ""
             setSpeakingId(Number(evt.agentId))
             setCaptionName(String(evt.name || "Agent"))
             setCaption("")
             setStatus(`${evt.name} is speaking`)
           }
           if (evt.type === "token") {
-            setCaption((prev) => `${prev}${String(evt.text || "")}`.slice(-280))
+            heard += String(evt.text || "")
+            setCaption(heard.slice(-280))
+            const first = firstSpokenChunk(heard)
+            if (first !== heard.trim() || /[.!?]$/.test(heard.trim())) {
+              const agent = agents.find((item) => item.id === Number(evt.agentId))
+              prefetchSpeak(first, { agentId: Number(evt.agentId), gender: agent?.gender, language: agent?.language })
+            }
+          }
+          if (evt.type === "tool_started") {
+            const agent = agents.find((item) => item.id === Number(evt.agentId))
+            setActivity({ name: agent?.name || "Agent", label: activityLabel(String(evt.tool || "")) })
+          }
+          if (evt.type === "tool_finished") {
+            setActivity(null)
+          }
+          if (evt.type === "approval_required") {
+            const agent = agents.find((item) => item.id === Number(evt.agentId))
+            setActivity(null)
+            setApproval({
+              approvalId: Number(evt.approvalId),
+              tool: String(evt.tool || "change"),
+              reason: String(evt.reason || "This change needs your confirmation."),
+              name: agent?.name || "Agent",
+            })
           }
           if (evt.type === "agent_done") {
             const reply = String(evt.text || "")
             const agent = agents.find((item) => item.id === Number(evt.agentId))
-            spoken.push({
+            const line = {
               text: reply,
               agentId: Number(evt.agentId),
               name: String(evt.name || agent?.name || "Agent"),
-              gender: agent?.gender || "female",
-            })
+              gender: agent?.gender || "female" as const,
+            }
+            spoken.push(line)
+            prefetchSpeak(firstSpokenChunk(reply), { agentId: line.agentId, gender: line.gender, language: agent?.language })
             setCaption(reply)
+            setActivity(null)
             setMessages((prev) => [
               ...prev,
               {
@@ -514,14 +577,77 @@ export default function CoownerMeeting({
             <Users size={14} />
             {activeAgents.length + 1}
           </div>
-          {quota ? <LiveMinuteMeter quota={quota} compact /> : null}
+          {quota ? <LiveMinuteMeter quota={quota} compact meeting /> : null}
           <button type="button" className="tfw-room-guidebtn" onClick={() => setGuideOpen(true)}>
-            <CircleHelp size={16} />
+            <CircleHelp size={15} />
             How it works
           </button>
         </div>
 
+        {activity && meetingId ? (
+          <div className="tfw-room-activity" role="status">
+            <i />
+            <div>
+              <b>{activity.name}</b>
+              <span>{activity.label}</span>
+            </div>
+          </div>
+        ) : null}
+
+        {approval && meetingId ? (
+          <div className="tfw-room-approve" role="dialog" aria-label="Confirm this change">
+            <p className="tfw-meet-kicker">Needs your confirmation</p>
+            <b>{approval.name} wants to continue</b>
+            <span>{approval.reason}</span>
+            <div>
+              <button
+                type="button"
+                disabled={deciding}
+                onClick={async () => {
+                  setDeciding(true)
+                  try {
+                    await decideApproval(approval.approvalId, "decline")
+                    setApproval(null)
+                    setMessages((prev) => [...prev, { id: `d-${Date.now()}`, speakerKind: "system", content: "Change cancelled." }])
+                  } catch (err: any) {
+                    setError(err.message || "Could not cancel that change")
+                  } finally {
+                    setDeciding(false)
+                  }
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ok"
+                disabled={deciding}
+                onClick={async () => {
+                  setDeciding(true)
+                  try {
+                    const result = await decideApproval(approval.approvalId, "approve")
+                    setApproval(null)
+                    const note = (result as any)?.text || "Confirmed. The change is saved."
+                    setMessages((prev) => [...prev, { id: `c-${Date.now()}`, speakerKind: "system", content: String(note) }])
+                    if (liveRef.current) {
+                      await speakCloud(String(note), {})
+                    }
+                  } catch (err: any) {
+                    setError(err.message || "Could not confirm that change")
+                  } finally {
+                    setDeciding(false)
+                  }
+                }}
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="tfw-room-stage">
+          {roleSwitch && meetingId ? <div className="tfw-room-switch">Now with {roleSwitch}</div> : null}
+
           {meetingId ? (
             <div className={`tfw-room-spotlight ${speakingId ? "on" : ""}`}>
               <MeetingPerson
@@ -680,7 +806,7 @@ export default function CoownerMeeting({
                   value={text}
                   disabled={busy}
                   onChange={(e) => setText(e.target.value)}
-                  placeholder="Ask by name, or say end the meeting"
+                  placeholder="Ask someone by name"
                 />
                 <button type="submit" disabled={busy || !text.trim()} aria-label="Send">
                   <Send size={16} />
@@ -720,7 +846,7 @@ export default function CoownerMeeting({
                 <i>02</i>
                 <div>
                   <b>Address someone</b>
-                  <span>Say “Hey Luna” or “Max,” and only that person replies.</span>
+                  <span>Say a name, like “Jani,” and only that person replies. If the question belongs to another role, the room switches to that teammate.</span>
                 </div>
               </li>
               <li>

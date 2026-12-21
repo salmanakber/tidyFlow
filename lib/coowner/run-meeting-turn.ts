@@ -12,7 +12,6 @@ import { friendlyTurnLimits, toolCallKey } from './credit-guard';
 import { getCachedBriefing, type BriefingStats } from './briefing';
 import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
-import { consultAgent } from './consult';
 import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
 import { acceptSpeaker, routeOwnerTurn } from './route-turn';
 import { localizedWelcome, usesEnglishVoice } from './languages';
@@ -37,7 +36,10 @@ export type MeetingStreamEvent =
   | { type: 'owner_message'; text: string }
   | { type: 'agent_started'; agentId: number; name: string; roleLabel: string }
   | { type: 'token'; agentId: number; text: string }
+  | { type: 'tool_started'; agentId: number; tool: string }
   | { type: 'tool_finished'; agentId: number; tool: string; summary?: string }
+  | { type: 'approval_required'; agentId: number; approvalId?: number; actionId?: number; tool: string; reason?: string; args?: Record<string, unknown> }
+  | { type: 'role_switch'; fromAgentId: number; agentId: number; name: string; roleLabel: string }
   | { type: 'agent_done'; agentId: number; name: string; text: string }
   | { type: 'offer_email'; text: string }
   | { type: 'report_emailed'; email: string; alreadySent?: boolean; text?: string }
@@ -70,9 +72,12 @@ function meetingPrompt(input: {
     `Role: ${template.label}. ${template.purpose}`,
     'The role is only the starting focus. If a listed tool can answer the owner, use it.',
     'Speak in first person as a friendly, upbeat teammate in a live meeting with the company owner.',
+    'Listen to the owner’s latest words. Answer only that request. Do not answer a question meant for someone else.',
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
-    'Do not invent counts, customers, bookings, jobs or money.',
+    'Do not invent counts, customers, bookings, jobs, money or stock levels.',
     'Facts come from tools and the snapshot below.',
+    'If the owner asks you to change company data and the matching tool is listed, use that tool. Never say a change is done unless the tool result says it was executed.',
+    'If a tool is waiting for approval, say you need the owner to confirm. Do not say the change already happened.',
     'You cannot send email. Never say a report was emailed. If the owner wants a copy, say they can confirm after the report.',
     'Keep the answer short so the meeting does not waste credits.',
     input.kickoff
@@ -220,14 +225,27 @@ export async function runMeetingTurn(input: {
     where: { companyId: input.actor.companyId, status: 'active' },
     orderBy: { id: 'asc' },
   });
+  const ownerAskedBefore = meeting.messages.some((row) => row.speakerKind === 'owner');
   const lastAgentMessage = [...meeting.messages].reverse().find((row) => row.speakerKind === 'agent' && row.agentId);
   const route = routeOwnerTurn({
     agents,
     text: ownerText,
     speakerKind: 'owner',
-    lastAgentId: lastAgentMessage?.agentId,
+    lastAgentId: ownerAskedBefore ? lastAgentMessage?.agentId : null,
     kickoff,
   });
+  if (route.switchedFromAgentId && route.agentIds[0]) {
+    const next = agents.find((agent) => agent.id === route.agentIds[0]);
+    if (next) {
+      emit({
+        type: 'role_switch',
+        fromAgentId: route.switchedFromAgentId,
+        agentId: next.id,
+        name: next.name,
+        roleLabel: getRoleTemplate(String(next.role)).label,
+      });
+    }
+  }
   if (route.mode === 'clarify') {
     const question = route.clarifyQuestion || 'Who should take this?';
     await appendMeetingMessage({
@@ -329,28 +347,18 @@ export async function runMeetingTurn(input: {
     }
 
     const permissions = await input.runtime.getPermissions(input.actor.companyId, agent.id);
+    const budget = await input.runtime.getBudget(input.actor.companyId, agent);
     const tools = toolsForIntent(
       ownerText,
       toolsAvailableNow({
         role: String(agent.role),
         permissions,
-        readOnly: true,
+        readOnly: budget.exceeded,
       })
     );
-    const consultRole = route.consultRole;
-    let consultNote = '';
-    if (consultRole) {
-      const consulted = consultAgent({
-        from: { id: agent.id, name: agent.name, role: String(agent.role), status: 'active' },
-        agents,
-        role: consultRole,
-        question: ownerText,
-        facts: stats ? fastPathReply('status', stats, agent.name) : null,
-      });
-      if (consulted) {
-        consultNote = `Consulted facts only: ${consulted.facts} Offer a one-tap switch to that teammate. Do not speak as them.`;
-      }
-    }
+    const consultNote = budget.exceeded
+      ? 'The monthly AI credit allowance is used up. You may only use read tools and must say you are in read-only mode.'
+      : 'If a listed tool needs approval, ask the owner to confirm. Do not claim the work is finished.';
 
     let snapshot = '';
     let snapshotTool = '';
@@ -359,6 +367,7 @@ export async function runMeetingTurn(input: {
         ? 'get_workspace_snapshot'
         : 'get_todays_overview';
       snapshotTool = toolName;
+      emit({ type: 'tool_started', agentId: agent.id, tool: toolName });
       const result = await executeTool({
         runtime: input.runtime,
         actor: input.actor,
@@ -411,7 +420,6 @@ export async function runMeetingTurn(input: {
       { role: 'user', content: ownerText },
     ];
 
-    const budget = await input.runtime.getBudget(input.actor.companyId, agent);
     const limits = friendlyTurnLimits({
       settings,
       budget,
@@ -442,6 +450,7 @@ export async function runMeetingTurn(input: {
         break;
       }
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
+      let waiting = false;
       for (const call of turn.toolCalls) {
         const key = toolCallKey(call.name, call.args);
         if (seenTools.has(key)) {
@@ -454,6 +463,7 @@ export async function runMeetingTurn(input: {
           continue;
         }
         seenTools.add(key);
+        emit({ type: 'tool_started', agentId: agent.id, tool: call.name });
         const result = await executeTool({
           runtime: input.runtime,
           actor: input.actor,
@@ -462,18 +472,35 @@ export async function runMeetingTurn(input: {
           args: call.args,
           reason: `Standup: ${call.name}`,
         });
-        emit({
-          type: 'tool_finished',
-          agentId: agent.id,
-          tool: call.name,
-          summary: result.reason || (result.result as any)?.summary,
-        });
+        if (result.status === 'awaiting_approval') {
+          waiting = true;
+          emit({
+            type: 'approval_required',
+            agentId: agent.id,
+            approvalId: result.approvalId,
+            actionId: result.actionId,
+            tool: call.name,
+            reason: result.reason,
+            args: call.args,
+          });
+        } else {
+          emit({
+            type: 'tool_finished',
+            agentId: agent.id,
+            tool: call.name,
+            summary: result.reason || (result.result as any)?.summary,
+          });
+        }
         const payload = wrapUntrustedData(
           'tool_result',
           call.name,
           JSON.stringify(compactToolResult({ status: result.status, reason: result.reason, result: result.result || null }))
         );
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
+      }
+      if (waiting) {
+        finalText = turn.text || 'I need your approval before I change that. Confirm or cancel at the top right.';
+        break;
       }
     }
     if (!finalText) finalText = 'I have nothing further on that question.';

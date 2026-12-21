@@ -28,13 +28,15 @@ export default function CoownerChat({
   onPresence,
   onPulse,
   onSwitchAgent,
+  onHandoffConsumed,
 }: {
   agent: CoownerAgentView
   compact?: boolean
   seedPrompt?: string
   onPresence?: (presence: string) => void
   onPulse?: () => void
-  onSwitchAgent?: (agentId: number) => void
+  onSwitchAgent?: (agentId: number, prompt?: string) => void
+  onHandoffConsumed?: () => void
 }) {
   const [items, setItems] = useState<ChatItem[]>([])
   const [text, setText] = useState("")
@@ -45,6 +47,7 @@ export default function CoownerChat({
   const abortRef = useRef<AbortController | null>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const seeded = useRef(false)
+  const lastAsk = useRef("")
   const [listening, setListening] = useState(false)
   const [readAloud, setReadAloud] = useState(Boolean(agent.readAloudDefault))
 
@@ -131,6 +134,9 @@ export default function CoownerChat({
         },
       ])
     }
+    if (evt.type === "message_done" && Number(evt.switch_agent_id)) {
+      onSwitchAgent?.(Number(evt.switch_agent_id), lastAsk.current)
+    }
     if (evt.type === "message_done") {
       setItems((prev) => {
         const last = prev[prev.length - 1]
@@ -155,6 +161,7 @@ export default function CoownerChat({
   const send = async (value: string, inputMode: "text" | "voice" = "text") => {
     const message = value.trim()
     if (!message || busy || !conversationId || agent.status === "paused") return
+    lastAsk.current = message
     setBusy(true)
     setError("")
     setText("")
@@ -191,6 +198,7 @@ export default function CoownerChat({
   useEffect(() => {
     if (!seedPrompt || !conversationId || seeded.current) return
     seeded.current = true
+    onHandoffConsumed?.()
     void send(seedPrompt)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedPrompt, conversationId])
@@ -214,8 +222,21 @@ export default function CoownerChat({
     }
   }
 
+  const pendingApproval = items.find((item): item is Extract<ChatItem, { kind: "approval" }> => item.kind === "approval" && !item.decided)
+
   return (
     <div className={`tfw-chat ${compact ? "!m-0 !rounded-none !border-0" : ""}`}>
+      {pendingApproval ? (
+        <div className="tfw-home-approve" role="dialog" aria-label="Confirm this change">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-amber-700">Needs your confirmation</p>
+          <b>{agent.name} wants to {pendingApproval.tool.replace(/_/g, " ")}</b>
+          <span>{pendingApproval.reason || "This change is set to ask first."}</span>
+          <div>
+            <button type="button" onClick={() => void decide(pendingApproval, "decline")}>Cancel</button>
+            <button type="button" className="ok" onClick={() => void decide(pendingApproval, "approve")}>Confirm</button>
+          </div>
+        </div>
+      ) : null}
       <div className="tfw-chat-h">
         <div className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-[#6F8798]">
           Live conversation

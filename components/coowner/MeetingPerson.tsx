@@ -38,7 +38,8 @@ export default function MeetingPerson({
       </div>
       <div className="tfw-person-meta">
         <b>{name}</b>
-        <span>{speaking ? "Speaking" : role || (host ? "Host" : "")}</span>
+        <span>{role || (host ? "Host" : "")}</span>
+        {speaking ? <em>Speaking</em> : null}
       </div>
     </div>
   )

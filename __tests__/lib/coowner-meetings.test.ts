@@ -33,6 +33,8 @@ describe('AI Workforce meetings', () => {
   it('routes a named or topical question to the right agent', () => {
     expect(pickMeetingSpeakers(agents, 'Nia, which invoices are overdue?').map((row) => row.name)).toEqual(['Nia']);
     expect(pickMeetingSpeakers(agents, 'Any pending live bookings?').map((row) => row.name)).toEqual(['Bea']);
+    expect(pickMeetingSpeakers(agents, "what's going on", false, 2).map((row) => row.name)).toEqual(['Aria']);
+    expect(pickMeetingSpeakers(agents, 'Nia, what is going on?').map((row) => row.name)).toEqual(['Nia']);
   });
 
   it('sends a daily invite once the meeting time has arrived', () => {

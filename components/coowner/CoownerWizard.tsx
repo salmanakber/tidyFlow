@@ -15,10 +15,12 @@ export default function CoownerWizard({
   onHired,
   onCancel,
   planCredits,
+  layout = "page",
 }: {
   onHired: (agent: CoownerAgentView) => void
   onCancel?: () => void
   planCredits?: number
+  layout?: "page" | "drawer"
 }) {
   const [step, setStep] = useState(0)
   const [name, setName] = useState("Aria")
@@ -116,7 +118,7 @@ export default function CoownerWizard({
   }
 
   return (
-    <div className="tfw mx-auto max-w-3xl rounded-2xl border border-control-border bg-white p-6 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard">
+    <div className={`tfw mx-auto rounded-2xl border border-control-border bg-white p-6 shadow-sm dark:border-amber-900/30 dark:bg-control-darkCard ${layout === "drawer" ? "tfw-drawer-panel" : "max-w-3xl"}`}>
       <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Meet your new teammate</p>
       <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-navy-900 dark:text-white">Give them a name, a photo, and a job.</h1>
       <p className="mt-2 text-sm text-slate-500">They start with your plan’s monthly credits and will ask before anything sensitive.</p>
@@ -128,7 +130,7 @@ export default function CoownerWizard({
       <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-amber-700">{STEPS[step]}</p>
 
       {step === 0 && (
-        <div className="mt-5 space-y-4">
+        <div className={`mt-5 ${layout === "drawer" ? "tfw-drawer-grid" : "space-y-4"}`}>
           <label className="block text-sm font-semibold">Name
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
           </label>
