@@ -2,15 +2,14 @@ import { ALL_CAPABILITIES, HIGH_RISK_CAPABILITIES, type CapabilityKey } from './
 import type { PermissionMode } from './types';
 
 export type CapabilityGroup =
-  | 'Scheduling'
-  | 'Cleaners'
-  | 'Tasks'
-  | 'Clients & bookings'
-  | 'Invoicing'
-  | 'Reports'
+  | 'View company data'
+  | 'Jobs and schedule'
+  | 'Staff'
+  | 'Customers'
+  | 'Money'
+  | 'Records'
   | 'Supplies'
-  | 'Properties'
-  | 'Company data';
+  | 'Properties';
 
 export type CapabilityMeta = {
   key: CapabilityKey;
@@ -21,27 +20,27 @@ export type CapabilityMeta = {
 };
 
 export const CAPABILITY_CATALOG: CapabilityMeta[] = [
-  { key: 'jobs.read', group: 'Scheduling', label: 'See jobs and the day’s schedule', explanation: 'Read today’s jobs, statuses and open work.', highRisk: false },
-  { key: 'scheduling.assign', group: 'Scheduling', label: 'Assign and reassign cleaners', explanation: 'Put a cleaner on a job or move a late job.', highRisk: false },
-  { key: 'cleaners.read', group: 'Cleaners', label: 'See cleaner status', explanation: 'Who is on shift, late, or free.', highRisk: false },
-  { key: 'messaging.cleaners', group: 'Cleaners', label: 'Message cleaners', explanation: 'Reminders, questions and follow-ups to staff.', highRisk: false },
-  { key: 'tasks.write', group: 'Tasks', label: 'Create and update tasks', explanation: 'Draft jobs, checklists and follow-up tasks.', highRisk: false },
-  { key: 'issues.read', group: 'Tasks', label: 'See open issues', explanation: 'Delayed jobs, missing photos, complaints and low supplies.', highRisk: false },
-  { key: 'clients.read', group: 'Clients & bookings', label: 'See customers', explanation: 'Customer names, properties and notes for this company.', highRisk: false },
-  { key: 'bookings.read', group: 'Clients & bookings', label: 'See live bookings', explanation: 'Incoming booking requests from the public booking page.', highRisk: false },
-  { key: 'messaging.clients', group: 'Clients & bookings', label: 'Message clients', explanation: 'Updates and apologies to customers.', highRisk: false },
-  { key: 'invoicing.draft', group: 'Invoicing', label: 'Draft invoices', explanation: 'Prepare invoices for your review.', highRisk: false },
-  { key: 'invoicing.send', group: 'Invoicing', label: 'Send invoices and refunds', explanation: 'Money leaves the business. Always needs your approval.', highRisk: true },
-  { key: 'payroll.write', group: 'Invoicing', label: 'Payroll changes', explanation: 'Always your decision.', highRisk: true },
-  { key: 'pricing.write', group: 'Invoicing', label: 'Pricing changes', explanation: 'Always your decision.', highRisk: true },
-  { key: 'records.delete', group: 'Tasks', label: 'Delete records', explanation: 'Cannot be undone. Always needs your approval.', highRisk: true },
-  { key: 'reports.read', group: 'Reports', label: 'Read reports and briefings', explanation: 'Revenue summaries and the cached daily briefing.', highRisk: false },
-  { key: 'supplies.read', group: 'Supplies', label: 'See supplies and stock', explanation: 'Current quantities, minimums and low-stock items.', highRisk: false },
+  { key: 'jobs.read', group: 'View company data', label: 'View jobs and the schedule', explanation: 'Read today’s jobs, statuses and open work.', highRisk: false },
+  { key: 'cleaners.read', group: 'View company data', label: 'View staff status', explanation: 'Who is on shift, late, or free.', highRisk: false },
+  { key: 'clients.read', group: 'View company data', label: 'View customer information', explanation: 'Customer names, properties and notes for this company.', highRisk: false },
+  { key: 'bookings.read', group: 'View company data', label: 'View live bookings', explanation: 'Incoming booking requests from the public booking page.', highRisk: false },
+  { key: 'issues.read', group: 'View company data', label: 'View open issues', explanation: 'Delayed jobs, missing photos, complaints and low supplies.', highRisk: false },
+  { key: 'reports.read', group: 'View company data', label: 'View reports and briefings', explanation: 'Revenue summaries, invoices and the cached daily briefing.', highRisk: false },
+  { key: 'supplies.read', group: 'View company data', label: 'View supplies and stock', explanation: 'Current quantities, minimums and low-stock items.', highRisk: false },
+  { key: 'scheduling.assign', group: 'Jobs and schedule', label: 'Assign and reassign jobs', explanation: 'Put a cleaner on a job or move work to someone else.', highRisk: false },
+  { key: 'jobs.write', group: 'Jobs and schedule', label: 'Update and reschedule jobs', explanation: 'Change a job title, notes, schedule or status.', highRisk: false },
+  { key: 'tasks.write', group: 'Jobs and schedule', label: 'Create and update tasks', explanation: 'Draft jobs, checklists and follow-up tasks.', highRisk: false },
+  { key: 'issues.write', group: 'Jobs and schedule', label: 'Update issues', explanation: 'Move an issue forward or mark it resolved.', highRisk: false },
+  { key: 'messaging.cleaners', group: 'Staff', label: 'Message cleaners and staff', explanation: 'Reminders, questions and follow-ups to the crew.', highRisk: false },
+  { key: 'clients.write', group: 'Customers', label: 'Update customer records', explanation: 'Change customer contact details and notes.', highRisk: false },
+  { key: 'bookings.write', group: 'Customers', label: 'Manage live bookings', explanation: 'Approve, reject or cancel a booking request.', highRisk: false },
+  { key: 'messaging.clients', group: 'Customers', label: 'Create and send customer messages', explanation: 'Updates and apologies to customers. Ask first unless you allow auto.', highRisk: false },
+  { key: 'invoicing.draft', group: 'Money', label: 'Create invoices', explanation: 'Prepare invoices for your review.', highRisk: false },
+  { key: 'invoicing.send', group: 'Money', label: 'Send invoices and manage refunds', explanation: 'Money leaves the business. Always needs your approval.', highRisk: true },
+  { key: 'payroll.write', group: 'Money', label: 'Payroll and financial operations', explanation: 'Always your decision.', highRisk: true },
+  { key: 'pricing.write', group: 'Money', label: 'Pricing changes', explanation: 'Always your decision.', highRisk: true },
+  { key: 'records.delete', group: 'Records', label: 'Delete records', explanation: 'Cannot be undone. Always needs your approval.', highRisk: true },
   { key: 'supplies.write', group: 'Supplies', label: 'Update supply quantities', explanation: 'Change stock levels, minimums and supply names.', highRisk: false },
-  { key: 'jobs.write', group: 'Company data', label: 'Update jobs', explanation: 'Change a job title, notes, schedule or status.', highRisk: false },
-  { key: 'clients.write', group: 'Company data', label: 'Update customers', explanation: 'Change customer contact details and notes.', highRisk: false },
-  { key: 'bookings.write', group: 'Company data', label: 'Update live bookings', explanation: 'Approve, reject or cancel a booking request.', highRisk: false },
-  { key: 'issues.write', group: 'Company data', label: 'Update issues', explanation: 'Move an issue forward or mark it resolved.', highRisk: false },
   { key: 'properties.write', group: 'Properties', label: 'Update properties', explanation: 'Change a property address, postcode, notes or site contact.', highRisk: false },
 ];
 

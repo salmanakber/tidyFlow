@@ -1,3 +1,4 @@
+import { notifyPendingApproval } from './approval-notify';
 import { authorize } from './authorize';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { getAiWorkforcePlanAllowance } from './plan-access';
@@ -146,6 +147,11 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       actionId: action.id,
       payload: { approvalId: approval.id, tool: tool.name, reason: authz.reason },
     });
+    if (process.env.NODE_ENV !== 'test') {
+      void notifyPendingApproval(companyId, approval.id).catch((error) => {
+        console.error('[AI Workforce] Approval notice failed', approval.id, error);
+      });
+    }
     return {
       ok: true,
       status: 'awaiting_approval',

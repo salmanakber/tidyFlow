@@ -34,7 +34,7 @@ export default function LiveMinuteMeter({
   const [packsOpen, setPacksOpen] = useState(false)
   if (!quota) return null
   const extraMinutes = Math.floor((quota.extraSeconds || 0) / 60)
-  const showPacks = !meeting || packsOpen || quota.exceeded
+  const showPacks = !meeting || packsOpen
   return (
     <div className={`${compact ? "tfw-livequota compact" : "tfw-livequota"}${meeting ? " meeting" : ""}`}>
       <div>
@@ -44,9 +44,9 @@ export default function LiveMinuteMeter({
           {extraMinutes > 0 ? ` · ${extraMinutes} extra minutes left` : ""}
         </span>
       </div>
-      {meeting && !showPacks ? (
-        <button type="button" className="tfw-livequota-add" onClick={() => setPacksOpen(true)}>
-          Add time
+      {meeting ? (
+        <button type="button" className="tfw-livequota-add" onClick={() => setPacksOpen((value) => !value)}>
+          {packsOpen ? "Hide packs" : "Add time"}
         </button>
       ) : null}
       {showPacks ? (

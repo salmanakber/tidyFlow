@@ -5,6 +5,7 @@ import { ArrowLeft, Captions, CircleHelp, MessageSquare, Mic, MicOff, Phone, Sen
 import { coownerGet, coownerSend, decideApproval, streamMeeting } from "@/lib/coowner/client"
 import {
   firstSpokenChunk,
+  getMeetingMicStream,
   listenForSpeech,
   prefetchSpeak,
   releaseCallAudio,
@@ -12,7 +13,9 @@ import {
   stopCloudSpeaking,
   stopVoiceCapture,
   voiceInputSupported,
+  watchForBargeIn,
 } from "@/lib/coowner/cloud-voice"
+import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import MeetingPerson from "./MeetingPerson"
 import LiveMinuteMeter, { type LiveMinuteView } from "./LiveMinuteMeter"
@@ -89,6 +92,8 @@ export default function CoownerMeeting({
   const [approval, setApproval] = useState<{ approvalId: number; tool: string; reason: string; name: string } | null>(null)
   const [roleSwitch, setRoleSwitch] = useState("")
   const [deciding, setDeciding] = useState(false)
+  const [voiceMode, setVoiceMode] = useState<"live" | "fallback">("fallback")
+  const [pendingApprovals, setPendingApprovals] = useState<Array<{ id: number; agent?: { name: string }; action?: { toolName?: string; reason?: string } }>>([])
   const liveSessionId = useRef<number | null>(null)
   const listeningRef = useRef(false)
   const liveRef = useRef(false)
@@ -98,6 +103,9 @@ export default function CoownerMeeting({
   const feedRef = useRef<HTMLDivElement>(null)
   const joined = useRef(false)
   const startedAt = useRef<number | null>(null)
+  const liveVoice = useRef<MeetingLiveController | null>(null)
+  const interrupted = useRef(false)
+  const bargeText = useRef("")
 
   const speaker = useMemo(() => {
     if (speakingId === "owner") {
@@ -158,6 +166,8 @@ export default function CoownerMeeting({
       document.body.style.overflow = previous
       liveRef.current = false
       listeningRef.current = false
+      liveVoice.current?.close()
+      liveVoice.current = null
       releaseCallAudio()
       stopCloudSpeaking()
       if (liveSessionId.current) {
@@ -224,9 +234,12 @@ export default function CoownerMeeting({
   const resetRoom = (label: string) => {
     liveRef.current = false
     listeningRef.current = false
+    liveVoice.current?.close()
+    liveVoice.current = null
     stopVoiceCapture()
     releaseCallAudio()
     stopCloudSpeaking()
+    setVoiceMode("fallback")
     if (liveSessionId.current) {
       void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
       liveSessionId.current = null
@@ -257,8 +270,16 @@ export default function CoownerMeeting({
   }
 
   const playLines = async (lines: SpokenLine[]) => {
+    interrupted.current = false
+    const stopWatch = liveVoice.current
+      ? () => undefined
+      : watchForBargeIn(() => {
+          interrupted.current = true
+          stopCloudSpeaking()
+          liveVoice.current?.stopPlayback()
+        })
     for (const line of lines) {
-      if (!liveRef.current) return
+      if (!liveRef.current || interrupted.current) break
       if (line.agentId) setSpeakingId(line.agentId)
       setCaptionName(line.name)
       setCaption(line.text)
@@ -267,6 +288,13 @@ export default function CoownerMeeting({
       const voice = { agentId: line.agentId, gender: line.gender, language: agent?.language }
       const first = firstSpokenChunk(line.text)
       const rest = line.text.slice(first.length).trim()
+      if (liveVoice.current) {
+        const spokenLive = await liveVoice.current.speak(line.text)
+        if (spokenLive) {
+          if (interrupted.current) break
+          continue
+        }
+      }
       prefetchSpeak(first, voice)
       if (rest) prefetchSpeak(rest, voice)
       await speakCloud(first, {
@@ -287,10 +315,14 @@ export default function CoownerMeeting({
           },
         })
       }
+      if (interrupted.current) break
     }
+    stopWatch()
     setSpeakingId(null)
-    setCaption("")
-    setCaptionName("")
+    if (!interrupted.current) {
+      setCaption("")
+      setCaptionName("")
+    }
   }
 
   const applyTurn = async (id: number, message: string, voice: boolean, kickoff = false) => {
@@ -407,6 +439,12 @@ export default function CoownerMeeting({
         setSpeakingId(null)
         setCaption("")
       }
+      if (interrupted.current && liveRef.current && meetingIdRef.current) {
+        const said = bargeText.current
+        bargeText.current = ""
+        interrupted.current = false
+        if (said) await applyTurn(meetingIdRef.current, said, true)
+      }
       if (liveRef.current) setStatus(mutedRef.current ? "Muted" : "Your turn")
     } catch (err: any) {
       setError(err.message || "Could not run the meeting")
@@ -416,7 +454,66 @@ export default function CoownerMeeting({
     }
   }
 
+  const startLiveVoice = async (id: number) => {
+    try {
+      const session = await coownerSend<{ available: boolean; wsUrl?: string; model?: string }>(
+        `/api/coowner/meetings/${id}/live-session`,
+        "POST",
+        {}
+      )
+      if (!session.available || !session.wsUrl || !session.model) {
+        setVoiceMode("fallback")
+        return false
+      }
+      const stream = await getMeetingMicStream()
+      const controller = new MeetingLiveController({
+        onReady: () => setVoiceMode("live"),
+        onFailed: () => setVoiceMode("fallback"),
+        onSpeechStart: () => {
+          setSpeakingId("owner")
+          setCaptionName("You")
+          setStatus("Hearing you…")
+          if (busyRef.current) {
+            interrupted.current = true
+            stopCloudSpeaking()
+            liveVoice.current?.stopPlayback()
+          }
+        },
+        onInterrupted: () => {
+          interrupted.current = true
+          stopCloudSpeaking()
+        },
+        onTranscript: (text, final) => {
+          setCaption(text)
+          setCaptionName("You")
+          if (!final) return
+          if (busyRef.current) {
+            bargeText.current = text
+            interrupted.current = true
+            return
+          }
+          if (meetingIdRef.current && !mutedRef.current) {
+            stopListening()
+            void applyTurn(meetingIdRef.current, text, true).then(() => {
+              if (liveRef.current && !mutedRef.current) startListening()
+            })
+          }
+        },
+      })
+      await controller.start({ wsUrl: session.wsUrl, model: session.model, stream })
+      liveVoice.current = controller
+      setVoiceMode("live")
+      return true
+    } catch {
+      liveVoice.current?.close()
+      liveVoice.current = null
+      setVoiceMode("fallback")
+      return false
+    }
+  }
+
   const listenLoop = async () => {
+    if (liveVoice.current) return
     if (!liveRef.current || mutedRef.current || !listeningRef.current) return
     setListening(true)
     setStatus("Listening")
@@ -487,13 +584,20 @@ export default function CoownerMeeting({
           agent: row.agent,
         }))
       )
+      const liveReady = await startLiveVoice(meeting.id)
       if (kickoff && !(detail.messages || []).length) {
         setStatus("The team is joining")
         await applyTurn(meeting.id, "Joined the meeting", true, true)
       } else {
         setBusy(false)
       }
-      startListening()
+      if (!liveReady) startListening()
+      else {
+        listeningRef.current = true
+        setListening(true)
+        setStatus("Your turn")
+      }
+      void coownerGet<any[]>("/api/coowner/approvals").then((rows) => setPendingApprovals(rows || [])).catch(() => null)
     } catch (err: any) {
       if (liveSessionId.current) {
         void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
@@ -524,34 +628,15 @@ export default function CoownerMeeting({
     setSettings((prev) => ({ ...(prev as MeetingSettings), ...next, ...patch }))
   }
 
-  const waitingAgent = activeAgents[0]
-  const stagePerson = speaker || (waitingAgent
-    ? {
-        id: String(waitingAgent.id),
-        name: waitingAgent.name,
-        role: waitingAgent.roleLabel,
-        host: false as const,
-        gender: waitingAgent.gender || "female",
-        avatarUrl: waitingAgent.avatarUrl,
-        avatarType: waitingAgent.avatarType,
-        avatarRef: waitingAgent.avatarRef,
-        palette: waitingAgent.colorPalette,
-      }
-    : {
-        id: "room",
-        name: meetingId ? "Standup" : "Meeting room",
-        role: meetingId ? status : "Waiting for you to join",
-        host: false,
-        gender: undefined,
-        avatarUrl: null,
-        avatarType: "photo",
-        avatarRef: null,
-        palette: ["#0EA880", "#34D399", "#38BDF8"] as [string, string, string],
-      })
-
   return (
     <div className="tfw-meet-screen tfw-meet-full">
       <div className={`tfw-room ${meetingId ? "live" : "lobby"}`}>
+        <div className="tfw-room-aura" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <b />
+        </div>
         <div className="tfw-room-top">
           <button
             type="button"
@@ -570,7 +655,7 @@ export default function CoownerMeeting({
             <span>{meetingId ? formatClock(elapsed) : "Standup"}</span>
           </div>
           <div className="tfw-room-title">
-            <p>Team meeting</p>
+            <p>Management meeting</p>
             <span>{meetingId ? status : `The room is ready · ${status}`}</span>
           </div>
           <div className="tfw-room-count">
@@ -649,30 +734,87 @@ export default function CoownerMeeting({
           {roleSwitch && meetingId ? <div className="tfw-room-switch">Now with {roleSwitch}</div> : null}
 
           {meetingId ? (
-            <div className={`tfw-room-spotlight ${speakingId ? "on" : ""}`}>
-              <MeetingPerson
-                id={stagePerson.id}
-                name={stagePerson.name}
-                role={stagePerson.role}
-                avatarUrl={stagePerson.avatarUrl}
-                avatarType={stagePerson.avatarType}
-                avatarRef={stagePerson.avatarRef}
-                palette={stagePerson.palette}
-                gender={stagePerson.gender}
-                host={stagePerson.host}
-                speaking={Boolean(speakingId)}
-                size="stage"
-              />
+            <div className="tfw-meet-layout">
+              <div className="tfw-meet-stagecol">
+                <div className={`tfw-agent-grid count-${Math.min(activeAgents.length + 1, 8)}`}>
+                  <article className={`tfw-agent-tile ${speakingId === "owner" ? "speaking" : listening ? "listening" : ""}`}>
+                    <MeetingPerson id="owner" name="You" role="Host" host layout="portrait" speaking={speakingId === "owner"} listening={listening && speakingId !== "owner"} status={muted ? "Muted" : "In the room"} />
+                  </article>
+                  {activeAgents.map((agent) => {
+                    const speaking = speakingId === agent.id
+                    const agentListening = !speaking && (speakingId === "owner" || listening)
+                    return (
+                      <article key={agent.id} className={`tfw-agent-tile ${speaking ? "speaking" : ""} ${agentListening ? "listening" : ""}`}>
+                        <MeetingPerson
+                          id={String(agent.id)}
+                          name={agent.name}
+                          role={agent.roleLabel}
+                          avatarUrl={agent.avatarUrl}
+                          avatarType={agent.avatarType}
+                          avatarRef={agent.avatarRef}
+                          palette={agent.colorPalette}
+                          gender={agent.gender || "female"}
+                          layout="portrait"
+                          speaking={speaking}
+                          listening={agentListening}
+                          status={speaking ? "Presenting" : agentListening ? "Listening" : "Available"}
+                        />
+                      </article>
+                    )
+                  })}
+                </div>
+                {captionsOn ? (
+                  <div className="tfw-room-cc">
+                    {captionName ? <em>{captionName}</em> : <em>Captions</em>}
+                    <p>{caption || "Captions appear here while someone is speaking."}</p>
+                  </div>
+                ) : null}
+              </div>
+              <aside className="tfw-meet-side">
+                <div className="tfw-meet-turn">
+                  <p className="tfw-meet-kicker">Current turn</p>
+                  <b>{speakingId === "owner" ? "You" : speaker?.name || (listening ? "Your turn" : status)}</b>
+                  <span>{speaker?.role || (listening ? "The room is listening" : "Management standup")} · {voiceMode === "live" ? "Live voice" : "Standard voice"}</span>
+                </div>
+                {activity ? (
+                  <div className="tfw-meet-activity">
+                    <p className="tfw-meet-kicker">In progress</p>
+                    <b>{activity.name}</b>
+                    <span>{activity.label}</span>
+                  </div>
+                ) : null}
+                {pendingApprovals.length ? (
+                  <div className="tfw-meet-approvals">
+                    <p className="tfw-meet-kicker">Waiting for you</p>
+                    {pendingApprovals.slice(0, 3).map((row) => (
+                      <p key={row.id}><b>{row.agent?.name || "Agent"}</b>{row.action?.reason || row.action?.toolName || "Approval"}</p>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="tfw-meet-notes">
+                  <p className="tfw-meet-kicker">Transcript</p>
+                  <div ref={showChat ? undefined : feedRef}>
+                    {messages.length === 0 ? <p>The meeting notes will appear here.</p> : messages.slice(-10).map((message) => (
+                      <div key={message.id} className={message.speakerKind === "owner" ? "me" : ""}>
+                        <b>{message.speakerKind === "agent" ? message.agent?.name || "Agent" : message.speakerKind === "owner" ? "You" : "Room"}</b>
+                        <span>{message.content}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </aside>
             </div>
           ) : (
             <div className="tfw-lobby">
               <div className="tfw-lobby-host">
-                <MeetingPerson id="host" name="You" role="Host" host speaking={false} />
-                <div>
-                  <p className="tfw-meet-kicker">Before you join</p>
-                  <h3>The room is ready</h3>
-                  <p>Join, and the team takes their seats. They welcome you, then wait until you ask someone.</p>
-                </div>
+                <p className="tfw-meet-kicker">Management standup</p>
+                <h3>The room is ready</h3>
+                <p>Join, and the coordinator opens the meeting. Each agent reports real work since the last meeting, then the right person answers you.</p>
+                <ul className="tfw-lobby-points">
+                  <li>Role reports from recorded work</li>
+                  <li>Decisions wait for your confirmation</li>
+                  <li>Address anyone by name</li>
+                </ul>
               </div>
               <div className="tfw-lobby-side">
                 <div className="tfw-lobby-side-head">
@@ -681,7 +823,7 @@ export default function CoownerMeeting({
                 </div>
                 <div className="tfw-lobby-seats">
                   <div className="tfw-room-seat host">
-                    <MeetingPerson id="owner" name="You" role="Host" host speaking={false} />
+                    <MeetingPerson id="owner" name="You" role="Host" host layout="portrait" speaking={false} status="Ready" />
                   </div>
                   {activeAgents.map((agent) => (
                     <div key={agent.id} className="tfw-room-seat">
@@ -694,7 +836,9 @@ export default function CoownerMeeting({
                         avatarRef={agent.avatarRef}
                         palette={agent.colorPalette}
                         gender={agent.gender || "female"}
+                        layout="portrait"
                         speaking={false}
+                        status="Available"
                       />
                     </div>
                   ))}
@@ -702,36 +846,6 @@ export default function CoownerMeeting({
               </div>
             </div>
           )}
-
-          {meetingId ? (
-          <div className="tfw-room-strip">
-            <div className={`tfw-room-seat ${speakingId === "owner" ? "on" : ""}`}>
-              <MeetingPerson id="owner" name="You" role="Host" host speaking={speakingId === "owner"} />
-            </div>
-            {activeAgents.map((agent) => (
-              <div key={agent.id} className={`tfw-room-seat ${speakingId === agent.id ? "on" : ""}`}>
-                <MeetingPerson
-                  id={String(agent.id)}
-                  name={agent.name}
-                  role={agent.roleLabel}
-                  avatarUrl={agent.avatarUrl}
-                  avatarType={agent.avatarType}
-                  avatarRef={agent.avatarRef}
-                  palette={agent.colorPalette}
-                  gender={agent.gender || "female"}
-                  speaking={speakingId === agent.id}
-                />
-              </div>
-            ))}
-          </div>
-          ) : null}
-
-          {captionsOn && (caption || meetingId) ? (
-            <div className="tfw-room-cc">
-              {captionName ? <em>{captionName}</em> : null}
-              <p>{caption || "Captions appear here while someone is speaking."}</p>
-            </div>
-          ) : null}
 
           {showChat ? (
             <div ref={feedRef} className="tfw-room-chat">
@@ -769,7 +883,7 @@ export default function CoownerMeeting({
 
         {error ? <p className="tfw-room-error">{error}</p> : null}
 
-        <div className="tfw-room-bar">
+        <div className="tfw-room-bar tfw-room-dock">
           {meetingId ? (
             <>
               <button
@@ -779,8 +893,13 @@ export default function CoownerMeeting({
                   const next = !muted
                   setMuted(next)
                   mutedRef.current = next
+                  liveVoice.current?.setMuted(next)
                   if (next) stopListening()
-                  else startListening()
+                  else if (!liveVoice.current) startListening()
+                  else {
+                    listeningRef.current = true
+                    setListening(true)
+                  }
                 }}
                 aria-label={muted ? "Unmute" : "Mute"}
               >
@@ -833,13 +952,13 @@ export default function CoownerMeeting({
             </button>
             <p className="tfw-meet-kicker">How this room works</p>
             <h3>Ask once. The right person answers.</h3>
-            <p>The room stays quiet until you speak. A name, a role, or “everyone” decides who talks.</p>
+            <p>The coordinator opens the meeting and each agent reports real work. After that, a name, a role, or “everyone” decides who talks. You can interrupt while someone is speaking.</p>
             <ol className="tfw-meet-steps">
               <li>
                 <i>01</i>
                 <div>
                   <b>Join</b>
-                  <span>Each active teammate takes a seat and waits for you.</span>
+                  <span>The coordinator opens, then each agent reports completed work, pending items and decisions.</span>
                 </div>
               </li>
               <li>

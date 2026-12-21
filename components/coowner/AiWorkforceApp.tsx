@@ -504,7 +504,7 @@ export default function AiWorkforceApp() {
             </div>
           </div>
           <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
-            <p className="mb-3 text-sm text-slate-500">Assign any control below. Off hides the work, Ask first waits for you, and Auto means {agent.name} does it.</p>
+            <p className="mb-3 text-sm text-slate-500">These controls match the tools {agent.name} can actually use. Off blocks the work. Ask first creates an approval and lets the agent continue with other tasks. Auto lets {agent.name} do routine work. Money, payroll, pricing and deletes always wait for you. You can change this at any time.</p>
             <CapabilityMatrix
               rows={matrix}
               onChange={async (key, mode) => {

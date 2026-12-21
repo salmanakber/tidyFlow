@@ -25,12 +25,11 @@ import {
   confirmsEmailedReport,
   emailMeetingReport,
   getMeetingForHost,
-  meetingWelcomeLine,
-  pickMeetingSpeakers,
   endMeeting,
   wantsEndMeeting,
   wantsFullTeamRound,
 } from './meetings';
+import { buildAgentOpeningReport, coordinatorOpenLine } from './meeting-report';
 
 export type MeetingStreamEvent =
   | { type: 'owner_message'; text: string }
@@ -80,6 +79,7 @@ function meetingPrompt(input: {
     'If a tool is waiting for approval, say you need the owner to confirm. Do not say the change already happened.',
     'You cannot send email. Never say a report was emailed. If the owner wants a copy, say they can confirm after the report.',
     'Keep the answer short so the meeting does not waste credits.',
+    'Do not repeat the opening report unless the owner asks for it again. Other teammates stay quiet while one person is speaking.',
     input.kickoff
       ? 'The owner just joined. Welcome them in one short, warm, upbeat sentence. Say your name and role. Do not give a report yet.'
       : input.askedDirectly
@@ -310,6 +310,7 @@ export async function runMeetingTurn(input: {
   const askedDirectly = speakers.length === 1;
   const reportTurn = asksForMeetingReport(ownerText) || wantsFullTeamRound(ownerText);
 
+  let kickoffIndex = 0;
   for (const speaker of speakers) {
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
     if (!agent) continue;
@@ -326,14 +327,19 @@ export async function runMeetingTurn(input: {
     });
 
     if (kickoff) {
+      const report = await buildAgentOpeningReport({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        agentId: agent.id,
+        agentName: agent.name,
+        role: String(agent.role),
+      });
       const welcome = usesEnglishVoice(speaker.voiceLanguage)
-        ? meetingWelcomeLine({
-            id: agent.id,
-            name: agent.name,
-            role: String(agent.role),
-            status: 'active',
-          })
-        : localizedWelcome(speaker.voiceLanguage, agent.name, getRoleTemplate(String(agent.role)).label);
+        ? kickoffIndex === 0
+          ? `${coordinatorOpenLine(agent.name, String(agent.role))} ${report}`
+          : report
+        : `${localizedWelcome(speaker.voiceLanguage, agent.name, getRoleTemplate(String(agent.role)).label)} ${report}`;
+      kickoffIndex += 1;
       await appendMeetingMessage({
         companyId: input.actor.companyId,
         meetingId: meeting.id,

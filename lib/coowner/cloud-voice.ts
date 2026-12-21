@@ -253,6 +253,61 @@ export function stopVoiceCapture() {
   currentUtteranceStop = null;
 }
 
+export async function getMeetingMicStream(): Promise<MediaStream> {
+  return getCallStream();
+}
+
+export function watchForBargeIn(onBargeIn: () => void): () => void {
+  let stopped = false;
+  let timer = 0;
+  let voicedFor = 0;
+  let lastTick = Date.now();
+  void (async () => {
+    if (!microphoneSupported()) return;
+    const stream = await getCallStream();
+    const audioContext = getCallContext();
+    if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined);
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    const samples = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+    timer = window.setInterval(() => {
+      if (stopped) return;
+      const now = Date.now();
+      const delta = now - lastTick;
+      lastTick = now;
+      const level = rmsLevel(analyser, samples);
+      if (speechAboveFloor(level, 0.02)) voicedFor += delta;
+      else voicedFor = Math.max(0, voicedFor - delta);
+      if (voicedFor >= 420) {
+        stopped = true;
+        window.clearInterval(timer);
+        try {
+          source.disconnect();
+        } catch {
+          /* already disconnected */
+        }
+        onBargeIn();
+      }
+    }, 80);
+    const cleanup = () => {
+      window.clearInterval(timer);
+      try {
+        source.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    };
+    if (stopped) cleanup();
+  })().catch(() => undefined);
+
+  return () => {
+    stopped = true;
+    if (timer) window.clearInterval(timer);
+  };
+}
+
 function captionThrough(text: string, ratio: number): string {
   const words = text.split(/\s+/).filter(Boolean);
   if (!words.length) return text;

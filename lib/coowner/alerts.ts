@@ -9,6 +9,8 @@ import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { createPrismaRuntime } from './prisma-runtime';
 import { requireCompanyId } from './scope';
+import { flushApprovalNotices } from './approval-notify';
+import { pickRoleAgent, requestPermittedAction, roleForAlertKind, scanRoleWatch } from './shift';
 import { companyLocalClock, isInQuietHours } from './time';
 import type { CoownerActor } from './types';
 
@@ -23,7 +25,10 @@ export type AlertKind =
   | 'low_supply'
   | 'new_complaint'
   | 'followup_photos'
-  | 'pending_booking';
+  | 'pending_booking'
+  | 'overdue_invoice'
+  | 'staffing_gap'
+  | 'insight_pressure';
 
 export type AlertDraft = {
   kind: AlertKind;
@@ -323,7 +328,7 @@ async function maybeAutoHandle(input: {
   quiet: boolean;
   followupWaitMinutes: number;
 }) {
-  if (input.permissionMode !== 'auto') return;
+  if (input.permissionMode !== 'auto' && input.permissionMode !== 'ask') return;
   const action = input.draft.suggestedAction;
   if (!action?.tool || !action.args) return;
   // Quiet hours keep humans asleep. Agents still assign work; they do not message staff overnight.
@@ -344,15 +349,18 @@ async function maybeAutoHandle(input: {
     if (!cleanerId) return;
     args = { taskId: Number(args.taskId), cleanerId };
   }
-  const result = await executeTool({
-    runtime,
-    actor: input.actor,
+  const outcome = await requestPermittedAction({
+    companyId: input.companyId,
     agentId: input.agentId,
+    actor: input.actor,
     toolName: String(action.tool),
     args,
     reason: `Proactive alert: ${input.draft.kind}`,
+    permissionMode: input.permissionMode,
+    quiet: input.quiet,
+    entityId: input.draft.entityId,
   });
-  if (result.ok && input.draft.kind === 'missing_photos' && input.draft.entityType === 'task') {
+  if (outcome === 'executed' && input.draft.kind === 'missing_photos' && input.draft.entityType === 'task') {
     await prisma.coownerFollowup.create({
       data: {
         agentId: input.agentId,
@@ -466,10 +474,15 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
     orderBy: { id: 'asc' },
     include: { permissions: true },
   });
-  const pickAgent = (capability?: string) => {
-    if (!capability) return agents[0] || null;
+  const pickAgent = (kind: string, capability?: string) => {
+    const roleAgent = pickRoleAgent(agents, roleForAlertKind(kind));
+    if (roleAgent && (!capability || roleAgent.permissions.find((perm) => perm.capability === capability)?.mode !== 'off')) {
+      return roleAgent;
+    }
+    if (!capability) return roleAgent || agents[0] || null;
     return (
       agents.find((row) => row.permissions.find((perm) => perm.capability === capability)?.mode !== 'off') ||
+      roleAgent ||
       agents[0] ||
       null
     );
@@ -479,14 +492,30 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
   const followups = agent
     ? await processFollowups(scoped, agent.id, now, clock.dateKey)
     : { drafts: [] as AlertDraft[], agentId: null };
-  const drafts = [...evaluateAlertRules(snapshot), ...followups.drafts];
+  const roleWatch = await scanRoleWatch({
+    companyId: scoped,
+    agents,
+    dateKey: clock.dateKey,
+    now,
+  });
+  const drafts: AlertDraft[] = [
+    ...evaluateAlertRules(snapshot),
+    ...followups.drafts,
+    ...roleWatch.map((row) => ({ ...row, kind: row.kind as AlertKind })),
+  ];
 
   let created = 0;
   for (const draft of drafts) {
-    const handler = pickAgent(draft.capability);
+    const handler = pickAgent(draft.kind, draft.capability);
+    const actionCapability =
+      draft.suggestedAction?.tool === 'assign_cleaner'
+        ? 'scheduling.assign'
+        : draft.suggestedAction?.tool === 'send_message_to_cleaner'
+          ? 'messaging.cleaners'
+          : draft.capability;
     const permissionMode =
-      draft.capability && handler
-        ? handler.permissions.find((row) => row.capability === draft.capability)?.mode || 'off'
+      actionCapability && handler
+        ? handler.permissions.find((row) => row.capability === actionCapability)?.mode || 'off'
         : null;
     const existing = await prisma.coownerAttentionItem.findUnique({
       where: { companyId_dedupeKey: { companyId: scoped, dedupeKey: draft.dedupeKey } },
@@ -543,6 +572,7 @@ export async function scanCompanyAlerts(companyId: number, now = new Date()) {
         data: { notifiedAt: new Date() },
       });
     }
+    await flushApprovalNotices(scoped);
   }
 
   return { created, skipped: false, quiet };
