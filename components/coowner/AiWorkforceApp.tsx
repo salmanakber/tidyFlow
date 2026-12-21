@@ -171,20 +171,21 @@ export default function AiWorkforceApp() {
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <div className="tfw-roster">
+          <div className="tfw-switch">
             {agents.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className={item.id === agent.id ? "on" : ""}
-                title={`${item.name} · ${item.roleLabel}`}
+                aria-label={`${item.name}, ${item.roleLabel}`}
                 onClick={() => {
                   setHandoff("")
                   setAgentId(item.id)
                 }}
+                style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})` }}
               >
-                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : <i style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})` }}>{item.name[0]}</i>}
-                <span>
+                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : item.name[0]}
+                <span className="tfw-switch-tip">
                   <b>{item.name}</b>
                   <em>{item.roleLabel}</em>
                 </span>
