@@ -18,7 +18,7 @@ import { pickRoleAgent, requestPermittedAction, roleForAlertKind } from './shift
 import { companyLocalClock, isInQuietHours } from './time';
 import type { CoownerActor } from './types';
 import { normalizeDependsOn } from './work-deps';
-import { isAutonomyPaused } from './work-status';
+import { isAutonomyPaused, isOwnerStopped } from './work-status';
 import { transitionWorkItem, upsertWorkItem } from './work-items';
 
 const CYCLE_BUDGET_MS = 45_000;
@@ -134,6 +134,17 @@ async function executeWorkItem(input: {
     dependsOn?: unknown;
   };
 }) {
+  const current = await prisma.coownerWorkItem.findFirst({
+    where: { id: input.item.id, companyId: input.companyId },
+    select: { evidence: true },
+  });
+  if (isOwnerStopped(current?.evidence)) {
+    await transitionWorkItem(input.companyId, input.item.id, 'pending', {
+      decisionNote: 'Owner stopped this work. It is waiting for review.',
+    }).catch(() => undefined);
+    return;
+  }
+
   const deps = await dependenciesReady(input.companyId, input.item.dependsOn);
   if (deps.blocked) {
     await transitionWorkItem(input.companyId, input.item.id, 'failed', {

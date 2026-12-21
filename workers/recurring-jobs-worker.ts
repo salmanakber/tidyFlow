@@ -40,7 +40,7 @@ async function startWorker() {
   console.log(
     `[Worker] Redis: ${process.env.REDIS_URL || `${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`}`
   );
-  console.log('[Worker] Queues: recurring-jobs, tidyflow-automation (billing + sales agent)');
+  console.log('[Worker] Queues: recurring-jobs, tidyflow-automation (billing + sales agent + AI Workforce)');
   console.log('[Worker] ========================================');
 
   try {
@@ -50,7 +50,7 @@ async function startWorker() {
 
     console.log('[Worker] Initializing automation worker...');
     initializeAutomationWorker();
-    console.log('[Worker] ✓ Automation worker ready (billing, compliance, rebook, sales agent)');
+    console.log('[Worker] ✓ Automation worker ready (billing, compliance, rebook, sales agent, AI Workforce)');
 
     console.log('[Worker] Running recurring job recovery...');
     try {

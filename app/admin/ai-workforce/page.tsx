@@ -34,6 +34,7 @@ type Settings = {
   defaultFollowupWaitMinutes: number
   geminiLiveEnabled: boolean
   geminiLiveModel: string
+  collaborationEnabled: boolean
 }
 
 type LiveStatus = {
@@ -408,6 +409,14 @@ export default function AdminAiWorkforcePage() {
                 onChange={(e) => setSettings({ ...settings, alertsEnabled: e.target.checked })}
               />
               Enable proactive alerts
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
+              <input
+                type="checkbox"
+                checked={settings.collaborationEnabled !== false}
+                onChange={(e) => setSettings({ ...settings, collaborationEnabled: e.target.checked })}
+              />
+              Enable agent collaboration
             </label>
             <div className="mt-4 flex flex-wrap gap-2">
               <OpsPrimaryButton onClick={() => void save()} disabled={saving}>

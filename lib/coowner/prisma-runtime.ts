@@ -200,26 +200,37 @@ export function createPrismaRuntime(): CoownerRuntime {
     },
 
     async createAction(input) {
-      const row = await prisma.coownerAction.create({
-        data: {
-          agentId: input.agentId,
-          companyId: requireCompanyId(input.companyId),
-          conversationId: input.conversationId ?? null,
-          toolName: input.toolName,
-          args: input.args as object,
-          resultSummary: input.resultSummary ?? null,
-          reason: input.reason ?? null,
-          dataUsed: (input.dataUsed as object) ?? undefined,
-          status: input.status,
-          riskTier: input.riskTier,
-          approvedBy: input.approvedBy ?? null,
-          reversible: input.reversible,
-          undoPayload: (input.undoPayload as object) ?? undefined,
-          tokens: input.tokens,
-          costCents: input.costCents,
-        },
-      });
-      return mapAction(row);
+      try {
+        const row = await prisma.coownerAction.create({
+          data: {
+            agentId: input.agentId,
+            companyId: requireCompanyId(input.companyId),
+            conversationId: input.conversationId ?? null,
+            toolName: input.toolName,
+            args: input.args as object,
+            resultSummary: input.resultSummary ?? null,
+            reason: input.reason ?? null,
+            dataUsed: (input.dataUsed as object) ?? undefined,
+            status: input.status,
+            riskTier: input.riskTier,
+            approvedBy: input.approvedBy ?? null,
+            reversible: input.reversible,
+            undoPayload: (input.undoPayload as object) ?? undefined,
+            idempotencyKey: input.idempotencyKey ?? null,
+            tokens: input.tokens,
+            costCents: input.costCents,
+          },
+        });
+        return mapAction(row);
+      } catch (error) {
+        if (input.idempotencyKey && error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === 'P2002') {
+          const existing = await prisma.coownerAction.findFirst({
+            where: { companyId: requireCompanyId(input.companyId), idempotencyKey: input.idempotencyKey },
+          });
+          if (existing) return mapAction(existing);
+        }
+        throw error;
+      }
     },
 
     async updateAction(companyId, actionId, patch) {
@@ -237,6 +248,7 @@ export function createPrismaRuntime(): CoownerRuntime {
             patch.undoPayload === undefined
               ? (existing.undoPayload as object | undefined)
               : ((patch.undoPayload as object) ?? undefined),
+          idempotencyKey: patch.idempotencyKey === undefined ? existing.idempotencyKey : patch.idempotencyKey,
           dataUsed:
             patch.dataUsed === undefined
               ? (existing.dataUsed as object | undefined)
@@ -250,6 +262,14 @@ export function createPrismaRuntime(): CoownerRuntime {
     async getAction(companyId, actionId) {
       const row = await prisma.coownerAction.findFirst({
         where: scopedIdWhere(companyId, actionId),
+      });
+      return row ? mapAction(row) : null;
+    },
+
+    async findActionByIdempotencyKey(companyId, key) {
+      const row = await prisma.coownerAction.findFirst({
+        where: { companyId: requireCompanyId(companyId), idempotencyKey: key },
+        orderBy: { id: 'desc' },
       });
       return row ? mapAction(row) : null;
     },
@@ -270,6 +290,7 @@ export function createPrismaRuntime(): CoownerRuntime {
           editedArgs: (input.editedArgs as object) ?? undefined,
           decidedBy: input.decidedBy ?? null,
           decidedAt: input.decidedAt ?? null,
+          expiresAt: input.expiresAt ?? null,
         },
       });
       return mapApproval(row);
@@ -304,6 +325,7 @@ export function createPrismaRuntime(): CoownerRuntime {
               : ((patch.editedArgs as object) ?? undefined),
           decidedBy: patch.decidedBy === undefined ? existing.decidedBy : patch.decidedBy,
           decidedAt: patch.decidedAt === undefined ? existing.decidedAt : patch.decidedAt,
+          expiresAt: patch.expiresAt === undefined ? existing.expiresAt : patch.expiresAt,
         },
       });
       return mapApproval(row);
@@ -687,6 +709,28 @@ export function createPrismaRuntime(): CoownerRuntime {
           select: { id: true },
         });
         if (!cleaner) throw new Error('Cleaner not found in this company');
+        const message = String(input.message || '').trim();
+        if (!message) throw new Error('The message text is missing');
+
+        const since = new Date(Date.now() - 10 * 60 * 1000);
+        if (input.taskId) {
+          const recent = await prisma.chatMessage.findFirst({
+            where: { taskId: input.taskId, message, createdAt: { gte: since } },
+            select: { id: true },
+          });
+          if (recent) return { delivered: true };
+        } else {
+          const recent = await prisma.notification.findFirst({
+            where: { userId: cleaner.id, type: 'coowner_message', message, createdAt: { gte: since } },
+            select: { id: true },
+          });
+          if (recent) return { delivered: true };
+        }
+
+        const settings = await prisma.coownerCompanySettings.findUnique({
+          where: { companyId: requireCompanyId(companyId) },
+          select: { notifyInApp: true },
+        });
 
         if (input.taskId) {
           const task = await prisma.task.findFirst({
@@ -698,28 +742,37 @@ export function createPrismaRuntime(): CoownerRuntime {
             taskId: task.id,
             senderId: input.senderId,
             companyId: requireCompanyId(companyId),
-            messageText: input.message,
+            messageText: message,
             senderRole: input.senderRole as UserRole,
             senderName: input.senderName,
           });
-          if (!sent.ok) {
+          if (sent.ok) return { delivered: true };
+          if (settings?.notifyInApp === false) return { delivered: false };
+          try {
             await createNotification({
               userId: cleaner.id,
               title: 'Message from AI Workforce',
-              message: input.message,
+              message,
               type: 'coowner_message',
             });
+            return { delivered: true };
+          } catch {
+            return { delivered: false };
           }
-          return { delivered: true };
         }
 
-        await createNotification({
-          userId: cleaner.id,
-          title: 'Message from AI Workforce',
-          message: input.message,
-          type: 'coowner_message',
-        });
-        return { delivered: true };
+        if (settings?.notifyInApp === false) return { delivered: false };
+        try {
+          await createNotification({
+            userId: cleaner.id,
+            title: 'Message from AI Workforce',
+            message,
+            type: 'coowner_message',
+          });
+          return { delivered: true };
+        } catch {
+          return { delivered: false };
+        }
       },
 
       async listCleanerLocations(companyId) {
@@ -881,6 +934,7 @@ function mapAction(row: {
   approvedBy: number | null;
   reversible: boolean;
   undoPayload: unknown;
+  idempotencyKey?: string | null;
   tokens: number;
   costCents: number;
 }): CoownerActionRecord {
@@ -899,6 +953,7 @@ function mapAction(row: {
     approvedBy: row.approvedBy,
     reversible: row.reversible,
     undoPayload: row.undoPayload ? jsonObject(row.undoPayload) : null,
+    idempotencyKey: row.idempotencyKey || null,
     tokens: row.tokens,
     costCents: row.costCents,
   };
@@ -914,6 +969,8 @@ function mapApproval(row: {
   editedArgs: unknown;
   decidedBy: number | null;
   decidedAt: Date | null;
+  expiresAt?: Date | null;
+  createdAt?: Date;
 }): CoownerApprovalRecord {
   return {
     id: row.id,
@@ -925,6 +982,8 @@ function mapApproval(row: {
     editedArgs: row.editedArgs ? jsonObject(row.editedArgs) : null,
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt,
+    expiresAt: row.expiresAt || null,
+    createdAt: row.createdAt,
   };
 }
 

@@ -222,7 +222,13 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
     async messageCleaner(companyId, input) {
       const cleaner = await domain.getCleaner(companyId, input.cleanerId);
       if (!cleaner) throw new Error('Cleaner not found in this company');
-      messages.push({ companyId: requireCompanyId(companyId), cleanerId: cleaner.id, message: input.message });
+      const message = String(input.message || '').trim();
+      if (!message) return { delivered: false };
+      const duplicate = messages.find(
+        (row) => row.companyId === requireCompanyId(companyId) && row.cleanerId === cleaner.id && row.message === message
+      );
+      if (duplicate) return { delivered: true };
+      messages.push({ companyId: requireCompanyId(companyId), cleanerId: cleaner.id, message });
       return { delivered: true };
     },
     async listCleanerLocations(companyId) {
@@ -338,6 +344,11 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
     },
     async getAction(companyId, actionId) {
       return actions.find((a) => a.id === actionId && a.companyId === requireCompanyId(companyId)) || null;
+    },
+    async findActionByIdempotencyKey(companyId, key) {
+      return (
+        actions.find((a) => a.companyId === requireCompanyId(companyId) && a.idempotencyKey === key) || null
+      );
     },
     async createApproval(input) {
       const existing = approvals.find(

@@ -5,6 +5,8 @@ Background agents run as a queued management team. Existing chat, calls, meeting
 ## What runs in the background
 
 - The 10-minute alert scan still checks the existing operating rules.
+- The existing Redis/BullMQ worker is the primary timer for agent jobs. Company work itself stays in the PostgreSQL queue with a database lease.
+- If the Redis worker is not running, the in-process cron keeps the same jobs going as a fallback.
 - A worker claims company cycles with a database lease, renews that lease while a job runs, and recovers expired or abandoned jobs.
 - Each finding becomes a work item with an owner, status, reason, dependencies and outcome.
 - Agents execute only through existing tools and the Auto / Ask / Off permission check.
@@ -16,7 +18,8 @@ Background agents run as a queued management team. Existing chat, calls, meeting
 
 Open AI Workforce:
 
-- Permissions: pause the whole workforce, pause meeting voice, turn autonomous work and background AI review on or off, and set email and SMS.
+- Permissions: pause the whole workforce, pause meeting voice, pause agent collaboration, turn autonomous work and background AI review on or off, and set email and SMS.
+- Activity: cancel pending work, raise priority, take over a task, stop current work, and resolve blocked work.
 - Existing companies start with autonomous work and background AI review off until an owner turns them on.
 - Activity: current tasks, completed work, failed work, collaboration history, credits and company memory.
 - Meeting lobby: previous meeting summaries and assigned follow-up items.
@@ -28,6 +31,7 @@ Existing values still apply:
 - `DATABASE_URL`
 - `CRON_SECRET`
 - `CRON_BASE_URL` or `NEXT_PUBLIC_API_URL`
+- Local development `CRON_BASE_URL=http://127.0.0.1:3000`. Cron runs in the app process, so a LAN address such as `http://192.168.0.101:3000` can refuse the connection.
 - AI provider keys already used by chat
 - `AI_COOWNER_ENABLED`
 
@@ -35,7 +39,7 @@ Gemini Live uses the Gemini key from Admin → TidyFlow AI. If that key is empty
 
 The Live session is minted on the server with a short-lived token. The permanent Gemini key is never sent to the browser.
 
-No new required secret was added. The worker uses the same cron secret.
+No new required secret was added. The Redis worker runs the agent jobs directly. Cron remains available with `CRON_SECRET` if Redis is down.
 
 ## Migration
 
@@ -50,8 +54,11 @@ If you prefer SQL, apply these files in order after reviewing them against the l
 
 1. `prisma/migrations/20261221233000_ai_workforce_autonomy/migration.sql`
 2. `prisma/migrations/20261221234500_ai_workforce_hardening/migration.sql`
+3. `prisma/migrations/20261222001000_ai_workforce_final_review/migration.sql`
 
-The hardening migration adds pause columns and turns autonomous work and background AI review off for existing companies. Existing operational data is kept.
+The hardening migration adds pause columns and turns autonomous work and background AI review off for existing companies. The final review migration adds action idempotency keys, approval expiry, and a collaboration pause. Existing operational data is kept.
+
+Standard live minutes are 120. Premium live minutes are 300. Those values come from the existing plan defaults and the live-minutes migration. A stored `0` is treated as the configured allowance.
 
 ## Deploy
 

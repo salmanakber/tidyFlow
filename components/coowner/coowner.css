@@ -1012,6 +1012,9 @@
 .tfw-work p { margin-top: 4px; color: #475569; font-size: 13px; line-height: 1.45; }
 .dark .tfw-work p { color: #cbd5e1; }
 .tfw-work small { display: block; margin-top: 4px; color: #64748b; font-size: 12px; }
+.tfw-work-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tfw-work-actions button { border: 1px solid #dbe4ee; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; color: #0f172a; }
+.dark .tfw-work-actions button { background: #102839; border-color: #1c384b; color: #e2e8f0; }
 .tfw-memory-add, .tfw-history-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .tfw-memory-add { flex-direction: column; }
 .tfw-memory-add input, .tfw-history-tools input, .tfw-history-tools select { min-width: 0; flex: 1; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 13px; }

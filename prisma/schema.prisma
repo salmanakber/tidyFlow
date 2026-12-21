@@ -2725,11 +2725,12 @@ model CoownerAction {
   resultSummary  String?  @map("result_summary") @db.Text
   reason         String?  @db.Text
   dataUsed       Json?    @map("data_used")
-  status         String   @default("proposed") // proposed | awaiting_approval | approved | declined | executed | failed | undone
+  status         String   @default("proposed") // proposed | awaiting_approval | approved | declined | executing | executed | failed | undone
   riskTier       String   @map("risk_tier") // read | low | medium | high
   approvedBy     Int?     @map("approved_by")
   reversible     Boolean  @default(false)
   undoPayload    Json?    @map("undo_payload")
+  idempotencyKey String?  @map("idempotency_key")
   tokens         Int      @default(0)
   costCents      Int      @default(0) @map("cost_cents")
   createdAt      DateTime @default(now()) @map("created_at")
@@ -2739,6 +2740,7 @@ model CoownerAction {
   conversation CoownerConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   approval     CoownerApproval?
 
+  @@unique([companyId, idempotencyKey])
   @@index([agentId, createdAt])
   @@index([companyId, createdAt])
   @@index([status])
@@ -2750,11 +2752,12 @@ model CoownerApproval {
   actionId      Int       @unique @map("action_id")
   agentId       Int       @map("agent_id")
   companyId     Int       @map("company_id")
-  status        String    @default("pending") // pending | approved | declined
+  status        String    @default("pending") // pending | approved | declined | expired
   requestedArgs Json      @map("requested_args")
   editedArgs    Json?     @map("edited_args")
   decidedBy     Int?      @map("decided_by")
   decidedAt     DateTime? @map("decided_at")
+  expiresAt     DateTime? @map("expires_at")
   notifiedAt    DateTime? @map("notified_at")
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
@@ -2873,6 +2876,7 @@ model CoownerCompanySettings {
   dailyAnalysisLimit   Int      @default(4) @map("daily_analysis_limit")
   emergencyPaused      Boolean  @default(false) @map("emergency_paused")
   meetingVoicePaused   Boolean  @default(false) @map("meeting_voice_paused")
+  collaborationPaused  Boolean  @default(false) @map("collaboration_paused")
   pauseReason          String?  @map("pause_reason")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")

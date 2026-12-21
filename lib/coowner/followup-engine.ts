@@ -49,6 +49,14 @@ export async function resumeApprovedWork(companyId: number) {
       });
       if (!approval) continue;
       if (approval.status === 'pending') continue;
+      if (approval.status === 'expired') {
+        await transitionWorkItem(scoped, item.id, 'failed', {
+          outcome: 'The approval expired before it was used.',
+          decisionNote: 'Approval expired',
+        });
+        resumed += 1;
+        continue;
+      }
     }
     if (recent.status === 'declined') {
       await transitionWorkItem(scoped, item.id, 'cancelled', {

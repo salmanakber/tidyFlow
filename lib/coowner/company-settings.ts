@@ -34,6 +34,7 @@ export type CoownerCompanyGuardrails = {
   dailyAnalysisLimit: number;
   emergencyPaused: boolean;
   meetingVoicePaused: boolean;
+  collaborationPaused: boolean;
   pauseReason: string | null;
 };
 
@@ -114,6 +115,7 @@ export async function getOrCreateCompanyGuardrails(companyId: number): Promise<C
     dailyAnalysisLimit: row.dailyAnalysisLimit,
     emergencyPaused: Boolean(row.emergencyPaused),
     meetingVoicePaused: Boolean(row.meetingVoicePaused),
+    collaborationPaused: Boolean(row.collaborationPaused),
     pauseReason: row.pauseReason || null,
   };
 }
@@ -139,6 +141,7 @@ export async function updateCompanyGuardrails(
     dailyAnalysisLimit: number;
     emergencyPaused: boolean;
     meetingVoicePaused: boolean;
+    collaborationPaused: boolean;
     pauseReason: string | null;
   }>
 ): Promise<CoownerCompanyGuardrails> {
@@ -174,6 +177,7 @@ export async function updateCompanyGuardrails(
       backgroundAiEnabled: patch.backgroundAiEnabled ?? current.backgroundAiEnabled,
       emergencyPaused: patch.emergencyPaused ?? current.emergencyPaused,
       meetingVoicePaused: patch.meetingVoicePaused ?? current.meetingVoicePaused,
+      collaborationPaused: patch.collaborationPaused ?? current.collaborationPaused,
       pauseReason:
         patch.pauseReason !== undefined
           ? patch.pauseReason

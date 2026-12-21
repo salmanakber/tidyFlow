@@ -256,6 +256,14 @@ async function processAutomationJob(job: Job) {
       return scanBookingReminders();
     }
 
+    case 'ai-workforce-worker':
+    case 'ai-workforce-alerts':
+    case 'ai-workforce-briefing':
+    case 'ai-workforce-meetings': {
+      const { processAiWorkforceAutomationJob } = await import('./coowner/redis-schedule');
+      return processAiWorkforceAutomationJob(job.name);
+    }
+
     // AI Sales Agent jobs (isolated handlers — do not alter billing/cron behaviour)
     case 'sa-discover-places':
     case 'sa-discover-search':
@@ -324,6 +332,16 @@ export function initializeAutomationWorker() {
     console.warn('[Automation Worker] booking reminder scan scheduler failed:', err);
   });
 
+  import('./coowner/redis-schedule')
+    .then(({ ensureAiWorkforceSchedulers, startAiWorkforceRedisHeartbeat }) =>
+      ensureAiWorkforceSchedulers().then((ok) => {
+        if (ok) startAiWorkforceRedisHeartbeat();
+      })
+    )
+    .catch((err) => {
+      console.warn('[Automation Worker] AI Workforce schedulers failed:', err);
+    });
+
   import('./sales-agent/queue')
     .then(({ ensureReplySyncScheduler, ensureCampaignEmailSweeper, ensureSaCronSchedulers }) =>
       Promise.all([
@@ -343,7 +361,7 @@ export function initializeAutomationWorker() {
     });
 
   console.log(
-    '[Automation Worker] initialized (billing, trial reminders, plan limits, compliance, rebook alerts, booking emails, sales agent)'
+    '[Automation Worker] initialized (billing, trial reminders, plan limits, compliance, rebook alerts, booking emails, sales agent, AI Workforce)'
   );
   return automationWorkerInstance;
 }

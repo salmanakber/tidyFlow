@@ -568,6 +568,12 @@ export default function AiWorkforceApp() {
                     on: Boolean(guardrails.backgroundAiEnabled),
                   },
                   {
+                    key: "collaborationPaused",
+                    title: "Pause agent collaboration",
+                    body: "Stop agents asking another department until you resume.",
+                    on: Boolean(guardrails.collaborationPaused),
+                  },
+                  {
                     key: "notifySms",
                     title: "Text important alerts",
                     body: "Send an SMS when something needs you and email is not enough.",
@@ -631,10 +637,10 @@ export default function AiWorkforceApp() {
                 <p className="tfw-ops-now">{row.status === "paused" ? "This agent is paused" : row.currentTask ? row.currentTask.title : "Watching the department"}</p>
                 <div className="tfw-ops-stats">
                   <div><b>{row.completed}</b><span>Done</span></div>
-                  <div><b>{row.inProgress}</b><span>Open</span></div>
+                  <div><b>{row.verified || 0}</b><span>Verified</span></div>
                   <div><b>{row.failed}</b><span>Failed</span></div>
                 </div>
-                <p className="tfw-ops-meta">{row.pendingApprovals} waiting for you · {row.creditsUsed} credits this month{row.resolved ? ` · ${row.resolved} issues closed` : ""}</p>
+                <p className="tfw-ops-meta">{row.pendingApprovals} waiting for you · {row.failedActions || 0} failed actions · {row.unresolved || 0} unresolved · {row.creditsUsed} credits · {row.costCents || 0}¢ this month{row.resolved ? ` · ${row.resolved} issues closed` : ""}</p>
               </article>
             ))}
           </div>
@@ -686,6 +692,19 @@ export default function AiWorkforceApp() {
                   </div>
                   <p>{row.decisionNote || row.reason}</p>
                   {row.outcome ? <small>{row.outcome}</small> : null}
+                  {["pending", "planning", "in_progress", "waiting_approval", "waiting_collab", "failed"].includes(String(row.status)) ? (
+                    <div className="tfw-work-actions">
+                      <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "priority", priority: row.priority === "high" ? "critical" : "high" }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>Raise priority</button>
+                      {["planning", "in_progress", "waiting_approval", "waiting_collab"].includes(String(row.status)) ? (
+                        <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "stop" }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>Stop</button>
+                      ) : null}
+                      <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "takeover", agentId: agent.id }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>Take over</button>
+                      {["failed", "waiting_approval", "in_progress"].includes(String(row.status)) ? (
+                        <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "resolve" }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>Resolve</button>
+                      ) : null}
+                      <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "cancel" }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>Cancel</button>
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </section>

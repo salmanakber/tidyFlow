@@ -2,10 +2,18 @@ import cron from 'node-cron';
 import fetch from 'node-fetch';
 
 const CRON_SECRET = process.env.CRON_SECRET || 'development-secret';
-const CRON_BASE_URL =
-  process.env.CRON_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  'http://127.0.0.1:3000';
+
+function cronBaseUrl() {
+  const port = process.env.PORT || '3000';
+  // Cron runs inside the app process. Local development must call loopback,
+  // even when the browser uses a LAN address.
+  if (process.env.NODE_ENV !== 'production') {
+    return `http://127.0.0.1:${port}`;
+  }
+  return process.env.CRON_BASE_URL || process.env.NEXT_PUBLIC_API_URL || `http://127.0.0.1:${port}`;
+}
+
+const CRON_BASE_URL = cronBaseUrl();
 
 // Prevent multiple initializations
 let initialized = false;
@@ -13,6 +21,15 @@ let initialized = false;
 export function initCronScheduler() {
   if (initialized) return;
   initialized = true;
+
+  async function redisWorkforceWorkerActive() {
+    try {
+      const { isAiWorkforceRedisWorkerAlive } = await import('./coowner/redis-schedule');
+      return isAiWorkforceRedisWorkerAlive();
+    } catch {
+      return false;
+    }
+  }
 
   async function callCron(path: string, label: string) {
     const url = `${CRON_BASE_URL}${path}`;
@@ -98,22 +115,27 @@ export function initCronScheduler() {
   });
 
   // AI Workforce daily briefing — every 15 minutes; each company generates once after its local briefing hour.
+  // Redis worker is primary. Cron stays as fallback when that worker is not alive.
   cron.schedule('0 */15 * * * *', async () => {
+    if (await redisWorkforceWorkerActive()) return;
     await callCron('/api/cron/ai-workforce-briefing', 'AI Workforce Briefing');
   });
 
   // AI Workforce rule alerts — every 10 minutes. Enqueues company cycles.
   cron.schedule('0 */10 * * * *', async () => {
+    if (await redisWorkforceWorkerActive()) return;
     await callCron('/api/cron/ai-workforce-alerts', 'AI Workforce Alerts');
   });
 
   // AI Workforce worker — every minute. Claims queued company work with a lease.
   cron.schedule('0 * * * * *', async () => {
+    if (await redisWorkforceWorkerActive()) return;
     await callCron('/api/cron/ai-workforce-worker', 'AI Workforce Worker');
   });
 
   // AI Workforce standup invites — every 5 minutes. Email/SMS when the daily meeting time arrives.
   cron.schedule('0 */5 * * * *', async () => {
+    if (await redisWorkforceWorkerActive()) return;
     await callCron('/api/cron/ai-workforce-meetings', 'AI Workforce Meetings');
   });
 

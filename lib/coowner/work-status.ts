@@ -21,16 +21,21 @@ export function isAutonomyPaused(evidence: unknown): boolean {
   return Boolean(evidence && typeof evidence === 'object' && (evidence as { reason?: string }).reason === 'autonomy_paused');
 }
 
+export function isOwnerStopped(evidence: unknown): boolean {
+  return Boolean(evidence && typeof evidence === 'object' && (evidence as { reason?: string }).reason === 'owner_stopped');
+}
+
 export function canTransition(from: string, to: string): boolean {
   if (from === to) return true;
   if (from === 'completed' || from === 'cancelled') return false;
   if (to === 'cancelled') return true;
-  if (from === 'failed' && (to === 'pending' || to === 'planning')) return true;
+  if (from === 'failed' && (to === 'pending' || to === 'planning' || to === 'completed')) return true;
+  if (from === 'waiting_approval' && to === 'completed') return true;
   const allowed: Record<string, string[]> = {
     pending: ['planning', 'in_progress', 'waiting_collab', 'failed', 'cancelled'],
     planning: ['in_progress', 'waiting_approval', 'waiting_collab', 'failed', 'cancelled', 'pending'],
     in_progress: ['waiting_approval', 'waiting_collab', 'completed', 'failed', 'cancelled', 'pending'],
-    waiting_approval: ['in_progress', 'completed', 'failed', 'cancelled'],
+    waiting_approval: ['in_progress', 'completed', 'failed', 'cancelled', 'pending'],
     waiting_collab: ['pending', 'planning', 'in_progress', 'failed', 'cancelled'],
     failed: ['pending', 'planning', 'cancelled'],
   };

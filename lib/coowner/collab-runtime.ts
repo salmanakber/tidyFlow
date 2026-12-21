@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import { canOpenCollab, collabTargetRole } from './collab-policy';
+import { getCoownerPlatformSettings } from './platform-settings';
 import { companyPauseState } from './pause';
 import { executeTool } from './execute-tool';
 import { createPrismaRuntime } from './prisma-runtime';
@@ -39,7 +40,8 @@ export async function requestCollaboration(input: {
 }) {
   const companyId = requireCompanyId(input.companyId);
   const pause = await companyPauseState(companyId);
-  if (pause.emergencyPaused) return null;
+  const platform = await getCoownerPlatformSettings();
+  if (pause.emergencyPaused || pause.collaborationPaused || !platform.collaborationEnabled) return null;
 
   const targetRole = collabTargetRole(input.kind, input.fromRole);
   const target = pickRoleAgent(input.agents, targetRole);
@@ -96,7 +98,8 @@ export async function requestCollaboration(input: {
 export async function answerOpenCollaborations(companyId: number) {
   const scoped = requireCompanyId(companyId);
   const pause = await companyPauseState(scoped);
-  if (pause.emergencyPaused) return 0;
+  const platform = await getCoownerPlatformSettings();
+  if (pause.emergencyPaused || pause.collaborationPaused || !platform.collaborationEnabled) return 0;
   const actor = await companyActor(scoped);
   if (!actor) return 0;
   const pending = await prisma.coownerCollab.findMany({

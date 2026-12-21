@@ -15,6 +15,7 @@ export type CoownerActionRecord = {
   approvedBy?: number | null;
   reversible: boolean;
   undoPayload?: Record<string, unknown> | null;
+  idempotencyKey?: string | null;
   tokens: number;
   costCents: number;
   createdAt?: Date;
@@ -31,6 +32,7 @@ export type CoownerApprovalRecord = {
   editedArgs?: Record<string, unknown> | null;
   decidedBy?: number | null;
   decidedAt?: Date | null;
+  expiresAt?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 };

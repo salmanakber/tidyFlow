@@ -38,6 +38,7 @@ export async function PATCH(request: NextRequest) {
       'dailyAnalysisLimit',
       'emergencyPaused',
       'meetingVoicePaused',
+      'collaborationPaused',
       'pauseReason',
     ] as const;
     const patch: Record<string, unknown> = {};

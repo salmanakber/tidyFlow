@@ -1,7 +1,10 @@
 import { notifyPendingApproval } from './approval-notify';
+import { approvalExpiresAt, isApprovalExpired } from './approval-expiry';
 import { authorize } from './authorize';
 import { isReadRisk } from './budget';
+import { isSensitiveCommunication, missingCommunicationInfo, normalizeOutboundMessage } from './communication-safety';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
+import { actionIdempotencyKey, isInterruptedFailure } from './idempotency';
 import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
@@ -75,6 +78,19 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       reason: 'AI Workforce is paused. Approvals cannot run until the owner resumes it.',
     };
   }
+  if (
+    !pause.autonomousEnabled &&
+    String(input.reason || '').startsWith('Background') &&
+    tool &&
+    !isReadRisk(tool.risk)
+  ) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: 'Autonomous tool execution is paused',
+    };
+  }
 
   if (!tool) {
     return { ok: false, status: 'failed', reason: `Unknown tool ${input.toolName}` };
@@ -94,6 +110,20 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     };
   }
   const args = parsed.data as Record<string, unknown>;
+  if (tool.name === 'send_message_to_cleaner') {
+    const missing = missingCommunicationInfo({
+      recipientId: Number(args.cleanerId),
+      message: String(args.message || ''),
+    });
+    if (missing) return { ok: false, status: 'failed', reason: missing };
+    args.message = normalizeOutboundMessage(args.message);
+  }
+  const idempotencyKey = actionIdempotencyKey({
+    companyId,
+    toolName: tool.name,
+    args,
+    risk: tool.risk,
+  });
 
   const [permissions, budget] = await Promise.all([
     input.runtime.getPermissions(companyId, agent.id),
@@ -109,6 +139,44 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     featureEnabled,
   });
 
+  if (!input.existingActionId && idempotencyKey) {
+    const prior = await input.runtime.findActionByIdempotencyKey(companyId, idempotencyKey);
+    if (prior?.status === 'executed' || prior?.status === 'approved') {
+      return {
+        ok: true,
+        status: prior.status,
+        decision: 'allow',
+        actionId: prior.id,
+        reason: 'This action already ran',
+        result: { summary: prior.resultSummary, dataUsed: prior.dataUsed },
+      };
+    }
+    if (prior?.status === 'executing') {
+      return {
+        ok: false,
+        status: 'executing',
+        actionId: prior.id,
+        reason: 'This action is already running',
+      };
+    }
+    if (prior && isInterruptedFailure(prior.resultSummary)) {
+      return {
+        ok: false,
+        status: 'failed',
+        actionId: prior.id,
+        reason: prior.resultSummary || 'Review the interrupted action before retrying',
+      };
+    }
+    if (prior?.status === 'awaiting_approval' || prior?.status === 'failed' || prior?.status === 'declined') {
+      return {
+        ok: prior.status === 'awaiting_approval',
+        status: prior.status,
+        actionId: prior.id,
+        reason: prior.resultSummary || 'This action was already recorded',
+      };
+    }
+  }
+
   const action = input.existingActionId
     ? await input.runtime.getAction(companyId, input.existingActionId)
     : await input.runtime.createAction({
@@ -123,6 +191,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
         tokens: 0,
         costCents: 0,
         reason: input.reason || null,
+        idempotencyKey,
       });
   if (!action) {
     throw new CoownerScopeError('Action not found in this company');
@@ -133,6 +202,9 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   if (action.status === 'executed' && input.existingActionId) {
     return { ok: true, status: 'executed', decision: 'allow', actionId: action.id, reason: 'This action already ran' };
   }
+  if (action.status === 'executing') {
+    return { ok: false, status: 'executing', actionId: action.id, reason: 'This action is already running' };
+  }
   if (input.approvalGranted) {
     const approval = await input.runtime.getApprovalForAction(companyId, action.id);
     if (!approval || approval.status !== 'approved') {
@@ -140,7 +212,26 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
         ok: false,
         status: 'denied',
         decision: 'deny',
-        reason: 'This action is not approved',
+        reason: approval?.status === 'expired' ? 'This approval expired' : 'This action is not approved',
+        actionId: action.id,
+      };
+    }
+    if (isApprovalExpired(approval)) {
+      await input.runtime.updateApproval(companyId, approval.id, { status: 'expired', decidedAt: new Date() });
+      return {
+        ok: false,
+        status: 'denied',
+        decision: 'deny',
+        reason: 'This approval expired',
+        actionId: action.id,
+      };
+    }
+    const reparsed = tool.schema.safeParse(stripTenantArgs((approval.editedArgs || approval.requestedArgs || args) as Record<string, unknown>));
+    if (!reparsed.success) {
+      return {
+        ok: false,
+        status: 'failed',
+        reason: 'The approved arguments are no longer valid',
         actionId: action.id,
       };
     }
@@ -164,7 +255,10 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
 
   const mustAsk =
     !input.approvalGranted &&
-    (authz.decision === 'needs_approval' || tool.proposeOnly || tool.risk === 'high');
+    (authz.decision === 'needs_approval' ||
+      tool.proposeOnly ||
+      tool.risk === 'high' ||
+      (tool.name === 'send_message_to_cleaner' && isSensitiveCommunication(String(args.message || ''))));
 
   if (mustAsk) {
     await input.runtime.updateAction(companyId, action.id, {
@@ -179,6 +273,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
         companyId,
         status: 'pending',
         requestedArgs: args,
+        expiresAt: approvalExpiresAt(),
       }));
     await input.runtime.emit({
       type: 'approval_required',
@@ -187,7 +282,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       actionId: action.id,
       payload: { approvalId: approval.id, tool: tool.name, reason: authz.reason },
     });
-    if (process.env.NODE_ENV !== 'test') {
+    if (process.env.NODE_ENV !== 'test' && !process.env.JEST_WORKER_ID) {
       void notifyPendingApproval(companyId, approval.id).catch((error) => {
         console.error('[AI Workforce] Approval notice failed', approval.id, error);
       });
@@ -220,7 +315,14 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   }
 
   try {
+    await input.runtime.updateAction(companyId, action.id, {
+      status: 'executing',
+      idempotencyKey,
+    });
     const result = await tool.execute({ runtime: input.runtime, actor: input.actor }, args);
+    if (tool.name === 'send_message_to_cleaner' && (result.data as { delivered?: boolean } | undefined)?.delivered === false) {
+      throw new Error(result.summary || 'Message could not be delivered');
+    }
     await input.runtime.updateAction(companyId, action.id, {
       status: 'executed',
       approvedBy: input.approvalGranted ? input.approvedBy ?? input.actor.userId : null,

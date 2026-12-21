@@ -272,6 +272,7 @@ export async function listPendingApprovals(companyId: number, agentId?: number) 
     where: {
       companyId: requireCompanyId(companyId),
       status: 'pending',
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
       ...(agentId ? { agentId } : {}),
     },
     include: {

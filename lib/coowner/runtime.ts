@@ -125,6 +125,7 @@ export interface CoownerRuntime {
     patch: Partial<CoownerActionRecord>
   ): Promise<CoownerActionRecord>;
   getAction(companyId: number, actionId: number): Promise<CoownerActionRecord | null>;
+  findActionByIdempotencyKey(companyId: number, key: string): Promise<CoownerActionRecord | null>;
   createApproval(input: Omit<CoownerApprovalRecord, 'id' | 'createdAt' | 'updatedAt'>): Promise<CoownerApprovalRecord>;
   getApproval(companyId: number, approvalId: number): Promise<CoownerApprovalRecord | null>;
   getApprovalForAction(companyId: number, actionId: number): Promise<CoownerApprovalRecord | null>;

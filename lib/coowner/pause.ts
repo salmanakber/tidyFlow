@@ -11,6 +11,7 @@ export async function companyPauseState(companyId: number) {
       autonomousEnabled: false,
       backgroundAiEnabled: false,
       meetingVoicePaused: false,
+      collaborationPaused: false,
       pauseReason: null,
     };
   }
@@ -19,6 +20,7 @@ export async function companyPauseState(companyId: number) {
     autonomousEnabled: guardrails.autonomousEnabled && !guardrails.emergencyPaused,
     backgroundAiEnabled: guardrails.backgroundAiEnabled && !guardrails.emergencyPaused,
     meetingVoicePaused: guardrails.meetingVoicePaused || guardrails.emergencyPaused,
+    collaborationPaused: guardrails.collaborationPaused || guardrails.emergencyPaused,
     pauseReason:
       guardrails.pauseReason ||
       (guardrails.emergencyPaused

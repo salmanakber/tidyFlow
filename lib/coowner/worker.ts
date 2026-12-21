@@ -10,6 +10,7 @@ import {
   recoverStuckWork,
   renewJobLease,
 } from './queue';
+import { expirePendingApprovals, recoverInterruptedActions } from './action-recovery';
 import { LEASE_RENEW_MS, WORKER_LEASE_MS } from './queue-policy';
 import { runCompanyCycle } from './orchestrator';
 import { logExecution } from './execution-log';
@@ -20,9 +21,6 @@ export async function runWorkforceWorker(now = new Date()) {
     return { skipped: true, reason: 'AI Workforce is disabled' };
   }
   const settings = await getCoownerPlatformSettings();
-  if (!settings.platformEnabled || !settings.alertsEnabled) {
-    return { skipped: true, reason: 'Background alerts are paused' };
-  }
 
   const workerId = `workforce:${process.pid}:${now.getTime()}`;
   const locked = await acquireLease('workforce-worker', workerId, WORKER_LEASE_MS, now);
@@ -31,7 +29,14 @@ export async function runWorkforceWorker(now = new Date()) {
   }
 
   try {
-    const recovered = (await recoverStaleJobs(now)) + (await recoverStuckWork(now));
+    const recovered =
+      (await recoverStaleJobs(now)) +
+      (await recoverStuckWork(now)) +
+      (await recoverInterruptedActions(now)) +
+      (await expirePendingApprovals(now));
+    if (!settings.platformEnabled || !settings.alertsEnabled) {
+      return { skipped: true, reason: 'Background alerts are paused', recovered };
+    }
     const queued = await enqueueEnabledCompanyCycles(now);
     const jobs = await claimFairJobs(workerId, now);
     let completed = 0;

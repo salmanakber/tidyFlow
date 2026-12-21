@@ -20,6 +20,7 @@ export const COOWNER_SETTING_KEYS = {
   defaultFollowupWaitMinutes: 'ai_coowner_default_followup_wait_minutes',
   geminiLiveEnabled: 'ai_coowner_gemini_live_enabled',
   geminiLiveModel: 'ai_coowner_gemini_live_model',
+  collaborationEnabled: 'ai_coowner_collaboration_enabled',
 } as const;
 
 export type CoownerProviderChoice = 'auto' | 'groq' | 'google' | 'openai';
@@ -44,6 +45,7 @@ export type CoownerPlatformSettings = {
   defaultFollowupWaitMinutes: number;
   geminiLiveEnabled: boolean;
   geminiLiveModel: string;
+  collaborationEnabled: boolean;
 };
 
 export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
@@ -66,6 +68,7 @@ export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
   defaultFollowupWaitMinutes: 45,
   geminiLiveEnabled: true,
   geminiLiveModel: '',
+  collaborationEnabled: true,
 };
 
 function asBool(value: string | undefined, fallback: boolean): boolean {
@@ -131,6 +134,7 @@ export async function getCoownerPlatformSettings(): Promise<CoownerPlatformSetti
       ? asBool(map.get(COOWNER_SETTING_KEYS.geminiLiveEnabled), defaults.geminiLiveEnabled)
       : asBool(process.env.GEMINI_LIVE_ENABLED, defaults.geminiLiveEnabled),
     geminiLiveModel: (map.get(COOWNER_SETTING_KEYS.geminiLiveModel) || '').trim(),
+    collaborationEnabled: asBool(map.get(COOWNER_SETTING_KEYS.collaborationEnabled), defaults.collaborationEnabled),
   };
 }
 
@@ -171,6 +175,7 @@ export async function saveCoownerPlatformSettings(
     ),
     geminiLiveEnabled: merged.geminiLiveEnabled === true,
     geminiLiveModel: String(merged.geminiLiveModel || '').trim().slice(0, 120),
+    collaborationEnabled: merged.collaborationEnabled !== false,
   };
   const entries: Array<[string, string]> = [
     [COOWNER_SETTING_KEYS.platformEnabled, next.platformEnabled ? 'true' : 'false'],
@@ -192,6 +197,7 @@ export async function saveCoownerPlatformSettings(
     [COOWNER_SETTING_KEYS.defaultFollowupWaitMinutes, String(next.defaultFollowupWaitMinutes)],
     [COOWNER_SETTING_KEYS.geminiLiveEnabled, next.geminiLiveEnabled ? 'true' : 'false'],
     [COOWNER_SETTING_KEYS.geminiLiveModel, next.geminiLiveModel || ''],
+    [COOWNER_SETTING_KEYS.collaborationEnabled, next.collaborationEnabled ? 'true' : 'false'],
   ];
 
   for (const [key, value] of entries) {
