@@ -5,6 +5,7 @@ import { isReadRisk } from './budget';
 import { isSensitiveCommunication, missingCommunicationInfo, normalizeOutboundMessage } from './communication-safety';
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { actionIdempotencyKey, isInterruptedFailure } from './idempotency';
+import { isBackgroundReason } from './assignment-plan';
 import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
@@ -80,7 +81,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   }
   if (
     pause.emergencyPaused &&
-    String(input.reason || '').startsWith('Background') &&
+    isBackgroundReason(input.reason) &&
     tool &&
     !isReadRisk(tool.risk)
   ) {
@@ -89,6 +90,20 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       status: 'denied',
       decision: 'deny',
       reason: pause.pauseReason || 'AI Workforce is paused',
+    };
+  }
+  if (
+    !pause.autonomousEnabled &&
+    isBackgroundReason(input.reason) &&
+    tool &&
+    !isReadRisk(tool.risk) &&
+    !input.approvalGranted
+  ) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: pause.pauseReason || 'Work while you are away is off. No background action was taken.',
     };
   }
 

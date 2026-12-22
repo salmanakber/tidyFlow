@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma';
+import { jobEligibleForAutoAssign } from './assignment-plan';
 import { scanCompanyAlerts } from './alerts';
 import { runCompanyAnalysis } from './analysis';
 import { answerOpenCollaborations, requestCollaboration } from './collab-runtime';
@@ -196,7 +197,7 @@ async function executeWorkItem(input: {
   if (input.item.kind === 'unassigned_soon' && input.item.entityId) {
     const current = await prisma.task.findFirst({
       where: { id: input.item.entityId, companyId: input.companyId },
-      select: { assignedUserId: true },
+      select: { assignedUserId: true, scheduledDate: true },
     });
     if (current?.assignedUserId) {
       await transitionWorkItem(input.companyId, input.item.id, 'in_progress', {
@@ -205,6 +206,14 @@ async function executeWorkItem(input: {
       await transitionWorkItem(input.companyId, input.item.id, 'completed', {
         decisionNote: 'The job already has a cleaner',
         outcome: 'No assignment was needed',
+      });
+      return;
+    }
+    const guardrails = await getOrCreateCompanyGuardrails(input.companyId);
+    if (!jobEligibleForAutoAssign(current?.scheduledDate, guardrails.timezone)) {
+      await transitionWorkItem(input.companyId, input.item.id, 'completed', {
+        decisionNote: 'Past-dated or undated jobs are not auto-assigned',
+        outcome: 'No assignment was made',
       });
       return;
     }
@@ -516,7 +525,7 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
   if (!pause.emergencyPaused) {
     await answerOpenCollaborations(scoped);
   }
-  await resumePausedWork(scoped, !pause.emergencyPaused, agents);
+  await resumePausedWork(scoped, pause.autonomousEnabled, agents);
   const { sweepUnassignedJobs } = await import('./react-to-task');
   await sweepUnassignedJobs(scoped);
   const failedUnassigned = await prisma.coownerWorkItem.findMany({
@@ -553,7 +562,7 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
           companyId: scoped,
           actor,
           quiet,
-          autonomous: !pause.emergencyPaused,
+          autonomous: pause.autonomousEnabled,
           followupWaitMinutes: guardrails.followupWaitMinutes,
           agents,
           item,

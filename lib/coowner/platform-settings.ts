@@ -20,6 +20,9 @@ export const COOWNER_SETTING_KEYS = {
   defaultFollowupWaitMinutes: 'ai_coowner_default_followup_wait_minutes',
   geminiLiveEnabled: 'ai_coowner_gemini_live_enabled',
   geminiLiveModel: 'ai_coowner_gemini_live_model',
+  groqSttModel: 'ai_coowner_groq_stt_model',
+  groqTtsModel: 'ai_coowner_groq_tts_model',
+  geminiTtsModel: 'ai_coowner_gemini_tts_model',
   collaborationEnabled: 'ai_coowner_collaboration_enabled',
 } as const;
 
@@ -45,6 +48,9 @@ export type CoownerPlatformSettings = {
   defaultFollowupWaitMinutes: number;
   geminiLiveEnabled: boolean;
   geminiLiveModel: string;
+  groqSttModel: string;
+  groqTtsModel: string;
+  geminiTtsModel: string;
   collaborationEnabled: boolean;
 };
 
@@ -68,6 +74,9 @@ export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
   defaultFollowupWaitMinutes: 45,
   geminiLiveEnabled: true,
   geminiLiveModel: '',
+  groqSttModel: '',
+  groqTtsModel: '',
+  geminiTtsModel: '',
   collaborationEnabled: true,
 };
 
@@ -134,6 +143,9 @@ export async function getCoownerPlatformSettings(): Promise<CoownerPlatformSetti
       ? asBool(map.get(COOWNER_SETTING_KEYS.geminiLiveEnabled), defaults.geminiLiveEnabled)
       : asBool(process.env.GEMINI_LIVE_ENABLED, defaults.geminiLiveEnabled),
     geminiLiveModel: (map.get(COOWNER_SETTING_KEYS.geminiLiveModel) || '').trim(),
+    groqSttModel: (map.get(COOWNER_SETTING_KEYS.groqSttModel) || '').trim(),
+    groqTtsModel: (map.get(COOWNER_SETTING_KEYS.groqTtsModel) || '').trim(),
+    geminiTtsModel: (map.get(COOWNER_SETTING_KEYS.geminiTtsModel) || '').trim(),
     collaborationEnabled: asBool(map.get(COOWNER_SETTING_KEYS.collaborationEnabled), defaults.collaborationEnabled),
   };
 }
@@ -175,6 +187,9 @@ export async function saveCoownerPlatformSettings(
     ),
     geminiLiveEnabled: merged.geminiLiveEnabled === true,
     geminiLiveModel: String(merged.geminiLiveModel || '').trim().slice(0, 120),
+    groqSttModel: String(merged.groqSttModel || '').trim().slice(0, 120),
+    groqTtsModel: String(merged.groqTtsModel || '').trim().slice(0, 120),
+    geminiTtsModel: String(merged.geminiTtsModel || '').trim().slice(0, 120),
     collaborationEnabled: merged.collaborationEnabled !== false,
   };
   const entries: Array<[string, string]> = [
@@ -197,6 +212,9 @@ export async function saveCoownerPlatformSettings(
     [COOWNER_SETTING_KEYS.defaultFollowupWaitMinutes, String(next.defaultFollowupWaitMinutes)],
     [COOWNER_SETTING_KEYS.geminiLiveEnabled, next.geminiLiveEnabled ? 'true' : 'false'],
     [COOWNER_SETTING_KEYS.geminiLiveModel, next.geminiLiveModel || ''],
+    [COOWNER_SETTING_KEYS.groqSttModel, next.groqSttModel || ''],
+    [COOWNER_SETTING_KEYS.groqTtsModel, next.groqTtsModel || ''],
+    [COOWNER_SETTING_KEYS.geminiTtsModel, next.geminiTtsModel || ''],
     [COOWNER_SETTING_KEYS.collaborationEnabled, next.collaborationEnabled ? 'true' : 'false'],
   ];
 

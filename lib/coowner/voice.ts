@@ -16,16 +16,62 @@ export type SpeakResult = {
   provider: VoiceProviderId;
 };
 
-const GROQ_STT_MODEL = process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo';
-const GROQ_TTS_MODEL = process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english';
+const DEFAULT_GROQ_STT_MODEL = 'whisper-large-v3-turbo';
+const DEFAULT_GROQ_TTS_MODEL = 'canopylabs/orpheus-v1-english';
 const GROQ_TTS_VOICE = process.env.GROQ_TTS_VOICE || 'austin';
-const GEMINI_TTS_MODELS = [
-  process.env.GEMINI_TTS_MODEL,
+const DEFAULT_GEMINI_TTS_MODELS = [
   'gemini-2.5-flash-preview-tts',
   'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts',
   'gemini-2.5-pro-preview-tts',
-].filter((model, index, all): model is string => Boolean(model) && all.indexOf(model) === index);
+];
+
+export type VoiceModelSource = 'admin' | 'environment' | 'default';
+
+export function resolveVoiceModels(input: {
+  groqSttModel?: string | null;
+  groqTtsModel?: string | null;
+  geminiTtsModel?: string | null;
+  env?: NodeJS.ProcessEnv;
+}): {
+  groqSttModel: string;
+  groqTtsModel: string;
+  geminiTtsModels: string[];
+  groqSttSource: VoiceModelSource;
+  groqTtsSource: VoiceModelSource;
+  geminiTtsSource: VoiceModelSource;
+} {
+  const env = input.env || process.env;
+  const adminStt = String(input.groqSttModel || '').trim();
+  const adminTts = String(input.groqTtsModel || '').trim();
+  const adminGemini = String(input.geminiTtsModel || '').trim();
+  const envStt = String(env.GROQ_STT_MODEL || '').trim();
+  const envTts = String(env.GROQ_TTS_MODEL || '').trim();
+  const envGemini = String(env.GEMINI_TTS_MODEL || '').trim();
+  const groqSttModel = adminStt || envStt || DEFAULT_GROQ_STT_MODEL;
+  const groqTtsModel = adminTts || envTts || DEFAULT_GROQ_TTS_MODEL;
+  const preferredGemini = adminGemini || envGemini;
+  const geminiTtsModels = [preferredGemini, ...DEFAULT_GEMINI_TTS_MODELS].filter(
+    (model, index, all): model is string => Boolean(model) && all.indexOf(model) === index
+  );
+  return {
+    groqSttModel,
+    groqTtsModel,
+    geminiTtsModels,
+    groqSttSource: adminStt ? 'admin' : envStt ? 'environment' : 'default',
+    groqTtsSource: adminTts ? 'admin' : envTts ? 'environment' : 'default',
+    geminiTtsSource: adminGemini ? 'admin' : envGemini ? 'environment' : 'default',
+  };
+}
+
+async function currentVoiceModels() {
+  const settings = await getCoownerPlatformSettings();
+  return resolveVoiceModels({
+    groqSttModel: settings.groqSttModel,
+    groqTtsModel: settings.groqTtsModel,
+    geminiTtsModel: settings.geminiTtsModel,
+  });
+}
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const GROQ_TTS_CHUNK = 180;
@@ -137,7 +183,8 @@ async function groqTranscribe(
   if (!config.apiKey) throw new Error('Groq key missing');
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(audio)], { type: mimeType || 'audio/webm' }), audioFilename(mimeType));
-  form.append('model', GROQ_STT_MODEL);
+  const models = await currentVoiceModels();
+  form.append('model', models.groqSttModel);
   form.append('response_format', 'json');
   if (language) form.append('language', whisperLanguage(language));
   if (vocabulary.length) form.append('prompt', vocabulary.slice(0, 40).join(', '));
@@ -202,7 +249,7 @@ async function groqSpeakChunk(config: AIConfig, text: string, gender: AgentGende
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: GROQ_TTS_MODEL,
+      model: (await currentVoiceModels()).groqTtsModel,
       voice: groqVoiceForGender(gender) || GROQ_TTS_VOICE,
       input: text,
       response_format: 'wav',
@@ -234,7 +281,8 @@ function decodeGeminiAudio(json: any): { audio: Buffer; mimeType: string } {
 async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGender): Promise<Buffer> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
   let lastError = 'Gemini speech failed';
-  for (const model of GEMINI_TTS_MODELS) {
+  const models = await currentVoiceModels();
+  for (const model of models.geminiTtsModels) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.googleApiKey}`;
     const response = await fetch(url, {
       method: 'POST',

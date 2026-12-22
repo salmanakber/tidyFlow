@@ -668,17 +668,25 @@ export function createPrismaRuntime(): CoownerRuntime {
         );
 
         const previousCleanerId = task.assignedUserId;
-        await prisma.task.update({
-          where: { id: task.id },
+        if (previousCleanerId === cleaner.id) {
+          return { previousCleanerId };
+        }
+        if (previousCleanerId) {
+          throw new Error('This job is already assigned');
+        }
+
+        const claimed = await prisma.task.updateMany({
+          where: { id: task.id, companyId, assignedUserId: null },
           data: {
             assignedUserId: cleaner.id,
             status: task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status,
-            taskAssignments: {
-              deleteMany: {},
-              create: [{ userId: cleaner.id }],
-            },
           },
         });
+        if (claimed.count !== 1) {
+          throw new Error('This job is already assigned');
+        }
+        await prisma.taskAssignment.deleteMany({ where: { taskId: task.id } });
+        await prisma.taskAssignment.create({ data: { taskId: task.id, userId: cleaner.id } });
         await sendTaskAssignmentNotifications(task.id, [cleaner.id]);
         return { previousCleanerId };
       },

@@ -70,6 +70,9 @@ export async function PATCH(request: NextRequest) {
   }
   if (body.geminiLiveEnabled !== undefined) patch.geminiLiveEnabled = body.geminiLiveEnabled === true;
   if (body.geminiLiveModel !== undefined) patch.geminiLiveModel = String(body.geminiLiveModel || '');
+  if (body.groqSttModel !== undefined) patch.groqSttModel = String(body.groqSttModel || '');
+  if (body.groqTtsModel !== undefined) patch.groqTtsModel = String(body.groqTtsModel || '');
+  if (body.geminiTtsModel !== undefined) patch.geminiTtsModel = String(body.geminiTtsModel || '');
   if (body.collaborationEnabled !== undefined) patch.collaborationEnabled = body.collaborationEnabled === true;
   const settings = await saveCoownerPlatformSettings(patch, Number(auth.tokenUser.userId));
   const live = await getGeminiLiveRuntime();

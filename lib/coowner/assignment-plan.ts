@@ -1,4 +1,24 @@
+import { companyLocalClock } from './time';
+
 export type AssignmentPlan = 'skip' | 'assign' | 'ask' | 'alert' | 'paused';
+
+export function isBackgroundReason(reason: string | null | undefined): boolean {
+  return String(reason || '').startsWith('Background');
+}
+
+/** Today and future jobs only. Past-dated, undated, and older jobs stay for a person. */
+export function jobEligibleForAutoAssign(
+  scheduledDate: Date | string | null | undefined,
+  timezone: string,
+  now = new Date()
+): boolean {
+  if (!scheduledDate) return false;
+  const when = scheduledDate instanceof Date ? scheduledDate : new Date(scheduledDate);
+  if (Number.isNaN(when.getTime())) return false;
+  const jobDay = companyLocalClock(timezone, when).dateKey;
+  const today = companyLocalClock(timezone, now).dateKey;
+  return jobDay >= today;
+}
 
 export function planUnassignedAction(input: {
   paused: boolean;

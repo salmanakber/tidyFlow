@@ -199,6 +199,8 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       const cleaner = await domain.getCleaner(companyId, cleanerId);
       if (!task || !cleaner) throw new Error('Job or cleaner not found in this company');
       const previousCleanerId = task.assignedUserId ?? null;
+      if (previousCleanerId === cleanerId) return { previousCleanerId };
+      if (previousCleanerId) throw new Error('This job is already assigned');
       task.assignedUserId = cleanerId;
       task.status = task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status;
       return { previousCleanerId };

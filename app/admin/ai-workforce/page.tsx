@@ -34,6 +34,9 @@ type Settings = {
   defaultFollowupWaitMinutes: number
   geminiLiveEnabled: boolean
   geminiLiveModel: string
+  groqSttModel: string
+  groqTtsModel: string
+  geminiTtsModel: string
   collaborationEnabled: boolean
 }
 
@@ -391,6 +394,33 @@ export default function AdminAiWorkforcePage() {
                   value={settings.geminiLiveModel}
                   placeholder="Leave blank to use GEMINI_LIVE_MODEL or gemini-live-1"
                   onChange={(e) => setSettings({ ...settings, geminiLiveModel: e.target.value })}
+                />
+              </label>
+              <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                Groq speech-to-text model
+                <input
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                  value={settings.groqSttModel || ""}
+                  placeholder="Leave blank to use the current default"
+                  onChange={(e) => setSettings({ ...settings, groqSttModel: e.target.value })}
+                />
+              </label>
+              <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                Groq text-to-speech model
+                <input
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                  value={settings.groqTtsModel || ""}
+                  placeholder="Leave blank to use the current default"
+                  onChange={(e) => setSettings({ ...settings, groqTtsModel: e.target.value })}
+                />
+              </label>
+              <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                Gemini speech model
+                <input
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                  value={settings.geminiTtsModel || ""}
+                  placeholder="Leave blank to use the current default"
+                  onChange={(e) => setSettings({ ...settings, geminiTtsModel: e.target.value })}
                 />
               </label>
             </div>

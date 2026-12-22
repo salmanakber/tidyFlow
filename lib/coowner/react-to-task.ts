@@ -1,6 +1,8 @@
 import { TaskStatus } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { planUnassignedAction } from './assignment-plan';
+import { jobEligibleForAutoAssign, planUnassignedAction } from './assignment-plan';
+import { getOrCreateCompanyGuardrails } from './company-settings';
+import { startOfCompanyLocalDay } from './time';
 import { executeTool } from './execute-tool';
 import { logExecution } from './execution-log';
 import { blockedCleanerIds, chooseCleaner } from './memory-rules';
@@ -39,33 +41,41 @@ export async function reactToTaskChange(companyId: number, taskId: number) {
 
 export async function sweepUnassignedJobs(companyId: number) {
   const scoped = requireCompanyId(companyId);
+  const guardrails = await getOrCreateCompanyGuardrails(scoped);
   const tasks = await prisma.task.findMany({
     where: {
       companyId: scoped,
       assignedUserId: null,
       status: { notIn: [TaskStatus.COMPLETED, TaskStatus.APPROVED, TaskStatus.ARCHIVED] },
+      scheduledDate: { gte: startOfCompanyLocalDay(guardrails.timezone) },
     },
-    select: { id: true },
+    select: { id: true, scheduledDate: true },
     take: 40,
     orderBy: { id: 'asc' },
   });
+  const eligible = tasks.filter((task) => jobEligibleForAutoAssign(task.scheduledDate, guardrails.timezone));
   let acted = 0;
-  for (const task of tasks) {
+  for (const task of eligible) {
     if (acted >= 8) break;
     const result = await handleUnassignedTask(scoped, task.id);
     if (result && result.status !== 'skip') acted += 1;
   }
-  return { checked: tasks.length };
+  return { checked: eligible.length };
 }
 
 async function handleUnassignedTask(companyId: number, taskId: number) {
   const task = await prisma.task.findFirst({
     where: { id: taskId, companyId },
-    select: { id: true, title: true, assignedUserId: true, status: true, propertyId: true },
+    select: { id: true, title: true, assignedUserId: true, status: true, propertyId: true, scheduledDate: true },
   });
   if (!task || DONE.has(task.status)) return { status: 'skip' as const };
 
   const pause = await companyPauseState(companyId);
+  const guardrails = await getOrCreateCompanyGuardrails(companyId);
+  if (!task.assignedUserId && !jobEligibleForAutoAssign(task.scheduledDate, guardrails.timezone)) {
+    return { status: 'skip' as const };
+  }
+  const awayOff = !pause.autonomousEnabled;
   const agents = await prisma.coownerAgent.findMany({
     where: { companyId, status: 'active' },
     include: { permissions: true },
@@ -88,6 +98,7 @@ async function handleUnassignedTask(companyId: number, taskId: number) {
   if (
     !task.assignedUserId &&
     !pause.emergencyPaused &&
+    !awayOff &&
     backgroundMode !== 'off' &&
     (mode === 'auto' || mode === 'ask')
   ) {
@@ -105,7 +116,7 @@ async function handleUnassignedTask(companyId: number, taskId: number) {
   }
 
   const plan = planUnassignedAction({
-    paused: pause.emergencyPaused || backgroundMode === 'off',
+    paused: pause.emergencyPaused || awayOff || backgroundMode === 'off',
     mode,
     cleanerId,
     alreadyAssigned: Boolean(task.assignedUserId),
@@ -122,7 +133,9 @@ async function handleUnassignedTask(companyId: number, taskId: number) {
       title: `${task.title} is unassigned`,
       body: pause.emergencyPaused
         ? 'The job is unassigned. The AI Workforce is paused, so no assignment was made.'
-        : `${agent.name} can watch this job, but background work is off, so no assignment was made.`,
+        : awayOff
+          ? 'The job is unassigned. Work while you are away is off, so no assignment was made.'
+          : `${agent.name} can watch this job, but background work is off, so no assignment was made.`,
       entityType: 'task',
       entityId: task.id,
     });
