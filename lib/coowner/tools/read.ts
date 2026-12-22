@@ -60,7 +60,7 @@ export const readTools: CoownerTool[] = [
   },
   {
     name: 'list_jobs',
-    description: 'List jobs with optional date range, status and cleaner filters.',
+    description: 'List jobs with optional date range, status and cleaner filters. Status may be a job status such as PLANNED or IN_PROGRESS, or pending for jobs that are still open.',
     schema: listJobsSchema,
     capability: 'jobs.read',
     risk: 'read',

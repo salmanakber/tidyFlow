@@ -6,6 +6,8 @@ import {
   voiceStartTimeoutMs,
 } from '@/lib/coowner/voice-timeout';
 import { voiceHint } from '@/lib/coowner/meeting-voice';
+import { ownerSafeToolError, resolveTaskStatusFilter, resolveTaskStatusWrite } from '@/lib/coowner/task-status';
+import { GEMINI_LIVE_MODELS } from '@/lib/coowner/gemini-live';
 
 describe('Meeting voice session rules', () => {
   it('uses a configurable 6 second start timeout', () => {
@@ -52,5 +54,22 @@ describe('Needs you ranking', () => {
     expect(ranked.items).toHaveLength(3);
     expect(ranked.items[0]).toMatchObject({ kind: 'approval', id: 2 });
     expect(rankNeedsYou([], [{ id: 11, severity: 'low' }, { id: 10, severity: 'high' }])[0].id).toBe(10);
+  });
+});
+
+describe('Job status aliases', () => {
+  it('maps pending jobs onto real task statuses', () => {
+    expect(resolveTaskStatusFilter('pending')).toMatchObject({ kind: 'in' });
+    expect(resolveTaskStatusFilter('IN_PROGRESS')).toEqual({ kind: 'one', status: 'IN_PROGRESS' });
+    expect(resolveTaskStatusWrite('done')).toBe('COMPLETED');
+    expect(resolveTaskStatusWrite('pending')).toBe('PLANNED');
+  });
+
+  it('hides raw Prisma errors from the owner', () => {
+    expect(ownerSafeToolError('Invalid `prisma.task.findMany()` invocation: Expected TaskStatus.')).toBe('Could not read those jobs just now.');
+  });
+
+  it('keeps the current Gemini Live models available', () => {
+    expect(GEMINI_LIVE_MODELS).toEqual(expect.arrayContaining(['gemini-live-1', 'gemini-3.8-live', 'gemini-4-live']));
   });
 });

@@ -44,6 +44,19 @@ describe('approval flow', () => {
     process.env.AI_COOWNER_ENABLED = 'true';
   });
 
+  it('lists pending jobs without sending an invalid task status', async () => {
+    const runtime = seedRuntime('auto');
+    const result = await executeTool({
+      runtime,
+      actor,
+      agentId: 7,
+      toolName: 'list_jobs',
+      args: { status: 'pending' },
+    });
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result.result)).toContain('JOB-52');
+  });
+
   it('parks ask-mode writes for approval, then executes after approve', async () => {
     const runtime = seedRuntime('ask');
     const pending = await executeTool({

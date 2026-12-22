@@ -37,7 +37,7 @@ export type MeetingStreamEvent =
   | { type: 'agent_started'; agentId: number; name: string; roleLabel: string }
   | { type: 'token'; agentId: number; text: string }
   | { type: 'tool_started'; agentId: number; tool: string }
-  | { type: 'tool_finished'; agentId: number; tool: string; summary?: string }
+  | { type: 'tool_finished'; agentId: number; tool: string; summary?: string; ok?: boolean }
   | { type: 'approval_required'; agentId: number; approvalId?: number; actionId?: number; tool: string; reason?: string; args?: Record<string, unknown> }
   | { type: 'role_switch'; fromAgentId: number; agentId: number; name: string; roleLabel: string }
   | { type: 'agent_done'; agentId: number; name: string; text: string }
@@ -530,7 +530,8 @@ export async function runMeetingTurn(input: {
             type: 'tool_finished',
             agentId: agent.id,
             tool: call.name,
-            summary: result.reason || (result.result as any)?.summary,
+            summary: result.ok === false ? result.reason || 'That action failed' : (result.result as any)?.summary,
+            ok: result.ok !== false && result.status !== 'failed',
           });
         }
         const payload = wrapUntrustedData(

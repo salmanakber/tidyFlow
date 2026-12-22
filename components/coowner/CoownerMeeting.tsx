@@ -7,12 +7,12 @@ import {
   getMeetingMicStream,
   listenForSpeech,
   releaseCallAudio,
-  speakCloud,
   stopCloudSpeaking,
   stopVoiceCapture,
   voiceInputSupported,
   watchForBargeIn,
 } from "@/lib/coowner/cloud-voice"
+import { speakText } from "@/lib/coowner/browser-voice"
 import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import { DEFAULT_VOICE_START_TIMEOUT_MS, lateAudioBelongsToSkippedTurn, voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
@@ -178,7 +178,6 @@ export default function CoownerMeeting({
   const [historyTotal, setHistoryTotal] = useState(0)
   const [historyRows, setHistoryRows] = useState<HistoryRow[]>([])
   const [audioLevel, setAudioLevel] = useState(0)
-  const [focusAgentId, setFocusAgentId] = useState<number | null>(null)
   const [roomActions, setRoomActions] = useState<Array<{ id: string; text: string; ok?: boolean }>>([])
   const latencyLog = useRef<Array<{ textSentAt: number; firstAudioAt: number | null; playbackStartedAt: number | null }>>([])
   const liveSessionId = useRef<number | null>(null)
@@ -370,10 +369,6 @@ export default function CoownerMeeting({
   }, [busy])
 
   useEffect(() => {
-    if (typeof speakingId === "number") setFocusAgentId(speakingId)
-  }, [speakingId])
-
-  useEffect(() => {
     mutedRef.current = muted
   }, [muted])
 
@@ -473,39 +468,29 @@ export default function CoownerMeeting({
         continue
       }
       if (line.agentId && meetingIdRef.current) {
-        const ready = await ensureSpeakerSession(line.agentId)
-        if (!ready && liveVoice.current) {
-          markVoiceUnavailable(line.messageId, "Live voice session could not open")
-        }
+        await ensureSpeakerSession(line.agentId)
       }
       if (lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current) || interrupted.current) break
       let spoken = false
+      const language = agents.find((item) => item.id === line.agentId)?.language
+      const speakFallback = async (reason: string) => {
+        console.error("[AI Workforce] Live voice failed, using browser voice", reason)
+        liveVoice.current?.skipTurn(turnId)
+        liveVoice.current?.stopPlayback()
+        stopCloudSpeaking()
+        if (lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current) || interrupted.current) return false
+        if (typeof window === "undefined" || !window.speechSynthesis) return false
+        if (line.agentId) setSpeakingId(line.agentId)
+        setCaptionName(line.name)
+        setCaption(line.text)
+        await speakText(line.text, line.gender, language)
+        return !interrupted.current && !lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current)
+      }
       if (liveVoice.current) {
-        spoken = await liveVoice.current.speak(line.text, { timeoutMs: voiceTimeoutMs.current, turnId })
+        spoken = await liveVoice.current.speak(line.text, { timeoutMs: Math.min(voiceTimeoutMs.current, 1200), turnId })
+        if (!spoken && !interrupted.current) spoken = await speakFallback("Live voice did not return audio")
       } else {
-        try {
-          spoken = await speakCloud(line.text, {
-            agentId: line.agentId,
-            gender: line.gender,
-            language: agents.find((item) => item.id === line.agentId)?.language,
-            startTimeoutMs: voiceTimeoutMs.current,
-            throwOnError: true,
-            onStart: () => {
-              if (lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current)) {
-                stopCloudSpeaking()
-                return
-              }
-              if (line.agentId) setSpeakingId(line.agentId)
-              setCaptionName(line.name)
-            },
-            onCaption: (visible) => {
-              if (captionsOn && !lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current)) setCaption(visible)
-            },
-          })
-        } catch (err: any) {
-          markVoiceUnavailable(line.messageId, err.message || "Spoken reply failed")
-          spoken = false
-        }
+        spoken = await speakFallback("Gemini Live is not connected")
       }
       if (sim === "late") {
         skippedTurns.current = [...skippedTurns.current, turnId]
@@ -521,7 +506,7 @@ export default function CoownerMeeting({
       }
       if (!spoken && !interrupted.current) {
         skippedTurns.current = [...skippedTurns.current, turnId]
-        if (!sim) markVoiceUnavailable(line.messageId, error || "Voice unavailable")
+        if (!sim) markVoiceUnavailable(line.messageId, "Voice unavailable")
       }
       if (interrupted.current) break
     }
@@ -578,7 +563,7 @@ export default function CoownerMeeting({
           }
           if (evt.type === "tool_finished") {
             setActivity(null)
-            setRoomActions((prev) => [{ id: `t-${Date.now()}`, text: String(evt.summary || evt.tool || "Action finished"), ok: true }, ...prev].slice(0, 8))
+            setRoomActions((prev) => [{ id: `t-${Date.now()}`, text: String(evt.summary || evt.tool || "Action finished"), ok: evt.ok !== false }, ...prev].slice(0, 8))
           }
           if (evt.type === "approval_required") {
             const agent = agents.find((item) => item.id === Number(evt.agentId))
@@ -707,7 +692,6 @@ export default function CoownerMeeting({
           },
           onVoiceError: (reason) => {
             console.error("[AI Workforce] Voice error", reason)
-            setError(reason)
           },
           onSpeechStart: () => {
             lastVoiceActivity.current = Date.now()
@@ -899,6 +883,19 @@ export default function CoownerMeeting({
     if (liveRef.current && !muted && meetingIdRef.current) startListening()
   }
 
+  const toggleMute = () => {
+    const next = !muted
+    setMuted(next)
+    mutedRef.current = next
+    liveVoice.current?.setMuted(next)
+    if (next) stopListening()
+    else if (!liveVoice.current) startListening()
+    else {
+      listeningRef.current = true
+      setListening(true)
+    }
+  }
+
   const saveSchedule = async (patch: Partial<MeetingSettings>) => {
     const next = await coownerSend<MeetingSettings>("/api/coowner/settings", "PATCH", patch)
     setSettings((prev) => ({ ...(prev as MeetingSettings), ...next, ...patch }))
@@ -931,15 +928,9 @@ export default function CoownerMeeting({
     setHistoryPage(data.page || page)
   }
 
-  const focusedAgent =
-    (typeof speakingId === "number" ? activeAgents.find((agent) => agent.id === speakingId) : null) ||
-    activeAgents.find((agent) => agent.id === focusAgentId) ||
-    activeAgents.find((agent) => agent.role === "insights") ||
-    activeAgents[0] ||
-    null
-  const others = activeAgents.filter((agent) => !focusedAgent || agent.id !== focusedAgent.id)
   const ownerSpeaking = speakingId === "owner"
   const latestHistory = history.slice(0, 3)
+  const tileCols = activeAgents.length > 6 ? 3 : activeAgents.length > 0 ? 2 : 1
 
   return (
     <div className={`mr-shell ${meetingId ? "live" : "lobby"}`}>
@@ -1015,46 +1006,54 @@ export default function CoownerMeeting({
       <div className="mr-body">
         {meetingId ? (
           <div className="mr-live-grid">
-            <section className={`mr-stage ${ownerSpeaking ? "owner-speaking" : ""}`} data-agents={activeAgents.length}>
-              <div className="mr-glow" aria-hidden="true" />
-              <div className="mr-orbit">
-                {others.map((agent) => (
-                  <article key={agent.id} className={`mr-person ${agent.status !== "active" ? "offline" : ""} ${busy && speakingId !== agent.id ? "listening" : ""}`}>
-                    <div className="mr-ring"><div className="mr-face"><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} /></div></div>
-                    <b>{agent.name}</b>
-                    <span>{agent.roleLabel}</span>
-                    <span>{agent.status !== "active" ? "Offline" : busy ? "Listening" : "Available"}</span>
-                  </article>
-                ))}
-              </div>
-              {focusedAgent ? (
-                <article className={`mr-person active ${!ownerSpeaking && speakingId === focusedAgent.id ? "speaking" : listening && !ownerSpeaking ? "listening" : ""} ${busy && !speakingId ? "thinking" : ""} ${activity ? "acting" : ""}`}>
-                  <div className="mr-ring"><div className="mr-face"><MeetingAvatar name={focusedAgent.name} avatarUrl={focusedAgent.avatarUrl} large /></div></div>
-                  <b>{focusedAgent.name}</b>
-                  <span>{focusedAgent.roleLabel}</span>
-                  <span>{activity ? "Acting" : !ownerSpeaking && speakingId === focusedAgent.id ? "Speaking" : busy ? "Thinking" : listening ? "Listening" : "Available"}</span>
-                  {!ownerSpeaking && speakingId === focusedAgent.id ? (
-                    <div className="mr-wave" aria-hidden="true">
-                      {[0.4, 0.7, 1, 0.6, 0.35].map((weight, index) => (
-                        <i key={index} style={{ height: `${Math.max(4, Math.round(audioLevel * 28 * weight))}px` }} />
-                      ))}
-                    </div>
-                  ) : null}
+            <section className={`mr-stage ${ownerSpeaking ? "owner-speaking" : ""}`} data-agents={activeAgents.length} data-cols={tileCols}>
+              <div className="mr-grid">
+                <article className={`mr-tile mr-person ${ownerSpeaking ? "speaking" : listening ? "listening" : ""}`}>
+                  {ownerSpeaking ? <div className="mr-talk">{caption && captionName === "You" ? caption : "Speaking"}</div> : null}
+                  <div className="mr-ring"><div className="mr-face"><MeetingAvatar name="You" /></div></div>
+                  <b>You</b>
+                  <span>Host</span>
+                  <button
+                    type="button"
+                    className={`mr-mic ${muted ? "off" : ""}`}
+                    aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+                    onClick={toggleMute}
+                  >
+                    {muted ? <MicOff size={14} /> : <Mic size={14} />}
+                    {muted ? "Muted" : ownerSpeaking ? "Speaking" : listening ? "Listening" : "In the room"}
+                  </button>
                 </article>
-              ) : null}
-              {captionsOn ? (
-                <div className="mr-caption">
-                  <em>{captionName || "Captions"}</em>
+                {activeAgents.map((agent) => {
+                  const speaking = !ownerSpeaking && speakingId === agent.id
+                  const thinking = busy && !speakingId && speakingId !== agent.id
+                  const state = agent.status !== "active" ? "offline" : speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : ""
+                  return (
+                    <article key={agent.id} className={`mr-tile mr-person ${state} ${speaking ? "active" : ""}`}>
+                      {speaking ? <div className="mr-talk">{captionName === agent.name && caption ? caption : `${agent.name} is speaking`}</div> : null}
+                      <div className="mr-ring"><div className="mr-face"><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} /></div></div>
+                      <b>{agent.name}</b>
+                      <span>{agent.roleLabel}</span>
+                      {speaking ? (
+                        <div className="mr-wave" aria-hidden="true">
+                          {[0.4, 0.7, 1, 0.6, 0.35].map((weight, index) => (
+                            <i key={index} style={{ height: `${Math.max(4, Math.round(audioLevel * 28 * weight) || 8)}px` }} />
+                          ))}
+                        </div>
+                      ) : null}
+                      <button type="button" className={`mr-mic ${agent.status !== "active" ? "off" : ""}`} aria-label={`${agent.name} microphone`} disabled>
+                        {agent.status !== "active" ? <MicOff size={14} /> : <Mic size={14} />}
+                        {agent.status !== "active" ? "Offline" : activity && speaking ? "Acting" : speaking ? "Speaking" : thinking ? "Thinking" : listening ? "Listening" : "Available"}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+              {captionsOn && caption ? (
+                <div className="mr-caption" role="status">
+                  <em>{captionName || "Speaker"}</em>
                   <p>{caption}</p>
                 </div>
               ) : null}
-              <div className={`mr-self ${ownerSpeaking ? "speaking" : listening ? "listening" : ""}`}>
-                <div className="mr-ring"><div className="mr-face"><MeetingAvatar name="You" /></div></div>
-                <div>
-                  <b>You</b>
-                  <div>{muted ? "Muted" : ownerSpeaking ? "Speaking" : listening ? "Listening" : "In the room"}</div>
-                </div>
-              </div>
             </section>
             <aside className={`mr-side ${showChat ? "open" : ""}`}>
               <div className="mr-side-head">
@@ -1164,18 +1163,7 @@ export default function CoownerMeeting({
             type="button"
             className={`mr-ctrl ${muted ? "" : listening ? "on" : ""}`}
             aria-label={muted ? "Unmute" : "Mute"}
-            onClick={() => {
-              const next = !muted
-              setMuted(next)
-              mutedRef.current = next
-              liveVoice.current?.setMuted(next)
-              if (next) stopListening()
-              else if (!liveVoice.current) startListening()
-              else {
-                listeningRef.current = true
-                setListening(true)
-              }
-            }}
+            onClick={toggleMute}
           >
             {muted ? <MicOff size={18} /> : <Mic size={18} />}
             <span>{muted ? "Unmute" : "Mute"}</span>

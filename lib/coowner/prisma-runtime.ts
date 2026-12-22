@@ -11,6 +11,7 @@ import { sendTaskThreadMessage } from '@/lib/task-chat';
 import { creditsFromTokens, estimateCostCents, evaluateBudget, startOfUtcMonth } from './budget';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { requireCompanyId, scopedCompanyWhere, scopedIdWhere } from './scope';
+import { resolveTaskStatusFilter, resolveTaskStatusWrite, TASK_STATUSES } from './task-status';
 import { ensureMissingCapabilities } from './permissions';
 import type {
   CoownerRuntime,
@@ -345,10 +346,12 @@ export function createPrismaRuntime(): CoownerRuntime {
 
     domain: {
       async listTasks(companyId, filters) {
+        const statusFilter = resolveTaskStatusFilter(filters?.status);
         const rows = await prisma.task.findMany({
           where: {
             ...scopedCompanyWhere(companyId),
-            ...(filters?.status ? { status: filters.status as any } : {}),
+            ...(statusFilter.kind === 'one' ? { status: statusFilter.status } : {}),
+            ...(statusFilter.kind === 'in' ? { status: { in: statusFilter.statuses } } : {}),
             ...(filters?.cleanerId
               ? {
                   OR: [
@@ -832,14 +835,15 @@ export function createPrismaRuntime(): CoownerRuntime {
       async updateTask(companyId, taskId, patch) {
         const existing = await prisma.task.findFirst({ where: scopedIdWhere(companyId, taskId) });
         if (!existing) throw new Error('Job not found in this company');
-        const allowed = ['DRAFT', 'PLANNED', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'QA_REVIEW', 'APPROVED', 'REJECTED', 'COMPLETED', 'RESERVED', 'AWAITING'];
-        if (patch.status && !allowed.includes(patch.status)) throw new Error('That job status is not allowed');
+        const nextStatus = patch.status ? resolveTaskStatusWrite(patch.status) : null;
+        if (patch.status && !nextStatus) throw new Error('That job status is not allowed');
+        if (nextStatus && !(TASK_STATUSES as readonly string[]).includes(nextStatus)) throw new Error('That job status is not allowed');
         const row = await prisma.task.update({
           where: { id: existing.id },
           data: {
             ...(patch.title != null ? { title: String(patch.title).trim().slice(0, 200) } : {}),
             ...(patch.description != null ? { description: String(patch.description).slice(0, 4000) } : {}),
-            ...(patch.status ? { status: patch.status as typeof existing.status } : {}),
+            ...(nextStatus ? { status: nextStatus } : {}),
             ...(patch.scheduledDate !== undefined
               ? { scheduledDate: patch.scheduledDate ? new Date(patch.scheduledDate) : null }
               : {}),

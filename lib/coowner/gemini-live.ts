@@ -1,7 +1,12 @@
 import { getAIConfig } from '@/lib/ai/config';
 import { getCoownerPlatformSettings } from './platform-settings';
 
-export const GEMINI_LIVE_MODELS = ['gemini-live-1', 'gemini-4-live', 'gemini-2.5-flash-native-audio-preview-12-2025'];
+export const GEMINI_LIVE_MODELS = [
+  'gemini-live-1',
+  'gemini-3.8-live',
+  'gemini-4-live',
+  'gemini-2.5-flash-native-audio-preview-12-2025',
+];
 
 export type GeminiLiveSession = {
   available: boolean;

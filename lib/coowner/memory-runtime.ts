@@ -1,5 +1,6 @@
 import { evaluateBudget } from './budget';
 import { requireCompanyId } from './scope';
+import { resolveTaskStatusWrite, taskMatchesStatusFilter } from './task-status';
 import type {
   CoownerDomain,
   CoownerRuntime,
@@ -58,7 +59,7 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       const scoped = requireCompanyId(companyId);
       return tasks.filter((task) => {
         if (task.companyId !== scoped) return false;
-        if (filters?.status && task.status !== filters.status) return false;
+        if (filters?.status && !taskMatchesStatusFilter(task.status, filters.status)) return false;
         if (filters?.cleanerId && task.assignedUserId !== filters.cleanerId) return false;
         if (filters?.from && task.scheduledDate && new Date(task.scheduledDate) < filters.from) return false;
         if (filters?.to && task.scheduledDate && new Date(task.scheduledDate) > filters.to) return false;
@@ -258,7 +259,11 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       if (!task) throw new Error('Job not found in this company');
       if (patch.title != null) task.title = patch.title;
       if (patch.description != null) task.description = patch.description;
-      if (patch.status != null) task.status = patch.status;
+      if (patch.status != null) {
+        const nextStatus = resolveTaskStatusWrite(patch.status);
+        if (!nextStatus) throw new Error('That job status is not allowed');
+        task.status = nextStatus;
+      }
       if (patch.scheduledDate !== undefined) task.scheduledDate = patch.scheduledDate;
       return task;
     },

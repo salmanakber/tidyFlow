@@ -10,6 +10,7 @@ import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
+import { ownerSafeToolError } from './task-status';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 
@@ -360,21 +361,24 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       result,
     };
   } catch (error: any) {
+    const raw = error?.message || 'Tool failed';
+    console.error('[AI Workforce] Tool failed', input.toolName, raw);
+    const reason = ownerSafeToolError(raw);
     await input.runtime.updateAction(companyId, action.id, {
       status: 'failed',
-      resultSummary: error?.message || 'Tool failed',
+      resultSummary: reason,
     });
     await input.runtime.emit({
       type: 'error',
       companyId,
       agentId: agent.id,
       actionId: action.id,
-      payload: { message: error?.message || 'Tool failed' },
+      payload: { message: reason },
     });
     return {
       ok: false,
       status: 'failed',
-      reason: error?.message || 'Tool failed',
+      reason,
       actionId: action.id,
     };
   }
