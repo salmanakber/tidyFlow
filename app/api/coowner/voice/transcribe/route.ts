@@ -3,6 +3,8 @@ import { requireCoownerActor } from '@/lib/coowner/actor';
 import { getAgentForCompany } from '@/lib/coowner/conversations';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { transcribeCoownerAudio } from '@/lib/coowner/voice';
+import { vocabularyForAgents } from '@/lib/coowner/name-aliases';
+import { listActiveMeetingAgents } from '@/lib/coowner/meetings';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +23,13 @@ export async function POST(request: NextRequest) {
       const agent = await getAgentForCompany(actor.companyId, agentId);
       if (agent?.voiceLanguage) language = agent.voiceLanguage;
     }
-    const result = await transcribeCoownerAudio(audio, file.type || 'audio/webm', language || null);
+    const agents = await listActiveMeetingAgents(actor.companyId);
+    const result = await transcribeCoownerAudio(
+      audio,
+      file.type || 'audio/webm',
+      language || null,
+      vocabularyForAgents(agents.map((agent) => agent.name))
+    );
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     return coownerErrorResponse(error);

@@ -700,6 +700,8 @@ export function createPrismaRuntime(): CoownerRuntime {
             status: 'DRAFT',
           },
         });
+        const { reactToTaskChange } = await import('./react-to-task');
+        void reactToTaskChange(scoped, row.id);
         return asTask(row);
       },
 

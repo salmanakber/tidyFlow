@@ -16,6 +16,17 @@ const plusJakarta = localFont({
   display: 'swap',
 })
 
+const inter = localFont({
+  src: [
+    { path: '../public/fonts/inter-400.ttf', weight: '400' },
+    { path: '../public/fonts/inter-500.ttf', weight: '500' },
+    { path: '../public/fonts/inter-600.ttf', weight: '600' },
+    { path: '../public/fonts/inter-700.ttf', weight: '700' },
+  ],
+  variable: '--font-inter',
+  display: 'swap',
+})
+
 const jetbrainsMono = localFont({
   src: [
     { path: '../public/fonts/jetbrains-400.ttf', weight: '400' },
@@ -59,7 +70,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="light" suppressHydrationWarning>
-      <body className={`${plusJakarta.variable} ${jetbrainsMono.variable} font-sans`}>
+      <body className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} font-sans`}>
         <RootClientProviders>{children}</RootClientProviders>
       </body>
     </html>

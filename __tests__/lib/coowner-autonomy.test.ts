@@ -148,7 +148,7 @@ describe('AI Workforce autonomous operations', () => {
       { speakerKind: 'agent', content: 'I will review the schedule.' },
     ]);
     expect(outcomes.actionItems[0]?.title).toMatch(/assign the open jobs/i);
-    expect(outcomes.summary).toMatch(/Follow-up items/);
+    expect(outcomes.summary).toMatch(/Follow-ups:/);
   });
 
   it('reopens work that was only paused, and does not treat a finished action as paused', () => {

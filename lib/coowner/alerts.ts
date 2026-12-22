@@ -68,8 +68,6 @@ function minutesLate(now: Date, scheduled: Date, graceMinutes: number): boolean 
 
 export function evaluateAlertRules(snapshot: AlertSnapshot): AlertDraft[] {
   const drafts: AlertDraft[] = [];
-  const horizon = snapshot.now.getTime() + 24 * 60 * 60 * 1000;
-
   for (const task of snapshot.tasks) {
     const started = task.startedAt || task.assignmentStartedAt;
     if (
@@ -139,21 +137,15 @@ export function evaluateAlertRules(snapshot: AlertSnapshot): AlertDraft[] {
       });
     }
 
-    if (
-      !task.assignedUserId &&
-      task.scheduledDate &&
-      task.scheduledDate.getTime() >= snapshot.now.getTime() &&
-      task.scheduledDate.getTime() <= horizon &&
-      !DONE.has(task.status)
-    ) {
+    if (!task.assignedUserId && !DONE.has(task.status)) {
       drafts.push({
         kind: 'unassigned_soon',
         severity: 'medium',
         title: `${task.title} is unassigned`,
-        body: `Job ${task.id} starts within 24 hours and has no cleaner.`,
+        body: `Job ${task.id} has no cleaner.`,
         entityType: 'task',
         entityId: task.id,
-        dedupeKey: `unassigned_soon:task:${task.id}:${snapshot.dateKey}`,
+        dedupeKey: `unassigned_soon:task:${task.id}`,
         capability: 'scheduling.assign',
         suggestedAction: {
           tool: 'assign_cleaner',
@@ -346,7 +338,20 @@ async function maybeAutoHandle(input: {
     });
     const first = ((recs.result as any)?.data?.recommendations || [])[0];
     const cleanerId = Number(first?.userId);
-    if (!cleanerId) return;
+    if (!cleanerId) {
+      const { enqueueNotice } = await import('./notices');
+      await enqueueNotice({
+        companyId: input.companyId,
+        kind: 'finding',
+        priority: 'high',
+        dedupeKey: `unassigned-alert:task:${Number(args.taskId)}`,
+        title: 'No cleaner is free for this job',
+        body: 'No suitable cleaner is free, so the job was left unassigned.',
+        entityType: 'task',
+        entityId: Number(args.taskId),
+      });
+      return;
+    }
     args = { taskId: Number(args.taskId), cleanerId };
   }
   const outcome = await requestPermittedAction({

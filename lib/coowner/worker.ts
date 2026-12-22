@@ -129,7 +129,7 @@ export async function companyWorkforceHealth(companyId: number) {
     }),
   ]);
   const latestFailed = lastCycle?.event === 'cycle_failed' || lastCycle?.event === 'job_failed' || lastCycle?.event === 'analysis_failed';
-  const paused = Boolean(pause?.emergencyPaused) || pause?.autonomousEnabled === false;
+  const paused = Boolean(pause?.emergencyPaused);
   return {
     ok: dead === 0 && failed === 0 && failedWork === 0 && !latestFailed && !pause?.emergencyPaused,
     queued,

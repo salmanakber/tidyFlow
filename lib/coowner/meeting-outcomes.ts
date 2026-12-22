@@ -51,14 +51,33 @@ export function extractMeetingOutcomes(
   const uniqueActions = actionItems.filter(
     (item, index) => actionItems.findIndex((row) => row.title === item.title) === index
   );
-  const summaryParts = [
-    ownerLines.length ? `The owner spoke ${ownerLines.length} time${ownerLines.length === 1 ? '' : 's'}.` : 'The owner did not leave spoken decisions.',
-    decisions.length ? `Decisions recorded: ${decisions.length}.` : 'No explicit owner decision was recorded.',
-    uniqueActions.length ? `Follow-up items: ${uniqueActions.length}.` : 'No new follow-up items were assigned.',
-  ];
+  const spoken = messages
+    .filter((row) => row.speakerKind === 'owner' || row.speakerKind === 'agent')
+    .map((row) => row.content.trim())
+    .filter(Boolean);
+  const ownerAsked = ownerLines.some((line) => line.length > 12 && !/^(thanks|thank you|ok|okay|yes|no|joined the meeting)\.?$/i.test(line));
+  const shortCheckIn = !ownerAsked && decisions.length === 0 && uniqueActions.length === 0;
+  const keyPoints = [
+    ...ownerLines.filter((line) => line.length > 12),
+    ...messages
+      .filter((row) => row.speakerKind === 'agent')
+      .map((row) => row.content.trim())
+      .filter((line) => line.length > 18 && !/opening the meeting/i.test(line)),
+  ]
+    .slice(0, 2)
+    .map((line) => line.slice(0, 140));
+  const summary = shortCheckIn
+    ? 'Short check-in, no decisions'
+    : [
+        keyPoints.length ? keyPoints.join(' ') : spoken.slice(0, 2).join(' '),
+        decisions.length ? `Decisions: ${decisions.map((row) => row.text).slice(0, 2).join(' ')}` : '',
+        uniqueActions.length ? `Follow-ups: ${uniqueActions.map((row) => row.title).slice(0, 2).join('; ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
 
   return {
-    summary: summaryParts.join(' '),
+    summary,
     decisions: decisions.slice(0, 8),
     actionItems: uniqueActions.slice(0, 8),
   };

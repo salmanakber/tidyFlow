@@ -20,6 +20,14 @@ export function formatLiveMinutes(seconds: number) {
   return `${minutes}:${String(rest).padStart(2, "0")}`
 }
 
+export function formatMeetingRemaining(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(safe / 3600)
+  const minutes = Math.floor((safe % 3600) / 60)
+  if (hours > 0) return `${hours}h ${minutes}m left`
+  return `${minutes}m left`
+}
+
 export default function LiveMinuteMeter({
   quota,
   compact,
@@ -38,7 +46,7 @@ export default function LiveMinuteMeter({
   return (
     <div className={`${compact ? "tfw-livequota compact" : "tfw-livequota"}${meeting ? " meeting" : ""}`}>
       <div>
-        <b>{quota.exceeded ? "Live minutes used up" : `${formatLiveMinutes(quota.remainingSeconds)} left`}</b>
+        <b>{quota.exceeded ? "Live minutes used up" : meeting ? formatMeetingRemaining(quota.remainingSeconds) : `${formatLiveMinutes(quota.remainingSeconds)} left`}</b>
         <span>
           {quota.usedMinutes} of {quota.includedMinutes} plan minutes used this month
           {extraMinutes > 0 ? ` · ${extraMinutes} extra minutes left` : ""}

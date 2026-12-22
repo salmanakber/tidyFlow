@@ -25,7 +25,7 @@ export function detectFastPath(text: string): FastPathIntent | null {
 
 export function fastPathReply(intent: FastPathIntent, stats: BriefingStats | null, agentName: string): string {
   if (!stats) {
-    return `${agentName} here. I don't have today's cached briefing yet, so I can't give those numbers. I'll recheck after the next briefing run.`;
+    return `I don't have today's cached briefing yet, so I can't give those numbers. I'll recheck after the next briefing run.`;
   }
   if (intent === 'late') return `${stats.late} jobs look late today. ${stats.unassigned} are still unassigned.`;
   if (intent === 'revenue') return `Paid revenue on file is ${Math.round(stats.revenuePaidCents / 100)}.`;
@@ -40,9 +40,9 @@ export function fastPathReply(intent: FastPathIntent, stats: BriefingStats | nul
 }
 
 export function rollCallCard(agentName: string, roleLabel: string, stats: BriefingStats | null): string {
-  if (!stats) return `${agentName}, ${roleLabel}: no cached briefing yet.`;
-  if (/finance/i.test(roleLabel)) return `${agentName}: paid revenue ${Math.round(stats.revenuePaidCents / 100)}.`;
-  if (/customer/i.test(roleLabel)) return `${agentName}: ${stats.openIssues} open issues.`;
-  if (/hiring|hr/i.test(roleLabel)) return `${agentName}: ${stats.inProgress} jobs in progress.`;
-  return `${agentName}: ${stats.late} late, ${stats.unassigned} unassigned.`;
+  if (!stats) return `No cached briefing yet.`;
+  if (/finance/i.test(roleLabel)) return `Paid revenue on file is ${Math.round(stats.revenuePaidCents / 100)}.`;
+  if (/customer/i.test(roleLabel)) return `${stats.openIssues} open issues.`;
+  if (/hiring|hr/i.test(roleLabel)) return `${stats.inProgress} jobs in progress.`;
+  return `${stats.late} look late and ${stats.unassigned} are unassigned.`;
 }

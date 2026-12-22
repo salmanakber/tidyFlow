@@ -1,9 +1,21 @@
+import { nameMatchScore } from './name-aliases';
+
 export type RouteAgent = {
   id: number;
   name: string;
   role: string;
   status: string;
 };
+
+export function pickCoordinator(agents: RouteAgent[]): RouteAgent | null {
+  const active = agents.filter((agent) => agent.status === 'active');
+  return (
+    active.find((agent) => agent.role === 'insights') ||
+    active.find((agent) => agent.role === 'operations') ||
+    active[0] ||
+    null
+  );
+}
 
 export type RouteDecision = {
   mode: 'direct' | 'role' | 'multi' | 'broadcast' | 'followup' | 'bound' | 'intent' | 'clarify' | 'ignored';
@@ -46,28 +58,13 @@ function activeAgents(agents: RouteAgent[]) {
   return agents.filter((agent) => agent.status === 'active');
 }
 
-function distance(a: string, b: string): number {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) => i);
-  for (let j = 1; j <= b.length; j += 1) {
-    let prev = rows[0];
-    rows[0] = j;
-    for (let i = 1; i <= a.length; i += 1) {
-      const next = rows[i];
-      rows[i] = a[i - 1] === b[j - 1] ? prev : Math.min(prev, rows[i], rows[i - 1]) + 1;
-      prev = next;
-    }
-  }
-  return rows[a.length];
-}
-
 function tokenMatchesName(token: string, name: string): boolean {
   const left = token.toLowerCase();
   const right = name.toLowerCase();
   if (!left || !right) return false;
   if (left === right) return true;
-  if (COMMON_WORDS.has(left) || right.length < 4 || left.length < 4) return false;
-  const allowed = right.length >= 6 ? 2 : 1;
-  return Math.abs(left.length - right.length) <= allowed && distance(left, right) <= allowed;
+  if (COMMON_WORDS.has(left)) return false;
+  return nameMatchScore(left, right) >= 0.78;
 }
 
 export function isBroadcast(text: string): boolean {
@@ -159,7 +156,8 @@ export function routeOwnerTurn(input: {
   const agents = activeAgents(input.agents);
   if (!agents.length) return { mode: 'clarify', agentIds: [], clarifyQuestion: 'No active agent can take this yet.', modelCalls: 0 };
   if (input.kickoff) {
-    return { mode: 'broadcast', agentIds: agents.map((agent) => agent.id), modelCalls: 0 };
+    const coordinator = pickCoordinator(agents);
+    return { mode: 'direct', agentIds: coordinator ? [coordinator.id] : [], modelCalls: 0 };
   }
 
   const named = namedAgents(agents, input.text);

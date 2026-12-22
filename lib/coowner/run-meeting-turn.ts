@@ -15,7 +15,7 @@ import { memoryPrompt } from './memory-store';
 import { companyLocalClock } from './time';
 import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
 import { acceptSpeaker, routeOwnerTurn } from './route-turn';
-import { localizedWelcome, usesEnglishVoice } from './languages';
+import { usesEnglishVoice } from './languages';
 import { compactToolResult, toolsForIntent } from './turn-guard';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
@@ -30,7 +30,7 @@ import {
   wantsEndMeeting,
   wantsFullTeamRound,
 } from './meetings';
-import { buildAgentOpeningReport, coordinatorOpenLine } from './meeting-report';
+import { buildAgentOpeningReport, coordinatorGreeting } from './meeting-report';
 
 export type MeetingStreamEvent =
   | { type: 'owner_message'; text: string }
@@ -75,6 +75,7 @@ function meetingPrompt(input: {
     'Speak in first person as a friendly, upbeat teammate in a live meeting with the company owner.',
     'Listen to the owner’s latest words. Answer only that request. Do not answer a question meant for someone else.',
     'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
+    'Do not announce your name or role. Answer in one to three conversational sentences, and add detail only when asked.',
     'Do not invent counts, customers, bookings, jobs, money or stock levels.',
     'Facts come from tools and the snapshot below.',
     'If the owner asks you to change company data and the matching tool is listed, use that tool. Never say a change is done unless the tool result says it was executed.',
@@ -83,7 +84,7 @@ function meetingPrompt(input: {
     'Keep the answer short so the meeting does not waste credits.',
     'Do not repeat the opening report unless the owner asks for it again. Other teammates stay quiet while one person is speaking.',
     input.kickoff
-      ? 'The owner just joined. Welcome them in one short, warm, upbeat sentence. Say your name and role. Do not give a report yet.'
+      ? 'The owner just joined. Give one short friendly greeting, then stop. Do not give a report.'
       : input.askedDirectly
         ? 'The owner asked you. Answer only that question, then stop.'
         : 'Answer only the owner\'s latest question from your role. Keep it short. Do not add extra commentary.',
@@ -274,6 +275,37 @@ export async function runMeetingTurn(input: {
   const stats = (cached?.summary || null) as BriefingStats | null;
   const fast = !kickoff ? detectFastPath(ownerText) : null;
   const englishFastPath = speakers.every((speaker) => usesEnglishVoice(speaker.voiceLanguage));
+  const reportTurn = asksForMeetingReport(ownerText) || wantsFullTeamRound(ownerText);
+
+  if (!kickoff && reportTurn) {
+    for (const speaker of speakers) {
+      if (!acceptSpeaker(route.agentIds, speaker.id)) continue;
+      const text = await buildAgentOpeningReport({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        agentId: speaker.id,
+        agentName: speaker.name,
+        role: String(speaker.role),
+      });
+      emit({
+        type: 'agent_started',
+        agentId: speaker.id,
+        name: speaker.name,
+        roleLabel: getRoleTemplate(String(speaker.role)).label,
+      });
+      await appendMeetingMessage({
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        speakerKind: 'agent',
+        agentId: speaker.id,
+        content: text,
+        inputMode: input.inputMode,
+      });
+      emit({ type: 'agent_done', agentId: speaker.id, name: speaker.name, text });
+    }
+    emit({ type: 'meeting_done' });
+    return;
+  }
 
   if (!kickoff && englishFastPath && (route.mode === 'broadcast' || (fast && route.agentIds.length === 1))) {
     const cards = route.mode === 'broadcast' ? speakers : speakers.slice(0, 1);
@@ -312,9 +344,7 @@ export async function runMeetingTurn(input: {
   });
   const adapter = input.adapter || createCoownerLlmAdapter(settings);
   const askedDirectly = speakers.length === 1;
-  const reportTurn = asksForMeetingReport(ownerText) || wantsFullTeamRound(ownerText);
 
-  let kickoffIndex = 0;
   for (const speaker of speakers) {
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
     if (!agent) continue;
@@ -331,19 +361,11 @@ export async function runMeetingTurn(input: {
     });
 
     if (kickoff) {
-      const report = await buildAgentOpeningReport({
-        companyId: input.actor.companyId,
-        meetingId: meeting.id,
-        agentId: agent.id,
-        agentName: agent.name,
-        role: String(agent.role),
+      const host = await prisma.user.findUnique({
+        where: { id: meeting.hostUserId },
+        select: { firstName: true },
       });
-      const welcome = usesEnglishVoice(speaker.voiceLanguage)
-        ? kickoffIndex === 0
-          ? `${coordinatorOpenLine(agent.name, String(agent.role))} ${report}`
-          : report
-        : `${localizedWelcome(speaker.voiceLanguage, agent.name, getRoleTemplate(String(agent.role)).label)} ${report}`;
-      kickoffIndex += 1;
+      const welcome = coordinatorGreeting(host?.firstName);
       await appendMeetingMessage({
         companyId: input.actor.companyId,
         meetingId: meeting.id,
@@ -399,8 +421,17 @@ export async function runMeetingTurn(input: {
       });
     }
 
+    const lastSeen = await prisma.coownerMeetingMessage.findFirst({
+      where: { companyId: input.actor.companyId, meetingId: meeting.id, agentId: agent.id },
+      orderBy: { id: 'desc' },
+      select: { id: true },
+    });
     const historyDesc = await prisma.coownerMeetingMessage.findMany({
-      where: { companyId: input.actor.companyId, meetingId: meeting.id },
+      where: {
+        companyId: input.actor.companyId,
+        meetingId: meeting.id,
+        ...(lastSeen ? { id: { gt: lastSeen.id } } : {}),
+      },
       orderBy: { id: 'desc' },
       take: 6,
       include: { agent: { select: { name: true } } },

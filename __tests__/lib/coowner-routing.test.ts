@@ -17,6 +17,10 @@ describe('AI Workforce routing', () => {
     resetTurnGuardForTests();
   });
 
+  it('sends a join to the coordinator only', () => {
+    expect(routeOwnerTurn({ agents, text: 'Joined the meeting', kickoff: true }).agentIds).toEqual([3]);
+  });
+
   it('sends a named question to only that agent', () => {
     expect(routeOwnerTurn({ agents, text: 'Hey Luna, any complaints?' }).agentIds).toEqual([1]);
     expect(routeOwnerTurn({ agents, text: "@Max what's overdue" }).agentIds).toEqual([2]);

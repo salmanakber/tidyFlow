@@ -194,6 +194,20 @@ async function executeWorkItem(input: {
   }
 
   if (input.item.kind === 'unassigned_soon' && input.item.entityId) {
+    const current = await prisma.task.findFirst({
+      where: { id: input.item.entityId, companyId: input.companyId },
+      select: { assignedUserId: true },
+    });
+    if (current?.assignedUserId) {
+      await transitionWorkItem(input.companyId, input.item.id, 'in_progress', {
+        decisionNote: 'The job already has a cleaner',
+      });
+      await transitionWorkItem(input.companyId, input.item.id, 'completed', {
+        decisionNote: 'The job already has a cleaner',
+        outcome: 'No assignment was needed',
+      });
+      return;
+    }
     if (
       await waitForCollaboration({
         companyId: input.companyId,
@@ -228,6 +242,18 @@ async function executeWorkItem(input: {
         decisionNote: 'The assignment plan could not find a cleaner who is allowed for this job',
         outcome: 'No assignment was made',
       });
+      const { enqueueNotice, flushCompanyNotices } = await import('./notices');
+      await enqueueNotice({
+        companyId: input.companyId,
+        kind: 'finding',
+        priority: 'high',
+        dedupeKey: `unassigned-alert:task:${input.item.entityId}`,
+        title: `${input.item.title}`,
+        body: 'No suitable cleaner is free, so the job was left unassigned.',
+        entityType: 'task',
+        entityId: input.item.entityId,
+      });
+      await flushCompanyNotices(input.companyId);
       return;
     }
     const mode = permissionMode(agent, 'scheduling.assign');
@@ -490,7 +516,26 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
   if (!pause.emergencyPaused) {
     await answerOpenCollaborations(scoped);
   }
-  await resumePausedWork(scoped, pause.autonomousEnabled, agents);
+  await resumePausedWork(scoped, !pause.emergencyPaused, agents);
+  const { sweepUnassignedJobs } = await import('./react-to-task');
+  await sweepUnassignedJobs(scoped);
+  const failedUnassigned = await prisma.coownerWorkItem.findMany({
+    where: { companyId: scoped, kind: 'unassigned_soon', status: 'failed' },
+    select: { id: true, entityId: true },
+    take: 20,
+  });
+  for (const item of failedUnassigned) {
+    if (!item.entityId) continue;
+    const task = await prisma.task.findFirst({
+      where: { id: item.entityId, companyId: scoped },
+      select: { assignedUserId: true },
+    });
+    if (task && !task.assignedUserId) {
+      await transitionWorkItem(scoped, item.id, 'pending', {
+        decisionNote: 'Retrying assignment because the job is still unassigned',
+      });
+    }
+  }
 
   const actor = await companyActor(scoped);
   if (actor) {
@@ -508,7 +553,7 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
           companyId: scoped,
           actor,
           quiet,
-          autonomous: pause.autonomousEnabled,
+          autonomous: !pause.emergencyPaused,
           followupWaitMinutes: guardrails.followupWaitMinutes,
           agents,
           item,

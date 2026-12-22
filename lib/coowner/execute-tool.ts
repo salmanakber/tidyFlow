@@ -79,7 +79,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     };
   }
   if (
-    !pause.autonomousEnabled &&
+    pause.emergencyPaused &&
     String(input.reason || '').startsWith('Background') &&
     tool &&
     !isReadRisk(tool.risk)
@@ -88,7 +88,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       ok: false,
       status: 'denied',
       decision: 'deny',
-      reason: 'Autonomous tool execution is paused',
+      reason: pause.pauseReason || 'AI Workforce is paused',
     };
   }
 

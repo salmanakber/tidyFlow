@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
         displayStatus: displayWorkStatus({
           status: row.status,
           evidence: row.evidence,
-          paused: pause.emergencyPaused || !pause.autonomousEnabled,
+          paused: pause.emergencyPaused,
         }),
       })),
     });

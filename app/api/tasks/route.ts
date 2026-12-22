@@ -310,6 +310,11 @@ export async function POST(request: NextRequest) {
     const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
     await syncTaskToGoogleCalendar(task.id);
 
+    if (!task.assignedUserId && task.companyId) {
+      const { reactToTaskChange } = await import('@/lib/coowner/react-to-task');
+      void reactToTaskChange(task.companyId, task.id);
+    }
+
     const syncedTask = await prisma.task.findUnique({ where: { id: task.id } });
     return NextResponse.json(
       { success: true, data: { task: syncedTask || task } },

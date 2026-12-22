@@ -1,5 +1,11 @@
 'use client';
 
+export type LiveLatencySample = {
+  textSentAt: number;
+  firstAudioAt: number | null;
+  playbackStartedAt: number | null;
+};
+
 type LiveHandlers = {
   onTranscript: (text: string, final: boolean) => void;
   onSpeechStart: () => void;
@@ -7,6 +13,10 @@ type LiveHandlers = {
   onReady: () => void;
   onFailed: (reason: string) => void;
   onDisconnected?: (reason: string) => void;
+  onRateLimit?: (reason: string) => void;
+  onLatency?: (sample: LiveLatencySample) => void;
+  onCaptionProgress?: (visible: string) => void;
+  onLevel?: (level: number) => void;
 };
 
 function downsample(buffer: Float32Array, fromRate: number, toRate: number): Float32Array {
@@ -43,12 +53,18 @@ function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
+function isRateLimit(message: unknown): boolean {
+  const text = JSON.stringify(message || {}).toLowerCase();
+  return /resource_exhausted|rate.?limit|429|quota/.test(text);
+}
+
 export class MeetingLiveController {
   private socket: WebSocket | null = null;
   private audioContext: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private playContext: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
   private playTime = 0;
   private muted = false;
   private closed = false;
@@ -62,21 +78,30 @@ export class MeetingLiveController {
   private stream: MediaStream | null = null;
   private model = '';
   private reconnecting = false;
+  private vocabulary: string[] = [];
+  private spokenLine = '';
+  private playbackStartedAt = 0;
+  private playbackDuration = 0;
+  private captionTimer = 0;
+  private latency: LiveLatencySample | null = null;
+  private levelTimer = 0;
 
   constructor(private handlers: LiveHandlers) {}
 
-  async start(input: { wsUrl: string; model: string; stream: MediaStream }) {
+  async start(input: { wsUrl: string; model: string; stream: MediaStream; vocabulary?: string[] }) {
     this.closed = false;
     this.stream = input.stream;
     this.model = input.model;
+    this.vocabulary = input.vocabulary || [];
     await this.openSocket(input.wsUrl, input.model);
     if (!this.audioContext) await this.startMic(input.stream);
   }
 
-  async reconnect(input: { wsUrl: string; model: string }) {
+  async reconnect(input: { wsUrl: string; model: string; vocabulary?: string[] }) {
     if (this.closed) return;
     this.reconnecting = true;
     this.ready = false;
+    if (input.vocabulary) this.vocabulary = input.vocabulary;
     if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.close(1000, 'Reconnecting');
     this.socket = null;
     try {
@@ -97,7 +122,7 @@ export class MeetingLiveController {
             setup: {
               model: `models/${model}`,
               generationConfig: { responseModalities: ['AUDIO'] },
-              inputAudioTranscription: {},
+              inputAudioTranscription: this.vocabulary.length ? { customVocabulary: this.vocabulary } : {},
               outputAudioTranscription: {},
               sessionResumption: this.resumeHandle ? { handle: this.resumeHandle } : {},
               systemInstruction: {
@@ -128,6 +153,10 @@ export class MeetingLiveController {
       socket.onmessage = async (event) => {
         const raw = typeof event.data === 'string' ? event.data : await event.data.text();
         const message = JSON.parse(raw);
+        if (isRateLimit(message)) {
+          this.handlers.onRateLimit?.('The voice service is busy. Please wait a moment and try again.');
+          return;
+        }
         if (message.setupComplete) {
           window.clearTimeout(timer);
           this.ready = true;
@@ -140,6 +169,12 @@ export class MeetingLiveController {
         }
         if (message.goAway) {
           this.handlers.onDisconnected?.('Gemini Live session is ending');
+          return;
+        }
+        if (message.error) {
+          const reason = String(message.error?.message || 'Gemini Live failed');
+          if (isRateLimit(message.error)) this.handlers.onRateLimit?.(reason);
+          else this.handlers.onFailed(reason);
           return;
         }
         this.onServerMessage(message);
@@ -157,11 +192,10 @@ export class MeetingLiveController {
     this.speakDone?.(this.heardAudio);
     this.expectingSpeech = true;
     this.heardAudio = false;
-    this.playTime = 0;
-    if (this.playContext && this.playContext.state !== 'closed') {
-      void this.playContext.close().catch(() => undefined);
-    }
-    this.playContext = null;
+    this.spokenLine = line;
+    this.playbackStartedAt = 0;
+    this.playbackDuration = 0;
+    this.latency = { textSentAt: Date.now(), firstAudioAt: null, playbackStartedAt: null };
     this.socket.send(
       JSON.stringify({
         clientContent: {
@@ -171,15 +205,20 @@ export class MeetingLiveController {
       })
     );
     return new Promise((resolve) => {
-      const timer = window.setTimeout(() => {
+      const finish = (played: boolean) => {
         this.speakDone = null;
         this.expectingSpeech = false;
-        resolve(this.heardAudio);
-      }, Math.min(16000, Math.max(2200, line.length * 60)));
+        this.stopCaptionClock();
+        if (this.latency) this.handlers.onLatency?.(this.latency);
+        resolve(played);
+      };
+      const timer = window.setTimeout(() => finish(this.heardAudio), Math.min(20000, Math.max(2800, line.length * 70)));
       this.speakDone = (played) => {
         window.clearTimeout(timer);
-        this.speakDone = null;
-        resolve(played);
+        const waitMs = this.playContext
+          ? Math.max(0, (this.playTime - this.playContext.currentTime) * 1000)
+          : 0;
+        window.setTimeout(() => finish(played), waitMs + 40);
       };
     });
   }
@@ -188,10 +227,12 @@ export class MeetingLiveController {
     this.expectingSpeech = false;
     this.speakDone?.(this.heardAudio);
     this.playTime = 0;
+    this.stopCaptionClock();
     if (this.playContext && this.playContext.state !== 'closed') {
       void this.playContext.close().catch(() => undefined);
     }
     this.playContext = null;
+    this.analyser = null;
   }
 
   close() {
@@ -199,6 +240,7 @@ export class MeetingLiveController {
     this.ready = false;
     this.stopPlayback();
     if (this.silenceTimer) window.clearTimeout(this.silenceTimer);
+    if (this.levelTimer) window.clearInterval(this.levelTimer);
     try {
       this.processor?.disconnect();
       this.source?.disconnect();
@@ -246,11 +288,17 @@ export class MeetingLiveController {
     const content = message?.serverContent;
     if (!content) return;
     if (content.interrupted) {
+      this.heard = '';
       this.stopPlayback();
       this.handlers.onInterrupted();
     }
-    const incoming = String(content.inputTranscription?.text || '').trim();
+    const incoming = String(content.inputTranscription?.text || content.interimInputTranscription?.text || '').trim();
     if (incoming) {
+      if (this.expectingSpeech && !content.interrupted) {
+        this.handlers.onSpeechStart();
+        this.stopPlayback();
+        this.handlers.onInterrupted();
+      }
       this.heard = `${this.heard} ${incoming}`.trim();
       this.handlers.onSpeechStart();
       this.handlers.onTranscript(this.heard, false);
@@ -267,6 +315,7 @@ export class MeetingLiveController {
       const data = part?.inlineData?.data;
       if (data) {
         this.heardAudio = true;
+        if (this.latency && !this.latency.firstAudioAt) this.latency.firstAudioAt = Date.now();
         this.playPcm(String(data));
       }
     }
@@ -282,16 +331,66 @@ export class MeetingLiveController {
     if (!this.playContext || this.playContext.state === 'closed') {
       this.playContext = new AudioContext({ sampleRate: 24000 });
       this.playTime = this.playContext.currentTime;
+      this.analyser = this.playContext.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.connect(this.playContext.destination);
+      this.startLevelMeter();
     }
     const context = this.playContext;
+    if (context.state === 'suspended') void context.resume().catch(() => undefined);
     const buffer = context.createBuffer(1, samples.length, 24000);
     const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i += 1) channel[i] = samples[i] / 32768;
+    let peak = 0;
+    for (let i = 0; i < samples.length; i += 1) {
+      const value = samples[i] / 32768;
+      channel[i] = value;
+      peak = Math.max(peak, Math.abs(value));
+    }
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(this.analyser || context.destination);
     const startAt = Math.max(context.currentTime, this.playTime);
     source.start(startAt);
     this.playTime = startAt + buffer.duration;
+    this.playbackDuration += buffer.duration;
+    if (!this.playbackStartedAt) {
+      this.playbackStartedAt = Date.now();
+      if (this.latency) this.latency.playbackStartedAt = this.playbackStartedAt;
+      this.startCaptionClock();
+    }
+    this.handlers.onLevel?.(peak);
+  }
+
+  private startCaptionClock() {
+    this.stopCaptionClock();
+    const tick = () => {
+      if (!this.playbackStartedAt || !this.spokenLine) return;
+      const elapsed = (Date.now() - this.playbackStartedAt) / 1000;
+      const ratio = this.playbackDuration > 0 ? Math.min(1, elapsed / Math.max(this.playbackDuration, 0.4)) : 0;
+      const chars = Math.max(1, Math.round(this.spokenLine.length * Math.max(ratio, 0.08)));
+      this.handlers.onCaptionProgress?.(this.spokenLine.slice(0, chars));
+    };
+    tick();
+    this.captionTimer = window.setInterval(tick, 80);
+  }
+
+  private stopCaptionClock() {
+    if (this.captionTimer) window.clearInterval(this.captionTimer);
+    this.captionTimer = 0;
+  }
+
+  private startLevelMeter() {
+    if (this.levelTimer) window.clearInterval(this.levelTimer);
+    this.levelTimer = window.setInterval(() => {
+      if (!this.analyser) return;
+      const data = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) {
+        const value = (data[i] - 128) / 128;
+        sum += value * value;
+      }
+      this.handlers.onLevel?.(Math.sqrt(sum / data.length));
+    }, 80);
   }
 }

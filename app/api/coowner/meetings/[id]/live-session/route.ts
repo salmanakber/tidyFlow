@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
 import { mintGeminiLiveSession } from '@/lib/coowner/gemini-live';
+import { vocabularyForAgents } from '@/lib/coowner/name-aliases';
+import { listActiveMeetingAgents } from '@/lib/coowner/meetings';
 import { getMeetingForHost } from '@/lib/coowner/meetings';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { assertLiveMinutesAvailable } from '@/lib/coowner/live-minutes';
@@ -37,7 +39,9 @@ export async function POST(
       });
     }
     await assertLiveMinutesAvailable(actor.companyId);
-    const session = await mintGeminiLiveSession();
+    const agents = await listActiveMeetingAgents(actor.companyId);
+    const vocabulary = vocabularyForAgents(agents.map((agent) => agent.name));
+    const session = await mintGeminiLiveSession(vocabulary);
     return NextResponse.json({
       success: true,
       data: {
@@ -45,6 +49,7 @@ export async function POST(
         model: session.model,
         wsUrl: session.wsUrl,
         reason: session.reason,
+        vocabulary,
       },
     });
   } catch (error) {

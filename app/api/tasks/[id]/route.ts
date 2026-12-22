@@ -505,6 +505,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const { syncTaskToGoogleCalendar } = await import('@/lib/google-calendar-sync');
     await syncTaskToGoogleCalendar(id);
 
+    if (!updated.assignedUserId && task.companyId) {
+      const { reactToTaskChange } = await import('@/lib/coowner/react-to-task');
+      void reactToTaskChange(task.companyId, id);
+    }
+
     return NextResponse.json({ success: true, data: { task: updated } });
   } catch (error) {
     console.error('Task PATCH error:', error);

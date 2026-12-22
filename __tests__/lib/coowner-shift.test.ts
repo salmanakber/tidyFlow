@@ -61,7 +61,7 @@ describe('AI Workforce background work and meeting reports', () => {
     expect(empty).toContain('no new completed actions');
     expect(empty).toContain('Waiting for you: Send invoice 12');
     expect(empty).not.toContain('Completed:');
-    expect(coordinatorOpenLine('Aria', 'operations')).toContain('opening the meeting');
+    expect(coordinatorOpenLine('Aria', 'operations')).toContain('good to see you');
   });
 
   it('groups permissions around the work owners actually control', () => {

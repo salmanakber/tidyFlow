@@ -11,7 +11,7 @@ import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import { getRoleTemplate } from './roles';
-import { isBroadcast, routeOwnerTurn } from './route-turn';
+import { isBroadcast, pickCoordinator, routeOwnerTurn } from './route-turn';
 import { checkReportEmailLimit } from './rate-limit';
 
 export {
@@ -52,9 +52,8 @@ export function pickMeetingSpeakers(
   lastAgentId?: number | null
 ): MeetingAgent[] {
   if (kickoff) {
-    return agents
-      .filter((agent) => agent.status === 'active')
-      .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
+    const coordinator = pickCoordinator(agents);
+    return coordinator ? [coordinator] : [];
   }
   const decision = routeOwnerTurn({ agents, text, kickoff, lastAgentId, speakerKind: 'owner' });
   const picked = agents.filter((agent) => decision.agentIds.includes(agent.id));
