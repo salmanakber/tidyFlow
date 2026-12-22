@@ -16,7 +16,7 @@ import { speakText } from "@/lib/coowner/browser-voice"
 import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import { DEFAULT_VOICE_START_TIMEOUT_MS, lateAudioBelongsToSkippedTurn, voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
-import { formatMeetingRemaining, type LiveMinuteView } from "./LiveMinuteMeter"
+import type { LiveMinuteView } from "./LiveMinuteMeter"
 import type { CoownerAgentView } from "./types"
 import "./meeting-room.css"
 
@@ -304,7 +304,10 @@ export default function CoownerMeeting({
       window.removeEventListener("beforeunload", leavePage)
       liveRef.current = false
       listeningRef.current = false
+      interrupted.current = true
       streamAbort.current?.abort()
+      liveVoice.current?.skipTurn()
+      liveVoice.current?.stopPlayback()
       void closeVoiceSession("page_leave")
       releaseCallAudio()
       stopCloudSpeaking()
@@ -398,7 +401,11 @@ export default function CoownerMeeting({
   const resetRoom = (label: string) => {
     liveRef.current = false
     listeningRef.current = false
+    interrupted.current = true
+    busyRef.current = false
     streamAbort.current?.abort()
+    liveVoice.current?.skipTurn()
+    liveVoice.current?.stopPlayback()
     void closeVoiceSession("meeting_ended")
     stopVoiceCapture()
     releaseCallAudio()
@@ -444,6 +451,7 @@ export default function CoownerMeeting({
   }
 
   const playLines = async (lines: SpokenLine[]) => {
+    if (!liveRef.current) return
     interrupted.current = false
     voiceTurn.current += 1
     const turnId = voiceTurn.current
@@ -478,7 +486,7 @@ export default function CoownerMeeting({
         liveVoice.current?.skipTurn(turnId)
         liveVoice.current?.stopPlayback()
         stopCloudSpeaking()
-        if (lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current) || interrupted.current) return false
+        if (!liveRef.current || lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current) || interrupted.current) return false
         if (typeof window === "undefined" || !window.speechSynthesis) return false
         if (line.agentId) setSpeakingId(line.agentId)
         setCaptionName(line.name)
@@ -486,12 +494,15 @@ export default function CoownerMeeting({
         await speakText(line.text, line.gender, language)
         return !interrupted.current && !lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current)
       }
+      if (!liveRef.current || interrupted.current) break
       if (liveVoice.current) {
-        spoken = await liveVoice.current.speak(line.text, { timeoutMs: Math.min(voiceTimeoutMs.current, 1200), turnId })
-        if (!spoken && !interrupted.current) spoken = await speakFallback("Live voice did not return audio")
+        spoken = await liveVoice.current.speak(line.text, { timeoutMs: voiceTimeoutMs.current, turnId })
+        if (!liveRef.current || interrupted.current) break
+        if (!spoken) spoken = await speakFallback("Live voice did not return audio")
       } else {
         spoken = await speakFallback("Gemini Live is not connected")
       }
+      if (!liveRef.current || interrupted.current) break
       if (sim === "late") {
         skippedTurns.current = [...skippedTurns.current, turnId]
         activeVoiceTurn.current = turnId + 1
@@ -536,6 +547,7 @@ export default function CoownerMeeting({
         id,
         message,
         (evt) => {
+          if (!liveRef.current) return
           if (evt.type === "role_switch") {
             setRoleSwitch(`${evt.name} · ${evt.roleLabel}`)
             setStatus(`Switching to ${evt.name}`)
@@ -624,6 +636,7 @@ export default function CoownerMeeting({
         voice ? "voice" : "text",
         kickoff
       )
+      if (!liveRef.current) return
       if (ended) {
         resetRoom("Meeting ended")
         return
@@ -721,6 +734,7 @@ export default function CoownerMeeting({
             setCaptionName("You")
             setSpeakingId("owner")
             if (!final) return
+            if (!liveRef.current) return
             if (busyRef.current) {
               bargeText.current = spoken
               interruptAgent()
@@ -734,6 +748,8 @@ export default function CoownerMeeting({
             }
           },
         })
+        const speaker = agents.find((item) => item.id === agentId)
+        liveVoice.current = controller
         await controller.start({
           wsUrl: session.wsUrl,
           model: session.model,
@@ -741,8 +757,17 @@ export default function CoownerMeeting({
           vocabulary,
           voiceHint: session.voiceHint,
           startTimeoutMs: voiceTimeoutMs.current,
+          kind: "meeting",
+          meetingId: id,
+          sessionId: session.sessionId,
+          agentId: agentId || null,
+          gender: speaker?.gender || null,
         })
-        liveVoice.current = controller
+        if (!liveRef.current) {
+          controller.close()
+          if (liveVoice.current === controller) liveVoice.current = null
+          return false
+        }
         lastVoiceActivity.current = Date.now()
         setVoiceMode("live")
         void publishVoiceDebug()
@@ -954,7 +979,6 @@ export default function CoownerMeeting({
           <p>Management meeting</p>
           <span>{meetingId ? status : "The room is ready"}</span>
         </div>
-        {quota ? <div className="mr-remain">{quota.exceeded ? "Live minutes used up" : formatMeetingRemaining(quota.remainingSeconds)}</div> : null}
         <button type="button" className="mr-help" onClick={() => setGuideOpen(true)}>
           <CircleHelp size={15} />
           Help

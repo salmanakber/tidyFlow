@@ -41,7 +41,10 @@ export default function AiWorkforceApp() {
   const [status, setStatus] = useState<CoownerStatus | null>(null)
   const [agents, setAgents] = useState<CoownerAgentView[]>([])
   const [agentId, setAgentId] = useState<number | null>(null)
-  const [tab, setTab] = useState<Tab>(joinMeeting ? "meeting" : "live")
+  const requestedTab = searchParams.get("tab")
+  const [tab, setTab] = useState<Tab>(
+    joinMeeting ? "meeting" : requestedTab === "usage" || searchParams.get("liveMinutes") ? "usage" : "live"
+  )
   const [presence, setPresence] = useState("idle")
   const [pulse, setPulse] = useState(0)
   const [briefing, setBriefing] = useState<any>(null)
@@ -305,9 +308,15 @@ export default function AiWorkforceApp() {
               >
                 {status.liveMinutes?.exceeded ? "Live minutes used up" : `Call ${agent.name}`}
               </button>
-              <div className="mt-3 w-full">
-                <LiveMinuteMeter quota={status.liveMinutes} onBought={() => void load()} />
-              </div>
+              {status.liveMinutes?.exceeded ? (
+                <button
+                  type="button"
+                  className="mt-3 text-xs font-bold text-amber-200 underline"
+                  onClick={() => setTab("usage")}
+                >
+                  Add live minutes on Credits
+                </button>
+              ) : null}
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
@@ -454,7 +463,7 @@ export default function AiWorkforceApp() {
         </>
       )}
 
-      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} onExit={() => setTab("live")} />}
+      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} onExit={() => { setTab("live"); void load() }} />}
 
       {tab === "team" && (
         <div className="tfw-roster">
@@ -927,7 +936,7 @@ export default function AiWorkforceApp() {
           }}
         />
       ) : null}
-      {calling && agent ? <CoownerCall agent={agent} onClose={() => setCalling(false)} /> : null}
+      {calling && agent ? <CoownerCall agent={agent} onClose={() => { setCalling(false); void load() }} /> : null}
       {needsHistoryOpen ? (
         <div className="tfw-needs-scrim" onClick={() => setNeedsHistoryOpen(false)}>
           <aside className="tfw-needs-drawer" role="dialog" aria-modal="true" aria-label="Needs you history" onClick={(event) => event.stopPropagation()}>

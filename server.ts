@@ -13,6 +13,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'http';
 import { parse } from 'url';
 import next from 'next';
 import { initSocketIO } from './lib/socket-io';
+import { attachCoownerLiveRelay, installCoownerLiveUpgradeGate } from './lib/coowner/live-relay';
 import { ensurePdfFontsAvailable } from './lib/pdf-fonts';
 import { initCronScheduler } from './lib/cron-scheduler';
 
@@ -41,6 +42,7 @@ app.prepare().then(() => {
     try {
       const parsedUrl = parse(url, true);
       await handle(req, res, parsedUrl);
+      installCoownerLiveUpgradeGate(server);
     } catch (err) {
       console.error('Request error:', err);
       res.statusCode = 500;
@@ -53,6 +55,7 @@ app.prepare().then(() => {
     console.error('[server] Socket.io failed to initialize');
     process.exit(1);
   }
+  attachCoownerLiveRelay(server);
 
   server.listen(port, hostname, () => {
     const jwtLoaded = !!process.env.JWT_SECRET;

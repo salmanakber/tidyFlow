@@ -20,10 +20,16 @@ const DEFAULT_GROQ_STT_MODEL = 'whisper-large-v3-turbo';
 const DEFAULT_GROQ_TTS_MODEL = 'canopylabs/orpheus-v1-english';
 const GROQ_TTS_VOICE = process.env.GROQ_TTS_VOICE || 'austin';
 const DEFAULT_GEMINI_TTS_MODELS = [
-  'gemini-2.5-flash-preview-tts',
   'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts',
+  'gemini-2.5-flash-preview-tts',
   'gemini-2.5-pro-preview-tts',
+];
+export const GEMINI_TRANSCRIBE_MODELS = [
+  'gemini-3.5-transcribe',
+  'gemini-2.5-flash',
+  'gemini-3.8-flash',
+  'gemini-2.0-flash',
 ];
 
 export type VoiceModelSource = 'admin' | 'environment' | 'default';
@@ -208,7 +214,7 @@ async function googleTranscribe(
   vocabulary: string[] = []
 ): Promise<string> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
-  const models = [config.googleModel, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.8-flash'].filter(
+  const models = [...GEMINI_TRANSCRIBE_MODELS, config.googleModel].filter(
     (model, index, all): model is string => Boolean(model) && all.indexOf(model) === index
   );
   let lastError = 'Gemini transcription failed';
@@ -221,8 +227,8 @@ async function googleTranscribe(
         contents: [
           {
             parts: [
-              { text: `${language ? `Transcribe this audio to plain text in ${languageName(language)}.` : 'Transcribe this audio to plain text.'} Return only the spoken words.${vocabulary.length ? ` Prefer these names when they match the audio: ${vocabulary.slice(0, 40).join(', ')}.` : ''}` },
               { inlineData: { mimeType: mimeType || 'audio/webm', data: audio.toString('base64') } },
+              { text: `${language ? `Transcribe the spoken message accurately in ${languageName(language)}.` : 'Transcribe the spoken message accurately.'} Return ONLY the plain spoken transcript without quotes or commentary.${vocabulary.length ? ` Prefer these names when they match the audio: ${vocabulary.slice(0, 40).join(', ')}.` : ''}` },
             ],
           },
         ],
@@ -288,7 +294,21 @@ async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGen
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text,
+                speechMetadata: {
+                  style: gender === 'male'
+                    ? 'Warm, calm male operations lead speaking naturally and clearly'
+                    : 'Warm, clear female operations lead speaking naturally and clearly',
+                },
+              },
+            ],
+          },
+        ],
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: {

@@ -17,6 +17,7 @@ import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
 import { acceptSpeaker, routeOwnerTurn } from './route-turn';
 import { usesEnglishVoice } from './languages';
 import { compactToolResult, toolsForIntent } from './turn-guard';
+import { throwIfAborted } from './abort';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 import {
@@ -110,8 +111,13 @@ export async function runMeetingTurn(input: {
   adapter?: LlmAdapter;
   settings?: CoownerPlatformSettings;
   onEvent?: (event: MeetingStreamEvent) => void;
+  signal?: AbortSignal;
 }): Promise<void> {
-  const emit = (event: MeetingStreamEvent) => input.onEvent?.(event);
+  const emit = (event: MeetingStreamEvent) => {
+    if (input.signal?.aborted) return;
+    input.onEvent?.(event);
+  };
+  throwIfAborted(input.signal);
   const settings = input.settings || (await getCoownerPlatformSettings());
   const meeting = await getMeetingForHost(input.actor.companyId, input.meetingId, input.actor.userId);
   if (!meeting || meeting.status !== 'live') {
@@ -279,6 +285,7 @@ export async function runMeetingTurn(input: {
 
   if (!kickoff && reportTurn) {
     for (const speaker of speakers) {
+      throwIfAborted(input.signal);
       if (!acceptSpeaker(route.agentIds, speaker.id)) continue;
       const text = await buildAgentOpeningReport({
         companyId: input.actor.companyId,
@@ -310,6 +317,7 @@ export async function runMeetingTurn(input: {
   if (!kickoff && englishFastPath && (route.mode === 'broadcast' || (fast && route.agentIds.length === 1))) {
     const cards = route.mode === 'broadcast' ? speakers : speakers.slice(0, 1);
     for (const speaker of cards) {
+      throwIfAborted(input.signal);
       if (!acceptSpeaker(route.agentIds, speaker.id)) {
         console.warn('[AI Workforce] Rejected meeting speaker', speaker.id);
         continue;
@@ -346,6 +354,7 @@ export async function runMeetingTurn(input: {
   const askedDirectly = speakers.length === 1;
 
   for (const speaker of speakers) {
+    throwIfAborted(input.signal);
     const agent = await input.runtime.getAgent(input.actor.companyId, speaker.id);
     if (!agent) continue;
     if (!acceptSpeaker(route.agentIds, agent.id)) {
@@ -474,13 +483,16 @@ export async function runMeetingTurn(input: {
     const seenTools = new Set<string>();
     if (snapshotTool) seenTools.add(toolCallKey(snapshotTool, {}));
     for (let i = 0; i < limits.maxIterations; i++) {
+      throwIfAborted(input.signal);
       const turn = await adapter.complete({
         messages,
         tools,
         modelTier: 'lite',
         maxTokens: limits.maxTokens,
         onToken: (token) => emit({ type: 'token', agentId: agent.id, text: token }),
+        signal: input.signal,
       });
+      throwIfAborted(input.signal);
       tokensIn += turn.tokensIn;
       tokensOut += turn.tokensOut;
       if (!turn.toolCalls.length) {
@@ -494,6 +506,7 @@ export async function runMeetingTurn(input: {
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
       let waiting = false;
       for (const call of turn.toolCalls) {
+        throwIfAborted(input.signal);
         const key = toolCallKey(call.name, call.args);
         if (seenTools.has(key)) {
           messages.push({

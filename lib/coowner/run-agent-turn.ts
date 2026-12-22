@@ -19,6 +19,7 @@ import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
 import { appendMessage, getAgentForCompany, getConversation, listMessages } from './conversations';
 import { usesEnglishVoice } from './languages';
+import { throwIfAborted } from './abort';
 
 export type AgentStreamEvent =
   | { type: 'token'; text: string }
@@ -39,8 +40,13 @@ export async function runAgentTurn(input: {
   onEvent?: (event: AgentStreamEvent) => void;
   skipUserPersist?: boolean;
   inputMode?: string;
+  signal?: AbortSignal;
 }): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
-  const emit = (event: AgentStreamEvent) => input.onEvent?.(event);
+  const emit = (event: AgentStreamEvent) => {
+    if (input.signal?.aborted) return;
+    input.onEvent?.(event);
+  };
+  throwIfAborted(input.signal);
   const settings = input.settings || (await getCoownerPlatformSettings());
   const conversation = await getConversation(
     input.actor.companyId,
@@ -199,13 +205,16 @@ export async function runAgentTurn(input: {
   emit({ type: 'presence', state: 'thinking' });
 
   for (let i = 0; i < limits.maxIterations; i++) {
+    throwIfAborted(input.signal);
     const turn = await adapter.complete({
       messages,
       tools,
       modelTier: limits.forceLite || agentRow.modelTier !== 'pro' ? 'lite' : 'pro',
       maxTokens: limits.maxTokens,
       onToken: (token) => emit({ type: 'token', text: token }),
+      signal: input.signal,
     });
+    throwIfAborted(input.signal);
     tokensIn += turn.tokensIn;
     tokensOut += turn.tokensOut;
 
@@ -238,6 +247,7 @@ export async function runAgentTurn(input: {
         continue;
       }
       seenTools.add(key);
+      throwIfAborted(input.signal);
       emit({ type: 'tool_started', tool: call.name });
       const result = await executeTool({
         runtime: input.runtime,
@@ -303,6 +313,7 @@ export async function runAgentTurn(input: {
     finalText = 'I reached my step limit for this turn. Ask me to continue if you want more.';
   }
 
+  throwIfAborted(input.signal);
   await appendMessage({
     companyId: input.actor.companyId,
     conversationId: conversation.id,

@@ -7,7 +7,7 @@ import {
 } from '@/lib/coowner/voice-timeout';
 import { voiceHint } from '@/lib/coowner/meeting-voice';
 import { ownerSafeToolError, resolveTaskStatusFilter, resolveTaskStatusWrite } from '@/lib/coowner/task-status';
-import { GEMINI_LIVE_MODELS } from '@/lib/coowner/gemini-live';
+import { COOWNER_LIVE_WS_PATH, GEMINI_LIVE_MODELS } from '@/lib/coowner/gemini-live';
 
 describe('Meeting voice session rules', () => {
   it('uses a configurable 6 second start timeout', () => {
@@ -71,5 +71,9 @@ describe('Job status aliases', () => {
 
   it('keeps the current Gemini Live models available', () => {
     expect(GEMINI_LIVE_MODELS).toEqual(expect.arrayContaining(['gemini-live-1', 'gemini-3.8-live', 'gemini-4-live']));
+  });
+
+  it('relays live meeting audio through the app server', () => {
+    expect(COOWNER_LIVE_WS_PATH).toBe('/api/coowner/live');
   });
 });

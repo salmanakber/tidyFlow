@@ -302,6 +302,7 @@ export function initSocketIO(httpServer: HttpServer): SocketIOServer {
     cors: { origin: CORS_ORIGIN, methods: ['GET', 'POST'] },
     transports: ['websocket', 'polling'],
     addTrailingSlash: false,
+    destroyUpgrade: false,
   });
 
   setActiveIo(instance);

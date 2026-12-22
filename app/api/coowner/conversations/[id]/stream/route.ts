@@ -72,7 +72,9 @@ export async function POST(
             userText: text,
             settings,
             inputMode: body.inputMode === 'voice' ? 'voice' : 'text',
+            signal: request.signal,
             onEvent: (evt) => {
+              if (request.signal.aborted) return;
               const payload = { ...evt, speaker_agent_id: (evt as { speaker_agent_id?: number }).speaker_agent_id };
               recordTurnEvent(actor.companyId, clientMessageId, payload as { type: string }, scope);
               send(evt.type, payload);
@@ -80,6 +82,7 @@ export async function POST(
           });
           finishIdempotentTurn(actor.companyId, clientMessageId, undefined, scope);
         } catch (error: any) {
+          if (request.signal.aborted || error?.name === 'AbortError') return;
           send('error', { type: 'error', message: error?.message || 'Turn failed' });
         } finally {
           if (locked) releaseTurnLock(lockKey);

@@ -13,5 +13,5 @@ export function groqVoiceForGender(gender: AgentGender): string {
 }
 
 export function geminiVoiceForGender(gender: AgentGender): string {
-  return gender === 'male' ? 'Puck' : 'Kore';
+  return gender === 'male' ? 'Charon' : 'Kore';
 }

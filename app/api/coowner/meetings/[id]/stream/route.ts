@@ -77,7 +77,9 @@ export async function POST(
             kickoff,
             settings,
             inputMode: body.inputMode === 'voice' ? 'voice' : 'text',
+            signal: request.signal,
             onEvent: (evt) => {
+              if (request.signal.aborted) return;
               const payload = {
                 ...evt,
                 speaker_agent_id: (evt as { agentId?: number }).agentId,
@@ -88,6 +90,7 @@ export async function POST(
           });
           finishIdempotentTurn(actor.companyId, clientMessageId, undefined, scope);
         } catch (error: any) {
+          if (request.signal.aborted || error?.name === 'AbortError') return;
           send('error', { type: 'error', message: error?.message || 'Meeting turn failed' });
         } finally {
           if (locked) releaseTurnLock(lockKey);

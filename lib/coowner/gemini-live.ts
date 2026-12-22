@@ -99,6 +99,23 @@ async function mintWithModel(apiKey: string, model: string, vocabulary: string[]
   };
 }
 
+export const COOWNER_LIVE_WS_PATH = '/api/coowner/live';
+
+export async function resolveGeminiLiveAvailability(): Promise<GeminiLiveSession> {
+  const [runtime, config] = await Promise.all([getGeminiLiveRuntime(), getAIConfig()]);
+  if (!runtime.enabled) {
+    return { available: false, reason: 'Gemini Live is turned off in admin settings' };
+  }
+  if (!config.googleApiKey) {
+    return { available: false, reason: 'Gemini key missing' };
+  }
+  return {
+    available: true,
+    model: runtime.model,
+    wsUrl: COOWNER_LIVE_WS_PATH,
+  };
+}
+
 export async function mintGeminiLiveSession(vocabulary: string[] = []): Promise<GeminiLiveSession> {
   const [runtime, config] = await Promise.all([getGeminiLiveRuntime(), getAIConfig()]);
   if (!runtime.enabled) {

@@ -1,4 +1,5 @@
 import { getAIConfig, type AIProviderId } from '@/lib/ai/config';
+import { mergeAbortSignals } from './abort';
 import type { CoownerPlatformSettings } from './platform-settings';
 
 export type LlmToolSpec = {
@@ -35,6 +36,7 @@ export type LlmAdapter = {
     modelTier: 'lite' | 'pro';
     maxTokens: number;
     onToken?: (token: string) => void;
+    signal?: AbortSignal;
   }): Promise<LlmTurnResult>;
 };
 
@@ -190,6 +192,7 @@ async function completeOpenAiCompatible(input: {
   tools: LlmToolSpec[];
   maxTokens: number;
   onToken?: (token: string) => void;
+  signal?: AbortSignal;
 }): Promise<Omit<LlmTurnResult, 'provider' | 'model'>> {
   const body: Record<string, unknown> = {
     model: input.model,
@@ -217,7 +220,7 @@ async function completeOpenAiCompatible(input: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
+    signal: mergeAbortSignals(input.signal, AbortSignal.timeout(25000)),
   });
   if (!response.ok) {
     throw new Error(`LLM error (${response.status}): ${await response.text()}`);
@@ -268,6 +271,7 @@ async function completeGemini(input: {
   tools: LlmToolSpec[];
   maxTokens: number;
   onToken?: (token: string) => void;
+  signal?: AbortSignal;
 }): Promise<Omit<LlmTurnResult, 'provider' | 'model'>> {
   const system = input.messages
     .filter((m) => m.role === 'system')
@@ -295,7 +299,7 @@ async function completeGemini(input: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
+    signal: mergeAbortSignals(input.signal, AbortSignal.timeout(25000)),
   });
   if (!response.ok) {
     throw new Error(`Google AI error (${response.status}): ${await response.text()}`);
@@ -367,6 +371,7 @@ export function createCoownerLlmAdapter(settings: CoownerPlatformSettings): LlmA
               tools: input.tools,
               maxTokens: input.maxTokens,
               onToken: input.onToken,
+              signal: input.signal,
             });
             return { ...result, provider, model };
           }
@@ -379,6 +384,7 @@ export function createCoownerLlmAdapter(settings: CoownerPlatformSettings): LlmA
               tools: input.tools,
               maxTokens: input.maxTokens,
               onToken: input.onToken,
+              signal: input.signal,
             });
             return { ...result, provider, model };
           }
@@ -390,10 +396,12 @@ export function createCoownerLlmAdapter(settings: CoownerPlatformSettings): LlmA
               tools: input.tools,
               maxTokens: input.maxTokens,
               onToken: input.onToken,
+              signal: input.signal,
             });
             return { ...result, provider, model };
           }
         } catch (error: any) {
+          if (input.signal?.aborted || error?.name === 'AbortError') throw error;
           errors.push(`${provider}: ${error.message}`);
         }
       }

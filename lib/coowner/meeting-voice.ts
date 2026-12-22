@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { mintGeminiLiveSession } from './gemini-live';
+import { resolveGeminiLiveAvailability } from './gemini-live';
 import { logExecution } from './execution-log';
 import { requireCompanyId } from './scope';
 
@@ -98,7 +98,7 @@ export async function openMeetingVoiceSession(input: {
     });
   });
 
-  const minted = await mintGeminiLiveSession(input.vocabulary || []);
+  const minted = await resolveGeminiLiveAvailability();
   if (!minted.available || !minted.wsUrl || !minted.model) {
     await logExecution({
       companyId,

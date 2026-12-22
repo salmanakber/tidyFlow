@@ -9,6 +9,8 @@ import { speechLanguage } from '@/lib/coowner/languages';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUtteranceStop: (() => void) | null = null;
+let speakGeneration = 0;
+let speakAbort: AbortController | null = null;
 
 export function microphoneSupported(): boolean {
   if (typeof window === 'undefined') return false;
@@ -323,6 +325,7 @@ type SpeakOptions = {
   onCaption?: (visible: string) => void;
   startTimeoutMs?: number;
   throwOnError?: boolean;
+  signal?: AbortSignal;
 };
 
 const speakCache = new Map<string, Promise<Blob>>();
@@ -341,6 +344,7 @@ async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<B
       gender: options?.gender || undefined,
       language: options?.language || undefined,
     }),
+    signal: options?.signal || speakAbort?.signal,
   });
   if (!res.ok) {
     const json = await res.json().catch(() => ({}));
@@ -375,7 +379,13 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
   const spoken = String(text || '').trim();
   if (!spoken) return true;
   stopCloudSpeaking();
+  speakAbort = new AbortController();
+  const generation = speakGeneration;
   const timeoutMs = options?.startTimeoutMs;
+  if (options?.signal) {
+    if (options.signal.aborted) return false;
+    options.signal.addEventListener('abort', () => speakAbort?.abort(), { once: true });
+  }
   try {
     prefetchSpeak(spoken, options);
     const blob = await Promise.race([
@@ -386,6 +396,7 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
           })
         : Promise.resolve(null),
     ]);
+    if (generation !== speakGeneration || options?.signal?.aborted) return false;
     if (!blob) throw new Error(`Voice did not start within ${timeoutMs}ms`);
     speakCache.delete(speakKey(spoken, options));
     const url = URL.createObjectURL(blob);
@@ -434,15 +445,20 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
     return started;
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Could not play the spoken reply';
+    if (generation !== speakGeneration || options?.signal?.aborted) return false;
     if (options?.throwOnError) throw new Error(reason);
     options?.onStart?.();
     options?.onCaption?.(spoken);
     await speakBrowser(spoken, options?.gender, options?.language ? speechLanguage(options.language) : undefined);
-    return false;
+    return generation === speakGeneration && !options?.signal?.aborted;
   }
 }
 
 export function stopCloudSpeaking() {
+  speakGeneration += 1;
+  speakAbort?.abort();
+  speakAbort = null;
+  speakCache.clear();
   if (currentAudio) {
     currentAudio.pause();
     currentAudio.src = '';
