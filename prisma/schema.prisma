@@ -151,6 +151,7 @@ model Company {
   coownerMeetings            CoownerMeeting[]
   coownerLiveMonths          CoownerLiveMonth[]
   coownerLiveSessions        CoownerLiveSession[]
+  coownerMeetingVoiceSessions CoownerMeetingVoiceSession[]
   coownerLiveMinutePurchases CoownerLiveMinutePurchase[]
   coownerWorkItems           CoownerWorkItem[]
   coownerMemories            CoownerMemory[]
@@ -2906,6 +2907,7 @@ model CoownerMeeting {
   company  Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
   host     User                    @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
   messages CoownerMeetingMessage[]
+  voiceSessions CoownerMeetingVoiceSession[]
 
   @@index([companyId, status])
   @@index([hostUserId])
@@ -2928,6 +2930,29 @@ model CoownerMeetingMessage {
   @@index([meetingId])
   @@index([companyId])
   @@map("coowner_meeting_messages")
+}
+
+model CoownerMeetingVoiceSession {
+  id           Int       @id @default(autoincrement())
+  companyId    Int       @map("company_id")
+  meetingId    Int       @map("meeting_id")
+  agentId      Int?      @map("agent_id")
+  clientKey    String?   @map("client_key")
+  status       String    @default("open") // open | closed
+  model        String?
+  closeReason  String?   @map("close_reason")
+  inputTokens  Int       @default(0) @map("input_tokens")
+  outputTokens Int       @default(0) @map("output_tokens")
+  openedAt     DateTime  @default(now()) @map("opened_at")
+  lastBeatAt   DateTime  @default(now()) @map("last_beat_at")
+  closedAt     DateTime? @map("closed_at")
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  meeting CoownerMeeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, status])
+  @@index([companyId, openedAt])
+  @@map("coowner_meeting_voice_sessions")
 }
 
 model CoownerLiveMonth {

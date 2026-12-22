@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
       prisma.coownerMeeting.findMany({
         where: { companyId: actor.companyId, status: 'ended' },
         orderBy: { endedAt: 'desc' },
-        take: 16,
+        take: 3,
         select: {
           id: true,
           title: true,

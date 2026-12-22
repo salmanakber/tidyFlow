@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { Activity, CreditCard, MessageCircle, Phone, ShieldCheck, Users, Video } from "lucide-react"
+import { Activity, CreditCard, MessageCircle, Phone, ShieldCheck, Users, Video, X } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { coownerGet, coownerSend, coownerUpload } from "@/lib/coowner/client"
 import { PRESET_COPY } from "@/lib/coowner/capabilities"
+import { latestNeedsYou } from "@/lib/coowner/needs-you"
 import AgentAvatar from "./AgentAvatar"
 import AgentPortrait from "./AgentPortrait"
 import CapabilityMatrix, { type MatrixRow } from "./CapabilityMatrix"
@@ -63,6 +64,15 @@ export default function AiWorkforceApp() {
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [calling, setCalling] = useState(false)
+  const [needsHistoryOpen, setNeedsHistoryOpen] = useState(false)
+  const [needsHistoryFilter, setNeedsHistoryFilter] = useState<"all" | "approvals" | "attention">("all")
+  const [needsHistoryPage, setNeedsHistoryPage] = useState(1)
+  const [needsHistory, setNeedsHistory] = useState<{ approvals: any[]; attention: any[]; approvalTotal: number; attentionTotal: number }>({
+    approvals: [],
+    attention: [],
+    approvalTotal: 0,
+    attentionTotal: 0,
+  })
 
   const agent = agents.find((item) => item.id === agentId) || agents[0]
   const palette = agent?.colorPalette || (["#0EA880", "#34D399", "#38BDF8"] as [string, string, string])
@@ -151,6 +161,25 @@ export default function AiWorkforceApp() {
 
   if (!agent) return null
 
+  const pendingNeeds = latestNeedsYou(approvals, attention, 3)
+  const loadNeedsHistory = async (page = needsHistoryPage, filter = needsHistoryFilter) => {
+    const [pastApprovals, pastAttention] = await Promise.all([
+      filter === "attention"
+        ? Promise.resolve({ items: [], total: 0 })
+        : coownerGet<{ items: any[]; total: number }>(`/api/coowner/approvals?agentId=${agent.id}&status=past&page=${page}&pageSize=8`),
+      filter === "approvals"
+        ? Promise.resolve({ items: [], total: 0 })
+        : coownerGet<{ items: any[]; total: number }>(`/api/coowner/attention?status=past&page=${page}&pageSize=8`),
+    ])
+    setNeedsHistory({
+      approvals: pastApprovals.items || [],
+      attention: pastAttention.items || [],
+      approvalTotal: pastApprovals.total || 0,
+      attentionTotal: pastAttention.total || 0,
+    })
+    setNeedsHistoryPage(page)
+    setNeedsHistoryFilter(filter)
+  }
   const usageRow = usage[0]
   const ticker = [
     briefing?.narrative,
@@ -324,62 +353,82 @@ export default function AiWorkforceApp() {
 
           <div className="tfw-tri">
             <div className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Needs you</p>
-              {attention.length === 0 && approvals.length === 0 ? (
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Needs you ({pendingNeeds.count})</p>
+                <button
+                  type="button"
+                  className="font-mono text-[11px] font-bold uppercase text-amber-700"
+                  onClick={() => {
+                    setNeedsHistoryOpen(true)
+                    void loadNeedsHistory(1, needsHistoryFilter).catch((err) => setError(err.message))
+                  }}
+                >
+                  View history
+                </button>
+              </div>
+              {pendingNeeds.count === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">Nothing waiting. {agent.name} will flag anything that needs you.</p>
               ) : null}
-              {approvals.map((row) => (
-                <div key={`a-${row.id}`} className="tfw-need">
-                  <span className="tfw-dot" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{row.agent?.name || agent.name} · {row.action?.toolName?.replace(/_/g, " ")}</p>
-                    <p className="text-xs text-slate-500">{row.action?.reason || "Waiting for your approval"} · {row.action?.riskTier || "medium"} risk</p>
-                    <div className="tfw-approve">
-                      <button
-                        type="button"
-                        className="ok"
-                        onClick={async () => {
-                          await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "approve" })
-                          setApprovals((prev) => prev.filter((item) => item.id !== row.id))
-                          setToast("Approved")
-                        }}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        className="no"
-                        onClick={async () => {
-                          await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "decline" })
-                          setApprovals((prev) => prev.filter((item) => item.id !== row.id))
-                          setToast("Declined")
-                        }}
-                      >
-                        Decline
-                      </button>
+              {pendingNeeds.items.map((item) => {
+                if (item.kind === "approval") {
+                  const row = approvals.find((entry) => entry.id === item.id)
+                  if (!row) return null
+                  return (
+                    <div key={`a-${row.id}`} className="tfw-need">
+                      <span className="tfw-dot" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold">{row.agent?.name || agent.name} · {row.action?.toolName?.replace(/_/g, " ")}</p>
+                        <p className="text-xs text-slate-500">{row.action?.reason || "Waiting for your approval"} · {row.action?.riskTier || "medium"} risk</p>
+                        <div className="tfw-approve">
+                          <button
+                            type="button"
+                            className="ok"
+                            onClick={async () => {
+                              await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "approve" })
+                              setApprovals((prev) => prev.filter((entry) => entry.id !== row.id))
+                              setToast("Approved")
+                            }}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="no"
+                            onClick={async () => {
+                              await coownerSend(`/api/coowner/approvals/${row.id}`, "POST", { decision: "decline" })
+                              setApprovals((prev) => prev.filter((entry) => entry.id !== row.id))
+                              setToast("Declined")
+                            }}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
                     </div>
+                  )
+                }
+                const attentionItem = attention.find((entry) => entry.id === item.id)
+                if (!attentionItem) return null
+                return (
+                  <div key={attentionItem.id} className="tfw-need">
+                    <span className="tfw-dot" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">{attentionItem.title}</p>
+                      <p className="text-xs text-slate-500">{attentionItem.body}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="font-mono text-[11px] font-bold uppercase text-amber-700"
+                      onClick={async () => {
+                        await coownerSend(`/api/coowner/attention/${attentionItem.id}`, "POST", { status: "acked" })
+                        setAttention((prev) => prev.filter((row) => row.id !== attentionItem.id))
+                      }}
+                    >
+                      Review
+                    </button>
                   </div>
-                </div>
-              ))}
-              {attention.map((item) => (
-                <div key={item.id} className="tfw-need">
-                  <span className="tfw-dot" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{item.title}</p>
-                    <p className="text-xs text-slate-500">{item.body}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="font-mono text-[11px] font-bold uppercase text-amber-700"
-                    onClick={async () => {
-                      await coownerSend(`/api/coowner/attention/${item.id}`, "POST", { status: "acked" })
-                      setAttention((prev) => prev.filter((row) => row.id !== item.id))
-                    }}
-                  >
-                    Review
-                  </button>
-                </div>
-              ))}
+                )
+              })}
             </div>
             <div className="tfw-spot rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Today’s briefing</p>
@@ -879,6 +928,66 @@ export default function AiWorkforceApp() {
         />
       ) : null}
       {calling && agent ? <CoownerCall agent={agent} onClose={() => setCalling(false)} /> : null}
+      {needsHistoryOpen ? (
+        <div className="tfw-needs-scrim" onClick={() => setNeedsHistoryOpen(false)}>
+          <aside className="tfw-needs-drawer" role="dialog" aria-modal="true" aria-label="Needs you history" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Past activity</p>
+                <h3 className="mt-1 text-xl font-extrabold text-navy-900 dark:text-white">Needs you history</h3>
+              </div>
+              <button type="button" className="rounded-xl border border-control-border p-2" aria-label="Close history" onClick={() => setNeedsHistoryOpen(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(["all", "approvals", "attention"] as const).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${needsHistoryFilter === filter ? "bg-amber-500 text-white" : "border border-control-border"}`}
+                  onClick={() => void loadNeedsHistory(1, filter).catch((err) => setError(err.message))}
+                >
+                  {filter === "all" ? "All" : filter === "approvals" ? "Approvals" : "Attention"}
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 min-h-0 flex-1 overflow-auto">
+              {needsHistory.approvals.map((row) => (
+                <div key={`pa-${row.id}`} className="tfw-need">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{row.agent?.name || agent.name} · {row.action?.toolName?.replace(/_/g, " ") || "Approval"}</p>
+                    <p className="text-xs text-slate-500">{row.status} · {row.action?.reason || "Past approval"}</p>
+                  </div>
+                </div>
+              ))}
+              {needsHistory.attention.map((item) => (
+                <div key={`pt-${item.id}`} className="tfw-need">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">{item.title}</p>
+                    <p className="text-xs text-slate-500">{item.status} · {item.body}</p>
+                  </div>
+                </div>
+              ))}
+              {!needsHistory.approvals.length && !needsHistory.attention.length ? (
+                <p className="mt-3 text-sm text-slate-500">No past items on this page.</p>
+              ) : null}
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <button type="button" className="rounded-xl border border-control-border px-3 py-2 text-sm font-bold" disabled={needsHistoryPage <= 1} onClick={() => void loadNeedsHistory(needsHistoryPage - 1).catch((err) => setError(err.message))}>Previous</button>
+              <span className="text-xs text-slate-500">Page {needsHistoryPage}</span>
+              <button
+                type="button"
+                className="rounded-xl border border-control-border px-3 py-2 text-sm font-bold"
+                disabled={needsHistoryPage * 8 >= Math.max(needsHistory.approvalTotal, needsHistory.attentionTotal, 1) && needsHistory.approvals.length + needsHistory.attention.length < 8}
+                onClick={() => void loadNeedsHistory(needsHistoryPage + 1).catch((err) => setError(err.message))}
+              >
+                Next
+              </button>
+            </div>
+          </aside>
+        </div>
+      ) : null}
       {toast ? <div className="tfw-toast">{toast}</div> : null}
     </div>
   )

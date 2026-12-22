@@ -1,9 +1,16 @@
 'use client';
 
+import { DEFAULT_VOICE_START_TIMEOUT_MS, lateAudioBelongsToSkippedTurn } from './voice-timeout';
+
 export type LiveLatencySample = {
   textSentAt: number;
   firstAudioAt: number | null;
   playbackStartedAt: number | null;
+};
+
+export type LiveTokenUsage = {
+  inputTokens: number;
+  outputTokens: number;
 };
 
 type LiveHandlers = {
@@ -17,6 +24,8 @@ type LiveHandlers = {
   onLatency?: (sample: LiveLatencySample) => void;
   onCaptionProgress?: (visible: string) => void;
   onLevel?: (level: number) => void;
+  onAudioStart?: (turnId: number) => void;
+  onVoiceError?: (reason: string) => void;
 };
 
 function downsample(buffer: Float32Array, fromRate: number, toRate: number): Float32Array {
@@ -58,6 +67,15 @@ function isRateLimit(message: unknown): boolean {
   return /resource_exhausted|rate.?limit|429|quota/.test(text);
 }
 
+function readUsage(message: any): LiveTokenUsage | null {
+  const usage = message?.usageMetadata || message?.usage || message?.serverContent?.usageMetadata;
+  if (!usage) return null;
+  const inputTokens = Number(usage.promptTokenCount || usage.inputTokenCount || usage.inputTokens || 0);
+  const outputTokens = Number(usage.candidatesTokenCount || usage.responseTokenCount || usage.outputTokenCount || usage.outputTokens || 0);
+  if (!inputTokens && !outputTokens) return null;
+  return { inputTokens: Math.max(0, Math.round(inputTokens)), outputTokens: Math.max(0, Math.round(outputTokens)) };
+}
+
 export class MeetingLiveController {
   private socket: WebSocket | null = null;
   private audioContext: AudioContext | null = null;
@@ -85,23 +103,37 @@ export class MeetingLiveController {
   private captionTimer = 0;
   private latency: LiveLatencySample | null = null;
   private levelTimer = 0;
+  private voiceHint = '';
+  private speakTurnId = 0;
+  private activeTurnId = 0;
+  private startTimeoutMs = DEFAULT_VOICE_START_TIMEOUT_MS;
+  private lastAudioAt = 0;
+  private stallTimer = 0;
+  private usage: LiveTokenUsage = { inputTokens: 0, outputTokens: 0 };
 
   constructor(private handlers: LiveHandlers) {}
 
-  async start(input: { wsUrl: string; model: string; stream: MediaStream; vocabulary?: string[] }) {
+  getUsage(): LiveTokenUsage {
+    return { ...this.usage };
+  }
+
+  async start(input: { wsUrl: string; model: string; stream: MediaStream; vocabulary?: string[]; voiceHint?: string; startTimeoutMs?: number }) {
     this.closed = false;
     this.stream = input.stream;
     this.model = input.model;
     this.vocabulary = input.vocabulary || [];
+    this.voiceHint = input.voiceHint || '';
+    if (input.startTimeoutMs) this.startTimeoutMs = input.startTimeoutMs;
     await this.openSocket(input.wsUrl, input.model);
     if (!this.audioContext) await this.startMic(input.stream);
   }
 
-  async reconnect(input: { wsUrl: string; model: string; vocabulary?: string[] }) {
+  async reconnect(input: { wsUrl: string; model: string; vocabulary?: string[]; voiceHint?: string }) {
     if (this.closed) return;
     this.reconnecting = true;
     this.ready = false;
     if (input.vocabulary) this.vocabulary = input.vocabulary;
+    if (input.voiceHint) this.voiceHint = input.voiceHint;
     if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.close(1000, 'Reconnecting');
     this.socket = null;
     try {
@@ -128,7 +160,7 @@ export class MeetingLiveController {
               systemInstruction: {
                 parts: [
                   {
-                    text: 'You are the meeting voice channel for TidyFlow. Do not answer business questions and do not invent company facts. Stay silent unless a message begins with SAY:. When a message begins with SAY:, speak only the text after SAY:, clearly and briefly. If the owner starts talking, stop immediately.',
+                    text: `You are the meeting voice channel for TidyFlow. Do not answer business questions and do not invent company facts. Stay silent unless a message begins with SAY:. When a message begins with SAY:, speak only the text after SAY:, clearly and briefly. If the owner starts talking, stop immediately. ${this.voiceHint}`.trim(),
                   },
                 ],
               },
@@ -153,6 +185,13 @@ export class MeetingLiveController {
       socket.onmessage = async (event) => {
         const raw = typeof event.data === 'string' ? event.data : await event.data.text();
         const message = JSON.parse(raw);
+        const usage = readUsage(message);
+        if (usage) {
+          this.usage = {
+            inputTokens: Math.max(this.usage.inputTokens, usage.inputTokens),
+            outputTokens: Math.max(this.usage.outputTokens, usage.outputTokens),
+          };
+        }
         if (isRateLimit(message)) {
           this.handlers.onRateLimit?.('The voice service is busy. Please wait a moment and try again.');
           return;
@@ -174,7 +213,10 @@ export class MeetingLiveController {
         if (message.error) {
           const reason = String(message.error?.message || 'Gemini Live failed');
           if (isRateLimit(message.error)) this.handlers.onRateLimit?.(reason);
-          else this.handlers.onFailed(reason);
+          else {
+            this.handlers.onVoiceError?.(reason);
+            this.handlers.onFailed(reason);
+          }
           return;
         }
         this.onServerMessage(message);
@@ -186,16 +228,29 @@ export class MeetingLiveController {
     this.muted = muted;
   }
 
-  speak(text: string): Promise<boolean> {
+  skipTurn(turnId?: number) {
+    if (turnId && turnId !== this.activeTurnId) return;
+    this.activeTurnId = this.speakTurnId + 1;
+    this.expectingSpeech = false;
+    this.speakDone?.(false);
+    this.stopPlayback();
+  }
+
+  speak(text: string, options?: { timeoutMs?: number; turnId?: number }): Promise<boolean> {
     const line = text.trim();
     if (!line || !this.socket || this.socket.readyState !== WebSocket.OPEN) return Promise.resolve(false);
     this.speakDone?.(this.heardAudio);
+    this.speakTurnId += 1;
+    this.activeTurnId = options?.turnId || this.speakTurnId;
+    const turnId = this.activeTurnId;
     this.expectingSpeech = true;
     this.heardAudio = false;
     this.spokenLine = line;
     this.playbackStartedAt = 0;
     this.playbackDuration = 0;
+    this.lastAudioAt = 0;
     this.latency = { textSentAt: Date.now(), firstAudioAt: null, playbackStartedAt: null };
+    const timeoutMs = options?.timeoutMs || this.startTimeoutMs;
     this.socket.send(
       JSON.stringify({
         clientContent: {
@@ -209,12 +264,24 @@ export class MeetingLiveController {
         this.speakDone = null;
         this.expectingSpeech = false;
         this.stopCaptionClock();
+        this.clearStallTimer();
         if (this.latency) this.handlers.onLatency?.(this.latency);
-        resolve(played);
+        resolve(played && !lateAudioBelongsToSkippedTurn(turnId, this.activeTurnId));
       };
-      const timer = window.setTimeout(() => finish(this.heardAudio), Math.min(20000, Math.max(2800, line.length * 70)));
+      const startTimer = window.setTimeout(() => {
+        if (lateAudioBelongsToSkippedTurn(turnId, this.activeTurnId)) {
+          finish(false);
+          return;
+        }
+        if (!this.heardAudio) {
+          this.handlers.onVoiceError?.(`Voice did not start within ${timeoutMs}ms`);
+          this.activeTurnId = turnId + 1;
+          this.stopPlayback();
+          finish(false);
+        }
+      }, timeoutMs);
       this.speakDone = (played) => {
-        window.clearTimeout(timer);
+        window.clearTimeout(startTimer);
         const waitMs = this.playContext
           ? Math.max(0, (this.playTime - this.playContext.currentTime) * 1000)
           : 0;
@@ -228,6 +295,7 @@ export class MeetingLiveController {
     this.speakDone?.(this.heardAudio);
     this.playTime = 0;
     this.stopCaptionClock();
+    this.clearStallTimer();
     if (this.playContext && this.playContext.state !== 'closed') {
       void this.playContext.close().catch(() => undefined);
     }
@@ -238,6 +306,7 @@ export class MeetingLiveController {
   close() {
     this.closed = true;
     this.ready = false;
+    this.activeTurnId += 1;
     this.stopPlayback();
     if (this.silenceTimer) window.clearTimeout(this.silenceTimer);
     if (this.levelTimer) window.clearInterval(this.levelTimer);
@@ -253,7 +322,9 @@ export class MeetingLiveController {
       void this.audioContext.close().catch(() => undefined);
     }
     this.audioContext = null;
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) this.socket.close(1000, 'Meeting ended');
+    if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
+      this.socket.close(1000, 'Meeting ended');
+    }
     this.socket = null;
   }
 
@@ -314,9 +385,16 @@ export class MeetingLiveController {
     for (const part of parts) {
       const data = part?.inlineData?.data;
       if (data) {
+        if (lateAudioBelongsToSkippedTurn(this.speakTurnId, this.activeTurnId) || !this.expectingSpeech) {
+          continue;
+        }
+        const first = !this.heardAudio;
         this.heardAudio = true;
+        this.lastAudioAt = Date.now();
         if (this.latency && !this.latency.firstAudioAt) this.latency.firstAudioAt = Date.now();
         this.playPcm(String(data));
+        if (first) this.handlers.onAudioStart?.(this.activeTurnId);
+        this.armStallTimer();
       }
     }
     if (content.turnComplete) {
@@ -325,7 +403,25 @@ export class MeetingLiveController {
     }
   }
 
+  private armStallTimer() {
+    this.clearStallTimer();
+    this.stallTimer = window.setTimeout(() => {
+      if (!this.expectingSpeech || !this.heardAudio) return;
+      if (Date.now() - this.lastAudioAt < 2400) return;
+      this.handlers.onVoiceError?.('Voice playback stalled');
+      this.activeTurnId = this.speakTurnId + 1;
+      this.stopPlayback();
+      this.speakDone?.(false);
+    }, 2500);
+  }
+
+  private clearStallTimer() {
+    if (this.stallTimer) window.clearTimeout(this.stallTimer);
+    this.stallTimer = 0;
+  }
+
   private playPcm(base64: string) {
+    if (!this.expectingSpeech) return;
     const bytes = base64ToBytes(base64);
     const samples = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
     if (!this.playContext || this.playContext.state === 'closed') {

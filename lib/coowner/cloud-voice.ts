@@ -321,6 +321,8 @@ type SpeakOptions = {
   language?: string | null;
   onStart?: () => void;
   onCaption?: (visible: string) => void;
+  startTimeoutMs?: number;
+  throwOnError?: boolean;
 };
 
 const speakCache = new Map<string, Promise<Blob>>();
@@ -369,19 +371,37 @@ export function prefetchSpeak(text: string, options?: SpeakOptions) {
   }
 }
 
-export async function speakCloud(text: string, options?: SpeakOptions): Promise<void> {
+export async function speakCloud(text: string, options?: SpeakOptions): Promise<boolean> {
   const spoken = String(text || '').trim();
-  if (!spoken) return;
+  if (!spoken) return true;
   stopCloudSpeaking();
+  const timeoutMs = options?.startTimeoutMs;
   try {
     prefetchSpeak(spoken, options);
-    const blob = await speakCache.get(speakKey(spoken, options))!;
+    const blob = await Promise.race([
+      speakCache.get(speakKey(spoken, options))!,
+      timeoutMs
+        ? new Promise<never>((_, reject) => {
+            window.setTimeout(() => reject(new Error(`Voice did not start within ${timeoutMs}ms`)), timeoutMs);
+          })
+        : Promise.resolve(null),
+    ]);
+    if (!blob) throw new Error(`Voice did not start within ${timeoutMs}ms`);
     speakCache.delete(speakKey(spoken, options));
     const url = URL.createObjectURL(blob);
-    await new Promise<void>((resolve) => {
+    const started = await new Promise<boolean>((resolve, reject) => {
       const audio = new Audio(url);
       currentAudio = audio;
       let frame = 0;
+      let startedPlayback = false;
+      const startTimer = timeoutMs
+        ? window.setTimeout(() => {
+            if (!startedPlayback) {
+              audio.pause();
+              finish(false, new Error(`Voice did not start within ${timeoutMs}ms`));
+            }
+          }, timeoutMs)
+        : 0;
       const tick = () => {
         if (currentAudio !== audio) return;
         const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
@@ -389,28 +409,36 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
         options?.onCaption?.(captionThrough(spoken, ratio));
         frame = window.requestAnimationFrame(tick);
       };
-      const finish = () => {
+      const finish = (played: boolean, error?: Error) => {
+        if (startTimer) window.clearTimeout(startTimer);
         if (frame) window.cancelAnimationFrame(frame);
         options?.onCaption?.(spoken);
         URL.revokeObjectURL(url);
         if (currentAudio === audio) currentAudio = null;
-        resolve();
+        if (error && options?.throwOnError) reject(error);
+        else resolve(played);
       };
-      audio.onended = finish;
-      audio.onerror = finish;
+      audio.onended = () => finish(startedPlayback);
+      audio.onerror = () => finish(false, new Error('Spoken reply failed to play'));
       void audio
         .play()
         .then(() => {
+          startedPlayback = true;
+          if (startTimer) window.clearTimeout(startTimer);
           options?.onStart?.();
           options?.onCaption?.(captionThrough(spoken, 0));
           frame = window.requestAnimationFrame(tick);
         })
-        .catch(() => finish());
+        .catch((error) => finish(false, error instanceof Error ? error : new Error('Spoken reply failed to play')));
     });
-  } catch {
+    return started;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Could not play the spoken reply';
+    if (options?.throwOnError) throw new Error(reason);
     options?.onStart?.();
     options?.onCaption?.(spoken);
     await speakBrowser(spoken, options?.gender, options?.language ? speechLanguage(options.language) : undefined);
+    return false;
   }
 }
 

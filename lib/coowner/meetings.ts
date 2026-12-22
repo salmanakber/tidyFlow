@@ -155,6 +155,8 @@ export async function endMeeting(companyId: number, meetingId: number, userId: n
     where: { id: meeting.id },
     data: { status: 'ended', endedAt: new Date() },
   });
+  const { closeMeetingVoiceSessions } = await import('./meeting-voice');
+  await closeMeetingVoiceSessions({ companyId, meetingId: meeting.id, reason: 'meeting_ended' }).catch(() => undefined);
   const { recordMeetingOutcomes } = await import('./meeting-close');
   await recordMeetingOutcomes(companyId, meeting.id).catch((error) => {
     console.error('[AI Workforce] Meeting outcome recording failed', meeting.id, error);
