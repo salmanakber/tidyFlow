@@ -2698,7 +2698,7 @@
   "web": {
     "nav": {
       "dashboard": "Accueil",
-      "ai-workforce": "Équipe IA",
+      "ai-workforce": "Agent",
       "bookings": "Réservations",
       "jobs": "Tâches",
       "chat": "Discussion",
@@ -2744,9 +2744,9 @@
     "shell": {
       "askPlaceholder": "Demander à TidyFlow… ⌘K",
       "billingUsage": "Facturation et utilisation",
-      "aiWorkforce": "Équipe IA",
+      "aiWorkforce": "Agent",
       "beta": "Bêta",
-      "newJob": "Nouvelle mission",
+      "newJob": "Mission",
       "profile": "Profil",
       "signOut": "Déconnexion",
       "light": "Clair",
@@ -4983,7 +4983,10 @@
       "p_8613cb141037": "Suggestions d'adresses adaptées au pays",
       "p_7ed805e6cba0": "Devise et fuseau horaire pour toute l'équipe",
       "p_d41374aac744": "Profil d'entreprise prêt à être facturé",
-      "p_2a3f8ac2bb08": "Connecté en tant que {{email}}"
+      "p_2a3f8ac2bb08": "Connecté en tant que {{email}}",
+      "p_1b73ba99d08a": "Équipe IA",
+      "p_9fbe974c428d": "Agent IA",
+      "p_de364af9d10b": "{{count}} spécialistes dans la salle"
     }
   }
 }

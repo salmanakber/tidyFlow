@@ -2698,7 +2698,7 @@
   "web": {
     "nav": {
       "dashboard": "Startseite",
-      "ai-workforce": "KI-Team",
+      "ai-workforce": "Agent",
       "bookings": "Buchungen",
       "jobs": "Aufgaben",
       "chat": "Chat",
@@ -2744,9 +2744,9 @@
     "shell": {
       "askPlaceholder": "TidyFlow fragen… ⌘K",
       "billingUsage": "Abrechnung & Nutzung",
-      "aiWorkforce": "KI-Team",
+      "aiWorkforce": "Agent",
       "beta": "Beta",
-      "newJob": "Neuer Auftrag",
+      "newJob": "Auftrag",
       "profile": "Profil",
       "signOut": "Abmelden",
       "light": "Hell",
@@ -4983,7 +4983,10 @@
       "p_8613cb141037": "Länderspezifische Adressvorschläge",
       "p_7ed805e6cba0": "Währung und Zeitzone für das gesamte Team",
       "p_d41374aac744": "Rechnungsfertiges Firmenprofil",
-      "p_2a3f8ac2bb08": "Angemeldet als {{email}}"
+      "p_2a3f8ac2bb08": "Angemeldet als {{email}}",
+      "p_1b73ba99d08a": "KI-Team",
+      "p_9fbe974c428d": "KI-Agent",
+      "p_de364af9d10b": "{{count}} Spezialisten im Raum"
     }
   }
 }

@@ -34,6 +34,7 @@ import {
   CalendarDays,
   Shield,
   Receipt,
+  Sparkles,
 } from "lucide-react"
 import {
   useCallback,
@@ -49,6 +50,7 @@ import { tx, useTx } from "@/i18n/useTx"
 /** Keep primary short so labels never get flex-crushed. */
 const PRIMARY = [
   { name: "Home", page: "dashboard", icon: LayoutDashboard },
+  { name: "AI Agent", page: "ai-workforce", icon: Sparkles },
   { name: "Schedule", page: "calendar", icon: Calendar },
   { name: "Tasks", page: "jobs", icon: ClipboardList },
   { name: "Bookings", page: "bookings", icon: CalendarHeart },

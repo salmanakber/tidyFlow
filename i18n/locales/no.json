@@ -2698,7 +2698,7 @@
   "web": {
     "nav": {
       "dashboard": "Hjem",
-      "ai-workforce": "AI-team",
+      "ai-workforce": "Agent",
       "bookings": "Bestillinger",
       "jobs": "Oppgaver",
       "chat": "Chat",
@@ -2744,9 +2744,9 @@
     "shell": {
       "askPlaceholder": "Spør TidyFlow… ⌘K",
       "billingUsage": "Fakturering og bruk",
-      "aiWorkforce": "AI-team",
+      "aiWorkforce": "Agent",
       "beta": "Beta",
-      "newJob": "Ny jobb",
+      "newJob": "Jobb",
       "profile": "Profil",
       "signOut": "Logg ut",
       "light": "Lys",
@@ -4983,7 +4983,10 @@
       "p_8613cb141037": "Landbevisste adresseforslag",
       "p_7ed805e6cba0": "Valuta og tidssone for hele teamet",
       "p_d41374aac744": "Fakturaklar bedriftsprofil",
-      "p_2a3f8ac2bb08": "Pålogget som {{email}}"
+      "p_2a3f8ac2bb08": "Pålogget som {{email}}",
+      "p_1b73ba99d08a": "AI-team",
+      "p_9fbe974c428d": "AI-agent",
+      "p_de364af9d10b": "{{count}} spesialister i rommet"
     }
   }
 }

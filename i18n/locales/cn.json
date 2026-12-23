@@ -2698,7 +2698,7 @@
   "web": {
     "nav": {
       "dashboard": "首页",
-      "ai-workforce": "AI 团队",
+      "ai-workforce": "智能体",
       "bookings": "预订",
       "jobs": "任务",
       "chat": "聊天",
@@ -2744,9 +2744,9 @@
     "shell": {
       "askPlaceholder": "向 TidyFlow 提问… ⌘K",
       "billingUsage": "账单与用量",
-      "aiWorkforce": "AI 团队",
+      "aiWorkforce": "智能体",
       "beta": "Beta",
-      "newJob": "新建工单",
+      "newJob": "工单",
       "profile": "个人资料",
       "signOut": "退出登录",
       "light": "浅色",
@@ -4983,7 +4983,10 @@
       "p_8613cb141037": "支持国家/地区的地址建议",
       "p_7ed805e6cba0": "整个团队的货币和时区",
       "p_d41374aac744": "发票准备好的公司简介",
-      "p_2a3f8ac2bb08": "以 {{email}} 身份登录"
+      "p_2a3f8ac2bb08": "以 {{email}} 身份登录",
+      "p_1b73ba99d08a": "AI 团队",
+      "p_9fbe974c428d": "AI 智能体",
+      "p_de364af9d10b": "房间内有 {{count}} 位专家"
     }
   }
 }

@@ -2698,7 +2698,7 @@
   "web": {
     "nav": {
       "dashboard": "Hem",
-      "ai-workforce": "AI-team",
+      "ai-workforce": "Agent",
       "bookings": "Bokningar",
       "jobs": "Uppgifter",
       "chat": "Chatt",
@@ -2744,9 +2744,9 @@
     "shell": {
       "askPlaceholder": "Fråga TidyFlow… ⌘K",
       "billingUsage": "Fakturering & användning",
-      "aiWorkforce": "AI-team",
+      "aiWorkforce": "Agent",
       "beta": "Beta",
-      "newJob": "Nytt jobb",
+      "newJob": "Jobb",
       "profile": "Profil",
       "signOut": "Logga ut",
       "light": "Ljust",
@@ -4983,7 +4983,10 @@
       "p_8613cb141037": "Landsmedvetna adressförslag",
       "p_7ed805e6cba0": "Valuta & tidszon för hela laget",
       "p_d41374aac744": "Fakturafärdig företagsprofil",
-      "p_2a3f8ac2bb08": "Inloggad som {{email}}"
+      "p_2a3f8ac2bb08": "Inloggad som {{email}}",
+      "p_1b73ba99d08a": "AI-team",
+      "p_9fbe974c428d": "AI-agent",
+      "p_de364af9d10b": "{{count}} specialister i rummet"
     }
   }
 }

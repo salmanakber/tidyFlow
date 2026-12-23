@@ -113,7 +113,7 @@ const OWNER_NAV: NavItem[] = [
   // Navigate
   { name: "Home", page: "dashboard", icon: LayoutDashboard, group: "navigate" },
   {
-    name: "AI Workforce",
+    name: "Agent",
     page: "ai-workforce",
     icon: Sparkles,
     group: "navigate",
@@ -1097,7 +1097,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/50 dark:hover:bg-navy-900 sm:inline-flex"
                 >
                   <CreditCard size={14} className="text-amber-600" />
-                  {t("web.shell.billingUsage")}
+                  {t("web.nav.billing")}
                 </Link>
               )}
             {coownerStatus.enabled ? (
@@ -1108,7 +1108,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   setCoownerDockOpen(true)
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300"
-                title={tx("AI Workforce · ⌘J")}
+                title={`${t("web.shell.aiWorkforce")} · ⌘J`}
               >
                 <Sparkles size={14} className="text-amber-600" />
                 <span className="hidden sm:inline">{t("web.shell.aiWorkforce")}</span>
@@ -1123,11 +1123,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/40"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/40"
               title={t("web.shell.toggleTheme")}
+              aria-label={t("web.shell.toggleTheme")}
             >
               {darkMode ? <Sun size={14} className="text-amber-500" /> : <Moon size={14} className="text-navy-700" />}
-              <span className="hidden sm:inline">{darkMode ? t("web.shell.dark") : t("web.shell.light")}</span>
             </button>
             <HeaderChatBadge />
             <HeaderNotifications />
@@ -1172,7 +1172,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           onClick={() => setUserMenu(false)}
                           className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900 sm:hidden"
                         >
-                          <CreditCard size={14} /> {t("web.shell.billingUsage")}
+                          <CreditCard size={14} /> {t("web.nav.billing")}
                         </Link>
                       )}
                     <button

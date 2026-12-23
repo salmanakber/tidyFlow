@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, Globe } from "lucide-react"
+import { Check } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { SUPPORTED_LANGUAGES, changeLanguage, normalizeAppLanguage, type AppLanguage } from "@/i18n"
 
@@ -127,9 +127,8 @@ export default function LanguageSwitcher({
         aria-label={t("sidebar.selectLanguage")}
         title={t("sidebar.selectLanguage")}
       >
-        <Globe size={14} className="text-amber-600" />
-        <span>{current.flag}</span>
-        {compact ? null : <span className="hidden sm:inline">{current.label}</span>}
+        <span aria-hidden="true">{current.flag}</span>
+        <span className="uppercase tracking-wide">{current.code}</span>
       </button>
       {menu && typeof document !== "undefined" ? createPortal(menu, document.body) : null}
     </div>

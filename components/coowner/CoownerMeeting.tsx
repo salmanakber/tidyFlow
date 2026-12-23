@@ -1100,7 +1100,7 @@ export default function CoownerMeeting({
                 <div className="meeting-sub">
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="live-dot" /> {tx(status)}</span>
                   <span>•</span>
-                  <span>{activeAgents.length} specialists in the room</span>
+                  <span>{tx("{{count}} specialists in the room", { count: activeAgents.length })}</span>
                 </div>
               </div>
             </div>
@@ -1115,9 +1115,8 @@ export default function CoownerMeeting({
                 <Sparkles size={14} /> {tx("AI Focus")}
               </button>
             </div>
-            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")}>
+            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")} aria-label={tx("Switch Dark / Light Theme")}>
               {darkTheme ? <Sun size={14} /> : <Moon size={14} />}
-              <span>{darkTheme ? tx("Light Mode") : tx("Dark Mode")}</span>
             </button>
             <button type="button" className="icon-pill-btn" onClick={() => setGuideOpen(true)}>
               <CircleHelp size={14} />
@@ -1141,9 +1140,8 @@ export default function CoownerMeeting({
             </div>
           </div>
           <div className="topbar-right">
-            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")}>
+            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")} aria-label={tx("Switch Dark / Light Theme")}>
               {darkTheme ? <Sun size={14} /> : <Moon size={14} />}
-              <span>{darkTheme ? tx("Light Mode") : tx("Dark Mode")}</span>
             </button>
             <button type="button" className="icon-pill-btn" onClick={() => setGuideOpen(true)}>
               <CircleHelp size={14} />
@@ -1250,7 +1248,7 @@ export default function CoownerMeeting({
         </div>
       ) : null}
 
-      meetingId ? (
+      {meetingId ? (
         <main className="workspace">
           <section className="stage-container">
             <div className={`video-grid ${layoutMode === "spotlight" ? "layout-spotlight" : ""} ${tileCount > 4 ? "cols-3" : ""}`}>
@@ -1579,7 +1577,7 @@ export default function CoownerMeeting({
             </div>
           </aside>
         </main>
-      )
+      )}
 
       {offerEmail && meetingId ? (
         <button
