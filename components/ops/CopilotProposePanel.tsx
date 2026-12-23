@@ -4,6 +4,7 @@ import { useState } from "react"
 import axios from "axios"
 import { OpsCard, OpsFlash, OpsPrimaryButton } from "@/components/ops/OpsChrome"
 import { Check, Sparkles, Wand2 } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 function headers() {
   return {
@@ -20,10 +21,10 @@ type Proposal = {
 }
 
 export default function CopilotProposePanel({ onApplied }: { onApplied?: () => void }) {
+  const tx = useTx()
   const [prompt, setPrompt] = useState("Assign unassigned jobs for the next 3 days fairly")
   const [summary, setSummary] = useState("")
-  const [proposals, setProposals] = useState<Proposal[]>([])
-  const [selected, setSelected] = useState<Record<string, boolean>>({})
+  const [proposals, setProposals] = useState<Proposal[]>([]); const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState("")
@@ -39,7 +40,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
         { action: "propose", prompt },
         { headers: headers() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || "Failed")
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Failed"))
       const list = (res.data.data.proposals || []) as Proposal[]
       setSummary(res.data.data.summary || "")
       setProposals(list)
@@ -49,7 +50,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
       })
       setSelected(sel)
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Could not propose")
+      setError(e.response?.data?.message || e.message || tx("Could not propose"))
     } finally {
       setLoading(false)
     }
@@ -58,7 +59,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
   const apply = async () => {
     const chosen = proposals.filter((p) => selected[`${p.taskId}:${p.cleanerId}`])
     if (!chosen.length) {
-      setError("Select at least one proposal to apply")
+      setError(tx("Select at least one proposal to apply"))
       return
     }
     setApplying(true)
@@ -69,13 +70,13 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
         { action: "apply", proposals: chosen },
         { headers: headers() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || "Apply failed")
-      setToast(res.data.message || "Applied")
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Apply failed"))
+      setToast(res.data.message || tx("Applied"))
       setProposals([])
       setSummary("")
       onApplied?.()
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Could not apply")
+      setError(e.response?.data?.message || e.message || tx("Could not apply"))
     } finally {
       setApplying(false)
     }
@@ -86,10 +87,8 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
       <div className="mb-3 flex items-center gap-2">
         <Wand2 size={16} className="text-amber-600" />
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-            Copilot
-          </p>
-          <h2 className="text-sm font-bold text-navy-900 dark:text-white">Propose & apply</h2>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Copilot")}</p>
+          <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Propose & apply")}</h2>
         </div>
       </div>
 
@@ -97,9 +96,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
       {toast && <div className="mb-3"><OpsFlash ok text={toast} onClose={() => setToast("")} /></div>}
 
       <label className="block space-y-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Instruction
-        </span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Instruction")}</span>
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -111,7 +108,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
       <div className="mt-3 flex flex-wrap gap-2">
         <OpsPrimaryButton onClick={() => void propose()} disabled={loading}>
           <Sparkles size={14} />
-          {loading ? "Thinking…" : "Propose assignments"}
+          {loading ? tx("Thinking…") : tx("Propose assignments")}
         </OpsPrimaryButton>
         {proposals.length > 0 && (
           <button
@@ -121,7 +118,7 @@ export default function CopilotProposePanel({ onApplied }: { onApplied?: () => v
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
           >
             <Check size={14} />
-            {applying ? "Applying…" : "Apply selected"}
+            {applying ? tx("Applying…") : tx("Apply selected")}
           </button>
         )}
       </div>

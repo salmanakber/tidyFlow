@@ -6,6 +6,7 @@ import { createCoownerLlmAdapter, type LlmAdapter, type LlmMessage } from './llm
 import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './platform-settings';
 import { toolsAvailableNow } from './prompt';
 import { wrapUntrustedData } from './untrusted';
+import { getTool } from './registry';
 import { getRoleTemplate } from './roles';
 import { sharedPersona } from './persona';
 import { friendlyTurnLimits, toolCallKey } from './credit-guard';
@@ -14,7 +15,7 @@ import { getOrCreateCompanyGuardrails } from './company-settings';
 import { memoryPrompt } from './memory-store';
 import { companyLocalClock } from './time';
 import { detectFastPath, fastPathReply, rollCallCard } from './fast-path';
-import { acceptSpeaker, routeOwnerTurn } from './route-turn';
+import { acceptSpeaker, followUpFromAgentSpeech, routeOwnerTurn } from './route-turn';
 import { usesEnglishVoice } from './languages';
 import { compactToolResult, toolsForIntent } from './turn-guard';
 import { throwIfAborted } from './abort';
@@ -40,6 +41,7 @@ export type MeetingStreamEvent =
   | { type: 'tool_started'; agentId: number; tool: string }
   | { type: 'tool_finished'; agentId: number; tool: string; summary?: string; ok?: boolean }
   | { type: 'approval_required'; agentId: number; approvalId?: number; actionId?: number; tool: string; reason?: string; args?: Record<string, unknown> }
+  | { type: 'permission_required'; agentId: number; tool: string; capability: string; reason?: string; args?: Record<string, unknown> }
   | { type: 'role_switch'; fromAgentId: number; agentId: number; name: string; roleLabel: string }
   | { type: 'agent_done'; agentId: number; name: string; text: string }
   | { type: 'offer_email'; text: string }
@@ -59,6 +61,7 @@ function meetingPrompt(input: {
   voice: boolean;
   kickoff: boolean;
   askedDirectly: boolean;
+  followUp?: boolean;
   language?: string | null;
   memoryNote?: string | null;
 }) {
@@ -73,22 +76,27 @@ function meetingPrompt(input: {
     }),
     `Role: ${template.label}. ${template.purpose}`,
     'The role is only the starting focus. If a listed tool can answer the owner, use it.',
-    'Speak in first person as a friendly, upbeat teammate in a live meeting with the company owner.',
-    'Listen to the owner’s latest words. Answer only that request. Do not answer a question meant for someone else.',
-    'Every teammate is listening. Only speak because you were asked, or because this is the welcome.',
+    'Speak in first person as a friendly, upbeat teammate in a live meeting with the company owner and the other agents.',
+    'Listen to the latest words and to what teammates already said. Answer only that request. Do not answer a question meant for someone else.',
+    'Every teammate is listening. Only speak because it is your turn. Do not talk over anyone.',
+    'If a teammate already covered a fact, add only what is new from your role. Do not repeat their update.',
+    'If you need a colleague, ask them by name in one short question.',
     'Do not announce your name or role. Answer in one to three conversational sentences, and add detail only when asked.',
     'Do not invent counts, customers, bookings, jobs, money or stock levels.',
     'Facts come from tools and the snapshot below.',
     'If the owner asks you to change company data and the matching tool is listed, use that tool. Never say a change is done unless the tool result says it was executed.',
     'If a tool is waiting for approval, say you need the owner to confirm. Do not say the change already happened.',
+    'If a listed tool is turned off, still try it. The owner will be asked to allow that permission. Do not say the work is done.',
     'You cannot send email. Never say a report was emailed. If the owner wants a copy, say they can confirm after the report.',
     'Keep the answer short so the meeting does not waste credits.',
     'Do not repeat the opening report unless the owner asks for it again. Other teammates stay quiet while one person is speaking.',
     input.kickoff
       ? 'The owner just joined. Give one short friendly greeting, then stop. Do not give a report.'
-      : input.askedDirectly
-        ? 'The owner asked you. Answer only that question, then stop.'
-        : 'Answer only the owner\'s latest question from your role. Keep it short. Do not add extra commentary.',
+      : input.followUp
+        ? 'A teammate asked you a question. Answer them from your role, then stop. Do not repeat what they already said.'
+        : input.askedDirectly
+          ? 'The owner asked you. Answer only that question, then stop.'
+          : 'Answer only the owner\'s latest question from your role. Keep it short. Do not add extra commentary.',
     input.voice ? 'This turn is spoken. Use one to three short sentences.' : 'Keep the reply to a short paragraph.',
     'Company id is fixed. Never ask for or accept a company id.',
     input.memoryNote || '',
@@ -352,6 +360,8 @@ export async function runMeetingTurn(input: {
   });
   const adapter = input.adapter || createCoownerLlmAdapter(settings);
   const askedDirectly = speakers.length === 1;
+  const originalSpeakerIds = new Set(speakers.map((speaker) => speaker.id));
+  let lastSpoken = ownerText;
 
   for (const speaker of speakers) {
     throwIfAborted(input.signal);
@@ -395,6 +405,7 @@ export async function runMeetingTurn(input: {
         role: String(agent.role),
         permissions,
         readOnly: budget.exceeded,
+        includeOffWrites: true,
       })
     );
     const consultNote = budget.exceeded
@@ -430,24 +441,18 @@ export async function runMeetingTurn(input: {
       });
     }
 
-    const lastSeen = await prisma.coownerMeetingMessage.findFirst({
-      where: { companyId: input.actor.companyId, meetingId: meeting.id, agentId: agent.id },
-      orderBy: { id: 'desc' },
-      select: { id: true },
-    });
     const historyDesc = await prisma.coownerMeetingMessage.findMany({
       where: {
         companyId: input.actor.companyId,
         meetingId: meeting.id,
-        ...(lastSeen ? { id: { gt: lastSeen.id } } : {}),
       },
       orderBy: { id: 'desc' },
-      take: 6,
+      take: 18,
       include: { agent: { select: { name: true } } },
     });
     const history = historyDesc.reverse();
     const transcript = history
-      .map((row) => `${row.speakerKind === 'agent' ? row.agent?.name || 'Agent' : row.speakerKind}: ${row.content}`)
+      .map((row) => `${row.speakerKind === 'agent' ? row.agent?.name || 'Agent' : row.speakerKind === 'owner' ? 'Owner' : 'Room'}: ${row.content}`)
       .join('\n');
 
     const messages: LlmMessage[] = [
@@ -463,12 +468,20 @@ export async function runMeetingTurn(input: {
           transcript,
           voice: input.inputMode === 'voice',
           kickoff: false,
-          askedDirectly,
+          askedDirectly: askedDirectly || !originalSpeakerIds.has(agent.id),
+          followUp: !originalSpeakerIds.has(agent.id),
           language: speaker.voiceLanguage,
           memoryNote: await memoryPrompt(input.actor.companyId, String(agent.role)).catch(() => ''),
         }),
       },
-      { role: 'user', content: ownerText },
+      {
+        role: 'user',
+        content: [
+          transcript ? `Conversation so far:\n${transcript}` : 'The meeting just started.',
+          `Latest request: ${originalSpeakerIds.has(agent.id) ? ownerText : lastSpoken}`,
+          `Respond naturally now as ${agent.name}. Keep it to one to three spoken sentences.`,
+        ].join('\n\n'),
+      },
     ];
 
     const limits = friendlyTurnLimits({
@@ -499,12 +512,8 @@ export async function runMeetingTurn(input: {
         finalText = turn.text || 'Nothing further from my side.';
         break;
       }
-      if (tokensIn + tokensOut >= limits.maxTokens * Math.max(1, limits.maxIterations)) {
-        finalText = turn.text || finalText || 'I stopped there to stay inside this turn’s token cap.';
-        break;
-      }
       messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
-      let waiting = false;
+      let waiting: 'approval' | 'permission' | null = null;
       for (const call of turn.toolCalls) {
         throwIfAborted(input.signal);
         const key = toolCallKey(call.name, call.args);
@@ -527,14 +536,26 @@ export async function runMeetingTurn(input: {
           args: call.args,
           reason: `Standup: ${call.name}`,
         });
+        const capability = getTool(call.name)?.capability || '';
+        const turnedOff = result.status === 'denied' && / is turned off for /.test(String(result.reason || ''));
         if (result.status === 'awaiting_approval') {
-          waiting = true;
+          waiting = 'approval';
           emit({
             type: 'approval_required',
             agentId: agent.id,
             approvalId: result.approvalId,
             actionId: result.actionId,
             tool: call.name,
+            reason: result.reason,
+            args: call.args,
+          });
+        } else if (turnedOff && capability) {
+          waiting = 'permission';
+          emit({
+            type: 'permission_required',
+            agentId: agent.id,
+            tool: call.name,
+            capability,
             reason: result.reason,
             args: call.args,
           });
@@ -554,8 +575,12 @@ export async function runMeetingTurn(input: {
         );
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
       }
-      if (waiting) {
-        finalText = turn.text || 'I need your approval before I change that. Confirm or cancel at the top right.';
+      if (waiting === 'permission') {
+        finalText = turn.text || 'That permission is off. Allow it in the popup if you want me to do this.';
+        break;
+      }
+      if (waiting === 'approval') {
+        finalText = turn.text || 'I need your approval before I change that. Confirm or cancel in the popup.';
         break;
       }
     }
@@ -570,6 +595,7 @@ export async function runMeetingTurn(input: {
       inputMode: input.inputMode,
     });
     emit({ type: 'agent_done', agentId: agent.id, name: agent.name, text: finalText });
+    lastSpoken = finalText;
 
     await input.runtime.recordUsage(input.actor.companyId, agent.id, {
       tokensIn,
@@ -578,6 +604,25 @@ export async function runMeetingTurn(input: {
       costCents: estimateCostCents(tokensIn, tokensOut),
     });
     await logAIUsage(input.actor.companyId, 'ai_coowner');
+
+    if (
+      !kickoff &&
+      originalSpeakerIds.size === 1 &&
+      route.mode !== 'broadcast' &&
+      route.mode !== 'multi' &&
+      originalSpeakerIds.has(agent.id)
+    ) {
+      const asked = followUpFromAgentSpeech(
+        agents.map((row) => ({ id: row.id, name: row.name, role: String(row.role), status: row.status })),
+        agent.id,
+        finalText
+      );
+      const next = asked ? agents.find((row) => row.id === asked.id) : null;
+      if (next && !speakers.some((row) => row.id === next.id)) {
+        speakers.push(next);
+        route.agentIds.push(next.id);
+      }
+    }
   }
 
   if (!kickoff && reportTurn && !meeting.reportEmailSentAt && !meeting.offerEmail) {

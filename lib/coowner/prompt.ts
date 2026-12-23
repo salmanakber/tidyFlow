@@ -9,11 +9,12 @@ export function toolsAvailableNow(input: {
   role: string;
   permissions: CoownerPermissionRecord[];
   readOnly: boolean;
+  includeOffWrites?: boolean;
 }): LlmToolSpec[] {
   return listTools()
     .filter((tool) => {
       const mode = input.permissions.find((p) => p.capability === tool.capability)?.mode || 'off';
-      if (mode === 'off') return false;
+      if (mode === 'off' && !(input.includeOffWrites && tool.risk !== 'read')) return false;
       if (input.readOnly && tool.risk !== 'read') return false;
       return true;
     })

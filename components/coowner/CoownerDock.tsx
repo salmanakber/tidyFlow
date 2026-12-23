@@ -7,6 +7,7 @@ import CoownerChat from "./CoownerChat"
 import AgentAvatar from "./AgentAvatar"
 import "./coowner.css"
 import type { CoownerAgentView } from "./types"
+import { tx, useTx } from "@/i18n/useTx"
 
 export default function CoownerDock({
   open,
@@ -17,6 +18,7 @@ export default function CoownerDock({
   seedPrompt?: string
   onClose: () => void
 }) {
+  const tx = useTx()
   const [agent, setAgent] = useState<CoownerAgentView | null>(null)
   const [loading, setLoading] = useState(false)
   const [presence, setPresence] = useState("idle")
@@ -39,16 +41,16 @@ export default function CoownerDock({
           {agent ? <AgentAvatar agent={agent} size={48} /> : <div className="grid h-full w-full place-items-center bg-white/10 text-sm font-bold">A</div>}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">{agent?.name || "AI Workforce"}</p>
+          <p className="truncate font-bold">{agent?.name || tx("AI Workforce")}</p>
           <p className="font-mono text-[10px] uppercase tracking-wider text-[#8FA5B5]">{presence}</p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-white/10" aria-label="Close AI Workforce panel">
+        <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-white/10" aria-label={tx("Close AI Workforce panel")}>
           <X size={16} />
         </button>
       </div>
       <div className="min-h-0 flex-1">
         {loading ? (
-          <p className="p-4 text-sm text-[#8FA5B5]">Loading your agent…</p>
+          <p className="p-4 text-sm text-[#8FA5B5]">{tx("Loading your agent…")}</p>
         ) : agent ? (
           <CoownerChat
             agent={agent}
@@ -57,7 +59,7 @@ export default function CoownerDock({
             onPresence={setPresence}
           />
         ) : (
-          <p className="p-4 text-sm text-[#8FA5B5]">Hire an agent from AI Workforce to start chatting.</p>
+          <p className="p-4 text-sm text-[#8FA5B5]">{tx("Hire an agent from AI Workforce to start chatting.")}</p>
         )}
       </div>
     </aside>

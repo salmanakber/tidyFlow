@@ -17,10 +17,12 @@ import {
   getWindowsExeUrl,
   tryOpenDesktopApp,
 } from "@/lib/desktop-deep-link"
+import { tx, useTx } from "@/i18n/useTx"
 
 const DISMISS_KEY = "tidyflow-open-desktop-dismissed"
 
 export default function OpenInDesktopBanner() {
+  const tx = useTx()
   const pathname = usePathname() || "/"
   const [visible, setVisible] = useState(false)
   const [status, setStatus] = useState<"idle" | "opening" | "opened" | "failed">("idle")
@@ -44,10 +46,9 @@ export default function OpenInDesktopBanner() {
 
   const downloadHref = isWindowsDesktop() ? getWindowsExeUrl() : getMacDmgUrl()
   const downloadLabel = isWindowsDesktop()
-    ? "Download for Windows"
+    ? tx("Download for Windows")
     : isMacDesktop()
-      ? "Download for Mac"
-      : "Download desktop app"
+      ? tx("Download for Mac") : tx("Download desktop app")
 
   if (!visible) return null
 
@@ -67,26 +68,26 @@ export default function OpenInDesktopBanner() {
   }
 
   return (
-    <div className="tf-open-desk" role="region" aria-label="Open in desktop app">
+    <div className="tf-open-desk" role="region" aria-label={tx("Open in desktop app")}>
       <div className="tf-open-desk__inner">
         <div className="tf-open-desk__brand" aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/logot-transparent.png" alt="" />
         </div>
         <div className="tf-open-desk__copy">
-          <p className="tf-open-desk__kicker">DESKTOP APP</p>
-          <p className="tf-open-desk__title">Work faster in TidyFlow Desktop</p>
+          <p className="tf-open-desk__kicker">{tx("DESKTOP APP")}</p>
+          <p className="tf-open-desk__title">{tx("Work faster in TidyFlow Desktop")}</p>
           <p className="tf-open-desk__sub">
-            Native menus, notifications, and a focused workspace — same account as the web.
+            {tx("Native menus, notifications, and a focused workspace — same account as the web.")}
           </p>
           {status === "failed" ? (
             <p className="tf-open-desk__hint tf-open-desk__hint--warn">
-              <AlertCircle size={12} /> App didn’t open — install or reinstall the desktop app, then try again.
+              <AlertCircle size={12} /> {tx("App didn’t open — install or reinstall the desktop app, then try again.")}
             </p>
           ) : null}
           {status === "opened" ? (
             <p className="tf-open-desk__hint tf-open-desk__hint--ok">
-              <CheckCircle2 size={12} /> Opening TidyFlow Desktop…
+              <CheckCircle2 size={12} /> {tx("Opening TidyFlow Desktop…")}
             </p>
           ) : null}
         </div>
@@ -98,13 +99,13 @@ export default function OpenInDesktopBanner() {
             disabled={status === "opening"}
           >
             <Monitor size={14} />
-            {status === "opening" ? "Opening…" : status === "opened" ? "Opened" : "Open in Desktop"}
+            {status === "opening" ? tx("Opening…") : status === "opened" ? tx("Opened") : tx("Open in Desktop")}
           </button>
           <a className="tf-open-desk__secondary" href={downloadHref}>
             <Download size={14} />
             {downloadLabel}
           </a>
-          <button type="button" className="tf-open-desk__close" onClick={dismiss} aria-label="Dismiss">
+          <button type="button" className="tf-open-desk__close" onClick={dismiss} aria-label={tx("Dismiss")}>
             <X size={14} />
           </button>
         </div>

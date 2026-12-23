@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { tx, useTx } from "@/i18n/useTx"
 
 declare global {
   interface Window {
@@ -35,8 +36,8 @@ export default function TurnstileWidget({
   onError,
   className,
 }: TurnstileWidgetProps) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const widgetIdRef = useRef<string | null>(null)
+  const tx = useTx()
+  const containerRef = useRef<HTMLDivElement>(null); const widgetIdRef = useRef<string | null>(null)
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function TurnstileWidget({
   if (!siteKey) {
     return (
       <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        Turnstile is not configured. Set NEXT_PUBLIC_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY.
+        {tx("Turnstile is not configured. Set NEXT_PUBLIC_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY.")}
       </p>
     )
   }

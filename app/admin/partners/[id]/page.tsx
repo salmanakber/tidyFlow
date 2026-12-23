@@ -28,6 +28,7 @@ import {
   OpsFlash,
   OpsKpi,
 } from "@/components/ops/OpsChrome"
+import { uiDateLocale } from "@/i18n/useTx"
 
 function authHeaders() {
   const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -606,7 +607,7 @@ export default function AdminPartnerDetailPage() {
                       r.status,
                       r.note || "—",
                       r.createdAt
-                        ? new Date(r.createdAt).toLocaleString(undefined, {
+                        ? new Date(r.createdAt).toLocaleString(uiDateLocale(), {
                             dateStyle: "medium",
                             timeStyle: "short",
                           })

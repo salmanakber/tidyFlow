@@ -15,6 +15,7 @@ import { tauriListen, tauriNotify } from "@/lib/tauri-runtime"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { resolveNotificationHref } from "@/lib/notification-links"
 import { useOpsRealtime, useInterval } from "@/hooks/useOpsRealtime"
+import { tx } from "@/i18n/useTx"
 
 const SEEN_KEY = "tidyflow-desktop-notif-seen"
 
@@ -164,8 +165,8 @@ export default function DesktopBridge() {
     } catch {
       /* ignore */
     }
-    const title = String(n.title || "TidyFlow")
-    const body = String(n.message || n.body || "New notification")
+    const title = String(n.title || tx("TidyFlow"))
+    const body = String(n.message || n.body || tx("New notification"))
     const link = resolveNotificationHref(n, wsHref)
     await sendNativeNotification({ title, body, href: link })
   }

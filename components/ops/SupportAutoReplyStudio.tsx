@@ -4,6 +4,7 @@ import { useState } from "react"
 import axios from "axios"
 import { OpsCard, OpsFlash, OpsPrimaryButton } from "@/components/ops/OpsChrome"
 import { MessageSquareText, Send, Sparkles } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 function headers() {
   return {
@@ -15,6 +16,7 @@ function headers() {
  * Production studio to draft / send client support auto-replies (ETA, reschedule, review).
  */
 export default function SupportAutoReplyStudio() {
+  const tx = useTx()
   const [message, setMessage] = useState("Hi — what time is the cleaner arriving today?")
   const [clientPhone, setClientPhone] = useState("")
   const [clientName, setClientName] = useState("")
@@ -40,7 +42,7 @@ export default function SupportAutoReplyStudio() {
         },
         { headers: headers() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || "Failed")
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Failed"))
       setResult(res.data.data)
       if (send) {
         setToast(
@@ -50,7 +52,7 @@ export default function SupportAutoReplyStudio() {
         )
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Could not draft reply")
+      setError(e.response?.data?.message || e.message || tx("Could not draft reply"))
     } finally {
       setLoading(false)
       setSending(false)
@@ -64,13 +66,9 @@ export default function SupportAutoReplyStudio() {
           <MessageSquareText size={18} />
         </div>
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-            Client support AI
-          </p>
-          <h2 className="text-sm font-bold text-navy-900 dark:text-white">Auto-reply studio</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Draft SMS/WhatsApp answers for ETA, reschedule, and review recovery using live jobs.
-          </p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Client support AI")}</p>
+          <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Auto-reply studio")}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">{tx("Draft SMS/WhatsApp answers for ETA, reschedule, and review recovery using live jobs.")}</p>
         </div>
       </div>
 
@@ -87,33 +85,27 @@ export default function SupportAutoReplyStudio() {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Client name
-          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Client name")}</span>
           <input
             value={clientName}
             onChange={(e) => setClientName(e.target.value)}
             className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
-            placeholder="Optional"
+            placeholder={tx("Optional")}
           />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Client phone
-          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Client phone")}</span>
           <input
             value={clientPhone}
             onChange={(e) => setClientPhone(e.target.value)}
             className="h-10 w-full rounded-lg border border-control-border px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
-            placeholder="+44… (required to send)"
+            placeholder={tx("+44… (required to send)")}
           />
         </label>
       </div>
 
       <label className="mt-3 block space-y-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          Inbound message
-        </span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Inbound message")}</span>
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
@@ -125,7 +117,7 @@ export default function SupportAutoReplyStudio() {
       <div className="mt-3 flex flex-wrap gap-2">
         <OpsPrimaryButton onClick={() => void run(false)} disabled={loading || sending}>
           <Sparkles size={14} />
-          {loading ? "Drafting…" : "Draft reply"}
+          {loading ? tx("Drafting…") : tx("Draft reply")}
         </OpsPrimaryButton>
         <button
           type="button"
@@ -134,7 +126,7 @@ export default function SupportAutoReplyStudio() {
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
         >
           <Send size={14} />
-          {sending ? "Sending…" : "Draft & send SMS"}
+          {sending ? tx("Sending…") : tx("Draft & send SMS")}
         </button>
       </div>
 
@@ -148,9 +140,7 @@ export default function SupportAutoReplyStudio() {
               confidence {Math.round((result.confidence || 0) * 100)}%
             </span>
             {result.needsHuman ? (
-              <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700">
-                Needs human
-              </span>
+              <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase text-rose-700">{tx("Needs human")}</span>
             ) : null}
           </div>
           <p className="text-sm leading-relaxed text-navy-900 dark:text-white">{result.replyText}</p>
@@ -163,9 +153,7 @@ export default function SupportAutoReplyStudio() {
           ) : null}
           {(result.matchedJobs || []).length > 0 ? (
             <div className="border-t border-control-border pt-3 dark:border-navy-800">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Matched jobs
-              </p>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Matched jobs")}</p>
               <div className="flex flex-wrap gap-2">
                 {result.matchedJobs.map((j: any) => (
                   <span

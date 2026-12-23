@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
 import { getMacDmgUrl, getWindowsExeUrl } from "@/lib/desktop-deep-link"
+import { tx, useTx } from "@/i18n/useTx"
 
 function AppleGlyph() {
   return (
@@ -70,6 +71,7 @@ function StoreChip({
  * Footer strip for authenticated workspace shells — mobile + desktop downloads.
  */
 export default function WorkspaceAppFooter() {
+  const tx = useTx()
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
   const mac = getMacDmgUrl()
@@ -92,22 +94,22 @@ export default function WorkspaceAppFooter() {
             />
             <div className="min-w-0">
               <p className="text-[10px] font-bold tracking-[0.16em] text-amber-400 uppercase">
-                Get TidyFlow
+                {tx("Get TidyFlow")}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-white">
-                Mobile apps + desktop for Mac & Windows
+                {tx("Mobile apps + desktop for Mac & Windows")}
               </p>
               <p className="mt-0.5 text-[11px] leading-snug text-white/50">
-                Same login as this dashboard
+                {tx("Same login as this dashboard")}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2 sm:justify-end">
-            <StoreChip href={ios} kicker="Download on the" title="App Store" icon={<AppleGlyph />} />
-            <StoreChip href={android} kicker="Get it on" title="Google Play" icon={<PlayGlyph />} />
-            <StoreChip href={mac} kicker="Desktop for" title="Mac" icon={<MacGlyph />} />
-            <StoreChip href={win} kicker="Desktop for" title="Windows" icon={<WindowsGlyph />} />
+            <StoreChip href={ios} kicker={tx("Download on the")} title={tx("App Store")} icon={<AppleGlyph />} />
+            <StoreChip href={android} kicker={tx("Get it on")} title={tx("Google Play")} icon={<PlayGlyph />} />
+            <StoreChip href={mac} kicker={tx("Desktop for")} title={tx("Mac")} icon={<MacGlyph />} />
+            <StoreChip href={win} kicker={tx("Desktop for")} title={tx("Windows")} icon={<WindowsGlyph />} />
           </div>
         </div>
       </div>

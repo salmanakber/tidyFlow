@@ -92,6 +92,7 @@ export function toolsForIntent<T extends { name: string }>(text: string, tools: 
   if (/\b(invoice|revenue|bill|overdue|payroll)\b/.test(spoken)) {
     wanted.add('get_revenue_summary');
     wanted.add('get_business_summary');
+    wanted.add('draft_invoice');
   }
   if (/\b(job|late|today|assign|unassigned|shift)\b/.test(spoken)) {
     wanted.add('get_todays_overview');
@@ -123,6 +124,12 @@ export function toolsForIntent<T extends { name: string }>(text: string, tools: 
     wanted.add('update_property');
     wanted.add('assign_cleaner');
     wanted.add('create_task');
+    wanted.add('draft_invoice');
+  }
+  if (/\b(message|text|sms|remind)\b/.test(spoken)) {
+    wanted.add('list_cleaners_and_status');
+    wanted.add('list_clients');
+    wanted.add('send_message_to_cleaner');
   }
   if (!wanted.size) return tools;
   const filtered = tools.filter((tool) => wanted.has(tool.name) || tool.name === 'get_workspace_snapshot' || tool.name === 'search_workspace');

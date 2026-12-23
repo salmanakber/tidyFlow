@@ -1,4 +1,4 @@
-import { getAIConfig, type AIProviderId } from '@/lib/ai/config';
+import { getAIConfig, resolveGoogleChatModel, type AIProviderId } from '@/lib/ai/config';
 import { mergeAbortSignals } from './abort';
 import type { CoownerPlatformSettings } from './platform-settings';
 
@@ -66,20 +66,17 @@ function parseArgs(raw: unknown): Record<string, unknown> {
   }
 }
 
-const DECOMMISSIONED_GOOGLE_MODELS = new Set(['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']);
-
 function currentGoogleModel(model: string | null | undefined): string {
-  const next = String(model || '').trim();
-  if (!next || DECOMMISSIONED_GOOGLE_MODELS.has(next)) return 'gemini-3.8-flash';
-  return next;
+  return resolveGoogleChatModel(model);
 }
 
 function providerDefaultModel(
   config: Awaited<ReturnType<typeof getAIConfig>>,
-  provider: AIProviderId
+  provider: AIProviderId,
+  tier: 'lite' | 'pro'
 ): string {
   if (provider === 'openai') return config.openaiModel || 'gpt-4o-mini';
-  if (provider === 'google') return currentGoogleModel(config.googleModel);
+  if (provider === 'google') return tier === 'lite' ? 'gemini-3.5-flash-lite' : currentGoogleModel(config.googleModel);
   return config.model || 'llama-3.1-8b-instant';
 }
 
@@ -90,15 +87,17 @@ function resolveModel(
   tier: 'lite' | 'pro'
 ): string {
   const override = tier === 'pro' ? settings.proModel : settings.liteModel;
-  const chosen = (override || '').trim() || providerDefaultModel(config, provider);
+  const chosen = (override || '').trim() || providerDefaultModel(config, provider, tier);
   return provider === 'google' ? currentGoogleModel(chosen) : chosen;
 }
 
 function providerOrder(
   settings: CoownerPlatformSettings,
-  priority: AIProviderId[]
+  priority: AIProviderId[],
+  googleReady: boolean
 ): AIProviderId[] {
   if (settings.provider !== 'auto') return [settings.provider];
+  if (googleReady) return ['google', ...priority.filter((provider) => provider !== 'google')];
   return priority;
 }
 
@@ -359,7 +358,7 @@ export function createCoownerLlmAdapter(settings: CoownerPlatformSettings): LlmA
     async complete(input) {
       const config = await getAIConfig();
       const errors: string[] = [];
-      for (const provider of providerOrder(settings, config.providerPriority)) {
+      for (const provider of providerOrder(settings, config.providerPriority, Boolean(config.googleApiKey))) {
         try {
           const model = resolveModel(settings, config, provider, input.modelTier);
           if (provider === 'groq' && config.apiKey) {

@@ -26,6 +26,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import { Plus, Trash2, Loader2, AlertTriangle, Package, Search } from "lucide-react"
 import SupplyPackingListPanel from "@/components/ops/SupplyPackingListPanel"
+import { tx, useTx } from "@/i18n/useTx"
 
 function asList(data: any): any[] {
   if (Array.isArray(data)) return data
@@ -35,17 +36,18 @@ function asList(data: any): any[] {
 }
 
 function forecastText(f: any): string {
-  if (!f) return "No forecast data"
-  if (typeof f === "string") return f
-  if (typeof f.message === "string") return f.message
-  if (typeof f.summary === "string") return f.summary
-  if (typeof f.hint === "string") return f.hint
-  return "Forecast available for your plan"
+  if (!f) return tx("No forecast data")
+  if (typeof f === "string") return tx(f)
+  if (typeof f.message === "string") return tx(f.message)
+  if (typeof f.summary === "string") return tx(f.summary)
+  if (typeof f.hint === "string") return tx(f.hint)
+  return tx("Forecast available for your plan")
 }
 
 const PAGE_SIZE = 10
 
 export default function SuppliesPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -62,8 +64,8 @@ function setTaskIdInUrl(id: number | null) {
 }
 
 function Content() {
-  const [items, setItems] = useState<any[]>([])
-  const [forecast, setForecast] = useState<any>(null)
+  const tx = useTx()
+  const [items, setItems] = useState<any[]>([]); const [forecast, setForecast] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
@@ -71,9 +73,7 @@ function Content() {
   const [saving, setSaving] = useState(false)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
-  const [packingTaskId, setPackingTaskId] = useState<number | null>(null)
-  const [packingInput, setPackingInput] = useState("")
-  const [recentTasks, setRecentTasks] = useState<Array<{ id: number; title: string }>>([])
+  const [packingTaskId, setPackingTaskId] = useState<number | null>(null); const [packingInput, setPackingInput] = useState(""); const [recentTasks, setRecentTasks] = useState<Array<{ id: number; title: string }>>([])
   const [form, setForm] = useState({
     name: "",
     unit: "pcs",
@@ -126,12 +126,12 @@ function Content() {
       if (listRes.data?.success) setItems(asList(listRes.data.data))
       else {
         setItems([])
-        setError(listRes.data?.message || "Failed")
+        setError(listRes.data?.message || tx("Failed"))
       }
       if (forecastRes?.data?.success) setForecast(forecastRes.data.data)
       else setForecast(null)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load supplies")
+      setError(e.response?.data?.message || tx("Failed to load supplies"))
       setItems([])
     } finally {
       setLoading(false)
@@ -158,13 +158,13 @@ function Content() {
         unitCost: parseFloat(form.unitCost) || 0,
       })
       if (res.data.success) {
-        setToast("Supply item added")
+        setToast(tx("Supply item added"))
         setShowForm(false)
         setForm({ name: "", unit: "pcs", currentStock: "0", minStock: "5", unitCost: "0" })
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed")
+      setError(err.response?.data?.message || tx("Failed"))
     } finally {
       setSaving(false)
     }
@@ -174,24 +174,24 @@ function Content() {
     try {
       const res = await adminPatch(`/api/supplies/${id}`, { currentStock })
       if (res.data.success) {
-        setToast("Stock updated")
+        setToast(tx("Stock updated"))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     }
   }
 
   const remove = async (id: number) => {
-    if (!confirm("Archive this supply item?")) return
+    if (!confirm(tx("Archive this supply item?"))) return
     try {
       const res = await adminDelete(`/api/supplies/${id}`)
       if (res.data.success) {
-        setToast("Item archived")
+        setToast(tx("Item archived"))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     }
   }
 
@@ -210,15 +210,14 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Supplies"
-        subtitle="Inventory levels, costs, and low-stock alerts"
+        eyebrow={tx("Manage")}
+        title={tx("Supplies")}
+        subtitle={tx("Inventory levels, costs, and low-stock alerts")}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={() => setShowForm(true)}>
-              <Plus size={14} /> Add item
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Add item")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -232,20 +231,20 @@ function Content() {
             <AlertTriangle size={16} />
           </div>
           <div className="font-mono text-xs">
-            <span className="font-bold text-amber-400">LOW STOCK</span>
+            <span className="font-bold text-amber-400">{tx("LOW STOCK")}</span>
             <span className="text-slate-400"> · </span>
             <span className="text-slate-200">
-              {lowStock} item{lowStock === 1 ? "" : "s"} at or below minimum
+              {tx(lowStock === 1 ? "{{count}} item at or below minimum" : "{{count}} items at or below minimum", { count: lowStock })}
             </span>
           </div>
         </section>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <OpsKpi label="Active items" value={safeItems.length} />
-        <OpsKpi label="Low stock" value={lowStock} hint={lowStock ? "Reorder soon" : undefined} />
+        <OpsKpi label={tx("Active items")} value={safeItems.length} />
+        <OpsKpi label={tx("Low stock")} value={lowStock} hint={lowStock ? tx("Reorder soon") : undefined} />
         <OpsCard className="col-span-2 lg:col-span-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Forecast</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Forecast")}</p>
           <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{forecastText(forecast)}</p>
         </OpsCard>
       </div>
@@ -253,15 +252,9 @@ function Content() {
       <OpsCard>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Job packing
-            </p>
-            <h2 className="mt-0.5 text-sm font-extrabold text-navy-900 dark:text-white">
-              What to bring for a job
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Pick a task to see predicted supplies — same packing list as mobile.
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Job packing")}</p>
+            <h2 className="mt-0.5 text-sm font-extrabold text-navy-900 dark:text-white">{tx("What to bring for a job")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{tx("Pick a task to see predicted supplies — same packing list as mobile.")}</p>
           </div>
           <form
             className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center"
@@ -269,7 +262,7 @@ function Content() {
               e.preventDefault()
               const id = Number(packingInput)
               if (!Number.isFinite(id) || id <= 0) {
-                setError("Enter a valid task ID")
+                setError(tx("Enter a valid task ID"))
                 return
               }
               applyPackingTask(id)
@@ -280,7 +273,7 @@ function Content() {
               <input
                 value={packingInput}
                 onChange={(e) => setPackingInput(e.target.value)}
-                placeholder="Task ID"
+                placeholder={tx("Task ID")}
                 list="recent-tasks-packing"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none focus:border-amber-500 dark:border-navy-800 dark:bg-navy-950"
               />
@@ -292,7 +285,7 @@ function Content() {
                 ))}
               </datalist>
             </div>
-            <OpsPrimaryButton type="submit">Load list</OpsPrimaryButton>
+            <OpsPrimaryButton type="submit">{tx("Load list")}</OpsPrimaryButton>
           </form>
         </div>
         {recentTasks.length > 0 && !packingTaskId && (
@@ -329,7 +322,7 @@ function Content() {
               ] as const
             ).map(([key, label, type]) => (
               <label key={key} className="space-y-1 text-xs font-semibold">
-                {label}
+                {tx(key === "name" ? "Name" : key === "unit" ? "Unit" : key === "currentStock" ? "Stock" : key === "minStock" ? "Min stock" : "Unit cost")}
                 <input
                   required={key === "name"}
                   type={type}
@@ -341,11 +334,9 @@ function Content() {
               </label>
             ))}
             <div className="flex justify-end gap-2 md:col-span-5">
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm font-semibold">
-                Cancel
-              </button>
+              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm font-semibold">{tx("Cancel")}</button>
               <OpsPrimaryButton type="submit" disabled={saving}>
-                {saving && <Loader2 className="animate-spin" size={14} />} Save
+                {saving && <Loader2 className="animate-spin" size={14} />} {tx("Save")}
               </OpsPrimaryButton>
             </div>
           </form>
@@ -353,7 +344,7 @@ function Content() {
       )}
 
       <OpsTableShell
-        title="Supply inventory"
+        title={tx("Supply inventory")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -361,9 +352,9 @@ function Content() {
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "low", label: "Low stock" },
-          { id: "ok", label: "Healthy" },
+          { id: "all", label: tx("All") },
+          { id: "low", label: tx("Low stock") },
+          { id: "ok", label: tx("Healthy") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
@@ -372,8 +363,8 @@ function Content() {
           <OpsSkeleton rows={6} cols={6} />
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No supply items yet"
-            ctaLabel="Add item"
+            message={tx("No supply items yet")}
+            ctaLabel={tx("Add item")}
             onCta={() => setShowForm(true)}
           />
         ) : (
@@ -381,12 +372,12 @@ function Content() {
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Item</th>
-                  <th className={opsTh}>Stock</th>
-                  <th className={opsTh}>Min</th>
-                  <th className={opsTh}>Unit cost</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Item")}</th>
+                  <th className={opsTh}>{tx("Stock")}</th>
+                  <th className={opsTh}>{tx("Min")}</th>
+                  <th className={opsTh}>{tx("Unit cost")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -406,7 +397,7 @@ function Content() {
                           </div>
                           <div>
                             <p className="font-bold text-navy-900 dark:text-white">{item.name}</p>
-                            <p className="font-mono text-[10px] text-slate-400">{item.unit || "units"}</p>
+                            <p className="font-mono text-[10px] text-slate-400">{item.unit || tx("units")}</p>
                           </div>
                         </div>
                       </td>
@@ -434,19 +425,16 @@ function Content() {
                       <td className={opsTd}>
                         {low ? (
                           <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
-                            <AlertTriangle size={10} /> Low
-                          </span>
+                            <AlertTriangle size={10} />{tx("Low")}</span>
                         ) : (
-                          <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">
-                            OK
-                          </span>
+                          <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700">{tx("OK")}</span>
                         )}
                       </td>
                       <td className={`${opsTd} text-right`}>
                         <button
                           onClick={() => remove(item.id)}
                           className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
-                          title="Archive"
+                          title={tx("Archive")}
                         >
                           <Trash2 size={14} />
                         </button>

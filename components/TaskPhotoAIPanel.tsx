@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import { Camera, Sparkles, AlertTriangle, CheckCircle, XCircle, Crown } from "lucide-react"
 import Link from "next/link"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface PhotoScore {
   id: number
@@ -21,9 +22,8 @@ export default function TaskPhotoAIPanel({
   taskId: number
   companyId?: number | null
 }) {
-  const [scores, setScores] = useState<PhotoScore[]>([])
-  const [loading, setLoading] = useState(true)
-  const [reviewingId, setReviewingId] = useState<number | null>(null)
+  const tx = useTx()
+  const [scores, setScores] = useState<PhotoScore[]>([]); const [loading, setLoading] = useState(true); const [reviewingId, setReviewingId] = useState<number | null>(null)
   const [aiAllowed, setAiAllowed] = useState(true)
   const [planChecked, setPlanChecked] = useState(false)
 
@@ -100,17 +100,16 @@ export default function TaskPhotoAIPanel({
       <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 space-y-3">
         <div className="flex items-center gap-2">
           <Crown size={16} className="text-amber-700" />
-          <h3 className="text-sm font-semibold text-amber-900">AI Photo Verification limit reached</h3>
+          <h3 className="text-sm font-semibold text-amber-900">{tx("AI Photo Verification limit reached")}</h3>
         </div>
         <p className="text-xs text-amber-800">
-          Your plan’s photo analysis quota is used up for this month. Upgrade or wait for the next
-          billing cycle to continue AI quality checks.
+          {tx("Your plan’s photo analysis quota is used up for this month. Upgrade or wait for the next billing cycle to continue AI quality checks.")}
         </p>
         <Link
           href={billingHref}
           className="inline-flex items-center gap-1.5 rounded-lg bg-navy-950 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-navy-900"
         >
-          <Crown size={12} /> Upgrade plan
+          <Crown size={12} /> {tx("Upgrade plan")}
         </Link>
       </div>
     )
@@ -122,7 +121,7 @@ export default function TaskPhotoAIPanel({
         <div className="flex items-center gap-2 text-gray-500 text-sm">
           <Camera size={16} />
           <span>
-            No photos scored yet. Upload before/after photos — AI scores them automatically.
+            {tx("No photos scored yet. Upload before/after photos — AI scores them automatically.")}
           </span>
         </div>
       </div>
@@ -139,10 +138,10 @@ export default function TaskPhotoAIPanel({
         <div>
           <div className="flex items-center gap-2">
             <Sparkles size={16} className="text-teal-600" />
-            <h3 className="text-sm font-semibold text-teal-900">AI Photo QA Review</h3>
+            <h3 className="text-sm font-semibold text-teal-900">{tx("AI Photo QA Review")}</h3>
           </div>
           <p className="text-xs text-teal-700 mt-1">
-            Avg score <strong>{avg}/100</strong> · {scores.length} photo(s)
+            {tx("Avg score")} <strong>{avg}/100</strong> · {scores.length} photo(s)
             {pending.length > 0 && (
               <span className="text-teal-800"> · {pending.length} awaiting review</span>
             )}
@@ -159,7 +158,7 @@ export default function TaskPhotoAIPanel({
 
       {pending.length > 0 && (
         <p className="text-xs text-teal-800 bg-white/70 border border-teal-100 rounded-lg px-3 py-2">
-          Review each photo below — approve quality evidence or reject for re-upload.
+          {tx("Review each photo below — approve quality evidence or reject for re-upload.")}
         </p>
       )}
 
@@ -201,12 +200,12 @@ export default function TaskPhotoAIPanel({
 
               {item.reviewStatus === "approved" && (
                 <div className="flex items-center gap-1 text-xs text-emerald-700 font-semibold">
-                  <CheckCircle size={14} /> Approved
+                  <CheckCircle size={14} /> {tx("Approved")}
                 </div>
               )}
               {item.reviewStatus === "rejected" && (
                 <div className="flex items-center gap-1 text-xs text-red-700 font-semibold">
-                  <XCircle size={14} /> Rejected
+                  <XCircle size={14} /> {tx("Rejected")}
                 </div>
               )}
 
@@ -218,7 +217,7 @@ export default function TaskPhotoAIPanel({
                     onClick={() => review(item.id, "approved")}
                     className="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    Approve
+                    {tx("Approve")}
                   </button>
                   <button
                     type="button"
@@ -226,7 +225,7 @@ export default function TaskPhotoAIPanel({
                     onClick={() => review(item.id, "rejected")}
                     className="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-red-100 text-red-700 hover:bg-red-200 disabled:opacity-50"
                   >
-                    Reject
+                    {tx("Reject")}
                   </button>
                 </div>
               )}

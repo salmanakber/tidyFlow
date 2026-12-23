@@ -6,6 +6,7 @@ import { getAdminToken } from "@/lib/customer-account"
 import { useCurrency } from "@/contexts/CurrencyContext"
 import { OpsFlash } from "@/components/ops/OpsChrome"
 import { clearSetupPromptSkip, SETUP_SESSION_SKIP_KEY } from "@/components/account/accountUi"
+import { tx } from "@/i18n/useTx"
 
 function setupDoneKey(userId: number | string) {
   return `tidyflow_owner_setup_done_${userId}`
@@ -66,7 +67,7 @@ export default function CompanySetupHost({
         onComplete={async () => {
           if (user?.id) markOwnerSetupDone(user.id)
           await refresh()
-          setToast("Company preferences saved")
+          setToast(tx("Company preferences saved"))
           setOpen(false)
         }}
       />

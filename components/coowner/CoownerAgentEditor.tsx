@@ -6,6 +6,7 @@ import { PALETTE_CHOICES, ROLE_LABELS, ROLE_PURPOSES } from "@/lib/coowner/capab
 import AgentAvatar from "./AgentAvatar"
 import LanguagePicker from "./LanguagePicker"
 import type { CoownerAgentView } from "./types"
+import { tx, useTx } from "@/i18n/useTx"
 
 export default function CoownerAgentEditor({
   agent,
@@ -22,6 +23,7 @@ export default function CoownerAgentEditor({
   onDeleted?: (id: number, name: string) => void
   onPatched?: (agent: CoownerAgentView) => void
 }) {
+  const tx = useTx()
   const [name, setName] = useState(agent.name)
   const [role, setRole] = useState(agent.role)
   const [tone, setTone] = useState(agent.tone)
@@ -52,7 +54,7 @@ export default function CoownerAgentEditor({
       })
       onSaved(next)
     } catch (err: any) {
-      setError(err.message || "Could not save this agent")
+      setError(err.message || tx("Could not save this agent"))
     } finally {
       setBusy(false)
     }
@@ -62,12 +64,12 @@ export default function CoownerAgentEditor({
     <div className="tfw-drawer-scrim" onClick={onCancel}>
       <aside className="tfw-drawer" onClick={(event) => event.stopPropagation()}>
       <div className="tfw-drawer-panel bg-white p-7 dark:bg-control-darkCard">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Edit agent</p>
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{tx("Edit agent")}</p>
         <h2 className="mt-1 text-xl font-extrabold">{agent.name}</h2>
         <div className="tfw-drawer-grid mt-5">
         <div>
         <div className="flex items-center gap-3">
-          <label className="relative cursor-pointer" title="Upload profile photo">
+          <label className="relative cursor-pointer" title={tx("Upload profile photo")}>
             <AgentAvatar agent={{ ...agent, name, colorPalette: palette }} />
             <input
               type="file"
@@ -81,30 +83,30 @@ export default function CoownerAgentEditor({
                   const next = await coownerUpload<CoownerAgentView>(`/api/coowner/agents/${agent.id}/avatar`, file)
                   onSaved({ ...agent, ...next })
                 } catch (err: any) {
-                  setError(err.message || "Could not upload photo")
+                  setError(err.message || tx("Could not upload photo"))
                 }
               }}
             />
           </label>
           <label className="flex-1 text-sm font-semibold">
-            Name
+            {tx("Name")}
             <input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
           </label>
         </div>
         <label className="mt-4 block text-sm font-semibold">
-          Monthly credits
+          {tx("Monthly credits")}
           <input type="number" min={1} max={allowance} value={credits} onChange={(e) => setCredits(Math.min(allowance, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950" />
         </label>
         <label className="mt-3 block text-sm font-semibold">
-          Standing instructions
-          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950" placeholder="Optional. Keep this agent focused on the work you assigned." />
+          {tx("Standing instructions")}
+          <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950" placeholder={tx("Optional. Keep this agent focused on the work you assigned.")} />
         </label>
         <label className="mt-3 block text-sm font-semibold">
-          Status
+          {tx("Status")}
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 w-full rounded-xl border px-3 py-2 dark:border-navy-800 dark:bg-navy-950">
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="archived">Archived</option>
+            <option value="active">{tx("Active")}</option>
+            <option value="paused">{tx("Paused")}</option>
+            <option value="archived">{tx("Archived")}</option>
           </select>
         </label>
         </div>
@@ -112,24 +114,24 @@ export default function CoownerAgentEditor({
         <div className="flex flex-wrap gap-2">
           {Object.entries(ROLE_LABELS).map(([key, label]) => (
             <button key={key} type="button" onClick={() => setRole(key)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${role === key ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
-              {label}
+              {tx(label)}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-slate-500">{ROLE_PURPOSES[role]}</p>
+        <p className="mt-2 text-xs text-slate-500">{tx(ROLE_PURPOSES[role])}</p>
         <div className="mt-3 flex gap-2">
-          {["professional", "friendly", "direct"].map((item) => (
-            <button key={item} type="button" onClick={() => setTone(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${tone === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
-              {item}
+          {(["professional", "friendly", "direct"] as const).map((item) => (
+            <button key={item} type="button" onClick={() => setTone(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${tone === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
+              {tx(item === "professional" ? "Professional" : item === "friendly" ? tx("Friendly") : tx("Direct"))}
             </button>
           ))}
         </div>
         <div className="mt-3">
-          <p className="text-sm font-semibold">Voice</p>
+          <p className="text-sm font-semibold">{tx("Voice")}</p>
           <div className="mt-2 flex gap-2">
             {(["female", "male"] as const).map((item) => (
-              <button key={item} type="button" onClick={() => setGender(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold capitalize ${gender === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
-                {item}
+              <button key={item} type="button" onClick={() => setGender(item)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${gender === item ? "border-amber-600 text-amber-700" : "border-slate-200 text-slate-500"}`}>
+                {tx(item === "female" ? tx("Female") : tx("Male"))}
               </button>
             ))}
           </div>
@@ -151,38 +153,38 @@ export default function CoownerAgentEditor({
               onPatched?.(saved)
             }}
           />
-          Read replies aloud
+          {tx("Read replies aloud")}
         </label>
-        <p className="mt-1 text-xs text-slate-500">The agent shows the uploaded photo, or the first letter if no photo is set.</p>
+        <p className="mt-1 text-xs text-slate-500">{tx("The agent shows the uploaded photo, or the first letter if no photo is set.")}</p>
         {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
         <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-bold">Cancel</button>
+          <button type="button" onClick={onCancel} className="rounded-xl border px-4 py-2 text-sm font-bold">{tx("Cancel")}</button>
           <button
             type="button"
             className="rounded-xl border px-4 py-2 text-sm font-bold"
             onClick={() => setStatus(status === "paused" ? "active" : "paused")}
           >
-            {status === "paused" ? "Activate" : "Deactivate"}
+            {status === "paused" ? tx("Activate") : tx("Deactivate")}
           </button>
           <button
             type="button"
             className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700"
             onClick={async () => {
-              if (!window.confirm(`Delete ${agent.name}? This removes the agent and its chat history.`)) return
+              if (!window.confirm(tx("Delete {{name}}? This removes the agent and its chat history.", { name: agent.name }))) return
               setBusy(true)
               try {
                 await coownerSend(`/api/coowner/agents/${agent.id}`, "DELETE")
                 onDeleted?.(agent.id, agent.name)
               } catch (err: any) {
-                setError(err.message || "Could not delete this agent")
+                setError(err.message || tx("Could not delete this agent"))
                 setBusy(false)
               }
             }}
           >
-            Delete
+            {tx("Delete")}
           </button>
           <button type="button" disabled={busy || !name.trim()} onClick={() => void save()} className="ml-auto rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-            {busy ? "Saving…" : "Save changes"}
+            {busy ? tx("Saving…") : tx("Save changes")}
           </button>
         </div>
         </div>

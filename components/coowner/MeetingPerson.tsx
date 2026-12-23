@@ -1,6 +1,7 @@
 "use client"
 
 import AgentPortrait from "./AgentPortrait"
+import { tx } from "@/i18n/useTx"
 
 export default function MeetingPerson({
   name,
@@ -30,7 +31,7 @@ export default function MeetingPerson({
   avatarRef?: string | null
 }) {
   const colors = palette || (host ? ["#1d4e6b", "#F59E0B", "#24556f"] : ["#0EA880", "#34D399", "#38BDF8"])
-  const state = speaking ? "Speaking" : listening ? "Listening" : status || "Available"
+  const state = speaking ? "Speaking" : listening ? "Listening" : status || tx("Available")
 
   return (
     <div className={`tfw-person ${speaking ? "speaking" : ""} ${listening ? "listening" : ""} ${size === "stage" ? "stage" : ""} ${layout === "portrait" ? "portrait" : ""} ${host ? "host" : ""}`}>
@@ -49,9 +50,9 @@ export default function MeetingPerson({
       <div className="tfw-person-meta">
         <div>
           <b>{name}</b>
-          <span>{role || (host ? "Host" : "")}</span>
+          <span>{role ? tx(role) : host ? tx("Host") : ""}</span>
         </div>
-        <em className={speaking ? "talk" : listening ? "listen" : ""}>{state}</em>
+        <em className={speaking ? "talk" : listening ? "listen" : ""}>{state ? tx(state) : ""}</em>
       </div>
       {speaking ? (
         <span className="tfw-speak-bars" aria-hidden="true">

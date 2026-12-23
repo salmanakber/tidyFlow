@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { fleetBasemapTileLayer, mapsUrl } from "@/lib/ops-tracking"
+import { tx, useTx } from "@/i18n/useTx"
 
 export type FleetMapGeofence = {
   id: string
@@ -43,7 +44,7 @@ export default function LiveFleetMap({
   focusId,
   focusLatLng,
   playbackIndex,
-  emptyMessage = "No live coordinates yet",
+  emptyMessage = tx("No live coordinates yet"),
   onMarkerClick,
 }: {
   markers: FleetMapMarker[]
@@ -57,13 +58,8 @@ export default function LiveFleetMap({
   emptyMessage?: string
   onMarkerClick?: (m: FleetMapMarker) => void
 }) {
-  const mapRef = useRef<HTMLDivElement>(null)
-  const mapInst = useRef<any>(null)
-  const layerRef = useRef<any>(null)
-  const LRef = useRef<any>(null)
-  const clickRef = useRef(onMarkerClick)
-  clickRef.current = onMarkerClick
-  const [mode, setMode] = useState<"loading" | "ready" | "empty" | "error">("loading")
+  const tx = useTx()
+  const mapRef = useRef<HTMLDivElement>(null); const mapInst = useRef<any>(null); const layerRef = useRef<any>(null); const LRef = useRef<any>(null); const clickRef = useRef(onMarkerClick); clickRef.current = onMarkerClick; const [mode, setMode] = useState<"loading" | "ready" | "empty" | "error">("loading")
   const fittedOnce = useRef(false)
 
   const validMarkers = markers.filter(
@@ -123,7 +119,7 @@ export default function LiveFleetMap({
         weight: 1.25,
         dashArray: g.warn ? "5 4" : undefined,
       })
-        .bindTooltip(g.label || "Geofence", { sticky: true })
+        .bindTooltip(g.label || tx("Geofence"), { sticky: true })
         .addTo(layer)
     }
 
@@ -131,9 +127,7 @@ export default function LiveFleetMap({
       const pts = t.points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
       if (pts.length < 2) continue
       const cut =
-        playbackIndex != null && playbackIndex >= 0
-          ? pts.slice(0, Math.min(pts.length, playbackIndex + 1))
-          : pts
+        playbackIndex != null && playbackIndex >= 0 ? pts.slice(0, Math.min(pts.length, playbackIndex + 1)) : pts
       if (cut.length < 2) continue
       L.polyline(
         cut.map((p) => [p.lat, p.lng]),
@@ -172,7 +166,7 @@ export default function LiveFleetMap({
       marker.bindPopup(
         `<strong>${esc(p.label)}</strong>${
           p.sub ? `<br/><span style="color:#64748b;font-size:12px">${esc(p.sub)}</span>` : ""
-        }<br/><a href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noreferrer" style="font-size:11px;color:#b45309">Open in Maps</a>`
+        }<br/><a href="${mapsUrl(p.lat, p.lng)}" target="_blank" rel="noreferrer" style="font-size:11px;color:#b45309">${tx("Open in Maps")}</a>`
       )
       marker.on("click", () => clickRef.current?.(p))
       bounds.push([p.lat, p.lng])
@@ -213,20 +207,16 @@ export default function LiveFleetMap({
         <div
           className="flex items-center justify-center text-sm text-slate-400"
           style={{ height }}
-        >
-          Map failed to load — check network
-        </div>
+        >{tx("Map failed to load — check network")}</div>
       )}
       <div ref={mapRef} className="w-full" style={{ height }} />
       <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-sm">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">
-          Legend
-        </p>
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Legend")}</p>
         <div className="mt-1 space-y-1">
-          <LegendDot color="#2dd4bf" label="Live cleaner" />
-          <LegendDot color="#3b82f6" label="Active job" />
-          <LegendDot color="#94a3b8" label="Stale / offline" />
-          <LegendDot color="#e11d48" label="SOS" />
+          <LegendDot color="#2dd4bf" label={tx("Live cleaner")} />
+          <LegendDot color="#3b82f6" label={tx("Active job")} />
+          <LegendDot color="#94a3b8" label={tx("Stale / offline")} />
+          <LegendDot color="#e11d48" label={tx("SOS")} />
         </div>
       </div>
     </div>

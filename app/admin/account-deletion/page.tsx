@@ -7,6 +7,7 @@ import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, XCircle } from "lu
 import { PERMISSIONS } from "@/lib/permissions";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import RequirePermission from "@/components/RequirePermission";
+import { uiDateLocale } from "@/i18n/useTx"
 
 interface DeletionRequest {
   id: number
@@ -207,7 +208,7 @@ export default function AccountDeletionAdminPage() {
                   </div>
                   <div className="text-xs text-gray-500 truncate">
                     Requested:{" "}
-                    {new Date(req.requestedAt).toLocaleString(undefined, {
+                    {new Date(req.requestedAt).toLocaleString(uiDateLocale(), {
                       day: "2-digit",
                       month: "short",
                       year: "numeric",
@@ -217,7 +218,7 @@ export default function AccountDeletionAdminPage() {
                   </div>
                   <div className="text-[11px] text-gray-500 truncate">
                     Scheduled deletion:{" "}
-                    {new Date(req.scheduledDeletionAt).toLocaleString(undefined, {
+                    {new Date(req.scheduledDeletionAt).toLocaleString(uiDateLocale(), {
                       day: "2-digit",
                       month: "short",
                       year: "numeric",

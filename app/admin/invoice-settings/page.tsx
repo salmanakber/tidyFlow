@@ -12,6 +12,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import type { CompanyInvoiceSettingsDTO, TaxRule } from "@/lib/invoice-settings"
 import { Loader2, Plus, Trash2, Upload, ImageIcon } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 const WORKER_TYPES = [
   { id: "hourly", label: "Hourly" },
@@ -64,6 +65,7 @@ const empty: CompanyInvoiceSettingsDTO = {
 }
 
 export default function InvoiceSettingsPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -72,6 +74,7 @@ export default function InvoiceSettingsPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const [settings, setSettings] = useState<CompanyInvoiceSettingsDTO>(empty)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -87,10 +90,10 @@ function Content() {
       if (res.data?.success && res.data.data) {
         setSettings({ ...empty, ...res.data.data, invoiceLanguage: "en" })
       } else {
-        setError(res.data?.message || "Failed to load invoice settings")
+        setError(res.data?.message || tx("Failed to load invoice settings"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load invoice settings")
+      setError(e.response?.data?.message || tx("Failed to load invoice settings"))
     } finally {
       setLoading(false)
     }
@@ -127,12 +130,12 @@ function Content() {
       })
       if (res.data?.success) {
         setSettings({ ...empty, ...res.data.data, invoiceLanguage: "en" })
-        setToast("Invoice settings saved")
+        setToast(tx("Invoice settings saved"))
       } else {
-        setError(res.data?.message || "Failed to save")
+        setError(res.data?.message || tx("Failed to save"))
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to save invoice settings")
+      setError(err.response?.data?.message || tx("Failed to save invoice settings"))
     } finally {
       setSaving(false)
     }
@@ -156,12 +159,12 @@ function Content() {
           logoUrl: logoUrl || s.logoUrl,
           invoiceLanguage: "en",
         }))
-        setToast("Logo updated")
+        setToast(tx("Logo updated"))
       } else {
-        setError(res.data?.message || "Logo upload failed")
+        setError(res.data?.message || tx("Logo upload failed"))
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || "Logo upload failed")
+      setError(err.response?.data?.message || tx("Logo upload failed"))
     } finally {
       setUploading(false)
     }
@@ -174,13 +177,13 @@ function Content() {
     opts?: { multiline?: boolean; placeholder?: string; type?: string }
   ) => (
     <label className="block space-y-1.5">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</span>
+      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx(label)}</span>
       {opts?.multiline ? (
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value)}
           rows={3}
-          placeholder={opts.placeholder}
+          placeholder={opts.placeholder ? tx(opts.placeholder) : undefined}
           className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-800 dark:bg-navy-950"
         />
       ) : (
@@ -188,7 +191,7 @@ function Content() {
           type={opts?.type || "text"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={opts?.placeholder}
+          placeholder={opts?.placeholder ? tx(opts.placeholder) : undefined}
           className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-800 dark:bg-navy-950"
         />
       )}
@@ -199,7 +202,7 @@ function Content() {
     return (
       <div className="flex items-center justify-center gap-2 py-24 text-slate-400">
         <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm">Loading invoice settings…</span>
+        <span className="text-sm">{tx("Loading invoice settings…")}</span>
       </div>
     )
   }
@@ -207,15 +210,15 @@ function Content() {
   return (
     <form onSubmit={save} className="space-y-5">
       <OpsPageHeader
-        eyebrow="Finance"
-        title="Invoice settings"
-        subtitle="Branding, numbering, and tax rules for client invoices and payroll slips — English only"
+        eyebrow={tx("Finance")}
+        title={tx("Invoice settings")}
+        subtitle={tx("Branding, numbering, and tax rules for client invoices and payroll slips — English only")}
         actions={
           <>
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton type="submit" disabled={saving}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-              {saving ? "Saving…" : "Save settings"}
+              {saving ? tx("Saving…") : tx("Save settings")}
             </OpsPrimaryButton>
           </>
         }
@@ -228,28 +231,22 @@ function Content() {
       <OpsCard>
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Brand identity
-            </p>
-            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">
-              Company on documents
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Appears on PDF invoices and payroll documents.
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Brand identity")}</p>
+            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">{tx("Company on documents")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{tx("Appears on PDF invoices and payroll documents.")}</p>
           </div>
           <div className="flex items-center gap-3">
             <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
               {settings.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={settings.logoUrl} alt="Logo" className="h-full w-full object-contain" />
+                <img src={settings.logoUrl} alt={tx("Logo")} className="h-full w-full object-contain" />
               ) : (
                 <ImageIcon className="text-slate-300" size={22} />
               )}
             </div>
             <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-500 hover:text-amber-700 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-200">
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-              {uploading ? "Uploading…" : "Upload logo"}
+              {uploading ? tx("Uploading…") : tx("Upload logo")}
               <input
                 type="file"
                 accept="image/*"
@@ -287,23 +284,17 @@ function Content() {
             setSettings((s) => ({ ...s, website: v || null }))
           )}
           <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 dark:border-navy-800 dark:bg-navy-950/50">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Document language
-            </p>
-            <p className="mt-1 text-sm font-semibold text-navy-900 dark:text-white">English</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Fixed for all generated PDFs</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Document language")}</p>
+            <p className="mt-1 text-sm font-semibold text-navy-900 dark:text-white">{tx("English")}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">{tx("Fixed for all generated PDFs")}</p>
           </div>
         </div>
       </OpsCard>
 
       {/* Numbering */}
       <OpsCard>
-        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-          Numbering
-        </p>
-        <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">
-          Invoice & payroll prefixes
-        </h2>
+        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Numbering")}</p>
+        <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">{tx("Invoice & payroll prefixes")}</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           {field("Invoice prefix", settings.invoicePrefix || "", (v) =>
             setSettings((s) => ({ ...s, invoicePrefix: v }))
@@ -330,10 +321,8 @@ function Content() {
       <OpsCard>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Client invoices
-            </p>
-            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">Tax rules</h2>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Client invoices")}</p>
+            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">{tx("Tax rules")}</h2>
           </div>
           <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <input
@@ -341,9 +330,7 @@ function Content() {
               checked={settings.taxEnabled}
               onChange={(e) => setSettings((s) => ({ ...s, taxEnabled: e.target.checked }))}
               className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-            />
-            Enable tax on invoices
-          </label>
+            />{tx("Enable tax on invoices")}</label>
         </div>
 
         {settings.taxEnabled && (
@@ -363,7 +350,7 @@ function Content() {
                       ),
                     }))
                   }
-                  placeholder="Rule name (e.g. VAT)"
+                  placeholder={tx("Rule name (e.g. VAT)")}
                   className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
                 <input
@@ -395,8 +382,8 @@ function Content() {
                   }
                   className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 >
-                  <option value="exclusive">Exclusive</option>
-                  <option value="inclusive">Inclusive</option>
+                  <option value="exclusive">{tx("Exclusive")}</option>
+                  <option value="inclusive">{tx("Inclusive")}</option>
                 </select>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
                   <input
@@ -404,9 +391,7 @@ function Content() {
                     name="defaultTax"
                     checked={settings.defaultTaxRuleId === rule.id}
                     onChange={() => setSettings((s) => ({ ...s, defaultTaxRuleId: rule.id }))}
-                  />
-                  Default
-                </label>
+                  />{tx("Default")}</label>
                 <button
                   type="button"
                   onClick={() =>
@@ -433,8 +418,7 @@ function Content() {
               }
               className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:underline"
             >
-              <Plus size={14} /> Add tax rule
-            </button>
+              <Plus size={14} />{tx("Add tax rule")}</button>
           </div>
         )}
       </OpsCard>
@@ -443,12 +427,8 @@ function Content() {
       <OpsCard>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Payroll
-            </p>
-            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">
-              Worker tax profiles
-            </h2>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Payroll")}</p>
+            <h2 className="mt-0.5 text-base font-extrabold text-navy-900 dark:text-white">{tx("Worker tax profiles")}</h2>
           </div>
           <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <input
@@ -458,9 +438,7 @@ function Content() {
                 setSettings((s) => ({ ...s, payrollTaxEnabled: e.target.checked }))
               }
               className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-            />
-            Enable payroll tax
-          </label>
+            />{tx("Enable payroll tax")}</label>
         </div>
 
         {settings.payrollTaxEnabled && (
@@ -481,7 +459,7 @@ function Content() {
                         ),
                       }))
                     }
-                    placeholder="Profile name"
+                    placeholder={tx("Profile name")}
                     className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   />
                   <select
@@ -498,7 +476,7 @@ function Content() {
                   >
                     {WORKER_TYPES.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.label}
+                        {tx(w.label)}
                       </option>
                     ))}
                   </select>
@@ -514,7 +492,7 @@ function Content() {
                         ),
                       }))
                     }
-                    placeholder="Tax %"
+                    placeholder={tx("Tax %")}
                     className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   />
                 </div>
@@ -533,7 +511,7 @@ function Content() {
                         ),
                       }))
                     }
-                    placeholder="Social security %"
+                    placeholder={tx("Social security %")}
                     className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   />
                   <input
@@ -550,7 +528,7 @@ function Content() {
                         ),
                       }))
                     }
-                    placeholder="Insurance %"
+                    placeholder={tx("Insurance %")}
                     className="rounded-lg border border-slate-200 px-2.5 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   />
                   <div className="flex items-center justify-between gap-2">
@@ -562,9 +540,7 @@ function Content() {
                         onChange={() =>
                           setSettings((s) => ({ ...s, payrollDefaultTaxRuleId: rule.id }))
                         }
-                      />
-                      Default
-                    </label>
+                      />{tx("Default")}</label>
                     <button
                       type="button"
                       onClick={() =>
@@ -598,8 +574,7 @@ function Content() {
               }
               className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:underline"
             >
-              <Plus size={14} /> Add payroll tax profile
-            </button>
+              <Plus size={14} />{tx("Add payroll tax profile")}</button>
           </div>
         )}
       </OpsCard>
@@ -607,7 +582,7 @@ function Content() {
       <div className="flex justify-end pb-6">
         <OpsPrimaryButton type="submit" disabled={saving}>
           {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-          {saving ? "Saving…" : "Save settings"}
+          {saving ? tx("Saving…") : tx("Save settings")}
         </OpsPrimaryButton>
       </div>
     </form>

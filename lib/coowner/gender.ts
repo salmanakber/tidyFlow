@@ -12,6 +12,13 @@ export function groqVoiceForGender(gender: AgentGender): string {
   return gender === 'male' ? 'austin' : 'hannah';
 }
 
+export const GEMINI_MEETING_VOICES = ['Kore', 'Charon', 'Zephyr', 'Puck', 'Fenrir'] as const;
+
 export function geminiVoiceForGender(gender: AgentGender): string {
   return gender === 'male' ? 'Charon' : 'Kore';
+}
+
+export function geminiVoiceForAgent(agentId: number, gender?: AgentGender): string {
+  if (!Number.isFinite(agentId) || agentId <= 0) return geminiVoiceForGender(gender || 'female');
+  return GEMINI_MEETING_VOICES[Math.abs(Math.trunc(agentId)) % GEMINI_MEETING_VOICES.length];
 }

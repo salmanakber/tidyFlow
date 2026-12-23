@@ -51,6 +51,7 @@ import {
 } from "@/components/ops/OpsForm"
 import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { getAiBillPriority } from "@/lib/ops-ai"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
@@ -78,7 +79,12 @@ function SyncPill({
       : st === "failed"
         ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900"
         : "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-  const text = st === "synced" ? `${label} synced` : st === "failed" ? `${label} failed` : `${label} pending`
+  const text =
+    st === "synced"
+      ? tx("{{label}} synced", { label })
+      : st === "failed"
+        ? tx("{{label}} failed", { label })
+        : tx("{{label}} pending", { label })
   return (
     <span className="inline-flex max-w-[220px] flex-col items-start gap-0.5">
       <span
@@ -139,13 +145,14 @@ function taskRate(t: EligibleTask) {
 }
 
 export default function ClientInvoicesPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
         <Suspense
           fallback={
             <div className="p-6">
-              <OpsSkeleton rows={4} cols={4} message="Loading invoices…" />
+              <OpsSkeleton rows={4} cols={4} message={tx("Loading invoices…")} />
             </div>
           }
         >
@@ -157,27 +164,16 @@ export default function ClientInvoicesPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const searchParams = useSearchParams()
   const { formatMoney, currency } = useCurrency()
-  const [invoices, setInvoices] = useState<any[]>([])
-  const [eligible, setEligible] = useState<EligibleTask[]>([])
-  const [clientGroups, setClientGroups] = useState<ClientGroup[]>([])
+  const [invoices, setInvoices] = useState<any[]>([]); const [eligible, setEligible] = useState<EligibleTask[]>([]); const [clientGroups, setClientGroups] = useState<ClientGroup[]>([])
   const [loading, setLoading] = useState(true)
   const [eligibleLoading, setEligibleLoading] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [showCreate, setShowCreate] = useState(false)
-  const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([])
-  const [creating, setCreating] = useState(false)
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [bulkBusy, setBulkBusy] = useState(false)
-  const [qb, setQb] = useState<QbStatus | null>(null)
-  const [xeroKnown, setXeroKnown] = useState(false)
-  const [xeroConnected, setXeroConnected] = useState(false)
-  const [xeroLabel, setXeroLabel] = useState<string | null>(null)
-  const [xeroProblem, setXeroProblem] = useState("")
-  const [selectedQbIds, setSelectedQbIds] = useState<number[]>([])
-  const [draftBusyKey, setDraftBusyKey] = useState<string | null>(null)
+  const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]); const [creating, setCreating] = useState(false); const [busyId, setBusyId] = useState<number | null>(null); const [bulkBusy, setBulkBusy] = useState(false); const [qb, setQb] = useState<QbStatus | null>(null); const [xeroKnown, setXeroKnown] = useState(false); const [xeroConnected, setXeroConnected] = useState(false); const [xeroLabel, setXeroLabel] = useState<string | null>(null); const [xeroProblem, setXeroProblem] = useState(""); const [selectedQbIds, setSelectedQbIds] = useState<number[]>([]); const [draftBusyKey, setDraftBusyKey] = useState<string | null>(null)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState("")
@@ -212,10 +208,10 @@ function Content() {
         setInvoices(Array.isArray(raw) ? raw : [])
       } else {
         setInvoices([])
-        setError(invRes.data.message || "Failed to load invoices")
+        setError(invRes.data.message || tx("Failed to load invoices"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load")
+      setError(e.response?.data?.message || tx("Failed to load"))
       setInvoices([])
     } finally {
       setLoading(false)
@@ -286,14 +282,14 @@ function Content() {
     } else if (missingInvoiceScope) {
       setXeroConnected(false)
       setXeroProblem(
-        "Xero is missing invoice permission. Enable accounting.transactions on the Xero app, then reconnect."
+        tx("Xero is missing invoice permission. Enable accounting.transactions on the Xero app, then reconnect.")
       )
     } else if (xero?.status === "error") {
       setXeroConnected(false)
-      setXeroProblem(xero.lastError || "Xero needs to be reconnected before invoices can be pushed.")
+      setXeroProblem(xero.lastError || tx("Xero needs to be reconnected before invoices can be pushed."))
     } else if (xero?.status === "disabled") {
       setXeroConnected(false)
-      setXeroProblem("Xero is paused. Enable it in Integrations to push invoices.")
+      setXeroProblem(tx("Xero is paused. Enable it in Integrations to push invoices."))
     } else {
       setXeroConnected(false)
       setXeroProblem("")
@@ -429,7 +425,7 @@ function Content() {
         .map((pid) => eligible.find((t) => t.id === pid))
         .filter(Boolean) as EligibleTask[]
       if (existing.length && existing.some((t) => taskClientKey(t) !== key)) {
-        setToast("Invoice jobs must share the same client — selection reset")
+        setToast(tx("Invoice jobs must share the same client — selection reset"))
         setClientFilter(key)
         return [id]
       }
@@ -453,7 +449,7 @@ function Content() {
 
   const create = async () => {
     if (!selectedTaskIds.length) {
-      setError("Select at least one completed / approved job")
+      setError(tx("Select at least one completed / approved job"))
       return
     }
     try {
@@ -463,14 +459,14 @@ function Content() {
         taskIds: selectedTaskIds,
       })
       if (res.data.success) {
-        setToast("Invoice created")
+        setToast(tx("Invoice created"))
         setShowCreate(false)
         setSelectedTaskIds([])
         await loadInvoices()
         await loadEligible({})
-      } else setError(res.data.message || "Create failed")
+      } else setError(res.data.message || tx("Create failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Create failed")
+      setError(e.response?.data?.message || tx("Create failed"))
     } finally {
       setCreating(false)
     }
@@ -484,12 +480,12 @@ function Content() {
       setError("")
       const res = await adminPost("/api/client-invoices", { taskIds: g.taskIds })
       if (res.data.success) {
-        setToast(`Draft invoice for ${g.label} · ${g.taskCount} job${g.taskCount === 1 ? "" : "s"}`)
+        setToast(tx(g.taskCount === 1 ? "Draft invoice for {{name}} · {{count}} job" : "Draft invoice for {{name}} · {{count}} jobs", { name: g.label, count: g.taskCount }))
         await loadInvoices()
         await loadEligible({})
-      } else setError(res.data.message || "Draft failed")
+      } else setError(res.data.message || tx("Draft failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Draft failed")
+      setError(e.response?.data?.message || tx("Draft failed"))
     } finally {
       setDraftBusyKey(null)
     }
@@ -500,11 +496,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPatch(`/api/client-invoices/${id}`, { status: "paid" })
       if (res.data.success) {
-        setToast("Marked paid")
+        setToast(tx("Marked paid"))
         await loadInvoices()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -515,11 +511,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPost(`/api/client-invoices/${id}/send`, { channel: "email" })
       if (res.data.success) {
-        setToast(res.data.message || "Invoice sent")
+        setToast(res.data.message || tx("Invoice sent"))
         await loadInvoices()
-      } else setError(res.data.message || "Send failed")
+      } else setError(res.data.message || tx("Send failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Send failed")
+      setError(e.response?.data?.message || tx("Send failed"))
     } finally {
       setBusyId(null)
     }
@@ -531,12 +527,12 @@ function Content() {
       const res = await adminPost(`/api/client-invoices/${id}/quickbooks`)
       if (res.data.success) {
         const number = invoices.find((i) => i.id === id)?.invoiceNumber || id
-        setToast(`Pushed #${number} to QuickBooks`)
+        setToast(tx("Pushed #{{number}} to QuickBooks", { number }))
         setSelectedQbIds((prev) => prev.filter((x) => x !== id))
         await Promise.all([loadInvoices(), loadIntegrations()])
-      } else setError(res.data.message || "QuickBooks push failed")
+      } else setError(res.data.message || tx("QuickBooks push failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "QuickBooks push failed")
+      setError(e.response?.data?.message || tx("QuickBooks push failed"))
       await loadInvoices()
     } finally {
       setBusyId(null)
@@ -549,11 +545,11 @@ function Content() {
       const res = await adminPost(`/api/client-invoices/${id}/xero`)
       if (res.data.success) {
         const number = invoices.find((i) => i.id === id)?.invoiceNumber || id
-        setToast(`Pushed #${number} to Xero`)
+        setToast(tx("Pushed #{{number}} to Xero", { number }))
         await Promise.all([loadInvoices(), loadIntegrations()])
-      } else setError(res.data.message || "Xero push failed")
+      } else setError(res.data.message || tx("Xero push failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Xero push failed")
+      setError(e.response?.data?.message || tx("Xero push failed"))
       await loadInvoices()
     } finally {
       setBusyId(null)
@@ -566,14 +562,14 @@ function Content() {
       setBulkBusy(true)
       const res = await adminPost("/api/integrations/quickbooks", { invoiceIds: ids.slice(0, 50) })
       if (!res.data.success) {
-        setError(res.data.message || "QuickBooks push failed")
+        setError(res.data.message || tx("QuickBooks push failed"))
         return
       }
       const results = (res.data.data?.results || []) as Array<{ ok: boolean; error?: string }>
       const ok = results.filter((r) => r.ok).length
       const failed = results.filter((r) => !r.ok)
-      if (ok) setToast(`Pushed ${ok} invoice${ok === 1 ? "" : "s"} to QuickBooks`)
-      else if (!results.length) setToast("No unsynced invoices to push")
+      if (ok) setToast(tx(ok === 1 ? "Pushed {{count}} invoice to QuickBooks" : "Pushed {{count}} invoices to QuickBooks", { count: ok }))
+      else if (!results.length) setToast(tx("No unsynced invoices to push"))
       if (failed.length) {
         setError(
           failed[0].error ||
@@ -583,7 +579,7 @@ function Content() {
       setSelectedQbIds([])
       await Promise.all([loadInvoices(), loadIntegrations()])
     } catch (e: any) {
-      setError(e.response?.data?.message || "QuickBooks push failed")
+      setError(e.response?.data?.message || tx("QuickBooks push failed"))
       await loadInvoices()
     } finally {
       setBulkBusy(false)
@@ -726,13 +722,12 @@ function Content() {
     .slice(0, 50)
   const allQbSelected =
     qbSyncableIds.length > 0 && qbSyncableIds.every((id) => selectedQbIds.includes(id))
-
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Finance"
-        title="Client invoices"
-        subtitle={`Bill clients for completed jobs · company currency ${currency}`}
+        eyebrow={tx("Finance")}
+        title={tx("Client invoices")}
+        subtitle={tx("Bill clients for completed jobs · company currency {{currency}}", { currency })}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton
@@ -744,8 +739,7 @@ function Content() {
               loading={loading}
             />
             <OpsPrimaryButton onClick={openCreate}>
-              <Plus size={14} /> Create invoice
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Create invoice")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -754,45 +748,41 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="Invoices" value={safeInvoices.length} />
-        <OpsKpi label="Unpaid" value={unpaid} />
-        <OpsKpi label="Outstanding" value={formatMoney(outstanding)} />
-        <OpsKpi label="Collected" value={formatMoney(revenue)} />
+        <OpsKpi label={tx("Invoices")} value={safeInvoices.length} />
+        <OpsKpi label={tx("Unpaid")} value={unpaid} />
+        <OpsKpi label={tx("Outstanding")} value={formatMoney(outstanding)} />
+        <OpsKpi label={tx("Collected")} value={formatMoney(revenue)} />
       </div>
 
       <section className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-navy-800 dark:bg-navy-950">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-navy-800">
           <div className="min-w-0">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              QuickBooks
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("QuickBooks")}</p>
             {qbCanPush ? (
               <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
-                Connected{qb?.companyName ? ` · ${qb.companyName}` : ""}
+                {tx("Connected")}{qb?.companyName ? ` · ${qb.companyName}` : ""}
               </p>
             ) : qbConnected ? (
               <p className="mt-0.5 text-sm font-semibold text-amber-800 dark:text-amber-300">
-                {qb?.planMessage || "QuickBooks is not included on this plan."}
+                {qb?.planMessage || tx("QuickBooks is not included on this plan.")}
               </p>
             ) : (
               <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
-                QuickBooks is not connected.{" "}
-                <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">
-                  Open Integrations
-                </Link>
+                {tx("QuickBooks is not connected.")}{" "}
+                <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">{tx("Open Integrations")}</Link>
               </p>
             )}
           </div>
           {qbCanPush && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-                {qb?.stats?.syncedCount ?? 0} synced
+                {tx("{{count}} synced", { count: qb?.stats?.syncedCount ?? 0 })}
               </span>
               <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
-                {qb?.stats?.pendingCount ?? 0} pending
+                {tx("{{count}} pending", { count: qb?.stats?.pendingCount ?? 0 })}
               </span>
               <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[10px] font-bold text-red-700">
-                {qb?.stats?.failedCount ?? 0} failed
+                {tx("{{count}} failed", { count: qb?.stats?.failedCount ?? 0 })}
               </span>
               <button
                 type="button"
@@ -804,8 +794,8 @@ function Content() {
               >
                 {bulkBusy ? <OpsSpinner className="h-3.5 w-3.5" /> : <Link2 size={12} />}
                 {selectedQbIds.length
-                  ? `Push ${selectedQbIds.length} to QuickBooks`
-                  : "Push unsynced"}
+                  ? tx("Push {{count}} to QuickBooks", { count: selectedQbIds.length })
+                  : tx("Push unsynced")}
               </button>
             </div>
           )}
@@ -813,22 +803,20 @@ function Content() {
         {xeroKnown && (
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">Xero</p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Xero")}</p>
               {xeroConnected ? (
                 <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
-                  Connected{xeroLabel ? ` · ${xeroLabel}` : ""}
+                  {tx("Connected")}{xeroLabel ? ` · ${xeroLabel}` : ""}
                 </p>
               ) : (
                 <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
-                  {xeroProblem || "Xero is not connected."}{" "}
-                  <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">
-                    Open Integrations
-                  </Link>
+                  {xeroProblem || tx("Xero is not connected.")}{" "}
+                  <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">{tx("Open Integrations")}</Link>
                 </p>
               )}
             </div>
             {xeroConnected && (
-              <p className="text-xs text-slate-400">Use Push to Xero on each invoice</p>
+              <p className="text-xs text-slate-400">{tx("Use Push to Xero on each invoice")}</p>
             )}
           </div>
         )}
@@ -840,27 +828,24 @@ function Content() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 px-4 py-2.5 dark:border-navy-800">
             <div>
               <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                <Sparkles size={12} /> Ready to bill
-                {billAiGenerated ? " · AI priority" : ""}
+                <Sparkles size={12} /> {tx("Ready to bill")}
+                {billAiGenerated ? ` · ${tx("AI priority")}` : ""}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
                 {billAiGenerated
-                  ? "Ranked by your AI config — draft still needs your confirm"
-                  : "Completed jobs without an open invoice — draft with one confirm"}
+                  ? tx("Ranked by your AI config — draft still needs your confirm") : tx("Completed jobs without an open invoice — draft with one confirm")}
               </p>
             </div>
             <button
               type="button"
               onClick={openCreate}
               className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:bg-navy-900 dark:text-amber-300"
-            >
-              Review all <Filter size={11} />
+            >{tx("Review all")}<Filter size={11} />
             </button>
           </div>
           {eligibleLoading && topDrafts.length === 0 ? (
             <div className="flex items-center gap-2 px-4 py-6 text-xs text-slate-400">
-              <OpsSpinner className="h-4 w-4" /> Scanning billable jobs…
-            </div>
+              <OpsSpinner className="h-4 w-4" />{tx("Scanning billable jobs…")}</div>
           ) : (
             <ul className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
               {topDrafts.map((g) => (
@@ -874,12 +859,12 @@ function Content() {
                         {g.label}
                       </p>
                       <p className="mt-0.5 font-mono text-[10px] text-slate-400">
-                        {g.taskCount} job{g.taskCount === 1 ? "" : "s"}
+                        {tx(g.taskCount === 1 ? "{{count}} job" : "{{count}} jobs", { count: g.taskCount })}
                         {g.estimatedTotal > 0 ? ` · ~${formatMoney(g.estimatedTotal)}` : ""}
                       </p>
                       {billReasons[g.key] && (
                         <p className="mt-1 line-clamp-2 text-[11px] text-amber-800/90 dark:text-amber-300/80">
-                          {billReasons[g.key]}
+                          {tx(billReasons[g.key])}
                         </p>
                       )}
                     </div>
@@ -898,7 +883,7 @@ function Content() {
                     ) : (
                       <Zap size={12} />
                     )}
-                    Draft invoice
+                    {tx("Draft invoice")}
                   </button>
                 </li>
               ))}
@@ -918,7 +903,7 @@ function Content() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search invoice #, client, property, job…"
+              placeholder={tx("Search invoice #, client, property, job…")}
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-600/15 dark:border-navy-700 dark:bg-navy-900"
             />
           </div>
@@ -932,7 +917,7 @@ function Content() {
             }`}
           >
             <SlidersHorizontal size={14} />
-            Advanced
+            {tx("Advanced")}
             {activeListFilterCount > 0 && (
               <span className="rounded-full bg-amber-500 px-1.5 font-mono text-[9px] text-navy-950">
                 {activeListFilterCount}
@@ -946,20 +931,19 @@ function Content() {
               onClick={clearListFilters}
               className="inline-flex h-9 items-center gap-1 text-xs font-bold text-amber-700 hover:text-amber-800"
             >
-              <X size={12} /> Clear filters
-            </button>
+              <X size={12} />{tx("Clear filters")}</button>
           )}
         </div>
 
         {filtersOpen && (
           <div className="grid gap-3 border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white p-4 dark:border-navy-800 dark:from-navy-950 dark:to-navy-950 sm:grid-cols-2 lg:grid-cols-3">
-            <OpsField label="Client">
+            <OpsField label={tx("Client")}>
               <select
                 value={listClient}
                 onChange={(e) => setListClient(e.target.value)}
                 className={opsFieldCls}
               >
-                <option value="">All clients</option>
+                <option value="">{tx("All clients")}</option>
                 {listClientOptions.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -967,13 +951,13 @@ function Content() {
                 ))}
               </select>
             </OpsField>
-            <OpsField label="Property">
+            <OpsField label={tx("Property")}>
               <select
                 value={listProperty}
                 onChange={(e) => setListProperty(e.target.value)}
                 className={opsFieldCls}
               >
-                <option value="">All properties</option>
+                <option value="">{tx("All properties")}</option>
                 {listPropertyOptions.map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -981,7 +965,7 @@ function Content() {
                 ))}
               </select>
             </OpsField>
-            <OpsField label="Issued from">
+            <OpsField label={tx("Issued from")}>
               <div className="relative">
                 <Calendar
                   size={14}
@@ -995,7 +979,7 @@ function Content() {
                 />
               </div>
             </OpsField>
-            <OpsField label="Issued to">
+            <OpsField label={tx("Issued to")}>
               <div className="relative">
                 <Calendar
                   size={14}
@@ -1009,7 +993,7 @@ function Content() {
                 />
               </div>
             </OpsField>
-            <OpsField label="Min amount">
+            <OpsField label={tx("Min amount")}>
               <input
                 type="number"
                 min={0}
@@ -1020,14 +1004,14 @@ function Content() {
                 className={opsFieldCls}
               />
             </OpsField>
-            <OpsField label="Max amount">
+            <OpsField label={tx("Max amount")}>
               <input
                 type="number"
                 min={0}
                 step="0.01"
                 value={listMax}
                 onChange={(e) => setListMax(e.target.value)}
-                placeholder="Any"
+                placeholder={tx("Any")}
                 className={opsFieldCls}
               />
             </OpsField>
@@ -1036,7 +1020,7 @@ function Content() {
       </div>
 
       <OpsTableShell
-        title="Invoice ledger"
+        title={tx("Invoice ledger")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -1044,21 +1028,21 @@ function Content() {
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "unpaid", label: "Unpaid" },
-          { id: "paid", label: "Paid" },
+          { id: "all", label: tx("All") },
+          { id: "unpaid", label: tx("Unpaid") },
+          { id: "paid", label: tx("Paid") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
-        footer={<span>CLIENT BILLING · ADVANCED FILTERS</span>}
+        footer={<span>{tx("CLIENT BILLING · ADVANCED FILTERS")}</span>}
       >
         {loading ? (
-          <OpsSkeleton rows={6} cols={qbCanPush ? 7 : 6} message="Loading invoices…" />
+          <OpsSkeleton rows={6} cols={qbCanPush ? 7 : 6} message={tx("Loading invoices…")} />
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No invoices match"
-            hint="Try clearing advanced filters, or create from Ready to bill"
-            ctaLabel="Create invoice"
+            message={tx("No invoices match")}
+            hint={tx("Try clearing advanced filters, or create from Ready to bill")}
+            ctaLabel={tx("Create invoice")}
             onCta={openCreate}
           />
         ) : (
@@ -1070,19 +1054,19 @@ function Content() {
                     <th className={opsTh}>
                       <input
                         type="checkbox"
-                        aria-label="Select unsynced invoices"
+                        aria-label={tx("Select unsynced invoices")}
                         checked={allQbSelected}
                         onChange={() => setSelectedQbIds(allQbSelected ? [] : qbSyncableIds)}
                         className="h-4 w-4 rounded border-slate-300 text-amber-600"
                       />
                     </th>
                   )}
-                  <th className={opsTh}>Invoice</th>
-                  <th className={opsTh}>Client</th>
-                  <th className={opsTh}>Total</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={opsTh}>Issued</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Invoice")}</th>
+                  <th className={opsTh}>{tx("Client")}</th>
+                  <th className={opsTh}>{tx("Total")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={opsTh}>{tx("Issued")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -1115,7 +1099,7 @@ function Content() {
                             #{inv.invoiceNumber || inv.id}
                           </p>
                           <p className="mt-0.5 max-w-[220px] truncate text-xs text-slate-400">
-                            {inv.task?.title || inv.property?.address || "Client invoice"}
+                            {inv.task?.title || inv.property?.address || tx("Client invoice")}
                           </p>
                         </div>
                       </div>
@@ -1136,14 +1120,14 @@ function Content() {
                         <OpsBadge status={inv.status} />
                         {qbConnected && (
                           <SyncPill
-                            label="QB"
+                            label={tx("QB")}
                             status={inv.quickbooksSyncStatus}
                             error={inv.quickbooksSyncError}
                           />
                         )}
                         {xeroConnected && (
                           <SyncPill
-                            label="Xero"
+                            label={tx("Xero")}
                             status={inv.xeroSyncStatus}
                             error={inv.xeroSyncError}
                           />
@@ -1161,23 +1145,21 @@ function Content() {
                             disabled={busyId === inv.id}
                             onClick={() => markPaid(inv.id)}
                           >
-                            <CheckCircle2 size={12} /> Mark paid
-                          </OpsRowAction>
+                            <CheckCircle2 size={12} />{tx("Mark paid")}</OpsRowAction>
                         )}
                         <OpsRowAction
                           tone="amber"
                           disabled={busyId === inv.id}
                           onClick={() => sendInvoice(inv.id)}
                         >
-                          <Send size={12} /> Send
-                        </OpsRowAction>
+                          <Send size={12} />{tx("Send")}</OpsRowAction>
                         {qbCanPush && inv.status !== "void" && inv.quickbooksSyncStatus !== "synced" && (
                           <OpsRowAction
                             disabled={busyId === inv.id || bulkBusy}
                             onClick={() => pushQuickBooks(inv.id)}
                           >
                             <Link2 size={12} />{" "}
-                            {inv.quickbooksSyncStatus === "failed" ? "Retry QuickBooks" : "Push to QuickBooks"}
+                            {inv.quickbooksSyncStatus === "failed" ? tx("Retry QuickBooks") : tx("Push to QuickBooks")}
                           </OpsRowAction>
                         )}
                         {xeroConnected && inv.status !== "void" && inv.xeroSyncStatus !== "synced" && (
@@ -1186,7 +1168,7 @@ function Content() {
                             onClick={() => pushXero(inv.id)}
                           >
                             <Link2 size={12} />{" "}
-                            {inv.xeroSyncStatus === "failed" ? "Retry Xero" : "Push to Xero"}
+                            {inv.xeroSyncStatus === "failed" ? tx("Retry Xero") : tx("Push to Xero")}
                           </OpsRowAction>
                         )}
                       </div>
@@ -1208,13 +1190,13 @@ function Content() {
       <OpsDrawer
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        eyebrow="Create"
-        title="New client invoice"
-        subtitle="Only billable statuses — filter by client, property, dates"
+        eyebrow={tx("Create")}
+        title={tx("New client invoice")}
+        subtitle={tx("Only billable statuses — filter by client, property, dates")}
         wide
         footer={
           <>
-            <OpsSecondaryButton onClick={() => setShowCreate(false)}>Cancel</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={() => setShowCreate(false)}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton onClick={create} disabled={creating || !selectedTaskIds.length}>
               {creating ? (
                 <OpsSpinner className="border-amber-100 border-t-white" />
@@ -1229,18 +1211,16 @@ function Content() {
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 dark:border-amber-900/40 dark:from-amber-950/20 dark:to-navy-950">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Draft summary
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Draft summary")}</p>
             <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="text-2xl font-black text-navy-900 dark:text-white">
-                  {selectedTaskIds.length} job{selectedTaskIds.length === 1 ? "" : "s"}
+                  {tx(selectedTaskIds.length === 1 ? "{{count}} job" : "{{count}} jobs", { count: selectedTaskIds.length })}
                 </p>
                 <p className="text-xs text-slate-500">
                   {selectedClientLabel
-                    ? `Client · ${selectedClientLabel}`
-                    : "Select jobs for one client"}
+                    ? tx("Client · {{name}}", { name: selectedClientLabel })
+                    : tx("Select jobs for one client")}
                 </p>
               </div>
               {estimatedTotal > 0 ? (
@@ -1248,7 +1228,7 @@ function Content() {
                   <p className="font-mono text-lg font-black text-amber-700 dark:text-amber-400">
                     {formatMoney(estimatedTotal)}
                   </p>
-                  <p className="text-[10px] uppercase text-slate-400">Est. total</p>
+                  <p className="text-[10px] uppercase text-slate-400">{tx("Est. total")}</p>
                 </div>
               ) : null}
             </div>
@@ -1257,16 +1237,14 @@ function Content() {
           <div className="space-y-3 rounded-xl border border-control-border bg-slate-50/80 p-3 dark:border-navy-800 dark:bg-navy-950/50">
             <div className="flex items-center justify-between gap-2">
               <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <SlidersHorizontal size={12} className="text-amber-600" /> Advanced filters
-              </p>
+                <SlidersHorizontal size={12} className="text-amber-600" />{tx("Advanced filters")}</p>
               {hasCreateFilters && (
                 <button
                   type="button"
                   onClick={clearCreateFilters}
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800"
                 >
-                  <X size={12} /> Clear
-                </button>
+                  <X size={12} />{tx("Clear")}</button>
               )}
             </div>
 
@@ -1278,13 +1256,13 @@ function Content() {
               <input
                 value={createQ}
                 onChange={(e) => setCreateQ(e.target.value)}
-                placeholder="Search client, property, job title, #id…"
+                placeholder={tx("Search client, property, job title, #id…")}
                 className={`${opsFieldCls} pl-9`}
               />
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2">
-              <OpsField label="From date">
+              <OpsField label={tx("From date")}>
                 <input
                   type="date"
                   value={fromDate}
@@ -1292,7 +1270,7 @@ function Content() {
                   className={opsFieldCls}
                 />
               </OpsField>
-              <OpsField label="To date">
+              <OpsField label={tx("To date")}>
                 <input
                   type="date"
                   value={toDate}
@@ -1303,7 +1281,7 @@ function Content() {
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2">
-              <OpsField label="Property">
+              <OpsField label={tx("Property")}>
                 <select
                   value={propertyFilter}
                   onChange={(e) => {
@@ -1312,7 +1290,7 @@ function Content() {
                   }}
                   className={opsFieldCls}
                 >
-                  <option value="">All properties</option>
+                  <option value="">{tx("All properties")}</option>
                   {propertyOptions.map((p) => (
                     <option key={p.id} value={String(p.id)}>
                       {p.address}
@@ -1320,27 +1298,25 @@ function Content() {
                   ))}
                 </select>
               </OpsField>
-              <OpsField label="Job status">
+              <OpsField label={tx("Job status")}>
                 <select
                   value={createStatus}
                   onChange={(e) => setCreateStatus(e.target.value)}
                   className={opsFieldCls}
                 >
-                  <option value="all">All billable</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="QA_REVIEW">QA review</option>
-                  <option value="SUBMITTED">Submitted</option>
-                  <option value="ARCHIVED">Archived</option>
+                  <option value="all">{tx("All billable")}</option>
+                  <option value="COMPLETED">{tx("Completed")}</option>
+                  <option value="APPROVED">{tx("Approved")}</option>
+                  <option value="QA_REVIEW">{tx("QA review")}</option>
+                  <option value="SUBMITTED">{tx("Submitted")}</option>
+                  <option value="ARCHIVED">{tx("Archived")}</option>
                 </select>
               </OpsField>
             </div>
 
             {clientGroups.length > 0 && (
               <div>
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Clients with billable jobs
-                </p>
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Clients with billable jobs")}</p>
                 <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                   {clientGroups.map((g) => {
                     const matchKey = (
@@ -1389,14 +1365,12 @@ function Content() {
           {eligibleLoading ? (
             <div className="py-8">
               <OpsSpinner className="mx-auto block h-6 w-6" />
-              <p className="mt-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Finding billable jobs…
-              </p>
+              <p className="mt-3 text-center font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Finding billable jobs…")}</p>
             </div>
           ) : visibleEligible.length === 0 ? (
             <OpsEmpty
-              message="No billable jobs match"
-              hint="Only SUBMITTED / QA / APPROVED / COMPLETED jobs without an open invoice appear here."
+              message={tx("No billable jobs match")}
+              hint={tx("Only SUBMITTED / QA / APPROVED / COMPLETED jobs without an open invoice appear here.")}
             />
           ) : (
             <div className="space-y-2">
@@ -1419,8 +1393,7 @@ function Content() {
                 >
                   {visibleEligible.length > 0 &&
                   visibleEligible.every((t) => selectedTaskIds.includes(t.id))
-                    ? "Clear selection"
-                    : "Select all shown"}
+                    ? tx("Clear selection") : tx("Select all shown")}
                 </button>
               </div>
               <div className="max-h-[48vh] space-y-2 overflow-y-auto pr-1">
@@ -1433,8 +1406,8 @@ function Content() {
                       onClick={() => toggleTask(t.id)}
                       title={t.title || `Job #${t.id}`}
                       meta={[
-                        t.property?.clientName || t.property?.clientEmail || "No client name",
-                        t.property?.address || "No address",
+                        t.property?.clientName || t.property?.clientEmail || tx("No client name"),
+                        t.property?.address || tx("No address"),
                       ].join(" · ")}
                       trailing={
                         <span className="flex flex-col items-end gap-1">
@@ -1459,10 +1432,7 @@ function Content() {
           )}
 
           <p className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-500 dark:border-navy-800 dark:bg-navy-950">
-            <Mail size={14} className="mt-0.5 flex-shrink-0 text-amber-600" />
-            Multi-job invoices must be for the same client. After creating, use Send on the row to
-            email them.
-          </p>
+            <Mail size={14} className="mt-0.5 flex-shrink-0 text-amber-600" />{tx("Multi-job invoices must be for the same client. After creating, use Send on the row to email them.")}</p>
         </div>
       </OpsDrawer>
     </div>

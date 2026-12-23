@@ -17,6 +17,7 @@ import {
   type CleanerRecommendation,
 } from "@/lib/ops-ai"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { tx, useTx } from "@/i18n/useTx"
 
 function formatMetersLabel(meters: number) {
   if (meters < 1000) return `${Math.round(meters)}m`
@@ -42,12 +43,12 @@ export default function SmartAssignPanel({
   onSelect: (userId: number, name: string) => void
   billingHref?: string
 }) {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [upsell, setUpsell] = useState(false)
-  const [data, setData] = useState<AssignmentRecommendations | null>(null)
-  const [pending, setPending] = useState<CleanerRecommendation | null>(null)
+  const [data, setData] = useState<AssignmentRecommendations | null>(null); const [pending, setPending] = useState<CleanerRecommendation | null>(null)
 
   const billingLink = billingHref.startsWith("/")
     ? billingHref
@@ -55,7 +56,7 @@ export default function SmartAssignPanel({
 
   const run = async () => {
     if (!propertyId && !taskId) {
-      setError("Select a property first")
+      setError(tx("Select a property first"))
       return
     }
     try {
@@ -75,7 +76,7 @@ export default function SmartAssignPanel({
       }
       if (!res.recommended && !(res.alternatives?.length > 0)) {
         setError(
-          "No recommendations available — check AI assignment is enabled on your plan, or try again."
+          tx("No recommendations available — check AI assignment is enabled on your plan, or try again.")
         )
         setData(null)
         return
@@ -87,7 +88,7 @@ export default function SmartAssignPanel({
         setUpsell(true)
         setData(null)
       } else {
-        setError("AI recommend failed — try again")
+        setError(tx("AI recommend failed — try again"))
       }
     } finally {
       setLoading(false)
@@ -131,7 +132,7 @@ export default function SmartAssignPanel({
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={tx("Close")}
         className="absolute inset-0 bg-navy-950/50 backdrop-blur-[3px] transition-opacity"
         onClick={onClose}
       />
@@ -162,22 +163,16 @@ export default function SmartAssignPanel({
                 <Sparkles size={20} className="text-amber-300" />
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
-                  AI suggestion
-                </p>
-                <h3 id="ai-assign-title" className="mt-1 text-xl font-extrabold tracking-tight">
-                  Apply cleaner match?
-                </h3>
-                <p className="mt-1 text-sm text-slate-300">
-                  Review the recommendation, then confirm to assign.
-                </p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">{tx("AI suggestion")}</p>
+                <h3 id="ai-assign-title" className="mt-1 text-xl font-extrabold tracking-tight">{tx("Apply cleaner match?")}</h3>
+                <p className="mt-1 text-sm text-slate-300">{tx("Review the recommendation, then confirm to assign.")}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="rounded-xl p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
-              aria-label="Dismiss"
+              aria-label={tx("Dismiss")}
             >
               <X size={18} />
             </button>
@@ -187,18 +182,13 @@ export default function SmartAssignPanel({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
           {upsell && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-950/30">
-              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                Smart assign needs a plan upgrade
-              </p>
-              <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-300/80">
-                AI cleaner recommendations aren’t on your current plan.
-              </p>
+              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">{tx("Smart assign needs a plan upgrade")}</p>
+              <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-300/80">{tx("AI cleaner recommendations aren’t on your current plan.")}</p>
               <a
                 href={billingLink}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700"
               >
-                <CreditCard size={13} /> View billing
-              </a>
+                <CreditCard size={13} />{tx("View billing")}</a>
             </div>
           )}
 
@@ -216,8 +206,8 @@ export default function SmartAssignPanel({
                   <Loader2 size={22} className="animate-spin" />
                 </span>
               </div>
-              <p className="text-sm font-bold text-navy-900 dark:text-white">Ranking cleaners…</p>
-              <p className="text-xs text-slate-500">Distance, quality & history</p>
+              <p className="text-sm font-bold text-navy-900 dark:text-white">{tx("Ranking cleaners…")}</p>
+              <p className="text-xs text-slate-500">{tx("Distance, quality & history")}</p>
             </div>
           )}
 
@@ -228,8 +218,7 @@ export default function SmartAssignPanel({
                 style={{ animation: "aiAssignShine 4s linear infinite" }}
               >
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
-                  <Star size={13} /> Best match
-                </span>
+                  <Star size={13} />{tx("Best match")}</span>
                 <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                   Score {Math.round(pending.score)}
                 </span>
@@ -237,7 +226,7 @@ export default function SmartAssignPanel({
               <div className="p-4">
                 <p className="text-lg font-extrabold text-navy-900 dark:text-white">{pending.name}</p>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  {pending.reason || "Top ranked for this slot"}
+                  {pending.reason || tx("Top ranked for this slot")}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {pending.distance != null && (
@@ -262,9 +251,7 @@ export default function SmartAssignPanel({
 
           {!loading && rows.length > 1 && (
             <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Or choose another
-              </p>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Or choose another")}</p>
               <div className="space-y-2">
                 {rows.map((r) => {
                   const active = pending?.userId === r.userId
@@ -305,18 +292,14 @@ export default function SmartAssignPanel({
             type="button"
             onClick={onClose}
             className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-white dark:border-navy-700 dark:text-slate-300"
-          >
-            Cancel
-          </button>
+          >{tx("Cancel")}</button>
           <button
             type="button"
             disabled={!pending || loading}
             onClick={applyPending}
             className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-sm font-bold text-white shadow-[0_12px_28px_rgba(245,158,11,0.35)] hover:from-amber-400 hover:to-amber-500 disabled:opacity-40"
           >
-            <Zap size={15} />
-            Apply suggestion
-          </button>
+            <Zap size={15} />{tx("Apply suggestion")}</button>
         </div>
       </div>
     </div>

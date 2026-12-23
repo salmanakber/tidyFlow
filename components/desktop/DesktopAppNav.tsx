@@ -44,6 +44,7 @@ import {
 } from "react"
 import axios from "axios"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { tx, useTx } from "@/i18n/useTx"
 
 /** Keep primary short so labels never get flex-crushed. */
 const PRIMARY = [
@@ -149,13 +150,12 @@ function formatBadge(n: number) {
 }
 
 export default function DesktopAppNav() {
+  const tx = useTx()
   const pathname = usePathname() || ""
   const { href: wsHref } = useCompanyWorkspace()
   const [moreOpen, setMoreOpen] = useState(false)
   const [flyoutPos, setFlyoutPos] = useState({ top: 12, left: 120, maxHeight: 480 })
-  const [navBadges, setNavBadges] = useState<NavBadges>(EMPTY_BADGES)
-  const moreBtnRef = useRef<HTMLButtonElement>(null)
-  const flyoutRef = useRef<HTMLDivElement>(null)
+  const [navBadges, setNavBadges] = useState<NavBadges>(EMPTY_BADGES); const moreBtnRef = useRef<HTMLButtonElement>(null); const flyoutRef = useRef<HTMLDivElement>(null)
 
   const placeFlyout = useCallback(() => {
     const btn = moreBtnRef.current
@@ -286,22 +286,19 @@ export default function DesktopAppNav() {
             </span>
           ) : null}
         </span>
-        <span className="tf-rail__label">{item.name}</span>
+        <span className="tf-rail__label">{tx(item.name)}</span>
       </Link>
     )
   }
 
   const moreBadgeTotal = MORE.reduce(
-    (s, item) => s + badgeForPage(item.page, navBadges).reduce((a, b) => a + b.count, 0),
-    0
-  )
-
+    (s, item) => s + badgeForPage(item.page, navBadges).reduce((a, b) => a + b.count, 0), 0)
   return (
-    <aside className="tf-rail" aria-label="Desktop navigation" data-tidyflow-desktop-nav="1">
-      <div className="tf-rail__brand" title="TidyFlow Desktop">
+    <aside className="tf-rail" aria-label={tx("Desktop navigation")} data-tidyflow-desktop-nav="1">
+      <div className="tf-rail__brand" title={tx("TidyFlow Desktop")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/assets/logot-transparent.png" alt="" />
-        <span className="tf-rail__brand-text">TidyFlow</span>
+        <span className="tf-rail__brand-text">{tx("TidyFlow")}</span>
       </div>
 
       <nav className="tf-rail__nav">{PRIMARY.map(renderItem)}</nav>
@@ -312,7 +309,7 @@ export default function DesktopAppNav() {
           type="button"
           className={`tf-rail__item${moreOpen ? " is-open" : ""}`}
           onClick={openMore}
-          title="More pages"
+          title={tx("More pages")}
           aria-expanded={moreOpen}
         >
           <span className="tf-rail__icon">
@@ -323,19 +320,19 @@ export default function DesktopAppNav() {
               </span>
             ) : null}
           </span>
-          <span className="tf-rail__label">More</span>
+          <span className="tf-rail__label">{tx("More")}</span>
         </button>
 
         <Link
           href={wsHref("profile")}
           className={`tf-rail__item${isActive("profile") ? " is-active" : ""}`}
-          title="Settings"
+          title={tx("Settings")}
           onClick={() => setMoreOpen(false)}
         >
           <span className="tf-rail__icon">
             <Settings size={20} strokeWidth={2} />
           </span>
-          <span className="tf-rail__label">Settings</span>
+          <span className="tf-rail__label">{tx("Settings")}</span>
         </Link>
       </div>
 
@@ -351,8 +348,8 @@ export default function DesktopAppNav() {
           role="menu"
         >
           <div className="tf-rail__flyout-head">
-            <p className="tf-rail__flyout-title">More pages</p>
-            <p className="tf-rail__flyout-sub">Everything else in your workspace</p>
+            <p className="tf-rail__flyout-title">{tx("More pages")}</p>
+            <p className="tf-rail__flyout-sub">{tx("Everything else in your workspace")}</p>
           </div>
           <div className="tf-rail__flyout-list">
             {MORE.map((item) => {
@@ -371,7 +368,7 @@ export default function DesktopAppNav() {
                   <span className="tf-rail__flyout-ico">
                     <Icon size={15} />
                   </span>
-                  <span className="tf-rail__flyout-name">{item.name}</span>
+                  <span className="tf-rail__flyout-name">{tx(item.name)}</span>
                   {total > 0 ? (
                     <span className={`tf-rail__flyout-badge tf-rail__badge--${badges[0].tone}`}>
                       {formatBadge(total)}

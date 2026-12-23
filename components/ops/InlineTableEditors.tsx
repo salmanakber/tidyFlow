@@ -6,6 +6,7 @@
 import { useState } from "react"
 import { Check, Loader2, ChevronDown } from "lucide-react"
 import { JOB_STATUS_CONFIG } from "@/components/ops/JobInspectorDrawer"
+import { tx, useTx } from "@/i18n/useTx"
 
 const STATUS_OPTIONS = Object.entries(JOB_STATUS_CONFIG).map(([value, cfg]) => ({
   value,
@@ -21,6 +22,7 @@ export function InlineStatusSelect({
   onSave: (next: string) => Promise<void> | void
   disabled?: boolean
 }) {
+  const tx = useTx()
   const [busy, setBusy] = useState(false)
   const cfg = JOB_STATUS_CONFIG[value] || JOB_STATUS_CONFIG.DRAFT
 
@@ -40,11 +42,11 @@ export function InlineStatusSelect({
           }
         }}
         className={`appearance-none rounded-lg border border-transparent bg-transparent py-1 pl-2 pr-7 text-[11px] font-bold uppercase tracking-wide outline-none transition hover:border-slate-200 hover:bg-white focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-400/20 disabled:opacity-50 dark:hover:border-navy-700 dark:hover:bg-navy-900 dark:focus:bg-navy-900 ${cfg.color}`}
-        title="Change status"
+        title={tx("Change status")}
       >
         {STATUS_OPTIONS.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {tx(o.label)}
           </option>
         ))}
       </select>
@@ -66,6 +68,7 @@ export function InlineScheduleInput({
   onSave: (iso: string | null) => Promise<void> | void
   disabled?: boolean
 }) {
+  const tx = useTx()
   const [busy, setBusy] = useState(false)
   const local = value
     ? (() => {
@@ -92,7 +95,7 @@ export function InlineScheduleInput({
           }
         }}
         className="w-[11.5rem] rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-700 outline-none transition hover:border-slate-200 hover:bg-white focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-400/20 disabled:opacity-50 dark:text-slate-200 dark:hover:border-navy-700 dark:hover:bg-navy-900 dark:focus:bg-navy-900"
-        title="Change schedule"
+        title={tx("Change schedule")}
       />
       {busy ? (
         <Loader2 size={11} className="absolute -right-4 top-1/2 -translate-y-1/2 animate-spin text-amber-600" />
@@ -112,6 +115,7 @@ export function InlineAssigneeSelect({
   onSave: (userId: string) => Promise<void> | void
   disabled?: boolean
 }) {
+  const tx = useTx()
   const [busy, setBusy] = useState(false)
 
   return (
@@ -130,12 +134,12 @@ export function InlineAssigneeSelect({
           }
         }}
         className="w-full appearance-none truncate rounded-lg border border-transparent bg-transparent py-1 pl-2 pr-7 text-xs font-medium text-slate-700 outline-none transition hover:border-slate-200 hover:bg-white focus:border-amber-400 focus:bg-white focus:ring-2 focus:ring-amber-400/20 disabled:opacity-50 dark:text-slate-200 dark:hover:border-navy-700 dark:hover:bg-navy-900 dark:focus:bg-navy-900"
-        title="Change assignee"
+        title={tx("Change assignee")}
       >
-        <option value="">Unassigned</option>
+        <option value="">{tx("Unassigned")}</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {tx(o.label)}
           </option>
         ))}
       </select>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import axios from 'axios'
 import { Loader2, AlertCircle } from 'lucide-react'
+import { tx, useTx } from "@/i18n/useTx"
 
 interface RequirePermissionProps {
   children: React.ReactNode
@@ -20,6 +21,7 @@ export default function RequirePermission({
   requireAll = false,
   fallback
 }: RequirePermissionProps) {
+  const tx = useTx()
   const router = useRouter()
   const [hasAccess, setHasAccess] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(true)
@@ -101,7 +103,7 @@ export default function RequirePermission({
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="animate-spin h-8 w-8 text-indigo-600" />
-          <p className="text-sm text-gray-500">Checking permissions...</p>
+          <p className="text-sm text-gray-500">{tx("Checking permissions...")}</p>
         </div>
       </div>
     )
@@ -117,13 +119,13 @@ export default function RequirePermission({
         <div className="bg-white rounded-lg shadow-lg p-8 max-w-md w-full mx-4">
           <div className="flex items-center gap-3 mb-4">
             <AlertCircle className="text-red-600" size={24} />
-            <h2 className="text-xl font-bold text-gray-900">Access Denied</h2>
+            <h2 className="text-xl font-bold text-gray-900">{tx("Access Denied")}</h2>
           </div>
           <p className="text-gray-600 mb-6">
             You do not have permission to access this page.
             {permission && (
               <span className="block mt-2 text-sm text-gray-500">
-                Required permission: <code className="bg-gray-100 px-2 py-1 rounded">{permission}</code>
+                {tx("Required permission:")} <code className="bg-gray-100 px-2 py-1 rounded">{permission}</code>
               </span>
             )}
             {permissions && permissions.length > 0 && (
@@ -136,7 +138,7 @@ export default function RequirePermission({
             onClick={() => router.back()}
             className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors"
           >
-            Go Back
+            {tx("Go Back")}
           </button>
         </div>
       </div>

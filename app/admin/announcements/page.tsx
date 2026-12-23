@@ -20,6 +20,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import { formatDate } from "@/lib/admin-session"
 import { Plus, Trash2, Megaphone } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type TargetKey = "ALL" | "CLEANER" | "MANAGER"
 
@@ -43,15 +44,16 @@ function isExpired(expiresAt?: string | null) {
 }
 
 function audienceLabel(targetRole?: string | null) {
-  if (!targetRole) return "Everyone"
-  if (targetRole === "CLEANER") return "Cleaners only"
-  if (targetRole === "MANAGER") return "Managers only"
-  return targetRole
+  if (!targetRole) return tx("Everyone")
+  if (targetRole === "CLEANER") return tx("Cleaners only")
+  if (targetRole === "MANAGER") return tx("Managers only")
+  return tx(targetRole)
 }
 
 const PAGE_SIZE = 10
 
 export default function AnnouncementsPage() {
+  const tx = useTx()
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -80,9 +82,9 @@ export default function AnnouncementsPage() {
         params: companyId ? { companyId } : {},
       })
       if (res.data.success) setItems(Array.isArray(res.data.data) ? res.data.data : [])
-      else setError(res.data.message || "Failed")
+      else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load announcements")
+      setError(e.response?.data?.message || tx("Failed to load announcements"))
       setItems([])
     } finally {
       setLoading(false)
@@ -107,11 +109,11 @@ export default function AnnouncementsPage() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim() || !body.trim()) {
-      setError("Title and message are required")
+      setError(tx("Title and message are required"))
       return
     }
     if (!expiresOn) {
-      setError("Show until date is required")
+      setError(tx("Show until date is required"))
       return
     }
     try {
@@ -127,26 +129,26 @@ export default function AnnouncementsPage() {
         { headers: headers() }
       )
       if (res.data.success) {
-        setToast("Announcement published")
+        setToast(tx("Announcement published"))
         setShowForm(false)
         resetForm()
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to create")
+      setError(err.response?.data?.message || tx("Failed to create"))
     } finally {
       setSaving(false)
     }
   }
 
   const remove = async (id: number) => {
-    if (!confirm("Delete this announcement?")) return
+    if (!confirm(tx("Delete this announcement?"))) return
     try {
       await axios.delete(`/api/announcements?id=${id}`, { headers: headers() })
-      setToast("Deleted")
+      setToast(tx("Deleted"))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Delete failed")
+      setError(e.response?.data?.message || tx("Delete failed"))
     }
   }
 
@@ -167,9 +169,9 @@ export default function AnnouncementsPage() {
     <AdminLayout>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Manage"
-          title="Announcements"
-          subtitle="Broadcast updates with audience targeting and expiry"
+          eyebrow={tx("Manage")}
+          title={tx("Announcements")}
+          subtitle={tx("Broadcast updates with audience targeting and expiry")}
           actions={
             <>
               <OpsRefreshButton onClick={load} loading={loading} />
@@ -179,8 +181,7 @@ export default function AnnouncementsPage() {
                   setShowForm(true)
                 }}
               >
-                <Plus size={14} /> New announcement
-              </OpsPrimaryButton>
+                <Plus size={14} />{tx("New announcement")}</OpsPrimaryButton>
             </>
           }
         />
@@ -191,35 +192,29 @@ export default function AnnouncementsPage() {
           <OpsCard>
             <form onSubmit={create} className="space-y-4">
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Title
-                </label>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Title")}</label>
                 <input
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Announcement title"
+                  placeholder={tx("Announcement title")}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Message
-                </label>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Message")}</label>
                 <textarea
                   required
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  placeholder="What should the team see?"
+                  placeholder={tx("What should the team see?")}
                   rows={4}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
               </div>
 
               <div>
-                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Show to
-                </p>
+                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Show to")}</p>
                 <div className="flex flex-wrap gap-2">
                   {(
                     [
@@ -238,16 +233,14 @@ export default function AnnouncementsPage() {
                           : "border-slate-200 text-slate-600 hover:border-amber-400"
                       }`}
                     >
-                      {label}
+                      {tx(label)}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Show until
-                </label>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Show until")}</label>
                 <input
                   required
                   type="date"
@@ -255,9 +248,7 @@ export default function AnnouncementsPage() {
                   onChange={(e) => setExpiresOn(e.target.value)}
                   className="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Banner stays visible through this calendar date (mobile parity).
-                </p>
+                <p className="mt-1 text-[11px] text-slate-400">{tx("Banner stays visible through this calendar date (mobile parity).")}</p>
               </div>
 
               <div className="flex justify-end gap-2">
@@ -265,11 +256,9 @@ export default function AnnouncementsPage() {
                   type="button"
                   onClick={() => setShowForm(false)}
                   className="text-sm font-semibold"
-                >
-                  Cancel
-                </button>
+                >{tx("Cancel")}</button>
                 <OpsPrimaryButton type="submit" disabled={saving}>
-                  {saving ? "Publishing…" : "Publish"}
+                  {saving ? tx("Publishing…") : tx("Publish")}
                 </OpsPrimaryButton>
               </div>
             </form>
@@ -277,7 +266,7 @@ export default function AnnouncementsPage() {
         )}
 
         <OpsTableShell
-          title="Announcement feed"
+          title={tx("Announcement feed")}
           stickyHeader
           badge={
             <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -285,11 +274,11 @@ export default function AnnouncementsPage() {
             </span>
           }
           tabs={[
-            { id: "ALL", label: "All" },
-            { id: "ACTIVE", label: "Active" },
-            { id: "EXPIRED", label: "Expired" },
-            { id: "MANAGER", label: "Managers" },
-            { id: "CLEANER", label: "Cleaners" },
+            { id: "ALL", label: tx("All") },
+            { id: "ACTIVE", label: tx("Active") },
+            { id: "EXPIRED", label: tx("Expired") },
+            { id: "MANAGER", label: tx("Managers") },
+            { id: "CLEANER", label: tx("Cleaners") },
           ]}
           activeTab={filter}
           onTabChange={setFilter}
@@ -298,8 +287,8 @@ export default function AnnouncementsPage() {
             <OpsSkeleton rows={6} cols={5} />
           ) : filtered.length === 0 ? (
             <OpsEmpty
-              message="No announcements yet"
-              ctaLabel="New announcement"
+              message={tx("No announcements yet")}
+              ctaLabel={tx("New announcement")}
               onCta={() => {
                 resetForm()
                 setShowForm(true)
@@ -310,11 +299,11 @@ export default function AnnouncementsPage() {
               <table className="w-full text-left">
                 <thead className="border-b border-control-border bg-slate-50 dark:bg-navy-950">
                   <tr>
-                    <th className={opsTh}>Announcement</th>
-                    <th className={opsTh}>Audience</th>
-                    <th className={opsTh}>Show until</th>
-                    <th className={opsTh}>Status</th>
-                    <th className={`${opsTh} text-right`}>Actions</th>
+                    <th className={opsTh}>{tx("Announcement")}</th>
+                    <th className={opsTh}>{tx("Audience")}</th>
+                    <th className={opsTh}>{tx("Show until")}</th>
+                    <th className={opsTh}>{tx("Status")}</th>
+                    <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -351,7 +340,7 @@ export default function AnnouncementsPage() {
                           <button
                             onClick={() => remove(a.id)}
                             className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                            title="Delete"
+                            title={tx("Delete")}
                           >
                             <Trash2 size={16} />
                           </button>

@@ -66,6 +66,8 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
+import { localizeSignal } from "@/i18n/localizeGenerated"
 
 type ViewTab = "fleet" | "exceptions" | "sos" | "playback" | "timeline"
 
@@ -117,15 +119,9 @@ export default function LiveCommandCenter({
 }: {
   initialTab?: ViewTab
 }) {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
-  const [live, setLive] = useState<LiveCleaner[]>([])
-  const [jobs, setJobs] = useState<ActiveTrackingJob[]>([])
-  const [sos, setSos] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [tab, setTab] = useState<ViewTab>(initialTab)
-  const [mapMode, setMapMode] = useState<"globe" | "map">("globe")
+  const [live, setLive] = useState<LiveCleaner[]>([]); const [jobs, setJobs] = useState<ActiveTrackingJob[]>([]); const [sos, setSos] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [tab, setTab] = useState<ViewTab>(initialTab); const [mapMode, setMapMode] = useState<"globe" | "map">("globe")
   const [fleetFullscreen, setFleetFullscreen] = useState(false)
   const [viewportH, setViewportH] = useState(800)
 
@@ -149,22 +145,9 @@ export default function LiveCommandCenter({
       document.body.style.overflow = prev
     }
   }, [fleetFullscreen])
-  const [filter, setFilter] = useState<FleetFilter>("all")
-  const [focusedJobIds, setFocusedJobIds] = useState<number[]>([])
-  const [selected, setSelected] = useState<FleetMapMarker | null>(null)
-  const [actionOpen, setActionOpen] = useState(false)
-  const [sosBusy, setSosBusy] = useState<number | null>(null)
-  const [sosNotes, setSosNotes] = useState("")
-  const [focusLatLng, setFocusLatLng] = useState<{ lat: number; lng: number } | null>(null)
-  const [playbackJobId, setPlaybackJobId] = useState<number | null>(null)
-  const [playbackLogs, setPlaybackLogs] = useState<
+  const [filter, setFilter] = useState<FleetFilter>("all"); const [focusedJobIds, setFocusedJobIds] = useState<number[]>([]); const [selected, setSelected] = useState<FleetMapMarker | null>(null); const [actionOpen, setActionOpen] = useState(false); const [sosBusy, setSosBusy] = useState<number | null>(null); const [sosNotes, setSosNotes] = useState(""); const [focusLatLng, setFocusLatLng] = useState<{ lat: number; lng: number } | null>(null); const [playbackJobId, setPlaybackJobId] = useState<number | null>(null); const [playbackLogs, setPlaybackLogs] = useState<
     Array<{ lat: number; lng: number; at: string; within?: boolean | null }>
-  >([])
-  const [playbackIdx, setPlaybackIdx] = useState(0)
-  const [playbackPlaying, setPlaybackPlaying] = useState(false)
-  const [aiAlerts, setAiAlerts] = useState<AiLiveAlert[]>([])
-  const [aiGenerated, setAiGenerated] = useState(false)
-  const softRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  >([]); const [playbackIdx, setPlaybackIdx] = useState(0); const [playbackPlaying, setPlaybackPlaying] = useState(false); const [aiAlerts, setAiAlerts] = useState<AiLiveAlert[]>([]); const [aiGenerated, setAiGenerated] = useState(false); const softRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const loadSos = useCallback(async () => {
     try {
@@ -191,7 +174,7 @@ export default function LiveCommandCenter({
       setError("")
       await Promise.all([loadTracking(), loadSos()])
     } catch (e: any) {
-      setError(e?.response?.data?.message || "Failed to load fleet")
+      setError(e?.response?.data?.message || tx("Failed to load fleet"))
     } finally {
       setLoading(false)
     }
@@ -266,7 +249,7 @@ export default function LiveCommandCenter({
             new Notification("TidyFlow SOS", {
               body: payload?.cleanerName
                 ? `${payload.cleanerName} triggered SOS`
-                : "Emergency alert",
+                : tx("Emergency alert"),
             })
           } else if (Notification.permission === "default") {
             Notification.requestPermission().catch(() => undefined)
@@ -283,11 +266,11 @@ export default function LiveCommandCenter({
   const coverage = useMemo(() => computeCoverage(jobs), [jobs])
   const exceptions = useMemo(
     () => buildExceptions({ sos, live, jobs }),
-    [sos, live, jobs]
+    [sos, live, jobs, tx.language]
   )
   const timeline = useMemo(
     () => buildIncidentTimeline({ sos, jobs, live }),
-    [sos, jobs, live]
+    [sos, jobs, live, tx.language]
   )
 
   // AI smart alerts (company AI config)
@@ -351,7 +334,7 @@ export default function LiveCommandCenter({
         id: `sos-${a.id}`,
         lat: Number(a.latitude),
         lng: Number(a.longitude),
-        label: `SOS · ${personName(a.user) || a.cleanerName || "Alert"}`,
+        label: `SOS · ${personName(a.user) || a.cleanerName || tx("Alert")}`,
         sub: String(a.status || "active"),
         kind: "sos",
         warn: true,
@@ -400,10 +383,10 @@ export default function LiveCommandCenter({
           lng: Number(c.longitude),
           label: c.name,
           sub: [
-            sig.toUpperCase(),
+            localizeSignal(sig),
             ageLabel(c.updatedAt),
-            c.onBreak ? "Break" : null,
-            c.withinGeofence === false ? "Off-site" : c.withinGeofence ? "On-site" : null,
+            c.onBreak ? tx("Break") : null,
+            c.withinGeofence === false ? tx("Off-site") : c.withinGeofence ? tx("On-site") : null,
             scheduleVsReality(c, j.scheduledDate).label,
           ]
             .filter(Boolean)
@@ -430,7 +413,7 @@ export default function LiveCommandCenter({
         lat: Number(c.latitude),
         lng: Number(c.longitude),
         label: c.name,
-        sub: [sig.toUpperCase(), ageLabel(c.updatedAt), c.taskTitle].filter(Boolean).join(" · "),
+        sub: [localizeSignal(sig), ageLabel(c.updatedAt), c.taskTitle].filter(Boolean).join(" · "),
         kind: "cleaner",
         warn: c.withinGeofence === false,
         signal: sig,
@@ -449,7 +432,7 @@ export default function LiveCommandCenter({
     }
 
     return { markers, geofences, trails }
-  }, [visibleJobs, live, sos, focusedJobIds, tab, playbackLogs])
+  }, [visibleJobs, live, sos, focusedJobIds, tab, playbackLogs, tx.language])
 
   // Playback animation
   useEffect(() => {
@@ -489,7 +472,7 @@ export default function LiveCommandCenter({
       .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
     setPlaybackLogs(pts)
     if (pts[0]) setFocusLatLng({ lat: pts[0].lat, lng: pts[0].lng })
-    if (!pts.length) setToast("No GPS history for this job yet")
+    if (!pts.length) setToast(tx("No GPS history for this job yet"))
   }
 
   const toggleJobFocus = (taskId: number) => {
@@ -538,13 +521,13 @@ export default function LiveCommandCenter({
         notes: sosNotes || undefined,
       })
       if (res.data?.success !== false) {
-        setToast(status === "resolved" ? "SOS resolved" : "SOS acknowledged")
+        setToast(status === "resolved" ? tx("SOS resolved") : tx("SOS acknowledged"))
         setSosNotes("")
         setActionOpen(false)
         await loadSos()
-      } else setError(res.data?.message || "SOS update failed")
+      } else setError(res.data?.message || tx("SOS update failed"))
     } catch (e: any) {
-      setError(e?.response?.data?.message || "SOS update failed")
+      setError(e?.response?.data?.message || tx("SOS update failed"))
     } finally {
       setSosBusy(null)
     }
@@ -574,9 +557,9 @@ export default function LiveCommandCenter({
   return (
     <div className="space-y-4">
       <OpsPageHeader
-        eyebrow="Fleet command"
-        title="Live monitor"
-        subtitle="Realtime GPS · geofence · exceptions · SOS — last known when signal drops"
+        eyebrow={tx("Fleet command")}
+        title={tx("Live monitor")}
+        subtitle={tx("Realtime GPS · geofence · exceptions · SOS — last known when signal drops")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -589,7 +572,7 @@ export default function LiveCommandCenter({
               }`}
             >
               {socketStatus === "live" ? <Wifi size={11} /> : <WifiOff size={11} />}
-              {socketStatus === "live" ? "SOCKET LIVE" : socketStatus === "connecting" ? "CONNECTING" : "POLLING"}
+              {socketStatus === "live" ? tx("SOCKET LIVE") : socketStatus === "connecting" ? tx("CONNECTING") : tx("POLLING")}
             </span>
             <OpsRefreshButton onClick={load} loading={loading} />
           </div>
@@ -601,12 +584,12 @@ export default function LiveCommandCenter({
 
       {/* Coverage health */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <OpsKpi label="Coverage" value={`${coverage.coveragePct}%`} hint="Live GPS on active" />
-        <OpsKpi label="Active jobs" value={coverage.activeJobs} />
-        <OpsKpi label="Live GPS" value={coverage.withLiveGps} />
-        <OpsKpi label="Stale" value={coverage.stale} hint=">3 min" />
-        <OpsKpi label="Off-site" value={coverage.offSite} hint={coverage.offSite ? "Outside fence" : undefined} />
-        <OpsKpi label="SOS" value={sosActive} hint={sosActive ? "Respond now" : "Clear"} />
+        <OpsKpi label={tx("Coverage")} value={`${coverage.coveragePct}%`} hint={tx("Live GPS on active")} />
+        <OpsKpi label={tx("Active jobs")} value={coverage.activeJobs} />
+        <OpsKpi label={tx("Live GPS")} value={coverage.withLiveGps} />
+        <OpsKpi label={tx("Stale")} value={coverage.stale} hint={tx(">3 min")} />
+        <OpsKpi label={tx("Off-site")} value={coverage.offSite} hint={coverage.offSite ? tx("Outside fence") : undefined} />
+        <OpsKpi label={tx("SOS")} value={sosActive} hint={sosActive ? tx("Respond now") : tx("Clear")} />
       </div>
 
       {/* AI smart alerts */}
@@ -615,15 +598,15 @@ export default function LiveCommandCenter({
           <div className="flex items-center justify-between gap-2 border-b border-amber-100 px-4 py-2 dark:border-navy-800">
             <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
               <Sparkles size={12} />
-              {aiGenerated ? "AI ops alerts · your config" : "Ops alerts"}
+              {aiGenerated ? tx("AI ops alerts · your config") : tx("Ops alerts")}
             </p>
           </div>
           <ul className="divide-y divide-amber-100 dark:divide-navy-800">
             {aiAlerts.map((a) => (
               <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-navy-900 dark:text-white">{a.title}</p>
-                  <p className="text-xs text-slate-500">{a.detail}</p>
+                  <p className="text-sm font-bold text-navy-900 dark:text-white">{tx(a.title)}</p>
+                  <p className="text-xs text-slate-500">{tx(a.detail)}</p>
                 </div>
                 <button
                   type="button"
@@ -632,9 +615,7 @@ export default function LiveCommandCenter({
                     else setTab("exceptions")
                   }}
                   className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[10px] font-bold uppercase text-white hover:bg-amber-700"
-                >
-                  Review
-                </button>
+                >{tx("Review")}</button>
               </li>
             ))}
           </ul>
@@ -645,11 +626,11 @@ export default function LiveCommandCenter({
       <div className="flex flex-wrap gap-1 rounded-xl border border-control-border bg-white p-1 dark:border-navy-800 dark:bg-navy-950">
         {(
           [
-            ["fleet", "Fleet map"],
-            ["exceptions", `Exceptions (${exceptions.length})`],
+            ["fleet", tx("Fleet map")],
+            ["exceptions", `${tx("Exceptions")} (${exceptions.length})`],
             ["sos", `SOS (${sosActive})`],
-            ["playback", "Playback"],
-            ["timeline", "Timeline"],
+            ["playback", tx("Playback")],
+            ["timeline", tx("Timeline")],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -684,12 +665,8 @@ export default function LiveCommandCenter({
           >
             {!globeImmersive && (
               <div>
-                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                  Fleet command
-                </p>
-                <p className="text-sm font-extrabold text-navy-900 dark:text-white">
-                  Fullscreen live operations
-                </p>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Fleet command")}</p>
+                <p className="text-sm font-extrabold text-navy-900 dark:text-white">{tx("Fullscreen live operations")}</p>
               </div>
             )}
             <button
@@ -697,7 +674,7 @@ export default function LiveCommandCenter({
               onClick={() => setFleetFullscreen(false)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3E3E5] bg-white px-3 py-2 text-xs font-semibold text-[#303030] shadow-sm hover:bg-[#FAFAFA] dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200"
             >
-              <Minimize2 size={14} /> {globeImmersive ? "Exit full screen" : "Exit fullscreen"}
+              <Minimize2 size={14} /> {globeImmersive ? tx("Exit full screen") : tx("Exit fullscreen")}
             </button>
           </div>
         )}
@@ -727,10 +704,10 @@ export default function LiveCommandCenter({
                     <Crosshair size={15} className="text-amber-600" />
                     <p className="text-sm font-bold text-navy-900 dark:text-white">
                       {tab === "playback" && !fleetFullscreen
-                        ? "Playback map"
+                        ? tx("Playback map")
                         : mapMode === "globe"
-                          ? "Live fleet globe"
-                          : "Live fleet map"}
+                          ? tx("Live fleet globe")
+                          : tx("Live fleet map")}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -747,8 +724,7 @@ export default function LiveCommandCenter({
                               : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
                           }`}
                         >
-                          <Globe2 size={12} /> Globe
-                        </button>
+                          <Globe2 size={12} />{tx("Globe")}</button>
                         <button
                           type="button"
                           onClick={() => setMapMode("map")}
@@ -758,8 +734,7 @@ export default function LiveCommandCenter({
                               : "text-slate-500 hover:text-navy-800 dark:hover:text-slate-200"
                           }`}
                         >
-                          <Map size={12} /> Flat
-                        </button>
+                          <Map size={12} />{tx("Flat")}</button>
                       </div>
                     )}
                     {focusedJobIds.length > 0 && (
@@ -775,10 +750,10 @@ export default function LiveCommandCenter({
                       type="button"
                       onClick={() => setFleetFullscreen((v) => !v)}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:text-slate-300"
-                      title={fleetFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                      title={fleetFullscreen ? tx("Exit fullscreen") : tx("Fullscreen")}
                     >
                       {fleetFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                      {fleetFullscreen ? "Exit" : "Fullscreen"}
+                      {fleetFullscreen ? tx("Exit") : tx("Fullscreen")}
                     </button>
                   </div>
                 </div>
@@ -795,8 +770,7 @@ export default function LiveCommandCenter({
                           mapMode === "globe" ? "bg-[#303030] text-white" : "text-[#6D7175]"
                         }`}
                       >
-                        <Globe2 size={12} /> Globe
-                      </button>
+                        <Globe2 size={12} />{tx("Globe")}</button>
                       <button
                         type="button"
                         onClick={() => setMapMode("map")}
@@ -804,24 +778,22 @@ export default function LiveCommandCenter({
                           mapMode === "map" ? "bg-[#303030] text-white" : "text-[#6D7175]"
                         }`}
                       >
-                        <Map size={12} /> Flat
-                      </button>
+                        <Map size={12} />{tx("Flat")}</button>
                     </div>
                     <button
                       type="button"
                       onClick={() => setFleetFullscreen(false)}
                       className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[#E3E3E5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#303030] shadow-sm hover:bg-[#FAFAFA]"
                     >
-                      <Minimize2 size={12} /> Exit
-                    </button>
+                      <Minimize2 size={12} />{tx("Exit")}</button>
                   </div>
                   <div className="pointer-events-none absolute left-3 right-3 top-14 z-10 hidden gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-6">
-                    <FloatingKpi label="Coverage" value={`${coverage.coveragePct}%`} />
-                    <FloatingKpi label="Active jobs" value={coverage.activeJobs} />
-                    <FloatingKpi label="Live GPS" value={coverage.withLiveGps} />
-                    <FloatingKpi label="Stale" value={coverage.stale} />
-                    <FloatingKpi label="Off-site" value={coverage.offSite} />
-                    <FloatingKpi label="SOS" value={sosActive} warn={sosActive > 0} />
+                    <FloatingKpi label={tx("Coverage")} value={`${coverage.coveragePct}%`} />
+                    <FloatingKpi label={tx("Active jobs")} value={coverage.activeJobs} />
+                    <FloatingKpi label={tx("Live GPS")} value={coverage.withLiveGps} />
+                    <FloatingKpi label={tx("Stale")} value={coverage.stale} />
+                    <FloatingKpi label={tx("Off-site")} value={coverage.offSite} />
+                    <FloatingKpi label={tx("SOS")} value={sosActive} warn={sosActive > 0} />
                   </div>
                 </>
               )}
@@ -851,13 +823,13 @@ export default function LiveCommandCenter({
                       setActionOpen(true)
                       setFocusLatLng({ lat: m.lat, lng: m.lng })
                     }}
-                    emptyMessage="No cleaners sharing GPS yet — positions appear when mobile tracking is on"
+                    emptyMessage={tx("No cleaners sharing GPS yet — positions appear when mobile tracking is on")}
                   />
                 )}
                 {!globeImmersive && (
                   <p className="mt-2 font-mono text-[9px] text-slate-400">
-                    Read-only · pins show only when GPS is live · scroll or buttons to zoom
-                    {mapMode === "globe" ? " · drag to orbit" : ""}
+                    {tx("Read-only · pins show only when GPS is live · scroll or buttons to zoom")}
+                    {mapMode === "globe" ? ` · ${tx("drag to orbit")}` : ""}
                   </p>
                 )}
               </div>
@@ -866,9 +838,7 @@ export default function LiveCommandCenter({
 
           {tab === "playback" && (
             <OpsCard>
-              <p className="mb-2 font-mono text-[10px] font-bold uppercase text-slate-400">
-                Job playback
-              </p>
+              <p className="mb-2 font-mono text-[10px] font-bold uppercase text-slate-400">{tx("Job playback")}</p>
               <div className="mb-3 flex flex-wrap gap-2">
                 {jobs.map((j) => (
                   <button
@@ -885,7 +855,7 @@ export default function LiveCommandCenter({
                   </button>
                 ))}
                 {jobs.length === 0 && (
-                  <p className="text-xs text-slate-400">No active jobs — open a completed job from Jobs to load history later</p>
+                  <p className="text-xs text-slate-400">{tx("No active jobs — open a completed job from Jobs to load history later")}</p>
                 )}
               </div>
               {playbackLogs.length > 0 && (
@@ -912,7 +882,7 @@ export default function LiveCommandCenter({
                       className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white"
                     >
                       {playbackPlaying ? <Pause size={12} /> : <Play size={12} />}
-                      {playbackPlaying ? "Pause" : "Play"}
+                      {playbackPlaying ? tx("Pause") : tx("Play")}
                     </button>
                   </div>
                 </div>
@@ -924,12 +894,11 @@ export default function LiveCommandCenter({
             <OpsCard padding={false}>
               <div className="border-b border-control-border px-4 py-3 dark:border-navy-800">
                 <p className="flex items-center gap-2 text-sm font-bold text-navy-900 dark:text-white">
-                  <ShieldAlert size={15} className="text-red-600" /> SOS workflow
-                </p>
+                  <ShieldAlert size={15} className="text-red-600" />{tx("SOS workflow")}</p>
               </div>
               <div className="max-h-[520px] space-y-2 overflow-y-auto p-3">
                 {sos.length === 0 ? (
-                  <OpsEmpty message="No active SOS alerts" />
+                  <OpsEmpty message={tx("No active SOS alerts")} />
                 ) : (
                   sos.map((a) => (
                     <div
@@ -939,7 +908,7 @@ export default function LiveCommandCenter({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="text-sm font-bold text-navy-900 dark:text-white">
-                            {personName(a.user) || a.cleanerName || "Cleaner"}
+                            {personName(a.user) || a.cleanerName || tx("Cleaner")}
                           </p>
                           <p className="text-xs text-slate-500">
                             {a.createdAt ? new Date(a.createdAt).toLocaleString() : "—"}
@@ -956,7 +925,7 @@ export default function LiveCommandCenter({
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold uppercase text-amber-700"
                           >
-                            <MapPin size={10} /> Map <ExternalLink size={9} />
+                            <MapPin size={10} />{tx("Map")}<ExternalLink size={9} />
                           </a>
                         )}
                         <button
@@ -964,24 +933,18 @@ export default function LiveCommandCenter({
                           disabled={sosBusy === a.id}
                           onClick={() => resolveSos(a.id, "acknowledged")}
                           className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold uppercase text-amber-800"
-                        >
-                          Ack
-                        </button>
+                        >{tx("Ack")}</button>
                         <button
                           type="button"
                           disabled={sosBusy === a.id}
                           onClick={() => resolveSos(a.id, "resolved")}
                           className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold uppercase text-white"
-                        >
-                          Resolve
-                        </button>
+                        >{tx("Resolve")}</button>
                         {a.taskId && (
                           <Link
                             href={`${wsHref("jobs")}?task=${a.taskId}`}
                             className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase text-slate-600"
-                          >
-                            Open job
-                          </Link>
+                          >{tx("Open job")}</Link>
                         )}
                       </div>
                     </div>
@@ -994,12 +957,12 @@ export default function LiveCommandCenter({
           {tab === "timeline" && (
             <OpsCard padding={false}>
               <div className="border-b border-control-border px-4 py-3 dark:border-navy-800">
-                <p className="text-sm font-bold text-navy-900 dark:text-white">Incident timeline</p>
+                <p className="text-sm font-bold text-navy-900 dark:text-white">{tx("Incident timeline")}</p>
               </div>
               <ul className="max-h-[560px] divide-y divide-slate-100 overflow-y-auto dark:divide-navy-900">
                 {timeline.length === 0 ? (
                   <li className="p-6">
-                    <OpsEmpty message="No recent GPS / SOS events" />
+                    <OpsEmpty message={tx("No recent GPS / SOS events")} />
                   </li>
                 ) : (
                   timeline.map((ev) => (
@@ -1031,8 +994,7 @@ export default function LiveCommandCenter({
           <OpsCard padding={false}>
             <div className="flex items-center justify-between border-b border-control-border px-4 py-2.5 dark:border-navy-800">
               <p className="flex items-center gap-1.5 text-sm font-bold text-navy-900 dark:text-white">
-                <AlertTriangle size={14} className="text-amber-600" /> Triage
-              </p>
+                <AlertTriangle size={14} className="text-amber-600" />{tx("Triage")}</p>
               <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                 {filteredExceptions.length}
               </span>
@@ -1040,12 +1002,12 @@ export default function LiveCommandCenter({
             <div className="flex flex-wrap gap-1 border-b border-slate-100 px-3 py-2 dark:border-navy-900">
               {(
                 [
-                  ["all", "All"],
+                  ["all", tx("All")],
                   ["sos", "SOS"],
-                  ["offsite", "Off-site"],
-                  ["stale", "Stale"],
-                  ["nogps", "No GPS"],
-                  ["break", "Break"],
+                  ["offsite", tx("Off-site")],
+                  ["stale", tx("Stale")],
+                  ["nogps", tx("No GPS")],
+                  ["break", tx("Break")],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -1071,7 +1033,7 @@ export default function LiveCommandCenter({
               }`}
             >
               {filteredExceptions.length === 0 ? (
-                <li className="p-4 text-center text-xs text-slate-400">Queue clear</li>
+                <li className="p-4 text-center text-xs text-slate-400">{tx("Queue clear")}</li>
               ) : (
                 filteredExceptions.slice(0, 30).map((e) => (
                   <li key={e.id}>
@@ -1099,9 +1061,9 @@ export default function LiveCommandCenter({
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-bold text-navy-900 dark:text-white">
-                          {e.title}
+                          {tx(e.title)}
                         </span>
-                        <span className="block truncate text-[11px] text-slate-500">{e.detail}</span>
+                        <span className="block truncate text-[11px] text-slate-500">{e.detail ? tx(e.detail) : ""}</span>
                       </span>
                     </button>
                   </li>
@@ -1113,8 +1075,7 @@ export default function LiveCommandCenter({
           <OpsCard padding={false}>
             <div className="flex items-center justify-between border-b border-control-border px-4 py-2.5 dark:border-navy-800">
               <p className="flex items-center gap-1.5 text-sm font-bold text-navy-900 dark:text-white">
-                <Users size={14} className="text-amber-600" /> Active jobs
-              </p>
+                <Users size={14} className="text-amber-600" />{tx("Active jobs")}</p>
             </div>
             <div
               className={`space-y-2 overflow-y-auto p-3 ${
@@ -1122,7 +1083,7 @@ export default function LiveCommandCenter({
               }`}
             >
               {jobs.length === 0 ? (
-                <OpsEmpty message="No jobs tracking" ctaLabel="Open jobs" ctaHref={wsHref("jobs")} />
+                <OpsEmpty message={tx("No jobs tracking")} ctaLabel={tx("Open jobs")} ctaHref={wsHref("jobs")} />
               ) : (
                 jobs.map((job) => {
                   const focused = focusedJobIds.includes(job.taskId)
@@ -1167,8 +1128,8 @@ export default function LiveCommandCenter({
                                       : "text-slate-400"
                                   }`}
                                 >
-                                  {sig} · {ageLabel(c.updatedAt)} · {sv.label}
-                                  {c.withinGeofence === false ? " · OFF-SITE" : ""}
+                                  {localizeSignal(sig)} · {ageLabel(c.updatedAt)} · {sv.label}
+                                  {c.withinGeofence === false ? ` · ${tx("OFF-SITE")}` : ""}
                                 </p>
                               </div>
                               <Clock3 size={11} className="text-slate-400" />
@@ -1182,21 +1143,18 @@ export default function LiveCommandCenter({
                           onClick={() => toggleJobFocus(job.taskId)}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase dark:border-navy-700"
                         >
-                          <Focus size={10} /> {focused ? "Unfocus" : "Focus"}
+                          <Focus size={10} /> {focused ? tx("Unfocus") : tx("Focus")}
                         </button>
                         <button
                           type="button"
                           onClick={() => void startPlayback(job.taskId)}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase dark:border-navy-700"
                         >
-                          <Play size={10} /> Playback
-                        </button>
+                          <Play size={10} />{tx("Playback")}</button>
                         <Link
                           href={`${wsHref("jobs")}?task=${job.taskId}`}
                           className="inline-flex items-center gap-1 rounded-md bg-navy-950 px-2 py-1 text-[10px] font-bold uppercase text-amber-300"
-                        >
-                          Open
-                        </Link>
+                        >{tx("Open")}</Link>
                       </div>
                     </div>
                   )
@@ -1212,11 +1170,11 @@ export default function LiveCommandCenter({
       <OpsDrawer
         open={actionOpen && !!selected}
         onClose={() => setActionOpen(false)}
-        eyebrow="Actions"
-        title={selected?.label || "Selection"}
-        subtitle={selected?.sub || "Confirm before any change"}
+        eyebrow={tx("Actions")}
+        title={selected?.label || tx("Selection")}
+        subtitle={selected?.sub || tx("Confirm before any change")}
         footer={
-          <OpsSecondaryButton onClick={() => setActionOpen(false)}>Close</OpsSecondaryButton>
+          <OpsSecondaryButton onClick={() => setActionOpen(false)}>{tx("Close")}</OpsSecondaryButton>
         }
       >
         {selected && (
@@ -1234,62 +1192,52 @@ export default function LiveCommandCenter({
                   rel="noreferrer"
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2.5 text-xs font-bold dark:border-navy-700"
                 >
-                  <MapPin size={14} /> Open maps
-                </a>
+                  <MapPin size={14} />{tx("Open maps")}</a>
               )}
               {selected.meta?.taskId != null && (
                 <Link
                   href={`${wsHref("jobs")}?task=${selected.meta.taskId}`}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-navy-950 py-2.5 text-xs font-bold text-amber-300"
-                >
-                  Open job
-                </Link>
+                >{tx("Open job")}</Link>
               )}
               {selected.meta?.taskId != null && (
                 <Link
                   href={`${wsHref("jobs")}?task=${selected.meta.taskId}&smart=1`}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 py-2.5 text-xs font-bold text-white"
                 >
-                  <Sparkles size={14} /> Reassign AI
-                </Link>
+                  <Sparkles size={14} />{tx("Reassign AI")}</Link>
               )}
               <a
                 href={`sms:`}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2.5 text-xs font-bold dark:border-navy-700"
               >
-                <MessageSquare size={14} /> Message
-              </a>
+                <MessageSquare size={14} />{tx("Message")}</a>
               <a
                 href={`tel:`}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2.5 text-xs font-bold dark:border-navy-700"
               >
-                <Phone size={14} /> Call
-              </a>
+                <Phone size={14} />{tx("Call")}</a>
             </div>
             {selected.kind === "sos" && selected.meta?.sosId != null && (
               <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/50 p-3 dark:border-red-900/40 dark:bg-red-950/20">
-                <OpsField label="SOS notes">
+                <OpsField label={tx("SOS notes")}>
                   <textarea
                     value={sosNotes}
                     onChange={(e) => setSosNotes(e.target.value)}
                     rows={2}
                     className={`${opsFieldCls} resize-none`}
-                    placeholder="What you did / who you called…"
+                    placeholder={tx("What you did / who you called…")}
                   />
                 </OpsField>
                 <div className="flex gap-2">
                   <OpsSecondaryButton
                     onClick={() => resolveSos(Number(selected.meta!.sosId), "acknowledged")}
                     disabled={sosBusy === selected.meta.sosId}
-                  >
-                    Acknowledge
-                  </OpsSecondaryButton>
+                  >{tx("Acknowledge")}</OpsSecondaryButton>
                   <OpsPrimaryButton
                     onClick={() => resolveSos(Number(selected.meta!.sosId), "resolved")}
                     disabled={sosBusy === selected.meta.sosId}
-                  >
-                    Resolve SOS
-                  </OpsPrimaryButton>
+                  >{tx("Resolve SOS")}</OpsPrimaryButton>
                 </div>
               </div>
             )}
@@ -1302,16 +1250,14 @@ export default function LiveCommandCenter({
                 }}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2.5 text-xs font-bold dark:border-navy-700"
               >
-                <Play size={14} /> Playback this job
-              </button>
+                <Play size={14} />{tx("Playback this job")}</button>
             )}
             <button
               type="button"
               onClick={() => setActionOpen(false)}
               className="inline-flex w-full items-center justify-center gap-1 text-xs text-slate-400"
             >
-              <X size={12} /> Dismiss
-            </button>
+              <X size={12} />{tx("Dismiss")}</button>
           </div>
         )}
       </OpsDrawer>

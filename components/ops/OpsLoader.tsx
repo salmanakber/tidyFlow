@@ -5,9 +5,10 @@
  * Prefer this over plain spinners for page / panel loading.
  */
 import React from "react"
+import { tx, useTx } from "@/i18n/useTx"
 
 export function OpsLoader({
-  message = "Loading your workspace…",
+  message = tx("Loading your workspace…"),
   size = "md",
   fullPage,
 }: {
@@ -15,6 +16,7 @@ export function OpsLoader({
   size?: "sm" | "md" | "lg"
   fullPage?: boolean
 }) {
+  const tx = useTx()
   const dim = size === "sm" ? 44 : size === "lg" ? 88 : 64
   const logo = size === "sm" ? 22 : size === "lg" ? 44 : 32
 
@@ -57,11 +59,10 @@ export function OpsLoader({
         />
       </div>
       <div>
-        <p className="text-sm font-bold tracking-tight text-navy-900 dark:text-white">
-          Tidy<span className="text-amber-600">Flow</span>
+        <p className="text-sm font-bold tracking-tight text-navy-900 dark:text-white">{tx("Tidy")}<span className="text-amber-600">{tx("Flow")}</span>
         </p>
         <p className="mt-1 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-          {message}
+          {tx(message)}
         </p>
       </div>
       <style jsx>{`
@@ -95,7 +96,7 @@ export function OpsSpinner({ className = "" }: { className?: string }) {
 
 /** Table / list loading state with brand mark */
 export function OpsLoadingPanel({
-  message = "Fetching live data…",
+  message = tx("Fetching live data…"),
   rows = 5,
 }: {
   message?: string

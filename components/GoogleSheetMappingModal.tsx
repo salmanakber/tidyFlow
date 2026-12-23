@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import axios from "axios"
 import { X, Loader2, CheckCircle2, AlertCircle, ExternalLink } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 
 interface GoogleSheetMappingModalProps {
@@ -27,6 +28,7 @@ export default function GoogleSheetMappingModal({
   onClose,
   onSuccess,
 }: GoogleSheetMappingModalProps) {
+  const tx = useTx()
   const [loading, setLoading] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [error, setError] = useState("")
@@ -38,10 +40,7 @@ export default function GoogleSheetMappingModal({
     sheets: Array<{ id: number; title: string }>
     headers: string[]
     defaultSheet: string
-  } | null>(null)
-  
-  const [selectedSheet, setSelectedSheet] = useState("")
-  const [columnMapping, setColumnMapping] = useState<{ [key: string]: string }>({})
+  } | null>(null); const [selectedSheet, setSelectedSheet] = useState(""); const [columnMapping, setColumnMapping] = useState<{ [key: string]: string }>({})
   const [uniqueColumn, setUniqueColumn] = useState("")
 
   // Verify sheet on mount
@@ -141,7 +140,7 @@ export default function GoogleSheetMappingModal({
         <div className="bg-white rounded-xl shadow-2xl p-8 max-w-md w-full">
           <div className="flex flex-col items-center gap-4">
             <Loader2 className="animate-spin text-indigo-600" size={32} />
-            <p className="text-gray-700 font-medium">Verifying Google Sheet...</p>
+            <p className="text-gray-700 font-medium">{tx("Verifying Google Sheet...")}</p>
           </div>
         </div>
       </div>
@@ -153,7 +152,7 @@ export default function GoogleSheetMappingModal({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
         <div className="bg-white rounded-xl shadow-2xl p-6 max-w-md w-full">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-gray-900">Google Sheet Mapping</h3>
+            <h3 className="text-lg font-bold text-gray-900">{tx("Google Sheet Mapping")}</h3>
             <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
               <X size={20} />
             </button>
@@ -168,7 +167,7 @@ export default function GoogleSheetMappingModal({
             onClick={verifySheet}
             className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700"
           >
-            Retry Verification
+            {tx("Retry Verification")}
           </button>
         </div>
       </div>
@@ -181,7 +180,7 @@ export default function GoogleSheetMappingModal({
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
           <div>
-            <h3 className="text-lg font-bold text-gray-900">Map Google Sheet Columns</h3>
+            <h3 className="text-lg font-bold text-gray-900">{tx("Map Google Sheet Columns")}</h3>
             <p className="text-sm text-gray-600 mt-1">{sheetInfo.spreadsheetTitle}</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -201,13 +200,13 @@ export default function GoogleSheetMappingModal({
           {success && (
             <div className="p-3 bg-green-50 text-green-700 text-sm rounded-lg flex items-center gap-2">
               <CheckCircle2 size={16} />
-              Mapping saved and tasks imported successfully!
+              {tx("Mapping saved and tasks imported successfully!")}
             </div>
           )}
 
           {/* Sheet Selection */}
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Select Sheet</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">{tx("Select Sheet")}</label>
             <select
               value={selectedSheet}
               onChange={(e) => setSelectedSheet(e.target.value)}
@@ -224,13 +223,13 @@ export default function GoogleSheetMappingModal({
           {/* Column Mapping */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-3">
-              Map Sheet Columns to Task Fields
+              {tx("Map Sheet Columns to Task Fields")}
             </label>
             <div className="space-y-3">
               {TASK_FIELDS.map((field) => (
                 <div key={field.value} className="flex items-center gap-4">
                   <div className="w-40 text-sm font-medium text-gray-700">
-                    {field.label}
+                    {tx(field.label)}
                     {field.required && <span className="text-red-500 ml-1">*</span>}
                   </div>
                   <select
@@ -251,7 +250,7 @@ export default function GoogleSheetMappingModal({
                     }}
                     className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">-- Select Column --</option>
+                    <option value="">{tx("-- Select Column --")}</option>
                     {sheetInfo.headers.map((header) => (
                       <option key={header} value={header}>
                         {header}
@@ -266,17 +265,17 @@ export default function GoogleSheetMappingModal({
           {/* Unique Column */}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Unique Column (Optional)
+              {tx("Unique Column (Optional)")}
             </label>
             <p className="text-xs text-gray-500 mb-2">
-              Select a column that uniquely identifies each row. This prevents duplicate tasks when syncing.
+              {tx("Select a column that uniquely identifies each row. This prevents duplicate tasks when syncing.")}
             </p>
             <select
               value={uniqueColumn}
               onChange={(e) => setUniqueColumn(e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
             >
-              <option value="">-- None --</option>
+              <option value="">{tx("-- None --")}</option>
               {sheetInfo.headers.map((header) => (
                 <option key={header} value={header}>
                   {header}
@@ -292,7 +291,7 @@ export default function GoogleSheetMappingModal({
             onClick={onClose}
             className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
-            Cancel
+            {tx("Cancel")}
           </button>
           <button
             onClick={handleSave}
@@ -300,7 +299,7 @@ export default function GoogleSheetMappingModal({
             className="px-6 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
             {loading && <Loader2 size={16} className="animate-spin" />}
-            {success ? "Saved!" : "Save & Import Tasks"}
+            {success ? tx("Saved!") : tx("Save & Import Tasks")}
           </button>
         </div>
       </div>

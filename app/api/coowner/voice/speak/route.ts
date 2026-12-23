@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
 import { getAgentForCompany } from '@/lib/coowner/conversations';
-import { normalizeAgentGender } from '@/lib/coowner/gender';
+import { geminiVoiceForAgent, normalizeAgentGender } from '@/lib/coowner/gender';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { speakCoownerText } from '@/lib/coowner/voice';
 
@@ -13,14 +13,16 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => ({}))) as { text?: string; agentId?: number; gender?: string; language?: string };
     let gender = normalizeAgentGender(body.gender);
     let language = body.language || 'en';
+    let voiceName = geminiVoiceForAgent(Number(body.agentId) || 0, gender);
     if (body.agentId) {
       const agent = await getAgentForCompany(actor.companyId, Number(body.agentId));
       if (agent) {
         gender = normalizeAgentGender(agent.voiceId);
         language = agent.voiceLanguage || language;
+        voiceName = geminiVoiceForAgent(agent.id, gender);
       }
     }
-    const result = await speakCoownerText(String(body.text || ''), gender, language);
+    const result = await speakCoownerText(String(body.text || ''), gender, language, voiceName);
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {

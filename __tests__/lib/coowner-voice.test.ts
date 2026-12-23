@@ -1,5 +1,5 @@
 import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
-import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
+import { geminiVoiceForAgent, geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
 import { cleanSpokenText, GEMINI_TRANSCRIBE_MODELS, pcm16ToWav, resolveVoiceModels, splitSpeechChunks } from '@/lib/coowner/voice';
 import { normalizeAgentLanguage, speechLanguage, usesEnglishVoice, whisperLanguage } from '@/lib/coowner/languages';
 import { isAiCoownerGloballyEnabled } from '@/lib/coowner/flags';
@@ -42,6 +42,7 @@ describe('AI Workforce voice helpers', () => {
     expect(groqVoiceForGender('female')).toBe('hannah');
     expect(geminiVoiceForGender('male')).toBe('Charon');
     expect(geminiVoiceForGender('female')).toBe('Kore');
+    expect(geminiVoiceForAgent(2)).not.toBe(geminiVoiceForAgent(3));
   });
 
   it('prefers the Gemini Live transcribe and TTS models used by the working voice stack', () => {

@@ -10,6 +10,7 @@ import {
   loyaltyFromCompleted,
   type LoyaltyMeta,
 } from "@/lib/client-loyalty"
+import { tx } from "@/i18n/useTx"
 
 const SIZE = {
   sm: { box: "h-9 w-9 text-xs", badge: "h-4 w-4 -right-0.5 -bottom-0.5", icon: 8 },
@@ -53,7 +54,7 @@ export function ClientAvatarBadge({
         <div
           className={`flex items-center justify-center rounded-full font-semibold tracking-tight shadow-sm ${dims.box} ${loyalty.avatarBg} ${loyalty.avatarText} ${loyalty.avatarRing}`}
           title={`${loyalty.label} · ${loyalty.hint}`}
-          aria-label={`${name || "Client"} — ${loyalty.label}`}
+          aria-label={`${name || tx("Client")} — ${loyalty.label}`}
         >
           {initials}
         </div>

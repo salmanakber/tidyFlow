@@ -48,7 +48,7 @@ export async function googleAIChat(
     throw new Error('Google AI not configured. Add a key in TidyFlow AI settings or set GOOGLE_AI_API_KEY.');
   }
 
-  const model = options.model || config.googleModel || 'gemini-2.0-flash';
+  const model = options.model || config.googleModel || 'gemini-3.5-flash-lite';
 
   const systemParts = messages
     .filter((m) => m.role === 'system')
@@ -128,7 +128,7 @@ export async function googleAIVisionFromUrl(
     throw new Error('Google AI not configured.');
   }
 
-  const model = modelOverride || config.googleVisionModel || 'gemini-2.0-flash';
+  const model = modelOverride || config.googleVisionModel || 'gemini-3.8-flash';
 
   const imageResponse = await fetch(imageUrl);
   if (!imageResponse.ok) {

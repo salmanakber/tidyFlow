@@ -4,6 +4,7 @@ import { useState } from "react"
 import { GripVertical, Eye, EyeOff } from "lucide-react"
 import type { DashboardWidgetId } from "@/hooks/useDashboardLayout"
 import { DASHBOARD_WIDGET_LABELS } from "@/hooks/useDashboardLayout"
+import { tx, useTx } from "@/i18n/useTx"
 
 /**
  * Draggable dashboard section shell. Uses HTML5 DnD — no extra deps.
@@ -23,6 +24,7 @@ export default function DashboardWidget({
   hidden?: boolean
   children: React.ReactNode
 }) {
+  const tx = useTx()
   const [dragging, setDragging] = useState(false)
   const [over, setOver] = useState(false)
 
@@ -76,7 +78,7 @@ export default function DashboardWidget({
               className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-white dark:text-slate-300"
             >
               {hidden ? <Eye size={12} /> : <EyeOff size={12} />}
-              {hidden ? "Show" : "Hide"}
+              {hidden ? tx("Show") : tx("Hide")}
             </button>
           )}
         </div>

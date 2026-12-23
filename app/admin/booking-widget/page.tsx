@@ -32,6 +32,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 const DAY_LABELS: { key: string; label: string }[] = [
   { key: "1", label: "Mon" },
@@ -144,6 +145,7 @@ function Pill({
 }
 
 export default function BookingWidgetPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -152,25 +154,8 @@ export default function BookingWidgetPage() {
 }
 
 function Content() {
-  const [cfg, setCfg] = useState<WidgetConfig>(emptyConfig)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [copied, setCopied] = useState<string | null>(null)
-  const [newClosedDate, setNewClosedDate] = useState("")
-  const [tab, setTab] = useState<StudioTab>("brand")
-  const [fieldsPanel, setFieldsPanel] = useState<"questions" | "services">(
-    "questions"
-  )
-  const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null)
-  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(
-    null
-  )
-  const [previewKey, setPreviewKey] = useState(0)
-  const [logoUploading, setLogoUploading] = useState(false)
-  const iframeRef = useRef<HTMLIFrameElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const tx = useTx()
+  const [cfg, setCfg] = useState<WidgetConfig>(emptyConfig); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [copied, setCopied] = useState<string | null>(null); const [newClosedDate, setNewClosedDate] = useState(""); const [tab, setTab] = useState<StudioTab>("brand"); const [fieldsPanel, setFieldsPanel] = useState<"questions" | "services">( "questions" ); const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null); const [selectedServiceId, setSelectedServiceId] = useState<string | null>( null ); const [previewKey, setPreviewKey] = useState(0); const [logoUploading, setLogoUploading] = useState(false); const iframeRef = useRef<HTMLIFrameElement>(null); const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -178,7 +163,7 @@ function Content() {
       setError("")
       const res = await adminGet("/api/company/booking-widget")
       if (!res.data?.success) {
-        setError(res.data?.message || "Failed to load")
+        setError(res.data?.message || tx("Failed to load"))
         return
       }
       const d = res.data.data
@@ -216,7 +201,7 @@ function Content() {
       })
       setPreviewKey((k) => k + 1)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load")
+      setError(e.response?.data?.message || tx("Failed to load"))
     } finally {
       setLoading(false)
     }
@@ -275,14 +260,14 @@ function Content() {
       })
       const json = await res.json()
       if (!res.ok || !json?.success) {
-        setError(json?.message || "Logo upload failed")
+        setError(json?.message || tx("Logo upload failed"))
         return
       }
       setCfg((c) => ({ ...c, logoUrl: json.data.url }))
-      setToast("Logo uploaded")
+      setToast(tx("Logo uploaded"))
       setPreviewKey((k) => k + 1)
     } catch (e: any) {
-      setError(e?.message || "Logo upload failed")
+      setError(e?.message || tx("Logo upload failed"))
     } finally {
       setLogoUploading(false)
     }
@@ -311,7 +296,7 @@ function Content() {
       setCopied(key)
       setTimeout(() => setCopied(null), 1400)
     } catch {
-      setError("Could not copy")
+      setError(tx("Could not copy"))
     }
   }
 
@@ -337,7 +322,7 @@ function Content() {
         ...c.formFields,
         {
           id,
-          label: "New question",
+          label: tx("New question"),
           type: "text" as BookingFormFieldType,
           required: false,
           enabled: true,
@@ -391,7 +376,7 @@ function Content() {
       ...c,
       serviceOptions: [
         ...c.serviceOptions,
-        { id, label: "New service", durationMinutes: 120, icon: "sparkles" },
+        { id, label: tx("New service"), durationMinutes: 120, icon: "sparkles" },
       ],
     }))
     setFieldsPanel("services")
@@ -429,8 +414,25 @@ function Content() {
     cfg.serviceOptions.find((s) => s.id === selectedServiceId) || null
 
   const typeLabel = (type: string) =>
-    FIELD_TYPE_OPTIONS.find((o) => o.value === type)?.label ||
-    (type === "dropdown" ? "Dropdown" : type)
+    type === "text"
+      ? tx("Short text")
+      : type === "email"
+        ? tx("Email")
+        : type === "tel"
+          ? tx("Phone")
+          : type === "textarea"
+            ? tx("Long text")
+            : type === "number"
+              ? tx("Number")
+              : type === "select" || type === "dropdown"
+                ? tx("Dropdown")
+                : type === "radio"
+                  ? tx("Choice buttons")
+                  : type === "checkbox"
+                    ? tx("Yes / No checkbox")
+                    : type === "plan"
+                      ? tx("Service cards")
+                      : tx(type)
 
   const save = async () => {
     try {
@@ -462,7 +464,7 @@ function Content() {
         autoCreateProperty: cfg.autoCreateProperty,
       })
       if (res.data?.success) {
-        setToast("Saved — preview refreshed")
+        setToast(tx("Saved — preview refreshed"))
         setPreviewKey((k) => k + 1)
         const d = res.data.data
         if (d) {
@@ -472,9 +474,9 @@ function Content() {
             publicUrl: d.publicUrl || c.publicUrl,
           }))
         }
-      } else setError(res.data?.message || "Save failed")
+      } else setError(res.data?.message || tx("Save failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Save failed")
+      setError(e.response?.data?.message || tx("Save failed"))
     } finally {
       setSaving(false)
     }
@@ -483,16 +485,16 @@ function Content() {
   if (loading) {
     return (
       <div className="p-1">
-        <OpsSkeleton rows={4} cols={3} message="Opening booking studio…" />
+        <OpsSkeleton rows={4} cols={3} message={tx("Opening booking studio…")} />
       </div>
     )
   }
 
   const tabs: { id: StudioTab; label: string }[] = [
-    { id: "brand", label: "Brand" },
-    { id: "fields", label: "Fields" },
-    { id: "calendar", label: "Calendar" },
-    { id: "share", label: "Share" },
+    { id: "brand", label: tx("Brand") },
+    { id: "fields", label: tx("Fields") },
+    { id: "calendar", label: tx("Calendar") },
+    { id: "share", label: tx("Share") },
   ]
 
   return (
@@ -508,7 +510,7 @@ function Content() {
           />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold tracking-tight">Booking studio</h1>
+              <h1 className="text-sm font-bold tracking-tight">{tx("Booking studio")}</h1>
               <span
                 className={`rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide uppercase ${
                   cfg.enabled
@@ -516,11 +518,11 @@ function Content() {
                     : "bg-white/10 text-white/50"
                 }`}
               >
-                {cfg.enabled ? "Live" : "Paused"}
+                {cfg.enabled ? tx("Live") : tx("Paused")}
               </span>
             </div>
             <p className="truncate font-mono text-[10px] text-white/40">
-              {publicAbsolute || "Save to generate your public link"}
+              {publicAbsolute || tx("Save to generate your public link")}
             </p>
           </div>
         </div>
@@ -534,7 +536,7 @@ function Content() {
             className={`relative h-6 w-10 rounded-full transition ${
               cfg.enabled ? "bg-amber-500" : "bg-white/20"
             }`}
-            title="Enable public booking"
+            title={tx("Enable public booking")}
           >
             <span
               className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition ${
@@ -550,8 +552,7 @@ function Content() {
               }
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white/80 hover:bg-white/10"
             >
-              <ExternalLink size={12} /> Open
-            </button>
+              <ExternalLink size={12} />{tx("Open")}</button>
           ) : null}
           <button
             type="button"
@@ -564,7 +565,7 @@ function Content() {
             ) : (
               <Sparkles size={12} />
             )}
-            Save
+            {tx("Save")}
           </button>
         </div>
       </div>
@@ -622,7 +623,7 @@ function Content() {
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-3 md:col-span-2">
                   <div>
-                    <L>Headline</L>
+                    <L>{tx("Headline")}</L>
                     <input
                       className={inp}
                       value={cfg.headline}
@@ -633,7 +634,7 @@ function Content() {
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <L>Supporting line</L>
+                      <L>{tx("Supporting line")}</L>
                       <textarea
                         rows={2}
                         className={inp}
@@ -644,7 +645,7 @@ function Content() {
                       />
                     </div>
                     <div>
-                      <L>Success message</L>
+                      <L>{tx("Success message")}</L>
                       <textarea
                         rows={2}
                         className={inp}
@@ -659,7 +660,7 @@ function Content() {
                     </div>
                   </div>
                   <div>
-                    <L>Company logo</L>
+                    <L>{tx("Company logo")}</L>
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                         {cfg.logoUrl ? (
@@ -696,7 +697,7 @@ function Content() {
                           ) : (
                             <ImagePlus size={12} />
                           )}
-                          {logoUploading ? "Uploading…" : "Choose image"}
+                          {logoUploading ? tx("Uploading…") : tx("Choose image")}
                         </button>
                         {cfg.logoUrl ? (
                           <button
@@ -705,27 +706,23 @@ function Content() {
                               setCfg((c) => ({ ...c, logoUrl: "" }))
                             }
                             className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-500 dark:border-navy-800"
-                          >
-                            Remove
-                          </button>
+                          >{tx("Remove")}</button>
                         ) : null}
                       </div>
                     </div>
-                    <p className="mt-1.5 text-[10px] text-slate-400">
-                      PNG/JPG/WebP · max 4MB · saved via Cloudinary
-                    </p>
+                    <p className="mt-1.5 text-[10px] text-slate-400">{tx("PNG/JPG/WebP · max 4MB · saved via Cloudinary")}</p>
                   </div>
                 </div>
 
                 <div className="md:col-span-2">
-                  <L>Palette</L>
+                  <L>{tx("Palette")}</L>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(
                       [
-                        ["primaryColor", "Primary"],
-                        ["accentColor", "Accent"],
-                        ["backgroundColor", "Background"],
-                        ["textColor", "Text"],
+                        ["primaryColor", tx("Primary")],
+                        ["accentColor", tx("Accent")],
+                        ["backgroundColor", tx("Background")],
+                        ["textColor", tx("Text")],
                       ] as const
                     ).map(([key, label]) => (
                       <div
@@ -767,10 +764,10 @@ function Content() {
                     [
                       [
                         "questions",
-                        "Form questions",
+                        tx("Form questions"),
                         cfg.formFields.filter((f) => f.enabled).length,
                       ],
-                      ["services", "Services", cfg.serviceOptions.length],
+                      ["services", tx("Services"), cfg.serviceOptions.length],
                     ] as const
                   ).map(([id, label, count]) => (
                     <button
@@ -796,16 +793,13 @@ function Content() {
                     {/* Compact list */}
                     <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-navy-800">
                       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 dark:border-navy-800">
-                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                          Tap a row to edit
-                        </p>
+                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{tx("Tap a row to edit")}</p>
                         <button
                           type="button"
                           onClick={addField}
                           className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-2.5 py-1.5 text-[10px] font-bold text-white"
                         >
-                          <Plus size={12} /> Add
-                        </button>
+                          <Plus size={12} />{tx("Add")}</button>
                       </div>
                       <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">
                         {cfg.formFields.map((f, idx) => {
@@ -826,12 +820,12 @@ function Content() {
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-[13px] font-bold text-navy-900 dark:text-white">
-                                    {f.label || "Untitled"}
+                                    {f.label || tx("Untitled")}
                                   </p>
                                   <p className="truncate font-mono text-[9px] text-slate-400">
                                     {typeLabel(f.type)}
-                                    {f.required ? " · required" : ""}
-                                    {!f.enabled ? " · hidden" : ""}
+                                    {f.required ? ` · ${tx("required")}` : ""}
+                                    {!f.enabled ? ` · ${tx("hidden")}` : ""}
                                   </p>
                                 </div>
                                 <span
@@ -850,30 +844,23 @@ function Content() {
                     <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/50 dark:border-navy-800 dark:bg-navy-950/40">
                       {!selectedField ? (
                         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-                          <p className="text-[13px] font-semibold text-navy-900 dark:text-white">
-                            Select a question
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            Or add a new one to start editing
-                          </p>
+                          <p className="text-[13px] font-semibold text-navy-900 dark:text-white">{tx("Select a question")}</p>
+                          <p className="text-[11px] text-slate-400">{tx("Or add a new one to start editing")}</p>
                           <button
                             type="button"
                             onClick={addField}
                             className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-navy-950"
                           >
-                            <Plus size={12} /> New question
-                          </button>
+                            <Plus size={12} />{tx("New question")}</button>
                         </div>
                       ) : (
                         <>
                           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-navy-800">
-                            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                              Edit question
-                            </p>
+                            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{tx("Edit question")}</p>
                             <div className="flex items-center gap-0.5">
                               <button
                                 type="button"
-                                title="Move up"
+                                title={tx("Move up")}
                                 onClick={() => moveField(selectedField.id, -1)}
                                 className="rounded-md p-1 text-slate-400 hover:bg-white hover:text-navy-900 dark:hover:bg-navy-900"
                               >
@@ -881,7 +868,7 @@ function Content() {
                               </button>
                               <button
                                 type="button"
-                                title="Move down"
+                                title={tx("Move down")}
                                 onClick={() => moveField(selectedField.id, 1)}
                                 className="rounded-md p-1 text-slate-400 hover:bg-white hover:text-navy-900 dark:hover:bg-navy-900"
                               >
@@ -892,7 +879,7 @@ function Content() {
                               ) && (
                                 <button
                                   type="button"
-                                  title="Delete"
+                                  title={tx("Delete")}
                                   onClick={() => removeField(selectedField.id)}
                                   className="rounded-md p-1 text-rose-500 hover:bg-rose-50"
                                 >
@@ -903,7 +890,7 @@ function Content() {
                           </div>
                           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
                             <div>
-                              <L>Label</L>
+                              <L>{tx("Label")}</L>
                               <input
                                 className={inp}
                                 value={selectedField.label}
@@ -915,7 +902,7 @@ function Content() {
                               />
                             </div>
                             <div>
-                              <L>Type</L>
+                              <L>{tx("Type")}</L>
                               <select
                                 className={inp}
                                 value={
@@ -932,7 +919,25 @@ function Content() {
                               >
                                 {FIELD_TYPE_OPTIONS.map((opt) => (
                                   <option key={opt.value} value={opt.value}>
-                                    {opt.label}
+                                    {tx(
+                                      opt.value === "text"
+                                        ? "Short text"
+                                        : opt.value === "email"
+                                          ? "Email"
+                                          : opt.value === "tel"
+                                            ? "Phone"
+                                            : opt.value === "textarea"
+                                              ? "Long text"
+                                              : opt.value === "number"
+                                                ? "Number"
+                                                : opt.value === "select"
+                                                  ? "Dropdown"
+                                                  : opt.value === "radio"
+                                                    ? "Choice buttons"
+                                                    : opt.value === "checkbox"
+                                                      ? "Yes / No checkbox"
+                                                      : "Service cards"
+                                    )}
                                   </option>
                                 ))}
                               </select>
@@ -941,7 +946,7 @@ function Content() {
                               <Pill
                                 on={selectedField.enabled}
                                 label={
-                                  selectedField.enabled ? "Visible" : "Hidden"
+                                  selectedField.enabled ? tx("Visible") : tx("Hidden")
                                 }
                                 onClick={() =>
                                   updateField(selectedField.id, {
@@ -954,7 +959,7 @@ function Content() {
                                   !!selectedField.required &&
                                   selectedField.enabled
                                 }
-                                label="Required"
+                                label={tx("Required")}
                                 onClick={() => {
                                   if (!selectedField.enabled) return
                                   updateField(selectedField.id, {
@@ -966,8 +971,7 @@ function Content() {
                             <div>
                               <L>
                                 {selectedField.type === "checkbox"
-                                  ? "Checkbox text"
-                                  : "Placeholder"}
+                                  ? tx("Checkbox text") : tx("Placeholder")}
                               </L>
                               <input
                                 className={inp}
@@ -977,14 +981,14 @@ function Content() {
                                     placeholder: e.target.value,
                                   })
                                 }
-                                placeholder="Optional hint for the guest"
+                                placeholder={tx("Optional hint for the guest")}
                               />
                             </div>
                             {(selectedField.type === "checkbox" ||
                               selectedField.type === "plan") && (
                               <>
                                 <div>
-                                  <L>Icon name</L>
+                                  <L>{tx("Icon name")}</L>
                                   <input
                                     className={inp}
                                     value={selectedField.icon || ""}
@@ -993,11 +997,11 @@ function Content() {
                                         icon: e.target.value,
                                       })
                                     }
-                                    placeholder="e.g. home, sparkles"
+                                    placeholder={tx("e.g. home, sparkles")}
                                   />
                                 </div>
                                 <div>
-                                  <L>Image URL</L>
+                                  <L>{tx("Image URL")}</L>
                                   <input
                                     className={inp}
                                     value={selectedField.imageUrl || ""}
@@ -1015,7 +1019,7 @@ function Content() {
                               selectedField.type
                             ) && (
                               <div>
-                                <L>Options (one per line)</L>
+                                <L>{tx("Options (one per line)")}</L>
                                 <textarea
                                   className={inp}
                                   rows={4}
@@ -1030,21 +1034,19 @@ function Content() {
                                         .filter(Boolean),
                                     })
                                   }
-                                  placeholder={"Option A\nOption B"}
+                                  placeholder={tx("Option A\\nOption B")}
                                 />
                               </div>
                             )}
                             {selectedField.type === "plan" && (
                               <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                                Service cards come from the{" "}
+                                {tx("Service cards come from the")}{" "}
                                 <button
                                   type="button"
                                   className="font-bold underline"
                                   onClick={() => setFieldsPanel("services")}
-                                >
-                                  Services
-                                </button>{" "}
-                                tab.
+                                >{tx("Services")}</button>{" "}
+                                {tx("tab.")}
                               </p>
                             )}
                             <p className="font-mono text-[9px] text-slate-400">
@@ -1059,22 +1061,17 @@ function Content() {
                   <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(240px,280px)]">
                     <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-navy-800">
                       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 dark:border-navy-800">
-                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                          Cleaning packages
-                        </p>
+                        <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{tx("Cleaning packages")}</p>
                         <button
                           type="button"
                           onClick={addService}
                           className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-2.5 py-1.5 text-[10px] font-bold text-white"
                         >
-                          <Plus size={12} /> Add
-                        </button>
+                          <Plus size={12} />{tx("Add")}</button>
                       </div>
                       <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">
                         {cfg.serviceOptions.length === 0 ? (
-                          <li className="px-3 py-8 text-center text-[11px] text-slate-400">
-                            No services yet — add your first package
-                          </li>
+                          <li className="px-3 py-8 text-center text-[11px] text-slate-400">{tx("No services yet — add your first package")}</li>
                         ) : (
                           cfg.serviceOptions.map((s, idx) => {
                             const active = selectedServiceId === s.id
@@ -1111,23 +1108,18 @@ function Content() {
                     <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/50 dark:border-navy-800 dark:bg-navy-950/40">
                       {!selectedService ? (
                         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-                          <p className="text-[13px] font-semibold text-navy-900 dark:text-white">
-                            Select a service
-                          </p>
+                          <p className="text-[13px] font-semibold text-navy-900 dark:text-white">{tx("Select a service")}</p>
                           <button
                             type="button"
                             onClick={addService}
                             className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-navy-950"
                           >
-                            <Plus size={12} /> New service
-                          </button>
+                            <Plus size={12} />{tx("New service")}</button>
                         </div>
                       ) : (
                         <>
                           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-navy-800">
-                            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                              Edit service
-                            </p>
+                            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{tx("Edit service")}</p>
                             <div className="flex items-center gap-0.5">
                               <button
                                 type="button"
@@ -1160,7 +1152,7 @@ function Content() {
                           </div>
                           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
                             <div>
-                              <L>Name</L>
+                              <L>{tx("Name")}</L>
                               <input
                                 className={inp}
                                 value={selectedService.label}
@@ -1172,7 +1164,7 @@ function Content() {
                               />
                             </div>
                             <div>
-                              <L>Duration (minutes)</L>
+                              <L>{tx("Duration (minutes)")}</L>
                               <input
                                 type="number"
                                 min={15}
@@ -1190,7 +1182,7 @@ function Content() {
                               />
                             </div>
                             <div>
-                              <L>Short description</L>
+                              <L>{tx("Short description")}</L>
                               <input
                                 className={inp}
                                 value={selectedService.description || ""}
@@ -1199,11 +1191,11 @@ function Content() {
                                     description: e.target.value,
                                   })
                                 }
-                                placeholder="Optional blurb on the card"
+                                placeholder={tx("Optional blurb on the card")}
                               />
                             </div>
                             <div>
-                              <L>Icon</L>
+                              <L>{tx("Icon")}</L>
                               <input
                                 className={inp}
                                 value={selectedService.icon || ""}
@@ -1212,11 +1204,11 @@ function Content() {
                                     icon: e.target.value,
                                   })
                                 }
-                                placeholder="home, sparkles…"
+                                placeholder={tx("home, sparkles…")}
                               />
                             </div>
                             <div>
-                              <L>Image URL</L>
+                              <L>{tx("Image URL")}</L>
                               <input
                                 className={inp}
                                 value={selectedService.imageUrl || ""}
@@ -1242,11 +1234,11 @@ function Content() {
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
-                      ["showCalendar", "Calendar"],
-                      ["showRecurringOption", "Recurring option"],
-                      ["useCleanerAvailability", "Cleaner hours"],
-                      ["autoCreateProperty", "Auto property"],
-                      ["autoCreateTask", "Auto task"],
+                      ["showCalendar", tx("Calendar")],
+                      ["showRecurringOption", tx("Recurring option")],
+                      ["useCleanerAvailability", tx("Cleaner hours")],
+                      ["autoCreateProperty", tx("Auto property")],
+                      ["autoCreateTask", tx("Auto task")],
                     ] as const
                   ).map(([key, label]) => (
                     <Pill
@@ -1260,20 +1252,13 @@ function Content() {
                   ))}
                 </div>
                 {cfg.showRecurringOption ? (
-                  <p className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
-                    Guests can optionally request a recurring schedule (weekly /
-                    every 2 weeks / monthly). Approving the booking creates the
-                    first job and a recurring series.
-                  </p>
+                  <p className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">{tx("Guests can optionally request a recurring schedule (weekly / every 2 weeks / monthly). Approving the booking creates the first job and a recurring series.")}</p>
                 ) : (
-                  <p className="text-[11px] text-slate-400">
-                    Turn on <span className="font-semibold">Recurring option</span>{" "}
-                    to let clients request a repeating clean on the public form.
-                  </p>
+                  <p className="text-[11px] text-slate-400">{tx("Turn on Recurring option to let clients request a repeating clean on the public form.")}</p>
                 )}
 
                 <div>
-                  <L>Weekly hours</L>
+                  <L>{tx("Weekly hours")}</L>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {DAY_LABELS.map(({ key, label }) => {
                       const hours = cfg.weeklyHours?.[key] ?? null
@@ -1284,12 +1269,10 @@ function Content() {
                           className="flex items-center gap-2 rounded-lg border border-slate-100 px-2.5 py-1.5 dark:border-navy-800"
                         >
                           <span className="w-8 text-[11px] font-bold text-navy-900 dark:text-white">
-                            {label}
+                            {tx(label)}
                           </span>
                           {closed ? (
-                            <span className="flex-1 text-[11px] text-slate-400">
-                              Closed
-                            </span>
+                            <span className="flex-1 text-[11px] text-slate-400">{tx("Closed")}</span>
                           ) : (
                             <div className="flex flex-1 items-center gap-1">
                               <input
@@ -1328,7 +1311,7 @@ function Content() {
                             }
                             className="text-[10px] font-bold text-slate-400 hover:text-navy-900"
                           >
-                            {closed ? "Open" : "Off"}
+                            {closed ? tx("Open") : tx("Off")}
                           </button>
                         </div>
                       )
@@ -1338,7 +1321,7 @@ function Content() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <L>Closed dates</L>
+                    <L>{tx("Closed dates")}</L>
                     <div className="mb-2 flex gap-1.5">
                       <input
                         type="date"
@@ -1418,7 +1401,7 @@ function Content() {
             {tab === "share" && (
               <div className="space-y-3">
                 <div>
-                  <L>Public link</L>
+                  <L>{tx("Public link")}</L>
                   <div className="flex gap-1.5">
                     <input
                       readOnly
@@ -1437,7 +1420,7 @@ function Content() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <L>Iframe</L>
+                    <L>{tx("Iframe")}</L>
                     <textarea
                       readOnly
                       rows={4}
@@ -1450,11 +1433,11 @@ function Content() {
                       onClick={() => copyText("iframe", iframeSnippet)}
                     >
                       {copied === "iframe" ? <Check size={12} /> : <Copy size={12} />}{" "}
-                      Copy iframe
+                      {tx("Copy iframe")}
                     </button>
                   </div>
                   <div>
-                    <L>Script</L>
+                    <L>{tx("Script")}</L>
                     <textarea
                       readOnly
                       rows={4}
@@ -1467,7 +1450,7 @@ function Content() {
                       onClick={() => copyText("script", scriptSnippet)}
                     >
                       {copied === "script" ? <Check size={12} /> : <Copy size={12} />}{" "}
-                      Copy script
+                      {tx("Copy script")}
                     </button>
                   </div>
                 </div>
@@ -1479,9 +1462,7 @@ function Content() {
         {/* Preview column — fills height, no page scroll */}
         <aside className="hidden min-h-0 flex-col overflow-hidden rounded-2xl border border-navy-900/10 bg-navy-950 p-2.5 shadow-xl shadow-navy-950/20 lg:flex">
           <div className="mb-2 flex shrink-0 items-center justify-between px-1.5">
-            <p className="text-[9px] font-bold tracking-[0.16em] text-white/35 uppercase">
-              Live preview
-            </p>
+            <p className="text-[9px] font-bold tracking-[0.16em] text-white/35 uppercase">{tx("Live preview")}</p>
             <p className="font-mono text-[9px] text-amber-400/70">
               {cfg.publicSlug || "…"}
             </p>
@@ -1492,14 +1473,12 @@ function Content() {
                 ref={iframeRef}
                 key={previewKey}
                 src={previewSrc}
-                title="Booking preview"
+                title={tx("Booking preview")}
                 className="h-full w-full border-0"
                 onLoad={pushPreview}
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                Save to preview
-              </div>
+              <div className="flex h-full items-center justify-center text-xs text-slate-400">{tx("Save to preview")}</div>
             )}
           </div>
         </aside>

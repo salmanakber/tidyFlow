@@ -48,7 +48,7 @@ import {
 } from "@/hooks/useDashboardLayout"
 import { fetchLiveCleaners } from "@/lib/ops-tracking"
 import { getCleanerRecommendations, getAiDashboardSummary } from "@/lib/ops-ai"
-import { adminGet, adminPatch } from "@/lib/admin-session"
+import { adminGet, adminPatch, getAdminAuthHeaders } from "@/lib/admin-session"
 import { useCurrency } from "@/contexts/CurrencyContext"
 import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import {
@@ -66,6 +66,8 @@ import {
   BarChart,
   Bar,
 } from "recharts"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
+import { localizeInsightCopy } from "@/i18n/localizeGenerated"
 
 interface DashboardStats {
   totalTasks: number
@@ -120,13 +122,13 @@ function cleanerLabel(task: TaskRow): string {
     const n = [fromAssign.firstName, fromAssign.lastName].filter(Boolean).join(" ")
     if (n) return n
   }
-  return "Unassigned"
+  return tx("Unassigned")
 }
 
 function scheduleLabel(iso?: string | null) {
-  if (!iso) return "Unscheduled"
+  if (!iso) return tx("Unscheduled")
   const d = new Date(iso)
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(uiDateLocale(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -137,12 +139,12 @@ function scheduleLabel(iso?: string | null) {
 function actionForStatus(status: string) {
   const s = status.toUpperCase()
   if (["PLANNED", "DRAFT"].includes(s))
-    return { label: "DISPATCH NOW", solid: true }
+    return { label: tx("DISPATCH NOW"), solid: true }
   if (["ASSIGNED", "IN_PROGRESS"].includes(s))
-    return { label: "ON-SITE LIVE", solid: false }
+    return { label: tx("ON-SITE LIVE"), solid: false }
   if (["COMPLETED", "APPROVED", "ARCHIVED"].includes(s))
-    return { label: "CLOSED", solid: false, muted: true }
-  return { label: "OPEN", solid: false }
+    return { label: tx("CLOSED"), solid: false, muted: true }
+  return { label: tx("OPEN"), solid: false }
 }
 
 function statusBucket(status: string): keyof typeof STATUS_COLORS {
@@ -158,11 +160,12 @@ function dayKey(d: Date) {
 }
 
 function ChartEmpty({ label }: { label: string }) {
+  const tx = useTx()
   return (
     <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/80 dark:border-navy-800 dark:bg-navy-950/40">
       <BarChart3 className="text-slate-300 dark:text-slate-600" size={28} />
       <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">
-        {label}
+        {tx(label)}
       </p>
     </div>
   )
@@ -175,14 +178,12 @@ function isUnassigned(task: TaskRow) {
 }
 
 export default function AdminDashboard() {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
   const { formatMoney } = useCurrency()
   const createJobHref = wsHref ? wsHref("tasks") : "/admin/tasks"
   const layout = useDashboardLayout()
-  const [stats, setStats] = useState<DashboardStats | null>(null)
-  const [todayTasks, setTodayTasks] = useState<TaskRow[]>([])
-  const [recentTasks, setRecentTasks] = useState<TaskRow[]>([])
-  const [revenue, setRevenue] = useState<{
+  const [stats, setStats] = useState<DashboardStats | null>(null); const [todayTasks, setTodayTasks] = useState<TaskRow[]>([]); const [recentTasks, setRecentTasks] = useState<TaskRow[]>([]); const [revenue, setRevenue] = useState<{
     currentMonthRevenue: number
     percentageChange: number
   } | null>(null)
@@ -194,11 +195,7 @@ export default function AdminDashboard() {
   const [offSiteCount, setOffSiteCount] = useState(0)
   const [sosCount, setSosCount] = useState(0)
   const [liveBusy, setLiveBusy] = useState(false)
-  const [assigningId, setAssigningId] = useState<number | null>(null)
-  const [billableGroups, setBillableGroups] = useState(0)
-  const [bulkAssignBusy, setBulkAssignBusy] = useState(false)
-  const [aiInsightItems, setAiInsightItems] = useState<NeedsMeItem[]>([])
-  const liveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [assigningId, setAssigningId] = useState<number | null>(null); const [billableGroups, setBillableGroups] = useState(0); const [bulkAssignBusy, setBulkAssignBusy] = useState(false); const [aiInsightItems, setAiInsightItems] = useState<NeedsMeItem[]>([]); const liveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const loadLiveCounts = useCallback(async () => {
     try {
@@ -242,6 +239,7 @@ export default function AdminDashboard() {
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
       const companyId = localStorage.getItem("selectedCompanyId")
       const headers = {
+        ...getAdminAuthHeaders(),
         Authorization: `Bearer ${token}`,
         ...(companyId ? { "X-Company-Id": companyId } : {}),
       }
@@ -261,7 +259,7 @@ export default function AdminDashboard() {
         setTodayTasks(overviewRes.data.data.todayTasks || [])
         setRecentTasks(overviewRes.data.data.recentTasks || [])
       } else {
-        setError(overviewRes.data.message || "Failed to load dashboard")
+        setError(overviewRes.data.message || tx("Failed to load dashboard"))
       }
 
       if (revenueRes?.data?.success) {
@@ -284,15 +282,15 @@ export default function AdminDashboard() {
           aiDash.insights.slice(0, 3).map((ins: any, i: number) => ({
             id: `ai-insight-${ins.id || i}`,
             kind: "issue" as const,
-            title: String(ins.title || ins.headline || "AI insight").slice(0, 80),
-            detail: String(ins.summary || ins.body || ins.message || "").slice(0, 140),
+            title: localizeInsightCopy(String(ins.title || ins.headline || "AI insight"), String(ins.summary || ins.body || ins.message || "")).title.slice(0, 80),
+            detail: localizeInsightCopy(String(ins.title || ins.headline || "AI insight"), String(ins.summary || ins.body || ins.message || "")).body.slice(0, 140),
             href: wsHref("dashboard"),
             urgency:
               String(ins.severity || "").toLowerCase() === "high" ||
               String(ins.severity || "").toLowerCase() === "critical"
                 ? ("high" as const)
                 : ("medium" as const),
-            actionLabel: "Review",
+            actionLabel: tx("Review"),
           }))
         )
       } else {
@@ -300,7 +298,7 @@ export default function AdminDashboard() {
       }
       setLastUpdated(new Date())
     } catch (err: any) {
-      setError(err.response?.data?.message || "Could not load dashboard data")
+      setError(err.response?.data?.message || tx("Could not load dashboard data"))
     } finally {
       setLoading(false)
     }
@@ -366,7 +364,7 @@ export default function AdminDashboard() {
   const bulkAiAssignUnassigned = async () => {
     if (!unassignedToday.length) return
     setBulkAssignBusy(true)
-    setToast(`AI filling ${unassignedToday.length} unassigned job${unassignedToday.length === 1 ? "" : "s"}…`)
+    setToast(tx(unassignedToday.length === 1 ? "AI filling {{count}} unassigned job…" : "AI filling {{count}} unassigned jobs…", { count: unassignedToday.length }))
     let filled = 0
     try {
       for (const task of unassignedToday.slice(0, 12)) {
@@ -383,10 +381,10 @@ export default function AdminDashboard() {
           /* skip one failure */
         }
       }
-      setToast(`Assigned ${filled} of ${Math.min(12, unassignedToday.length)} jobs`)
+      setToast(tx("Assigned {{filled}} of {{total}} jobs", { filled, total: Math.min(12, unassignedToday.length) }))
       await loadDashboard()
     } catch (err: any) {
-      setError(err.response?.data?.message || "Bulk AI assign failed")
+      setError(err.response?.data?.message || tx("Bulk AI assign failed"))
       setToast("")
     } finally {
       setBulkAssignBusy(false)
@@ -394,7 +392,7 @@ export default function AdminDashboard() {
   }
 
   const aiAssign = async (task: TaskRow) => {
-    setToast(`AI assigning #JOB-${task.id}…`)
+    setToast(tx("AI assigning #JOB-{{id}}…", { id: task.id }))
     setAssigningId(task.id)
     try {
       const rec = await getCleanerRecommendations({
@@ -404,7 +402,7 @@ export default function AdminDashboard() {
       const pick = rec?.recommended?.userId
       if (!pick) {
         setToast("")
-        setError("No AI recommendation available for this job")
+        setError(tx("No AI recommendation available for this job"))
         return
       }
       await adminPatch(`/api/tasks/${task.id}`, { assignedUserId: pick })
@@ -416,7 +414,7 @@ export default function AdminDashboard() {
       await loadDashboard()
     } catch (err: any) {
       setToast("")
-      setError(err.response?.data?.message || "AI assign failed")
+      setError(err.response?.data?.message || tx("AI assign failed"))
     } finally {
       setAssigningId(null)
     }
@@ -441,10 +439,11 @@ export default function AdminDashboard() {
     const source = todayTasks.length > 0 ? todayTasks : []
     if (source.length === 0 && stats) {
       const rows = [
-        { name: "Completed", value: stats.todayCompleted || 0 },
-        { name: "In progress", value: stats.todayInProgress || 0 },
+        { name: "Completed", label: tx("Completed"), value: stats.todayCompleted || 0 },
+        { name: "In progress", label: tx("In progress"), value: stats.todayInProgress || 0 },
         {
           name: "Pending",
+          label: tx("Pending"),
           value: Math.max(
             0,
             (stats.todayJobs || 0) - (stats.todayCompleted || 0) - (stats.todayInProgress || 0)
@@ -464,8 +463,8 @@ export default function AdminDashboard() {
     }
     return Object.entries(counts)
       .filter(([, v]) => v > 0)
-      .map(([name, value]) => ({ name, value }))
-  }, [todayTasks, stats])
+      .map(([name, value]) => ({ name, label: tx(name), value }))
+  }, [todayTasks, stats, tx.language])
 
   const sevenDayTrend = useMemo(() => {
     const days: { key: string; label: string; jobs: number; completed: number }[] = []
@@ -476,14 +475,12 @@ export default function AdminDashboard() {
       d.setDate(d.getDate() - i)
       days.push({
         key: dayKey(d),
-        label: d.toLocaleDateString(undefined, { weekday: "short" }),
+        label: d.toLocaleDateString(uiDateLocale(), { weekday: "short" }),
         jobs: 0,
         completed: 0,
       })
     }
-    const byKey = Object.fromEntries(days.map((d) => [d.key, d]))
-    const pool = [...todayTasks, ...recentTasks]
-    const seen = new Set<number>()
+    const byKey = Object.fromEntries(days.map((d) => [d.key, d])); const pool = [...todayTasks, ...recentTasks]; const seen = new Set<number>()
     for (const t of pool) {
       if (seen.has(t.id)) continue
       seen.add(t.id)
@@ -545,9 +542,9 @@ export default function AdminDashboard() {
     <AdminLayout>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Mission control"
-          title="Dispatch board"
-          subtitle={`Live overview · updated ${lastUpdated.toLocaleTimeString([], {
+          eyebrow={tx("Mission control")}
+          title={tx("Dispatch board")}
+          subtitle={`${tx("Live overview")} · ${tx("updated")} ${lastUpdated.toLocaleTimeString(uiDateLocale(), {
             hour: "2-digit",
             minute: "2-digit",
           })}`}
@@ -564,7 +561,7 @@ export default function AdminDashboard() {
                 }`}
               >
                 <LayoutGrid size={12} />
-                {layout.editMode ? "Done" : "Customize layout"}
+                {layout.editMode ? tx("Done") : tx("Customize layout")}
               </button>
               {layout.editMode && (
                 <button
@@ -572,9 +569,7 @@ export default function AdminDashboard() {
                   onClick={() => layout.reset()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wide text-navy-900 hover:border-amber-600 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-white"
                 >
-                  <RotateCcw size={12} />
-                  Reset
-                </button>
+                  <RotateCcw size={12} />{tx("Reset")}</button>
               )}
               <OpsRefreshButton onClick={loadDashboard} loading={loading} />
             </>
@@ -589,9 +584,7 @@ export default function AdminDashboard() {
         <StaffingInsightsPanel />
 
         {layout.editMode && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 font-mono text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
-            Drag sections to reorder · hide what you don&apos;t need · saved in this browser
-          </div>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 font-mono text-[11px] font-medium text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">{tx("Drag sections to reorder · hide what you don't need · saved in this browser")}</div>
         )}
 
         {layout.order.map((id: DashboardWidgetId) => {
@@ -614,62 +607,55 @@ export default function AdminDashboard() {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 px-4 py-2.5 dark:border-navy-800">
                     <div className="flex items-center gap-2">
                       <Radio size={14} className={`text-amber-700 dark:text-amber-400 ${liveBusy ? "animate-pulse" : ""}`} />
-                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">
-                        Dispatch command center
-                      </p>
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400">{tx("Dispatch command center")}</p>
                     </div>
                     <Link
                       href={wsHref("rota")}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-white hover:bg-amber-700"
                     >
-                      <Sparkles size={12} /> AI Smart fill → Rota
-                    </Link>
+                      <Sparkles size={12} />{tx("AI Smart fill → Rota")}</Link>
                   </div>
                   <div className="grid grid-cols-2 gap-px bg-amber-100/80 dark:bg-navy-800 sm:grid-cols-4">
                     <CommandStat
-                      label="Unassigned today"
+                      label={tx("Unassigned today")}
                       value={unassignedToday.length}
                       icon={UserX}
                       warn={unassignedToday.length > 0}
                       href={`${wsHref("jobs")}?status=unassigned`}
                     />
                     <CommandStat
-                      label="Off-site GPS"
+                      label={tx("Off-site GPS")}
                       value={offSiteCount}
                       icon={MapPin}
                       warn={offSiteCount > 0}
                       href={wsHref("monitor")}
                     />
                     <CommandStat
-                      label="Open SOS"
+                      label={tx("Open SOS")}
                       value={sosCount}
                       icon={ShieldAlert}
                       warn={sosCount > 0}
                       href={`${wsHref("safety")}?tab=sos`}
                     />
                     <div className="flex flex-col justify-center bg-white px-4 py-3 dark:bg-navy-950">
-                      <p className="font-mono text-[9px] font-bold uppercase text-slate-500">
-                        Bulk fill
-                      </p>
+                      <p className="font-mono text-[9px] font-bold uppercase text-slate-500">{tx("Bulk fill")}</p>
                       <Link
                         href={wsHref("rota")}
                         className="mt-1 text-sm font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400"
-                      >
-                        Open rota matrix →
-                      </Link>
+                      >{tx("Open rota matrix →")}</Link>
                     </div>
                   </div>
 
                   <div className="border-t border-amber-100 px-4 py-3 dark:border-navy-800">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Today&apos;s unassigned · {unassignedToday.length}
+                        {tx("Today's unassigned")} · {unassignedToday.length}
                       </p>
                     </div>
                     {unassignedToday.length === 0 ? (
                       <OpsEmpty
-                        message="No unassigned jobs today — queue is clear"
-                        ctaLabel="Create job"
+                        message={tx("No unassigned jobs today — queue is clear")}
+                        ctaLabel={tx("Create job")}
                         ctaHref={createJobHref}
                       />
                     ) : (
@@ -704,7 +690,7 @@ export default function AdminDashboard() {
                               ) : (
                                 <Sparkles size={12} />
                               )}
-                              AI assign
+                              {tx("AI assign")}
                             </button>
                           </li>
                         ))}
@@ -712,7 +698,7 @@ export default function AdminDashboard() {
                     )}
                     {unassignedToday.length > 8 && (
                       <p className="mt-2 font-mono text-[10px] text-slate-500">
-                        +{unassignedToday.length - 8} more — use Smart fill on rota
+                        {tx("+{{count}} more — use Smart fill on rota", { count: unassignedToday.length - 8 })}
                       </p>
                     )}
                   </div>
@@ -726,24 +712,22 @@ export default function AdminDashboard() {
                       </div>
                       <div>
                         <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                          <span className="font-bold text-amber-800 dark:text-amber-400">AUTONOMOUS DISPATCH SENTINEL</span>
+                          <span className="font-bold text-amber-800 dark:text-amber-400">{tx("AUTONOMOUS DISPATCH SENTINEL")}</span>
                           <span className="text-slate-400">•</span>
                           <span className="text-slate-700 dark:text-slate-200">
                             {stats.openIssues > 0
-                              ? `${stats.openIssues} critical issue${stats.openIssues === 1 ? "" : "s"} require attention`
-                              : `${atRisk} shift${atRisk === 1 ? "" : "s"} need assignment`}
+                              ? tx(stats.openIssues === 1 ? "{{count}} critical issue requires attention" : "{{count}} critical issues require attention", { count: stats.openIssues })
+                              : tx(atRisk === 1 ? "{{count}} shift needs assignment" : "{{count}} shifts need assignment", { count: atRisk })}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          Resolve conflicts before they delay today&apos;s cleanings.
-                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{tx("Resolve conflicts before they delay today's cleanings.")}</p>
                       </div>
                     </div>
                     <Link
                       href={stats.openIssues > 0 ? wsHref("issues") : wsHref("jobs")}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-1.5 font-mono text-xs font-bold text-white shadow-sm transition hover:bg-amber-700"
                     >
-                      {stats.openIssues > 0 ? "REVIEW ISSUES" : "AUTO-ASSIGN"} <ArrowRight size={14} />
+                      {stats.openIssues > 0 ? tx("REVIEW ISSUES") : tx("AUTO-ASSIGN")} <ArrowRight size={14} />
                     </Link>
                   </section>
                 )}
@@ -754,42 +738,42 @@ export default function AdminDashboard() {
               stats && (
                 <section className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
                   <TelemetryKpi
-                    label="Scheduled today"
+                    label={tx("Scheduled today")}
                     value={stats.todayJobs}
-                    hint={`${stats.upcomingJobs} upcoming`}
+                    hint={tx("{{count}} upcoming", { count: stats.upcomingJobs })}
                     pct={100}
                     bar="navy"
                     icon={Calendar}
                   />
                   <TelemetryKpi
-                    label="In progress"
+                    label={tx("In progress")}
                     value={stats.todayInProgress}
-                    hint="Live shifts"
+                    hint={tx("Live shifts")}
                     pct={stats.todayJobs ? (stats.todayInProgress / stats.todayJobs) * 100 : 0}
                     bar="amber"
                     icon={Timer}
                   />
                   <TelemetryKpi
-                    label="Shift at-risk"
+                    label={tx("Shift at-risk")}
                     value={atRisk}
-                    hint="Action needed"
+                    hint={tx("Action needed")}
                     pct={atRisk ? 60 : 0}
                     bar="amber"
                     icon={AlertCircle}
                     emphasize
                   />
                   <TelemetryKpi
-                    label="Completed today"
+                    label={tx("Completed today")}
                     value={stats.todayCompleted}
-                    hint={`${completion}% rate`}
+                    hint={tx("{{count}}% rate", { count: completion })}
                     pct={completion}
                     bar="emerald"
                     icon={CheckCircle2}
                   />
                   <TelemetryKpi
-                    label="GPS / active"
+                    label={tx("GPS / active")}
                     value={stats.activeCleanersToday}
-                    hint={`${stats.totalCleaners} on roster`}
+                    hint={tx("{{count}} on roster", { count: stats.totalCleaners })}
                     pct={
                       stats.totalCleaners
                         ? (stats.activeCleanersToday / stats.totalCleaners) * 100
@@ -799,12 +783,12 @@ export default function AdminDashboard() {
                     icon={Activity}
                   />
                   <TelemetryKpi
-                    label="Invoiced month"
+                    label={tx("Invoiced month")}
                     value={revenue ? formatMoney(revenue.currentMonthRevenue) : "—"}
                     hint={
                       revenue
                         ? `${revenue.percentageChange >= 0 ? "+" : ""}${revenue.percentageChange.toFixed(1)}%`
-                        : "Revenue"
+                        : tx("Revenue")
                     }
                     pct={70}
                     bar="navy"
@@ -819,12 +803,8 @@ export default function AdminDashboard() {
                   <OpsCard className="lg:col-span-2">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                          Today&apos;s mix
-                        </p>
-                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">
-                          Status breakdown
-                        </h2>
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Today's mix")}</p>
+                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Status breakdown")}</h2>
                       </div>
                       <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-navy-800/20 bg-navy-950 text-amber-400 dark:border-navy-700">
                         <PieChartIcon size={14} />
@@ -832,14 +812,14 @@ export default function AdminDashboard() {
                     </div>
                     <div className="h-[240px] w-full">
                       {!statusHasSignal ? (
-                        <ChartEmpty label="No jobs scheduled today" />
+                        <ChartEmpty label={tx("No jobs scheduled today")} />
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
                           <PieChart>
                             <Pie
                               data={statusBreakdown}
                               dataKey="value"
-                              nameKey="name"
+                              nameKey="label"
                               cx="50%"
                               cy="46%"
                               innerRadius={52}
@@ -877,7 +857,7 @@ export default function AdminDashboard() {
                         {statusBreakdown.map((row) => (
                           <div key={row.name} className="rounded-lg bg-slate-50 px-2.5 py-2 dark:bg-navy-950">
                             <p className="font-mono text-[9px] font-bold uppercase text-slate-400">
-                              {row.name}
+                              {tx(row.name)}
                             </p>
                             <p
                               className="mt-0.5 font-mono text-lg font-black tabular-nums"
@@ -894,25 +874,19 @@ export default function AdminDashboard() {
                   <OpsCard className="lg:col-span-3">
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                          Last 7 days
-                        </p>
-                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">
-                          Volume & completion trend
-                        </h2>
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Last 7 days")}</p>
+                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Volume & completion trend")}</h2>
                       </div>
                       <div className="flex items-center gap-3 font-mono text-[10px] font-bold uppercase text-slate-400">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-navy-900 dark:bg-amber-500" /> Jobs
-                        </span>
+                          <span className="h-2 w-2 rounded-full bg-navy-900 dark:bg-amber-500" />{tx("Jobs")}</span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full bg-amber-600" /> Done
-                        </span>
+                          <span className="h-2 w-2 rounded-full bg-amber-600" />{tx("Done")}</span>
                       </div>
                     </div>
                     <div className="h-[240px] w-full">
                       {!trendHasSignal ? (
-                        <ChartEmpty label="Trend data unavailable" />
+                        <ChartEmpty label={tx("Trend data unavailable")} />
                       ) : (
                         <ResponsiveContainer width="100%" height="100%">
                           <AreaChart data={sevenDayTrend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
@@ -950,7 +924,7 @@ export default function AdminDashboard() {
                             <Area
                               type="monotone"
                               dataKey="jobs"
-                              name="Jobs"
+                              name={tx("Jobs")}
                               stroke={CHART_NAVY}
                               fill="url(#jobsFill)"
                               strokeWidth={2}
@@ -958,7 +932,7 @@ export default function AdminDashboard() {
                             <Area
                               type="monotone"
                               dataKey="completed"
-                              name="Completed"
+                              name={tx("Completed")}
                               stroke={CHART_AMBER}
                               fill="url(#doneFill)"
                               strokeWidth={2}
@@ -974,12 +948,8 @@ export default function AdminDashboard() {
                   <OpsCard padding={false} className="mt-4 overflow-hidden">
                     <div className="flex flex-col gap-1 border-b border-control-border px-5 py-3.5 dark:border-navy-800 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                          Dispatch pulse
-                        </p>
-                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">
-                          Today by status (bars)
-                        </h2>
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Dispatch pulse")}</p>
+                        <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Today by status (bars)")}</h2>
                       </div>
                     </div>
                     <div className="h-[160px] px-2 pb-2 pt-4 sm:px-4">
@@ -987,7 +957,7 @@ export default function AdminDashboard() {
                         <BarChart data={statusBreakdown} margin={{ top: 4, right: 12, left: -8, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                           <XAxis
-                            dataKey="name"
+                            dataKey="label"
                             tick={{ fontSize: 11, fill: "#64748b" }}
                             axisLine={false}
                             tickLine={false}
@@ -1005,7 +975,7 @@ export default function AdminDashboard() {
                               fontSize: 12,
                             }}
                           />
-                          <Bar dataKey="value" name="Jobs" radius={[6, 6, 0, 0]} maxBarSize={48}>
+                          <Bar dataKey="value" name={tx("Jobs")} radius={[6, 6, 0, 0]} maxBarSize={48}>
                             {statusBreakdown.map((entry) => (
                               <Cell
                                 key={entry.name}
@@ -1023,45 +993,45 @@ export default function AdminDashboard() {
           } else if (id === "queue") {
             body = (
               <OpsTableShell
-                title="Active dispatch queue"
+                title={tx("Active dispatch queue")}
                 badge={
                   <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                     {queue.length}
                   </span>
                 }
                 tabs={[
-                  { id: "all", label: "All" },
-                  { id: "active", label: "Active" },
-                  { id: "exceptions", label: "Exceptions" },
-                  { id: "completed", label: "Completed" },
+                  { id: "all", label: tx("All") },
+                  { id: "active", label: tx("Active") },
+                  { id: "exceptions", label: tx("Exceptions") },
+                  { id: "completed", label: tx("Completed") },
                 ]}
                 activeTab={queueTab}
                 onTabChange={setQueueTab}
                 footer={
                   <>
                     <span>
-                      SHOWING {queue.length} JOB{queue.length === 1 ? "" : "S"}
+                      {tx(queue.length === 1 ? "SHOWING {{count}} JOB" : "SHOWING {{count}} JOBS", { count: queue.length })}
                     </span>
-                    <span className="text-emerald-600">QUICKBOOKS · READY</span>
+                    <span className="text-emerald-600">{tx("QUICKBOOKS · READY")}</span>
                   </>
                 }
               >
                 {queue.length === 0 ? (
                   <OpsEmpty
-                    message="No jobs in this queue"
-                    ctaLabel="Create job"
+                    message={tx("No jobs in this queue")}
+                    ctaLabel={tx("Create job")}
                     ctaHref={createJobHref}
                   />
                 ) : (
                   <table className="w-full text-left">
                     <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                       <tr>
-                        <th className={opsTh}>Shift ID</th>
-                        <th className={opsTh}>Job / site</th>
-                        <th className={opsTh}>Assigned crew</th>
-                        <th className={opsTh}>Schedule</th>
-                        <th className={opsTh}>Status</th>
-                        <th className={`${opsTh} text-right`}>Action</th>
+                        <th className={opsTh}>{tx("Shift ID")}</th>
+                        <th className={opsTh}>{tx("Job / site")}</th>
+                        <th className={opsTh}>{tx("Assigned crew")}</th>
+                        <th className={opsTh}>{tx("Schedule")}</th>
+                        <th className={opsTh}>{tx("Status")}</th>
+                        <th className={`${opsTh} text-right`}>{tx("Action")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -1084,8 +1054,8 @@ export default function AdminDashboard() {
                               </p>
                             </td>
                             <td className={opsTd}>
-                              {cleanerLabel(task) === "Unassigned" ? (
-                                <span className="text-xs font-bold text-amber-700">Unassigned shift</span>
+                              {cleanerLabel(task) === tx("Unassigned") ? (
+                                <span className="text-xs font-bold text-amber-700">{tx("Unassigned shift")}</span>
                               ) : (
                                 <div className="flex items-center gap-2">
                                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-navy-100 text-[10px] font-bold text-navy-800 dark:bg-navy-800 dark:text-amber-400">
@@ -1095,9 +1065,7 @@ export default function AdminDashboard() {
                                     <p className="text-sm font-semibold">{cleanerLabel(task)}</p>
                                     {live && (
                                       <p className="flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                        On-site live
-                                      </p>
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{tx("On-site live")}</p>
                                     )}
                                   </div>
                                 </div>
@@ -1153,21 +1121,15 @@ export default function AdminDashboard() {
           <Link
             href={wsHref("rota")}
             className="rounded-lg border border-control-border bg-white px-3 py-2 font-bold text-navy-900 hover:border-amber-600 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-white"
-          >
-            Open rota matrix →
-          </Link>
+          >{tx("Open rota matrix →")}</Link>
           <Link
             href={wsHref("calendar")}
             className="rounded-lg border border-control-border bg-white px-3 py-2 font-bold text-navy-900 hover:border-amber-600 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-white"
-          >
-            Open calendar →
-          </Link>
+          >{tx("Open calendar →")}</Link>
           <Link
             href={wsHref("reporting")}
             className="rounded-lg border border-control-border bg-white px-3 py-2 font-bold text-navy-900 hover:border-amber-600 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-white"
-          >
-            Analytics & margins →
-          </Link>
+          >{tx("Analytics & margins →")}</Link>
         </div>
       </div>
     </AdminLayout>

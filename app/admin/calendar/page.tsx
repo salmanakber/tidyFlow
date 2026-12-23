@@ -31,6 +31,7 @@ import {
 } from "lucide-react"
 import { GoogleCalendarBadge } from "@/components/ops/GoogleCalendarBadge"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 function monthMatrix(year: number, month: number) {
   const first = new Date(year, month, 1)
@@ -81,7 +82,7 @@ function timeLabel(iso?: string | null) {
   if (!iso) return null
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return null
-  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+  return d.toLocaleTimeString(uiDateLocale(), { hour: "2-digit", minute: "2-digit" })
 }
 
 function weekAround(anchor: Date) {
@@ -96,20 +97,12 @@ function weekAround(anchor: Date) {
 }
 
 export default function CalendarPage() {
+  const tx = useTx()
   const { href } = useCompanyWorkspace()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
-  const [tasks, setTasks] = useState<JobTask[]>([])
-  const [properties, setProperties] = useState<JobProperty[]>([])
-  const [cleaners, setCleaners] = useState<JobCleaner[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [selected, setSelected] = useState<string | null>(key(now))
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [activeTask, setActiveTask] = useState<JobTask | null>(null)
-  const [view, setView] = useState<"month" | "week">("month")
+  const [tasks, setTasks] = useState<JobTask[]>([]); const [properties, setProperties] = useState<JobProperty[]>([]); const [cleaners, setCleaners] = useState<JobCleaner[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [selected, setSelected] = useState<string | null>(key(now)); const [drawerOpen, setDrawerOpen] = useState(false); const [activeTask, setActiveTask] = useState<JobTask | null>(null); const [view, setView] = useState<"month" | "week">("month")
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month])
   const selectedDate = selected ? new Date(selected + "T12:00:00") : now
@@ -151,7 +144,7 @@ export default function CalendarPage() {
         )
       )
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load calendar")
+      setError(e.response?.data?.message || tx("Failed to load calendar"))
     } finally {
       setLoading(false)
     }
@@ -176,7 +169,7 @@ export default function CalendarPage() {
   }, [tasks])
 
   const selectedTasks = selected ? byDay[selected] || [] : []
-  const monthLabel = new Date(year, month, 1).toLocaleString(undefined, {
+  const monthLabel = new Date(year, month, 1).toLocaleString(uiDateLocale(), {
     month: "long",
     year: "numeric",
   })
@@ -222,9 +215,9 @@ export default function CalendarPage() {
     <AdminLayout>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Navigate"
-          title="Calendar"
-          subtitle="Scheduled jobs for the team. Client requests stay in Bookings until you convert them."
+          eyebrow={tx("Navigate")}
+          title={tx("Calendar")}
+          subtitle={tx("Scheduled jobs for the team. Client requests stay in Bookings until you convert them.")}
           actions={
             <>
               <div className="flex rounded-lg border border-control-border bg-slate-50 p-0.5 dark:border-navy-800 dark:bg-navy-950">
@@ -239,7 +232,7 @@ export default function CalendarPage() {
                         : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
                     }`}
                   >
-                    {v}
+                    {tx(v === "month" ? "Month" : "Week")}
                   </button>
                 ))}
               </div>
@@ -247,13 +240,10 @@ export default function CalendarPage() {
                 type="button"
                 onClick={goToday}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-600/40 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
-              >
-                Today
-              </button>
+              >{tx("Today")}</button>
               <OpsRefreshButton onClick={load} loading={loading} />
               <OpsPrimaryButton onClick={openCreate}>
-                <Plus size={14} /> New job
-              </OpsPrimaryButton>
+                <Plus size={14} />{tx("New job")}</OpsPrimaryButton>
             </>
           }
         />
@@ -262,22 +252,20 @@ export default function CalendarPage() {
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <OpsKpi label="This month" value={monthJobCount} hint="Scheduled jobs" />
-          <OpsKpi label="Selected day" value={selectedTasks.length} hint="On this date" />
-          <OpsKpi label="Unassigned today" value={unassignedToday} hint="Needs a cleaner" />
-          <OpsKpi label="Active / assigned" value={inProgressMonth} hint="On the ops calendar" />
+          <OpsKpi label={tx("This month")} value={monthJobCount} hint={tx("Scheduled jobs")} />
+          <OpsKpi label={tx("Selected day")} value={selectedTasks.length} hint={tx("On this date")} />
+          <OpsKpi label={tx("Unassigned today")} value={unassignedToday} hint={tx("Needs a cleaner")} />
+          <OpsKpi label={tx("Active / assigned")} value={inProgressMonth} hint={tx("On the ops calendar")} />
         </div>
 
         {/* Week strip — always visible for fast day jumping */}
         <div className="overflow-hidden rounded-2xl border border-control-border bg-white shadow-sm dark:border-amber-900/40 dark:bg-control-darkCard">
           <div className="flex items-center justify-between border-b border-control-border px-4 py-2.5 dark:border-navy-800">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Week strip
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Week strip")}</p>
             <p className="text-xs font-semibold text-slate-500">
-              {weekDays[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+              {weekDays[0].toLocaleDateString(uiDateLocale(), { month: "short", day: "numeric" })}
               {" – "}
-              {weekDays[6].toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+              {weekDays[6].toLocaleDateString(uiDateLocale(), { month: "short", day: "numeric" })}
             </p>
           </div>
           <div className="grid grid-cols-7 gap-1 p-2 sm:gap-2 sm:p-3">
@@ -308,7 +296,7 @@ export default function CalendarPage() {
                       isSel ? "text-amber-400" : "text-slate-400"
                     }`}
                   >
-                    {d.toLocaleDateString(undefined, { weekday: "short" })}
+                    {d.toLocaleDateString(uiDateLocale(), { weekday: "short" })}
                   </span>
                   <span className="mt-1 text-lg font-black tabular-nums sm:text-xl">{d.getDate()}</span>
                   <span className="mt-1.5 flex h-1.5 items-center gap-0.5">
@@ -340,20 +328,18 @@ export default function CalendarPage() {
                     <CalendarDays size={18} />
                   </div>
                   <div>
-                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                      Month board
-                    </p>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Month board")}</p>
                     <h2 className="text-xl font-extrabold tracking-tight">{monthLabel}</h2>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="mr-1 hidden items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-mono text-[10px] font-bold text-amber-300 sm:inline-flex">
-                    <Sparkles size={10} /> {monthJobCount} JOBS
+                    <Sparkles size={10} /> {tx(monthJobCount === 1 ? "{{count}} JOB" : "{{count}} JOBS", { count: monthJobCount })}
                   </span>
                   <button
                     type="button"
                     onClick={() => shift(-1)}
-                    aria-label="Previous month"
+                    aria-label={tx("Previous month")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-200 transition hover:border-amber-500/50 hover:bg-amber-500/15 hover:text-amber-300"
                   >
                     <ChevronLeft size={16} />
@@ -361,7 +347,7 @@ export default function CalendarPage() {
                   <button
                     type="button"
                     onClick={() => shift(1)}
-                    aria-label="Next month"
+                    aria-label={tx("Next month")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-200 transition hover:border-amber-500/50 hover:bg-amber-500/15 hover:text-amber-300"
                   >
                     <ChevronRight size={16} />
@@ -375,13 +361,13 @@ export default function CalendarPage() {
                     key={d}
                     className="border-r border-control-border/60 px-1 py-2.5 text-center font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 last:border-r-0 dark:border-navy-800 dark:text-slate-400"
                   >
-                    {d}
+                    {tx(d)}
                   </div>
                 ))}
               </div>
 
               {loading ? (
-                <OpsLoader message="Loading schedule…" />
+                <OpsLoader message={tx("Loading schedule…")} />
               ) : (
                 <div className="grid grid-cols-7">
                   {weeks.flat().map((day, i) => {
@@ -485,13 +471,11 @@ export default function CalendarPage() {
           {view === "week" && (
             <OpsCard className="xl:col-span-2 overflow-hidden" padding={false}>
               <div className="border-b border-navy-900 bg-navy-950 px-4 py-3.5 text-white">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                  Week agenda
-                </p>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Week agenda")}</p>
                 <h2 className="text-lg font-extrabold">
-                  {weekDays[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  {weekDays[0].toLocaleDateString(uiDateLocale(), { month: "short", day: "numeric" })}
                   {" – "}
-                  {weekDays[6].toLocaleDateString(undefined, {
+                  {weekDays[6].toLocaleDateString(uiDateLocale(), {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
@@ -499,7 +483,7 @@ export default function CalendarPage() {
                 </h2>
               </div>
               {loading ? (
-                <OpsLoader message="Loading week…" />
+                <OpsLoader message={tx("Loading week…")} />
               ) : (
                 <div className="divide-y divide-control-border dark:divide-navy-800">
                   {weekDays.map((d) => {
@@ -517,15 +501,13 @@ export default function CalendarPage() {
                           }`}
                         >
                           <p className={`font-mono text-[9px] font-bold uppercase ${selected === k ? "text-amber-400" : "text-slate-400"}`}>
-                            {d.toLocaleDateString(undefined, { weekday: "short" })}
+                            {d.toLocaleDateString(uiDateLocale(), { weekday: "short" })}
                           </p>
                           <p className="text-xl font-black tabular-nums">{d.getDate()}</p>
                         </button>
                         <div className="min-w-0 space-y-1.5">
                           {list.length === 0 ? (
-                            <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-xs text-slate-400 dark:border-navy-800">
-                              No jobs this day
-                            </p>
+                            <p className="rounded-lg border border-dashed border-slate-200 px-3 py-4 text-xs text-slate-400 dark:border-navy-800">{tx("No jobs this day")}</p>
                           ) : (
                             list.map((t) => (
                               <button
@@ -543,7 +525,7 @@ export default function CalendarPage() {
                                     )}
                                     <span className="truncate">{t.title}</span>
                                     {t.googleCalendarEventId ? (
-                                      <GoogleCalendarBadge size="sm" label="Synced" className="shrink-0" />
+                                      <GoogleCalendarBadge size="sm" label={tx("Synced")} className="shrink-0" />
                                     ) : null}
                                   </p>
                                   <p className="truncate text-[11px] text-slate-400">
@@ -566,39 +548,35 @@ export default function CalendarPage() {
           {/* Day inspector */}
           <OpsCard className="flex flex-col overflow-hidden" padding={false}>
             <div className="border-b border-navy-900 bg-gradient-to-br from-navy-950 via-navy-900 to-navy-950 px-4 py-4 text-white">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                Day inspector
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Day inspector")}</p>
               <h2 className="mt-1 text-base font-extrabold tracking-tight">
                 {selected
-                  ? new Date(selected + "T12:00:00").toLocaleDateString(undefined, {
+                  ? new Date(selected + "T12:00:00").toLocaleDateString(uiDateLocale(), {
                       weekday: "long",
                       month: "short",
                       day: "numeric",
                     })
-                  : "Select a day"}
+                  : tx("Select a day")}
               </h2>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-1 font-mono text-[10px] font-bold text-amber-300">
-                  {selectedTasks.length} JOB{selectedTasks.length === 1 ? "" : "S"}
+                  {tx(selectedTasks.length === 1 ? "{{count}} JOB" : "{{count}} JOBS", { count: selectedTasks.length })}
                 </span>
                 {selected === todayKey && (
-                  <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] font-bold text-slate-300">
-                    TODAY
-                  </span>
+                  <span className="rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] font-bold text-slate-300">{tx("TODAY")}</span>
                 )}
               </div>
             </div>
 
             <div className="max-h-[560px] flex-1 space-y-2.5 overflow-y-auto bg-slate-50/70 p-3 dark:bg-navy-950/40">
               {loading ? (
-                <OpsLoader message="Loading day…" size="sm" />
+                <OpsLoader message={tx("Loading day…")} size="sm" />
               ) : selectedTasks.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-control-border bg-white p-4 dark:border-navy-800 dark:bg-control-darkCard">
                   <OpsEmpty
-                    message="No jobs scheduled"
-                    hint="This is the ops calendar. Client requests live in Bookings until you convert them into a job."
-                    ctaLabel="New job"
+                    message={tx("No jobs scheduled")}
+                    hint={tx("This is the ops calendar. Client requests live in Bookings until you convert them into a job.")}
+                    ctaLabel={tx("New job")}
                     onCta={openCreate}
                   />
                 </div>
@@ -630,7 +608,7 @@ export default function CalendarPage() {
                             <span className="inline-flex items-center gap-1">
                               <UserIcon size={11} />
                               {assignee || (
-                                <span className="font-semibold text-amber-700">Unassigned</span>
+                                <span className="font-semibold text-amber-700">{tx("Unassigned")}</span>
                               )}
                             </span>
                             {time && (
@@ -648,12 +626,8 @@ export default function CalendarPage() {
                           className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${chipTone(
                             t.status
                           )}`}
-                        >
-                          Open inspector
-                        </span>
-                        <span className="font-mono text-[10px] font-bold text-amber-600 opacity-0 transition group-hover:opacity-100">
-                          VIEW →
-                        </span>
+                        >{tx("Open inspector")}</span>
+                        <span className="font-mono text-[10px] font-bold text-amber-600 opacity-0 transition group-hover:opacity-100">{tx("VIEW →")}</span>
                       </div>
                     </button>
                   )
@@ -666,8 +640,7 @@ export default function CalendarPage() {
                 href={`${href("jobs")}?create=1`}
                 className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 text-xs font-bold text-white hover:bg-amber-700"
               >
-                <Plus size={14} /> Schedule for this day
-              </a>
+                <Plus size={14} />{tx("Schedule for this day")}</a>
             </div>
           </OpsCard>
         </div>
@@ -680,7 +653,7 @@ export default function CalendarPage() {
         properties={properties}
         cleaners={cleaners}
         onSaved={() => {
-          setToast(activeTask ? "Job updated" : "Job created")
+          setToast(activeTask ? tx("Job updated") : tx("Job created"))
           load()
         }}
         onError={(msg) => setError(msg)}

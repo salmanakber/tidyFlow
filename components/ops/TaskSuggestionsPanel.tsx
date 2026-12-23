@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { getTaskSuggestions, type TaskSuggestions } from "@/lib/ops-ai"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { tx, useTx } from "@/i18n/useTx"
 
 /**
  * Notes / checklist AI assist — confirmation modal (same pattern as SmartAssign).
@@ -38,6 +39,7 @@ export default function TaskSuggestionsPanel({
   onApplyChecklist?: (items: string[]) => void
   billingHref?: string
 }) {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
   const [loading, setLoading] = useState(false)
   const [upsell, setUpsell] = useState(false)
@@ -48,7 +50,7 @@ export default function TaskSuggestionsPanel({
 
   const run = async () => {
     if (!propertyId && !taskId) {
-      setError("Select a property first")
+      setError(tx("Select a property first"))
       return
     }
     try {
@@ -73,7 +75,7 @@ export default function TaskSuggestionsPanel({
         setUpsell(true)
         setData(null)
       } else {
-        setError("AI suggestions failed — try again")
+        setError(tx("AI suggestions failed — try again"))
       }
     } finally {
       setLoading(false)
@@ -106,7 +108,7 @@ export default function TaskSuggestionsPanel({
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-3 sm:items-center sm:p-6">
       <button
         type="button"
-        aria-label="Close"
+        aria-label={tx("Close")}
         className="absolute inset-0 bg-navy-950/50 backdrop-blur-[3px]"
         onClick={onClose}
       />
@@ -133,22 +135,16 @@ export default function TaskSuggestionsPanel({
                 <Sparkles size={20} className="text-amber-300" />
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
-                  AI suggestion
-                </p>
-                <h3 id="ai-notes-title" className="mt-1 text-xl font-extrabold tracking-tight">
-                  Apply notes from history?
-                </h3>
-                <p className="mt-1 text-sm text-slate-300">
-                  Review checklist ideas, then confirm to add them to notes.
-                </p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">{tx("AI suggestion")}</p>
+                <h3 id="ai-notes-title" className="mt-1 text-xl font-extrabold tracking-tight">{tx("Apply notes from history?")}</h3>
+                <p className="mt-1 text-sm text-slate-300">{tx("Review checklist ideas, then confirm to add them to notes.")}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="rounded-xl p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
-              aria-label="Dismiss"
+              aria-label={tx("Dismiss")}
             >
               <X size={18} />
             </button>
@@ -158,15 +154,12 @@ export default function TaskSuggestionsPanel({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
           {upsell && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/50 dark:bg-amber-950/30">
-              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                Task suggestions need a plan upgrade
-              </p>
+              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">{tx("Task suggestions need a plan upgrade")}</p>
               <a
                 href={billingLink}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-700"
               >
-                <CreditCard size={13} /> View billing
-              </a>
+                <CreditCard size={13} />{tx("View billing")}</a>
             </div>
           )}
 
@@ -184,8 +177,8 @@ export default function TaskSuggestionsPanel({
                   <Loader2 size={22} className="animate-spin" />
                 </span>
               </div>
-              <p className="text-sm font-bold text-navy-900 dark:text-white">Building suggestions…</p>
-              <p className="text-xs text-slate-500">From this property’s history</p>
+              <p className="text-sm font-bold text-navy-900 dark:text-white">{tx("Building suggestions…")}</p>
+              <p className="text-xs text-slate-500">{tx("From this property’s history")}</p>
             </div>
           )}
 
@@ -207,9 +200,7 @@ export default function TaskSuggestionsPanel({
                 <div className="overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-white shadow-[0_16px_40px_-20px_rgba(245,158,11,0.45)] dark:bg-navy-950">
                   <div className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2.5 text-white">
                     <ListChecks size={14} />
-                    <span className="text-[11px] font-bold uppercase tracking-wide">
-                      Checklist to apply
-                    </span>
+                    <span className="text-[11px] font-bold uppercase tracking-wide">{tx("Checklist to apply")}</span>
                   </div>
                   <ul className="divide-y divide-slate-100 dark:divide-navy-800">
                     {data.checklist.slice(0, 10).map((item, i) => (
@@ -226,15 +217,14 @@ export default function TaskSuggestionsPanel({
               ) : (
                 !upsell &&
                 !error && (
-                  <p className="text-center text-sm text-slate-500">No checklist ideas this time.</p>
+                  <p className="text-center text-sm text-slate-500">{tx("No checklist ideas this time.")}</p>
                 )
               )}
 
               {data.supplies?.length > 0 ? (
                 <div>
                   <p className="mb-2 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    <Package size={11} /> Suggested supplies
-                  </p>
+                    <Package size={11} />{tx("Suggested supplies")}</p>
                   <ul className="flex flex-wrap gap-1.5">
                     {data.supplies.slice(0, 8).map((s) => (
                       <li
@@ -257,9 +247,7 @@ export default function TaskSuggestionsPanel({
             type="button"
             onClick={onClose}
             className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-white dark:border-navy-700 dark:text-slate-300"
-          >
-            Cancel
-          </button>
+          >{tx("Cancel")}</button>
           <button
             type="button"
             disabled={!canApply || loading}
@@ -270,9 +258,7 @@ export default function TaskSuggestionsPanel({
             }}
             className="inline-flex h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-sm font-bold text-white shadow-[0_12px_28px_rgba(245,158,11,0.35)] hover:from-amber-400 hover:to-amber-500 disabled:opacity-40"
           >
-            <Zap size={15} />
-            Apply to notes
-          </button>
+            <Zap size={15} />{tx("Apply to notes")}</button>
         </div>
       </div>
     </div>

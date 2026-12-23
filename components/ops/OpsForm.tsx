@@ -6,6 +6,7 @@
  */
 import React, { useEffect } from "react"
 import { X } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 export const opsFieldCls =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-navy-900 outline-none transition placeholder:text-slate-400 focus:border-amber-600 focus:ring-2 focus:ring-amber-600/15 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-100"
@@ -21,14 +22,15 @@ export function OpsField({
   hint?: string
   children: React.ReactNode
 }) {
+  const tx = useTx()
   return (
     <label className="block space-y-1.5">
       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-        {label}
+        {tx(label)}
         {required ? <span className="text-amber-600"> *</span> : null}
       </span>
       {children}
-      {hint ? <span className="block text-[11px] text-slate-400">{hint}</span> : null}
+      {hint ? <span className="block text-[11px] text-slate-400">{tx(hint)}</span> : null}
     </label>
   )
 }
@@ -109,6 +111,7 @@ export function OpsDrawer({
   /** brand = navy header; quiet = light professional header */
   tone?: "brand" | "quiet"
 }) {
+  const tx = useTx()
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -126,7 +129,7 @@ export function OpsDrawer({
     <>
       <button
         type="button"
-        aria-label="Close drawer"
+        aria-label={tx("Close drawer")}
         className={`fixed inset-0 z-[60] backdrop-blur-[1px] ${
           quiet ? "bg-slate-900/40" : "bg-navy-950/55"
         }`}
@@ -158,7 +161,7 @@ export function OpsDrawer({
                       : "font-bold tracking-[0.16em] text-amber-400"
                   }`}
                 >
-                  {eyebrow}
+                  {tx(eyebrow)}
                 </p>
               ) : null}
               <h2
@@ -168,7 +171,7 @@ export function OpsDrawer({
                     : "text-lg font-extrabold"
                 }`}
               >
-                {title}
+                {tx(title)}
               </h2>
               {subtitle ? (
                 <p
@@ -176,7 +179,7 @@ export function OpsDrawer({
                     quiet ? "text-slate-500" : "text-slate-300"
                   }`}
                 >
-                  {subtitle}
+                  {tx(subtitle)}
                 </p>
               ) : null}
             </div>
@@ -188,7 +191,7 @@ export function OpsDrawer({
                   ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-navy-900"
                   : "text-slate-300 hover:bg-white/10 hover:text-white"
               }`}
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <X size={18} />
             </button>
@@ -218,6 +221,7 @@ export function OpsSelectCard({
   meta?: string
   trailing?: React.ReactNode
 }) {
+  const tx = useTx()
   return (
     <button
       type="button"
@@ -242,9 +246,9 @@ export function OpsSelectCard({
         ) : null}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold text-navy-900 dark:text-white">{title}</span>
+        <span className="block truncate text-sm font-bold text-navy-900 dark:text-white">{tx(title)}</span>
         {meta ? (
-          <span className="mt-0.5 block truncate text-xs text-slate-500">{meta}</span>
+          <span className="mt-0.5 block truncate text-xs text-slate-500">{tx(meta)}</span>
         ) : null}
       </span>
       {trailing}

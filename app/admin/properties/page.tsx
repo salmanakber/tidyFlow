@@ -36,6 +36,7 @@ import {
 import AddressAutocomplete from "@/components/ops/AddressAutocomplete"
 import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
@@ -76,6 +77,7 @@ const emptyForm = {
 }
 
 export default function PropertiesPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -84,8 +86,8 @@ export default function PropertiesPage() {
 }
 
 function Content() {
-  const [items, setItems] = useState<any[]>([])
-  const [stats, setStats] = useState<any>(null)
+  const tx = useTx()
+  const [items, setItems] = useState<any[]>([]); const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [formError, setFormError] = useState("")
@@ -95,9 +97,7 @@ function Content() {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(emptyForm)
-  const [inspectId, setInspectId] = useState<number | null>(null)
-  const modalRef = useRef<HTMLDivElement>(null)
-  const nameInputRef = useRef<HTMLInputElement>(null)
+  const [inspectId, setInspectId] = useState<number | null>(null); const modalRef = useRef<HTMLDivElement>(null); const nameInputRef = useRef<HTMLInputElement>(null)
 
   const openCreateModal = () => {
     setForm(emptyForm)
@@ -115,12 +115,12 @@ function Content() {
       if (listRes.data?.success) setItems(asList(listRes.data.data))
       else {
         setItems([])
-        setError(listRes.data?.message || "Failed")
+        setError(listRes.data?.message || tx("Failed"))
       }
       if (statsRes?.data?.success) setStats(statsRes.data.data)
       else setStats(null)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load properties")
+      setError(e.response?.data?.message || tx("Failed to load properties"))
       setItems([])
     } finally {
       setLoading(false)
@@ -164,15 +164,15 @@ function Content() {
     e.preventDefault()
     setFormError("")
     if (!form.propertyType) {
-      setFormError("Please select a property type")
+      setFormError(tx("Please select a property type"))
       return
     }
     if (!form.name.trim()) {
-      setFormError("Property name is required")
+      setFormError(tx("Property name is required"))
       return
     }
     if (!form.address.trim()) {
-      setFormError("Address is required")
+      setFormError(tx("Address is required"))
       return
     }
     try {
@@ -195,14 +195,14 @@ function Content() {
         ...(companyId ? { companyId } : {}),
       })
       if (res.data?.success) {
-        setToast("Property created")
+        setToast(tx("Property created"))
         setShowForm(false)
         setForm(emptyForm)
         setFormError("")
         await load()
-      } else setFormError(res.data?.message || "Failed")
+      } else setFormError(res.data?.message || tx("Failed"))
     } catch (err: any) {
-      setFormError(err.response?.data?.message || "Failed to create property")
+      setFormError(err.response?.data?.message || tx("Failed to create property"))
     } finally {
       setSaving(false)
     }
@@ -216,24 +216,24 @@ function Content() {
         status: active ? "inactive" : "active",
       })
       if (res.data?.success) {
-        setToast("Status updated")
+        setToast(tx("Status updated"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     }
   }
 
   const remove = async (id: number) => {
-    if (!confirm("Delete this property?")) return
+    if (!confirm(tx("Delete this property?"))) return
     try {
       const res = await adminDelete(`/api/properties/${id}`)
       if (res.data?.success) {
-        setToast("Property deleted")
+        setToast(tx("Property deleted"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     }
   }
 
@@ -251,15 +251,14 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Properties"
-        subtitle="Portfolio addresses, rooms, and active status"
+        eyebrow={tx("Manage")}
+        title={tx("Properties")}
+        subtitle={tx("Portfolio addresses, rooms, and active status")}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={openCreateModal}>
-              <Plus size={14} /> Add property
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Add property")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -268,9 +267,9 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <OpsKpi label="Total" value={stats?.total ?? safe.length} />
-        <OpsKpi label="Active" value={activeCount} />
-        <OpsKpi label="Inactive" value={safe.length - activeCount} />
+        <OpsKpi label={tx("Total")} value={stats?.total ?? safe.length} />
+        <OpsKpi label={tx("Active")} value={activeCount} />
+        <OpsKpi label={tx("Inactive")} value={safe.length - activeCount} />
       </div>
 
       {showForm && (
@@ -294,15 +293,9 @@ function Content() {
                     <Building2 size={20} />
                   </div>
                   <div>
-                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                      Portfolio
-                    </p>
-                    <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">
-                      Add property
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Choose a type, then enter the address details
-                    </p>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Portfolio")}</p>
+                    <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{tx("Add property")}</h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{tx("Choose a type, then enter the address details")}</p>
                   </div>
                 </div>
                 <button
@@ -323,8 +316,7 @@ function Content() {
                   </div>
                 ) : null}
                 <div>
-                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Property type <span className="text-red-500">*</span>
+                  <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Property type")}<span className="text-red-500">*</span>
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     {PROPERTY_TYPES.map((t) => {
@@ -357,7 +349,7 @@ function Content() {
                                 : "text-slate-700 dark:text-slate-200"
                             }`}
                           >
-                            {t.label}
+                            {tx(t.label)}
                           </span>
                         </button>
                       )
@@ -367,14 +359,13 @@ function Content() {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <label className="space-y-1.5 sm:col-span-2">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Name <span className="text-red-500">*</span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Name")}<span className="text-red-500">*</span>
                     </span>
                     <input
                       ref={nameInputRef}
                       required
                       type="text"
-                      placeholder="e.g. Maple Court"
+                      placeholder={tx("e.g. Maple Court")}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
                       value={form.name}
                       onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -382,8 +373,7 @@ function Content() {
                   </label>
 
                   <label className="space-y-1.5 sm:col-span-2">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Address <span className="text-red-500">*</span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Address")}<span className="text-red-500">*</span>
                     </span>
                     <AddressAutocomplete
                       required
@@ -398,17 +388,15 @@ function Content() {
                           longitude: d.longitude,
                         }))
                       }
-                      placeholder="Street address"
+                      placeholder={tx("Street address")}
                     />
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Postcode
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Postcode")}</span>
                     <input
                       type="text"
-                      placeholder="Postcode"
+                      placeholder={tx("Postcode")}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
                       value={form.postcode}
                       onChange={(e) => setForm({ ...form, postcode: e.target.value })}
@@ -416,12 +404,10 @@ function Content() {
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      City
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("City")}</span>
                     <input
                       type="text"
-                      placeholder="City"
+                      placeholder={tx("City")}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
                       value={form.city}
                       onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -429,23 +415,19 @@ function Content() {
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Status
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Status")}</span>
                     <select
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
                       value={form.status}
                       onChange={(e) => setForm({ ...form, status: e.target.value })}
                     >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
+                      <option value="active">{tx("Active")}</option>
+                      <option value="inactive">{tx("Inactive")}</option>
                     </select>
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Bedrooms
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Bedrooms")}</span>
                     <input
                       type="number"
                       min={0}
@@ -456,9 +438,7 @@ function Content() {
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      Bathrooms
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Bathrooms")}</span>
                     <input
                       type="number"
                       min={0}
@@ -475,16 +455,14 @@ function Content() {
                   type="button"
                   onClick={() => setShowForm(false)}
                   className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-navy-800"
-                >
-                  Cancel
-                </button>
+                >{tx("Cancel")}</button>
                 <OpsPrimaryButton type="submit" disabled={saving}>
                   {saving ? (
                     <Loader2 className="animate-spin" size={14} />
                   ) : (
                     <Building2 size={14} />
                   )}
-                  {saving ? "Saving…" : "Save property"}
+                  {saving ? tx("Saving…") : tx("Save property")}
                 </OpsPrimaryButton>
               </div>
             </form>
@@ -497,32 +475,32 @@ function Content() {
         open={inspectId != null}
         onClose={() => setInspectId(null)}
         onSaved={async () => {
-          setToast("Property saved")
+          setToast(tx("Property saved"))
           await load()
         }}
       />
 
       <OpsTableShell
-        title="Property list"
+        title={tx("Property list")}
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
             {filtered.length}
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "active", label: "Active" },
-          { id: "inactive", label: "Inactive" },
+          { id: "all", label: tx("All") },
+          { id: "active", label: tx("Active") },
+          { id: "inactive", label: tx("Inactive") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
       >
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+          <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No properties yet"
-            ctaLabel="Add property"
+            message={tx("No properties yet")}
+            ctaLabel={tx("Add property")}
             onCta={openCreateModal}
           />
         ) : (
@@ -530,14 +508,14 @@ function Content() {
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Name</th>
-                  <th className={opsTh}>Type</th>
-                  <th className={opsTh}>Address</th>
-                  <th className={opsTh}>City</th>
-                  <th className={opsTh}>Beds</th>
-                  <th className={opsTh}>Baths</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Name")}</th>
+                  <th className={opsTh}>{tx("Type")}</th>
+                  <th className={opsTh}>{tx("Address")}</th>
+                  <th className={opsTh}>{tx("City")}</th>
+                  <th className={opsTh}>{tx("Beds")}</th>
+                  <th className={opsTh}>{tx("Baths")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -552,16 +530,16 @@ function Content() {
                       <td className={`${opsTd} font-bold text-navy-900 dark:text-white`}>
                         <InlineTextSave
                           value={propName(p) === "—" ? "" : String(propName(p))}
-                          placeholder="Property name"
+                          placeholder={tx("Property name")}
                           onSave={async (next) => {
                             if (!next.trim()) return
                             const res = await adminPatch(`/api/properties/${p.id}`, {
                               clientName: next.trim(),
                             })
                             if (res.data?.success) {
-                              setToast("Name updated")
+                              setToast(tx("Name updated"))
                               await load()
-                            } else setError(res.data?.message || "Failed")
+                            } else setError(res.data?.message || tx("Failed"))
                           }}
                         />
                       </td>
@@ -582,20 +560,19 @@ function Content() {
                             onClick={() => setInspectId(p.id)}
                             className="rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-navy-700 hover:bg-navy-50 dark:text-amber-400 dark:hover:bg-navy-800"
                           >
-                            <Pencil size={12} className="inline" /> Edit
-                          </button>
+                            <Pencil size={12} className="inline" />{tx("Edit")}</button>
                           <button
                             type="button"
                             onClick={() => toggleStatus(p)}
                             className="rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-navy-700 hover:bg-navy-50 dark:text-amber-400 dark:hover:bg-navy-800"
                           >
-                            {st === "active" ? "Deactivate" : "Activate"}
+                            {st === "active" ? tx("Deactivate") : tx("Activate")}
                           </button>
                           <button
                             type="button"
                             onClick={() => remove(p.id)}
                             className="rounded-lg p-1.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                            title="Delete"
+                            title={tx("Delete")}
                           >
                             <Trash2 size={14} />
                           </button>

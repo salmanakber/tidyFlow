@@ -1,3 +1,5 @@
+import { tx } from "@/i18n/useTx"
+
 /**
  * Google Calendar product mark + sync badge for job chips / lists / drawer.
  */
@@ -60,11 +62,11 @@ export function GoogleCalendarBadge({
   size = "sm",
   label = false,
   className = "",
-  title = "Synced to Google Calendar",
+  title = tx("Synced to Google Calendar"),
 }: Props) {
   const px = SIZE_PX[size]
   const text =
-    label === true ? "Google Calendar" : typeof label === "string" ? label : null
+    label === true ? tx("Google Calendar") : typeof label === "string" ? label : null
 
   return (
     <span

@@ -36,6 +36,7 @@ import {
   opsFieldCls,
 } from "@/components/ops/OpsForm"
 import { OpsSpinner } from "@/components/ops/OpsLoader"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
@@ -66,6 +67,7 @@ function personName(u?: PayrollRecord["user"]) {
 }
 
 export default function PayrollPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
@@ -76,9 +78,9 @@ export default function PayrollPage() {
 }
 
 function PayrollContent() {
+  const tx = useTx()
   const now = new Date()
-  const [records, setRecords] = useState<PayrollRecord[]>([])
-  const [alerts, setAlerts] = useState<Alerts | null>(null)
+  const [records, setRecords] = useState<PayrollRecord[]>([]); const [alerts, setAlerts] = useState<Alerts | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
@@ -92,8 +94,7 @@ function PayrollContent() {
   const [periodEnd, setPeriodEnd] = useState(
     new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
   )
-  const [payrollType, setPayrollType] = useState<"auto" | "hourly" | "fixed">("auto")
-  const [actionId, setActionId] = useState<number | null>(null)
+  const [payrollType, setPayrollType] = useState<"auto" | "hourly" | "fixed">("auto"); const [actionId, setActionId] = useState<number | null>(null)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
 
@@ -110,11 +111,11 @@ function PayrollContent() {
         setRecords(Array.isArray(raw) ? raw : [])
       } else {
         setRecords([])
-        setError(listRes.data.message || "Failed to load payroll")
+        setError(listRes.data.message || tx("Failed to load payroll"))
       }
       if (alertsRes.data.success) setAlerts(alertsRes.data.data)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load payroll")
+      setError(e.response?.data?.message || tx("Failed to load payroll"))
       setRecords([])
     } finally {
       setLoading(false)
@@ -172,10 +173,10 @@ function PayrollContent() {
         setShowRun(false)
         await load()
       } else {
-        setError(res.data.message || "Generate failed")
+        setError(res.data.message || tx("Generate failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Generate failed")
+      setError(e.response?.data?.message || tx("Generate failed"))
     } finally {
       setGenerating(false)
     }
@@ -186,11 +187,11 @@ function PayrollContent() {
       setActionId(id)
       const res = await adminPost(`/api/payroll/${id}/approve`, { status })
       if (res.data.success) {
-        setToast(`Payroll marked ${status}`)
+        setToast(tx("Payroll marked {{status}}", { status: tx(status) }))
         await load()
-      } else setError(res.data.message || "Update failed")
+      } else setError(res.data.message || tx("Update failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Update failed")
+      setError(e.response?.data?.message || tx("Update failed"))
     } finally {
       setActionId(null)
     }
@@ -202,15 +203,15 @@ function PayrollContent() {
       const res = await adminGet(`/api/payroll/${id}/invoice`)
       const url = res.data?.data?.downloadUrl || res.data?.data?.invoiceUrl
       if (url) window.open(url, "_blank")
-      else setError("Invoice URL not available")
+      else setError(tx("Invoice URL not available"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Could not open invoice")
+      setError(e.response?.data?.message || tx("Could not open invoice"))
     } finally {
       setActionId(null)
     }
   }
 
-  const monthLabel = new Date(year, month - 1, 1).toLocaleString(undefined, {
+  const monthLabel = new Date(year, month - 1, 1).toLocaleString(uiDateLocale(), {
     month: "long",
     year: "numeric",
   })
@@ -218,15 +219,14 @@ function PayrollContent() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Finance"
-        title="Payroll"
-        subtitle="Generate, approve, and pay staff for the selected period"
+        eyebrow={tx("Finance")}
+        title={tx("Payroll")}
+        subtitle={tx("Generate, approve, and pay staff for the selected period")}
         actions={
           <div className="flex flex-wrap gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={openRunForMonth}>
-              <Play size={14} /> Run payroll
-            </OpsPrimaryButton>
+              <Play size={14} />{tx("Run payroll")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -241,9 +241,7 @@ function PayrollContent() {
               <AlertCircle className="text-amber-400" size={18} />
             </span>
             <div className="text-sm">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                Actions needed
-              </span>
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Actions needed")}</span>
               <p className="mt-0.5 text-slate-300">
                 {alerts.pendingHoursCount} pending hours · {alerts.pendingPayrollCount} pending
                 payroll · {alerts.unpaidPayrollCount} unpaid
@@ -251,23 +249,20 @@ function PayrollContent() {
             </div>
           </div>
           <OpsPrimaryButton onClick={openRunForMonth}>
-            <Wallet size={14} /> Run now
-          </OpsPrimaryButton>
+            <Wallet size={14} />{tx("Run now")}</OpsPrimaryButton>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="Pending" value={stats.pending} />
-        <OpsKpi label="Approved" value={stats.approved} />
-        <OpsKpi label="Paid" value={stats.paid} />
-        <OpsKpi label="Period total" value={formatMoney(stats.total)} />
+        <OpsKpi label={tx("Pending")} value={stats.pending} />
+        <OpsKpi label={tx("Approved")} value={stats.approved} />
+        <OpsKpi label={tx("Paid")} value={stats.paid} />
+        <OpsKpi label={tx("Period total")} value={formatMoney(stats.total)} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-control-border bg-white px-4 py-3 dark:border-amber-900/40 dark:bg-control-darkCard">
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-            Viewing period
-          </p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Viewing period")}</p>
           <p className="text-sm font-bold text-navy-900 dark:text-white">{monthLabel}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -278,7 +273,7 @@ function PayrollContent() {
           >
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
-                {new Date(2000, i, 1).toLocaleString(undefined, { month: "long" })}
+                {new Date(2000, i, 1).toLocaleString(uiDateLocale(), { month: "long" })}
               </option>
             ))}
           </select>
@@ -297,7 +292,7 @@ function PayrollContent() {
       </div>
 
       <OpsTableShell
-        title="Payroll records"
+        title={tx("Payroll records")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -305,22 +300,22 @@ function PayrollContent() {
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "pending", label: "Pending" },
-          { id: "approved", label: "Approved" },
-          { id: "paid", label: "Paid" },
+          { id: "all", label: tx("All") },
+          { id: "pending", label: tx("Pending") },
+          { id: "approved", label: tx("Approved") },
+          { id: "paid", label: tx("Paid") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
-        footer={<span>STAFF PAY · {monthLabel.toUpperCase()}</span>}
+        footer={<span>{tx("STAFF PAY")} · {monthLabel}</span>}
       >
         {loading ? (
           <OpsSkeleton rows={6} cols={6} />
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No payroll records for this month"
-            hint="Run payroll for the period to generate staff payment lines"
-            ctaLabel="Run payroll"
+            message={tx("No payroll records for this month")}
+            hint={tx("Run payroll for the period to generate staff payment lines")}
+            ctaLabel={tx("Run payroll")}
             onCta={openRunForMonth}
           />
         ) : (
@@ -328,12 +323,12 @@ function PayrollContent() {
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Employee</th>
-                  <th className={opsTh}>Period</th>
-                  <th className={opsTh}>Hours</th>
-                  <th className={opsTh}>Net</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Employee")}</th>
+                  <th className={opsTh}>{tx("Period")}</th>
+                  <th className={opsTh}>{tx("Hours")}</th>
+                  <th className={opsTh}>{tx("Net")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -374,8 +369,7 @@ function PayrollContent() {
                             onClick={() => setStatus(r.id, "approved")}
                             disabled={actionId === r.id}
                           >
-                            <CheckCircle2 size={12} /> Approve
-                          </OpsRowAction>
+                            <CheckCircle2 size={12} />{tx("Approve")}</OpsRowAction>
                         )}
                         {(r.status === "approved" || r.status === "pending") && (
                           <OpsRowAction
@@ -383,16 +377,14 @@ function PayrollContent() {
                             onClick={() => setStatus(r.id, "paid")}
                             disabled={actionId === r.id}
                           >
-                            <Banknote size={12} /> Mark paid
-                          </OpsRowAction>
+                            <Banknote size={12} />{tx("Mark paid")}</OpsRowAction>
                         )}
                         <OpsRowAction
                           tone="neutral"
                           onClick={() => openInvoice(r.id)}
                           disabled={actionId === r.id}
                         >
-                          <FileDown size={12} /> Payslip
-                        </OpsRowAction>
+                          <FileDown size={12} />{tx("Payslip")}</OpsRowAction>
                       </div>
                     </td>
                   </tr>
@@ -412,62 +404,60 @@ function PayrollContent() {
       <OpsDrawer
         open={showRun}
         onClose={() => setShowRun(false)}
-        eyebrow="Payroll run"
-        title="Generate payroll"
-        subtitle="Create payment lines for the selected period"
+        eyebrow={tx("Payroll run")}
+        title={tx("Generate payroll")}
+        subtitle={tx("Create payment lines for the selected period")}
         footer={
           <>
-            <OpsSecondaryButton onClick={() => setShowRun(false)}>Cancel</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={() => setShowRun(false)}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton onClick={generate} disabled={generating}>
               {generating ? <OpsSpinner className="border-amber-100 border-t-white" /> : <Wallet size={14} />}
-              Generate records
+              {tx("Generate records")}
             </OpsPrimaryButton>
           </>
         }
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-slate-50 p-4 dark:border-amber-900/40 dark:from-amber-950/20 dark:via-navy-950 dark:to-navy-950">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Run preview
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Run preview")}</p>
             <p className="mt-1 text-lg font-black text-navy-900 dark:text-white">
               {formatDate(periodStart)} → {formatDate(periodEnd)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Type:{" "}
+              {tx("Type")}:{" "}
               <span className="font-bold capitalize text-navy-800 dark:text-slate-200">
-                {payrollType === "auto" ? "Per employee" : payrollType}
+                {payrollType === "auto" ? tx("Per employee") : tx(payrollType)}
               </span>
-              {" · "}Tax auto-calc enabled
+              {" · "}{tx("Tax auto-calc enabled")}
             </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <OpsDateField
-              label="Period start"
+              label={tx("Period start")}
               required
               value={periodStart}
               onChange={setPeriodStart}
             />
             <OpsDateField
-              label="Period end"
+              label={tx("Period end")}
               required
               value={periodEnd}
               onChange={setPeriodEnd}
             />
           </div>
 
-          <OpsField label="Pay type" required>
+          <OpsField label={tx("Pay type")} required>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   {
                     id: "auto",
-                    label: "Per employee",
-                    hint: "Uses each cleaner’s hourly / fixed setting",
+                    label: tx("Per employee"),
+                    hint: tx("Uses each cleaner’s hourly / fixed setting"),
                   },
-                  { id: "hourly", label: "Hourly", hint: "Fallback if unset" },
-                  { id: "fixed", label: "Fixed", hint: "Fallback if unset" },
+                  { id: "hourly", label: tx("Hourly"), hint: tx("Fallback if unset") },
+                  { id: "fixed", label: tx("Fixed"), hint: tx("Fallback if unset") },
                 ] as const
               ).map((opt) => (
                 <button
@@ -488,10 +478,7 @@ function PayrollContent() {
           </OpsField>
 
           <p className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-500 dark:border-navy-800 dark:bg-navy-950">
-            <strong>Per employee</strong> matches mobile: monthly salary cleaners get fixed pay from
-            basic salary; hourly cleaners use approved hours. Generated lines appear as{" "}
-            <strong>pending</strong>. Hours still pending approval are not auto-included.
-          </p>
+            {tx("{{mode}} matches mobile: monthly salary cleaners get fixed pay from basic salary; hourly cleaners use approved hours. Generated lines appear as pending. Hours still pending approval are not auto-included.", { mode: tx("Per employee") })}</p>
         </div>
       </OpsDrawer>
     </div>

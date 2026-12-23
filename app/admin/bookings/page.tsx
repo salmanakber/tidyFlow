@@ -35,6 +35,7 @@ import {
   User,
   X,
 } from "lucide-react"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 type Booking = {
   id: number
@@ -110,7 +111,7 @@ function buildWeekCards(anchor: Date, weekCount = 16) {
       start: ws,
       end: we,
       key: dayKey(ws),
-      label: `${ws.toLocaleDateString(undefined, opts)} – ${we.toLocaleDateString(undefined, {
+      label: `${ws.toLocaleDateString(uiDateLocale(), opts)} – ${we.toLocaleDateString(uiDateLocale(), {
         ...opts,
         year: we.getFullYear() !== ws.getFullYear() ? "numeric" : undefined,
       })}`,
@@ -130,7 +131,7 @@ function timeLabel(iso?: string | null) {
   if (!iso) return "—"
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return "—"
-  return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+  return d.toLocaleTimeString(uiDateLocale(), { hour: "2-digit", minute: "2-digit" })
 }
 
 function statusTone(status: string) {
@@ -140,7 +141,7 @@ function statusTone(status: string) {
       chip: "border-amber-200/80 bg-amber-50 text-amber-900 dark:border-amber-800/40 dark:bg-amber-950/40 dark:text-amber-200",
       bar: "from-amber-400 to-amber-600",
       dot: "bg-amber-500",
-      label: "Pending",
+      label: tx("Pending"),
     }
   }
   if (s === "converted" || s === "approved") {
@@ -148,7 +149,7 @@ function statusTone(status: string) {
       chip: "border-emerald-200/80 bg-emerald-50 text-emerald-900 dark:border-emerald-800/40 dark:bg-emerald-950/40 dark:text-emerald-200",
       bar: "from-emerald-400 to-emerald-600",
       dot: "bg-emerald-500",
-      label: s === "converted" ? "Converted" : "Approved",
+      label: s === "converted" ? tx("Converted") : tx("Approved"),
     }
   }
   if (s === "rejected" || s === "cancelled") {
@@ -156,7 +157,7 @@ function statusTone(status: string) {
       chip: "border-slate-200 bg-slate-50 text-slate-500 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-400",
       bar: "from-slate-300 to-slate-400",
       dot: "bg-slate-400",
-      label: s === "rejected" ? "Rejected" : "Cancelled",
+      label: s === "rejected" ? tx("Rejected") : tx("Cancelled"),
     }
   }
   return {
@@ -168,6 +169,7 @@ function statusTone(status: string) {
 }
 
 export default function BookingsPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -176,20 +178,13 @@ export default function BookingsPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const router = useRouter()
   const { href: wsHref } = useCompanyWorkspace()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
-  const [bookings, setBookings] = useState<Booking[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [dayModal, setDayModal] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Booking | null>(null)
-  const [filter, setFilter] = useState<"active" | "all" | "pending">("active")
-  const [view, setView] = useState<ViewMode>("month")
+  const [bookings, setBookings] = useState<Booking[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null); const [dayModal, setDayModal] = useState<string | null>(null); const [selected, setSelected] = useState<Booking | null>(null); const [filter, setFilter] = useState<"active" | "all" | "pending">("active"); const [view, setView] = useState<ViewMode>("month")
   const [weekAnchor, setWeekAnchor] = useState(() => {
     const d = new Date()
     d.setMonth(d.getMonth() - 1)
@@ -201,7 +196,7 @@ function Content() {
   const fsRef = useRef<HTMLDivElement | null>(null)
 
   const weeks = useMemo(() => monthMatrix(year, month), [year, month])
-  const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, {
+  const monthLabel = new Date(year, month, 1).toLocaleDateString(uiDateLocale(), {
     month: "long",
     year: "numeric",
   })
@@ -211,9 +206,9 @@ function Content() {
   const weekRangeLabel = useMemo(() => {
     const a = weekCards[0]?.start
     const b = weekCards[weekCards.length - 1]?.end
-    if (!a || !b) return "Weekly"
+    if (!a || !b) return tx("Weekly")
     const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }
-    return `${a.toLocaleDateString(undefined, opts)} – ${b.toLocaleDateString(undefined, opts)}`
+    return `${a.toLocaleDateString(uiDateLocale(), opts)} – ${b.toLocaleDateString(uiDateLocale(), opts)}`
   }, [weekCards])
 
   const range = useMemo(() => {
@@ -250,7 +245,7 @@ function Content() {
       const list = Array.isArray(res.data?.data) ? res.data.data : []
       setBookings(list)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load bookings")
+      setError(e.response?.data?.message || tx("Failed to load bookings"))
       setBookings([])
     } finally {
       setLoading(false)
@@ -402,17 +397,17 @@ function Content() {
         setToast(
           action === "approve"
             ? taskId
-              ? `Converted to job #${taskId}. It now shows on Calendar.`
-              : "Request converted to a job"
-            : "Request rejected — it will not be scheduled"
+              ? tx("Converted to job #{{id}}. It now shows on Calendar.", { id: taskId })
+              : tx("Request converted to a job")
+            : tx("Request rejected — it will not be scheduled")
         )
         await load()
         setSelected((s) => (s?.id === id ? null : s))
       } else {
-        setError(res.data?.message || "Action failed")
+        setError(res.data?.message || tx("Action failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Action failed")
+      setError(e.response?.data?.message || tx("Action failed"))
     } finally {
       setBusyId(null)
     }
@@ -448,7 +443,7 @@ function Content() {
                   type="button"
                   onClick={() => (view === "week" ? shiftWeek(-1) : shiftMonth(-1))}
                   className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
-                  aria-label="Previous"
+                  aria-label={tx("Previous")}
                 >
                   <ChevronLeft size={16} />
                 </button>
@@ -459,7 +454,7 @@ function Content() {
                   type="button"
                   onClick={() => (view === "week" ? shiftWeek(1) : shiftMonth(1))}
                   className="rounded-lg p-2 text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-navy-900"
-                  aria-label="Next"
+                  aria-label={tx("Next")}
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -475,18 +470,16 @@ function Content() {
                   setWeekAnchor(mondayOf(a))
                 }}
                 className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
-              >
-                Today
-              </button>
+              >{tx("Today")}</button>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
                 {(
                   [
-                    { id: "month" as const, label: "Month", icon: CalendarDays },
-                    { id: "week" as const, label: "Weekly", icon: CalendarRange },
-                    { id: "grid" as const, label: "Grid", icon: LayoutGrid },
+                    { id: "month" as const, label: tx("Month"), icon: CalendarDays },
+                    { id: "week" as const, label: tx("Weekly"), icon: CalendarRange },
+                    { id: "grid" as const, label: tx("Grid"), icon: LayoutGrid },
                   ] as const
                 ).map((v) => {
                   const Icon = v.icon
@@ -512,9 +505,9 @@ function Content() {
               <div className="flex rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm dark:border-navy-700 dark:bg-navy-950">
                 {(
                   [
-                    { id: "active", label: "Active" },
-                    { id: "pending", label: "Pending" },
-                    { id: "all", label: "All" },
+                    { id: "active", label: tx("Active") },
+                    { id: "pending", label: tx("Pending") },
+                    { id: "all", label: tx("All") },
                   ] as const
                 ).map((f) => (
                   <button
@@ -536,10 +529,10 @@ function Content() {
                 type="button"
                 onClick={() => void toggleBrowserFullscreen()}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-600 shadow-sm hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
-                title={fullscreen ? "Exit fullscreen (Esc)" : "Browser fullscreen"}
+                title={fullscreen ? tx("Exit fullscreen (Esc)") : tx("Browser fullscreen")}
               >
                 {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                {fullscreen ? "Exit" : "Fullscreen"}
+                {fullscreen ? tx("Exit") : tx("Fullscreen")}
               </button>
             </div>
           </div>
@@ -554,7 +547,7 @@ function Content() {
               <input
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
-                placeholder="Search guest, email, service…"
+                placeholder={tx("Search guest, email, service…")}
                 className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-xs font-medium outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 dark:border-navy-700 dark:bg-navy-950"
               />
             </div>
@@ -563,7 +556,7 @@ function Content() {
               onChange={(e) => setServiceFilter(e.target.value)}
               className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-300"
             >
-              <option value="all">All services</option>
+              <option value="all">{tx("All services")}</option>
               {serviceOptions.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -575,7 +568,7 @@ function Content() {
 
         {loading ? (
           <div className="flex flex-1 justify-center py-20">
-            <OpsLoader message="Loading bookings…" />
+            <OpsLoader message={tx("Loading bookings…")} />
           </div>
         ) : view === "month" ? (
           <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
@@ -585,7 +578,7 @@ function Content() {
                   key={d}
                   className="px-1 py-1.5 text-center text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400"
                 >
-                  {d}
+                  {tx(d)}
                 </div>
               ))}
             </div>
@@ -635,7 +628,7 @@ function Content() {
                           <div
                             key={b.id}
                             className={`relative truncate overflow-hidden rounded-lg border pl-2 pr-1.5 py-1 text-[10px] leading-tight ${tone.chip}`}
-                            title={`${b.guestName} · ${b.serviceType || "Booking"}`}
+                            title={`${b.guestName} · ${b.serviceType || tx("Booking")}`}
                           >
                             <span
                               className={`absolute inset-y-0 left-0 w-0.5 bg-gradient-to-b ${tone.bar}`}
@@ -659,8 +652,8 @@ function Content() {
             {!loading && visibleBookings.length === 0 ? (
               <div className="mt-4">
                 <OpsEmpty
-                  message="No client requests"
-                  hint="Inbound bookings from your page show up here. They stay off the job calendar until you convert one."
+                  message={tx("No client requests")}
+                  hint={tx("Inbound bookings from your page show up here. They stay off the job calendar until you convert one.")}
                 />
               </div>
             ) : null}
@@ -706,9 +699,7 @@ function Content() {
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 dark:border-navy-800">
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                          Week
-                        </p>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{tx("Week")}</p>
                         <p className="text-sm font-extrabold text-navy-900 dark:text-white">
                           {card.label}
                         </p>
@@ -725,14 +716,12 @@ function Content() {
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2.5">
                       {list.length === 0 ? (
-                        <p className="my-auto py-6 text-center text-[11px] text-slate-400">
-                          No client requests this week
-                        </p>
+                        <p className="my-auto py-6 text-center text-[11px] text-slate-400">{tx("No client requests this week")}</p>
                       ) : (
                         list.map((b) => {
                           const tone = statusTone(b.status)
                           const day = b.requestedStart
-                            ? new Date(b.requestedStart).toLocaleDateString(undefined, {
+                            ? new Date(b.requestedStart).toLocaleDateString(uiDateLocale(), {
                                 weekday: "short",
                                 month: "short",
                                 day: "numeric",
@@ -753,7 +742,7 @@ function Content() {
                                 {timeLabel(b.requestedStart)} · {b.guestName}
                               </p>
                               <p className="truncate pl-1.5 text-[10px] opacity-70">
-                                {b.serviceType || "Booking"}
+                                {b.serviceType || tx("Booking")}
                               </p>
                             </button>
                           )
@@ -769,15 +758,15 @@ function Content() {
           <div className={`p-3 sm:p-5 ${fullscreen ? "flex-1 overflow-auto" : ""}`}>
             {visibleBookings.length === 0 ? (
               <OpsEmpty
-                message="No client requests"
-                hint="Inbound bookings from your page show up here. They stay off the job calendar until you convert one."
+                message={tx("No client requests")}
+                hint={tx("Inbound bookings from your page show up here. They stay off the job calendar until you convert one.")}
               />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleBookings.map((b) => {
                   const tone = statusTone(b.status)
                   const when = b.requestedStart
-                    ? new Date(b.requestedStart).toLocaleString(undefined, {
+                    ? new Date(b.requestedStart).toLocaleString(uiDateLocale(), {
                         weekday: "short",
                         month: "short",
                         day: "numeric",
@@ -801,8 +790,8 @@ function Content() {
                             {b.guestName}
                           </p>
                           <p className="mt-0.5 truncate text-xs text-slate-500">
-                            {b.serviceType || "Booking"}
-                            {b.wantsRecurring ? " · Recurring" : ""}
+                            {b.serviceType || tx("Booking")}
+                            {b.wantsRecurring ? ` · ${tx("Recurring")}` : ""}
                           </p>
                         </div>
                         <span
@@ -819,13 +808,11 @@ function Content() {
                         <p className="flex items-center gap-1.5 truncate">
                           <MapPin size={12} className="shrink-0 text-slate-400" />
                           <span className="truncate">
-                            {b.address || b.property?.address || "No address"}
+                            {b.address || b.property?.address || tx("No address")}
                           </span>
                         </p>
                       </div>
-                      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 opacity-0 transition group-hover:opacity-100">
-                        Open details →
-                      </p>
+                      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 opacity-0 transition group-hover:opacity-100">{tx("Open details →")}</p>
                     </button>
                   )
                 })}
@@ -835,22 +822,20 @@ function Content() {
         )}
       </div>
   )
-
   return (
     <>
       <div className="space-y-5">
         {!fullscreen ? (
           <>
             <OpsPageHeader
-              eyebrow="Navigate"
-              title="Bookings"
-              subtitle="Inbound client requests. They stay here until you convert one into a scheduled job on Calendar."
+              eyebrow={tx("Navigate")}
+              title={tx("Bookings")}
+              subtitle={tx("Inbound client requests. They stay here until you convert one into a scheduled job on Calendar.")}
               actions={
                 <div className="flex flex-wrap items-center gap-2">
                   <OpsRefreshButton onClick={() => void load()} loading={loading} />
                   <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
-                    <CalendarHeart size={14} /> Booking page
-                  </OpsPrimaryButton>
+                    <CalendarHeart size={14} />{tx("Booking page")}</OpsPrimaryButton>
                 </div>
               }
             />
@@ -859,10 +844,10 @@ function Content() {
             {error ? <OpsFlash ok={false} text={error} onClose={() => setError("")} /> : null}
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <OpsKpi label="In view" value={stats.total} hint="Client requests" />
-              <OpsKpi label="Pending" value={stats.pending} hint="Waiting to convert" />
-              <OpsKpi label="Converted" value={stats.converted} hint="Now on Calendar" />
-              <OpsKpi label="Upcoming" value={stats.upcoming} hint="Requested start ahead" />
+              <OpsKpi label={tx("In view")} value={stats.total} hint={tx("Client requests")} />
+              <OpsKpi label={tx("Pending")} value={stats.pending} hint={tx("Waiting to convert")} />
+              <OpsKpi label={tx("Converted")} value={stats.converted} hint={tx("Now on Calendar")} />
+              <OpsKpi label={tx("Upcoming")} value={stats.upcoming} hint={tx("Requested start ahead")} />
             </div>
           </>
         ) : null}
@@ -878,7 +863,7 @@ function Content() {
         >
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tx("Close")}
             className="absolute inset-0 bg-[#061525]/55 backdrop-blur-[2px]"
             onClick={() => {
               setDayModal(null)
@@ -890,11 +875,9 @@ function Content() {
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-navy-950/[0.04] to-amber-500/[0.06]" />
               <div className="relative flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
-                    Client requests
-                  </p>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">{tx("Client requests")}</p>
                   <h3 className="mt-1 text-lg font-semibold tracking-tight text-navy-900 dark:text-white">
-                    {new Date(dayModal + "T12:00:00").toLocaleDateString(undefined, {
+                    {new Date(dayModal + "T12:00:00").toLocaleDateString(uiDateLocale(), {
                       weekday: "long",
                       month: "long",
                       day: "numeric",
@@ -922,11 +905,9 @@ function Content() {
 
             <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1.1fr_0.9fr]">
               <div className="min-h-0 overflow-y-auto border-b border-slate-100 p-4 md:border-b-0 md:border-r dark:border-navy-800">
-                <SectionTitle>This day</SectionTitle>
+                <SectionTitle>{tx("This day")}</SectionTitle>
                 {dayBookings.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">
-                    No client requests this day
-                  </p>
+                  <p className="py-8 text-center text-sm text-slate-400">{tx("No client requests this day")}</p>
                 ) : (
                   <ul className="space-y-2">
                     {dayBookings.map((b) => (
@@ -942,7 +923,7 @@ function Content() {
 
                 {upcomingFromDay.length > 0 ? (
                   <div className="mt-6">
-                    <SectionTitle>Upcoming</SectionTitle>
+                    <SectionTitle>{tx("Upcoming")}</SectionTitle>
                     <ul className="space-y-2">
                       {upcomingFromDay.map((b) => (
                         <BookingRow
@@ -973,9 +954,7 @@ function Content() {
                   />
                 ) : (
                   <div className="flex h-full min-h-[220px] flex-col items-center justify-center text-center text-sm text-slate-400">
-                    <CalendarHeart size={28} className="mb-3 opacity-40" />
-                    Select a request to convert it into a job, or reject it
-                  </div>
+                    <CalendarHeart size={28} className="mb-3 opacity-40" />{tx("Select a request to convert it into a job, or reject it")}</div>
                 )}
               </div>
             </div>
@@ -1008,7 +987,7 @@ function BookingRow({
   const tone = statusTone(booking.status)
   const dateLabel =
     showDate && booking.requestedStart
-      ? new Date(booking.requestedStart).toLocaleDateString(undefined, {
+      ? new Date(booking.requestedStart).toLocaleDateString(uiDateLocale(), {
           month: "short",
           day: "numeric",
         })
@@ -1031,7 +1010,7 @@ function BookingRow({
               {booking.guestName}
             </p>
             <p className="mt-0.5 truncate text-xs text-slate-500">
-              {booking.serviceType || "Booking"}
+              {booking.serviceType || tx("Booking")}
               {dateLabel ? ` · ${dateLabel}` : ""}
               {" · "}
               {timeLabel(booking.requestedStart)}
@@ -1061,6 +1040,7 @@ function BookingDetail({
   onReject: () => void
   onOpenTask: () => void
 }) {
+  const tx = useTx()
   const tone = statusTone(booking.status)
   const pending = String(booking.status).toLowerCase() === "pending"
 
@@ -1077,17 +1057,17 @@ function BookingDetail({
           {booking.guestName}
         </h4>
         <p className="mt-1 text-sm text-slate-500">
-          {booking.serviceType || "Service booking"}
+          {booking.serviceType || tx("Service booking")}
         </p>
       </div>
 
       <dl className="space-y-3 text-sm">
         <DetailRow
           icon={Clock}
-          label="When"
+          label={tx("When")}
           value={`${
             booking.requestedStart
-              ? new Date(booking.requestedStart).toLocaleString(undefined, {
+              ? new Date(booking.requestedStart).toLocaleString(uiDateLocale(), {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
@@ -1099,12 +1079,12 @@ function BookingDetail({
         />
         <DetailRow
           icon={MapPin}
-          label="Address"
+          label={tx("Address")}
           value={booking.address || booking.property?.address || "—"}
         />
         <DetailRow
           icon={User}
-          label="Contact"
+          label={tx("Contact")}
           value={[booking.guestEmail, booking.guestPhone].filter(Boolean).join(" · ") || "—"}
         />
       </dl>
@@ -1116,13 +1096,9 @@ function BookingDetail({
       ) : null}
 
       {pending ? (
-        <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-100">
-          Convert this request into a scheduled job. It then shows on Calendar for the team — it is not a job until you do.
-        </p>
+        <p className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-100">{tx("Convert this request into a scheduled job. It then shows on Calendar for the team — it is not a job until you do.")}</p>
       ) : booking.task?.id ? (
-        <p className="text-xs text-slate-500">
-          Converted to a job. Open it on Calendar to assign and run the clean.
-        </p>
+        <p className="text-xs text-slate-500">{tx("Converted to a job. Open it on Calendar to assign and run the clean.")}</p>
       ) : null}
 
       <div className="flex flex-wrap gap-2 pt-1">
@@ -1135,7 +1111,7 @@ function BookingDetail({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy-950 px-3.5 text-xs font-semibold text-amber-300 hover:bg-navy-900 disabled:opacity-50"
             >
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-              Convert to job
+              {tx("Convert to job")}
             </button>
             <button
               type="button"
@@ -1143,8 +1119,7 @@ function BookingDetail({
               onClick={onReject}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
             >
-              <X size={13} /> Reject
-            </button>
+              <X size={13} />{tx("Reject")}</button>
           </>
         ) : null}
         {booking.task?.id ? (
@@ -1153,8 +1128,7 @@ function BookingDetail({
             onClick={onOpenTask}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
           >
-            <ExternalLink size={13} /> Open job
-          </button>
+            <ExternalLink size={13} />{tx("Open job")}</button>
         ) : null}
       </div>
     </div>

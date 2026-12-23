@@ -1,4 +1,5 @@
 "use client"
+import { tx, useTx } from "@/i18n/useTx"
 
 /** Overlapping assignee photo bubbles for chat headers / inbox rows. */
 
@@ -27,6 +28,7 @@ export default function AssigneeAvatarStack({
   max?: number
   size?: "sm" | "md" | "lg"
 }) {
+  const tx = useTx()
   const shown = assignees.slice(0, max)
   const extra = Math.max(0, assignees.length - max)
   const dim = size === "lg" ? 36 : size === "sm" ? 24 : 30
@@ -37,7 +39,7 @@ export default function AssigneeAvatarStack({
       <div
         className="flex items-center justify-center rounded-full border-2 border-dashed border-slate-300 bg-slate-100 font-bold text-slate-400 dark:border-navy-700 dark:bg-navy-900"
         style={{ width: dim, height: dim }}
-        title="No one assigned"
+        title={tx("No one assigned")}
       >
         <span className={text}>—</span>
       </div>

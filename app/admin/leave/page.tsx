@@ -21,10 +21,12 @@ import {
   opsTd,
 } from "@/components/ops/OpsChrome"
 import { Check, X, Loader2, Plus } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
 export default function LeavePage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
@@ -35,14 +37,8 @@ export default function LeavePage() {
 }
 
 function Content() {
-  const [items, setItems] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [busyId, setBusyId] = useState<number | null>(null)
-  const [filter, setFilter] = useUrlQueryState("status", "all")
-  const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const tx = useTx()
+  const [items, setItems] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null); const [filter, setFilter] = useUrlQueryState("status", "all"); const [page, setPage] = useState(1); const [selected, setSelected] = useState<Set<number>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -58,10 +54,10 @@ function Content() {
         setItems(Array.isArray(raw) ? raw : [])
       } else {
         setItems([])
-        setError(res.data.message || "Failed")
+        setError(res.data.message || tx("Failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load leave")
+      setError(e.response?.data?.message || tx("Failed to load leave"))
       setItems([])
     } finally {
       setLoading(false)
@@ -82,11 +78,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPost(`/api/leave/${id}/approve`, { approved })
       if (res.data.success) {
-        setToast(approved ? "Leave approved" : "Leave rejected")
+        setToast(approved ? tx("Leave approved") : tx("Leave rejected"))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -102,11 +98,11 @@ function Content() {
       )
       const failed = results.filter((r) => r.status === "rejected").length
       setSelected(new Set())
-      if (failed) setError(`${failed} could not be approved`)
-      else setToast(`Approved ${ids.length} leave request${ids.length === 1 ? "" : "s"}`)
+      if (failed) setError(tx("{{count}} could not be approved", { count: failed }))
+      else setToast(tx(ids.length === 1 ? "Approved {{count}} leave request" : "Approved {{count}} leave requests", { count: ids.length }))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Bulk approve failed")
+      setError(e.response?.data?.message || tx("Bulk approve failed"))
     } finally {
       setBulkBusy(false)
     }
@@ -122,13 +118,13 @@ function Content() {
         reason: form.reason,
       })
       if (res.data.success) {
-        setToast("Leave requested")
+        setToast(tx("Leave requested"))
         setShowForm(false)
         setForm({ startDate: "", endDate: "", reason: "" })
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed")
+      setError(err.response?.data?.message || tx("Failed"))
     } finally {
       setSaving(false)
     }
@@ -167,15 +163,14 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Leave requests"
-        subtitle="Approve time off for cleaners and staff"
+        eyebrow={tx("Manage")}
+        title={tx("Leave requests")}
+        subtitle={tx("Approve time off for cleaners and staff")}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={() => setShowForm(true)}>
-              <Plus size={14} /> Request leave
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Request leave")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -184,16 +179,14 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <OpsKpi label="Pending" value={pending} />
-        <OpsKpi label="Total" value={safeItems.length} />
+        <OpsKpi label={tx("Pending")} value={pending} />
+        <OpsKpi label={tx("Total")} value={safeItems.length} />
       </div>
 
       {showForm && (
         <OpsCard>
           <form onSubmit={create} className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            <label className="space-y-1 text-xs font-semibold">
-              Start date
-              <input
+            <label className="space-y-1 text-xs font-semibold">{tx("Start date")}<input
                 required
                 type="date"
                 className={inputCls}
@@ -201,9 +194,7 @@ function Content() {
                 onChange={(e) => setForm({ ...form, startDate: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs font-semibold">
-              End date
-              <input
+            <label className="space-y-1 text-xs font-semibold">{tx("End date")}<input
                 required
                 type="date"
                 className={inputCls}
@@ -211,14 +202,12 @@ function Content() {
                 onChange={(e) => setForm({ ...form, endDate: e.target.value })}
               />
             </label>
-            <label className="space-y-1 text-xs font-semibold md:col-span-2">
-              Reason
-              <input
+            <label className="space-y-1 text-xs font-semibold md:col-span-2">{tx("Reason")}<input
                 required
                 className={inputCls}
                 value={form.reason}
                 onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                placeholder="Reason for leave"
+                placeholder={tx("Reason for leave")}
               />
             </label>
             <div className="flex justify-end gap-2 md:col-span-4">
@@ -226,12 +215,10 @@ function Content() {
                 type="button"
                 onClick={() => setShowForm(false)}
                 className="px-4 py-2 text-sm font-semibold"
-              >
-                Cancel
-              </button>
+              >{tx("Cancel")}</button>
               <OpsPrimaryButton type="submit" disabled={saving}>
                 {saving ? <Loader2 className="animate-spin" size={14} /> : null}
-                Submit request
+                {tx("Submit request")}
               </OpsPrimaryButton>
             </div>
           </form>
@@ -249,13 +236,13 @@ function Content() {
             onClick={bulkApprove}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold uppercase text-white disabled:opacity-50"
           >
-            {bulkBusy ? "Approving…" : "Approve selected"}
+            {bulkBusy ? tx("Approving…") : tx("Approve selected")}
           </button>
         </div>
       )}
 
       <OpsTableShell
-        title="Leave requests"
+        title={tx("Leave requests")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -263,10 +250,10 @@ function Content() {
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "pending", label: "Pending" },
-          { id: "approved", label: "Approved" },
-          { id: "rejected", label: "Rejected" },
+          { id: "all", label: tx("All") },
+          { id: "pending", label: tx("Pending") },
+          { id: "approved", label: tx("Approved") },
+          { id: "rejected", label: tx("Rejected") },
         ]}
         activeTab={filter}
         onTabChange={setFilter}
@@ -275,8 +262,8 @@ function Content() {
           <OpsSkeleton rows={6} cols={5} />
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No leave requests"
-            ctaLabel="Request leave"
+            message={tx("No leave requests")}
+            ctaLabel={tx("Request leave")}
             onCta={() => setShowForm(true)}
           />
         ) : (
@@ -290,15 +277,15 @@ function Content() {
                       checked={allPendingSelected}
                       onChange={togglePagePending}
                       disabled={pendingIds.length === 0}
-                      aria-label="Select pending on page"
+                      aria-label={tx("Select pending on page")}
                       className="rounded border-slate-300 disabled:opacity-40"
                     />
                   </th>
-                  <th className={opsTh}>Staff</th>
-                  <th className={opsTh}>Dates</th>
-                  <th className={opsTh}>Reason</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Staff")}</th>
+                  <th className={opsTh}>{tx("Dates")}</th>
+                  <th className={opsTh}>{tx("Reason")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">

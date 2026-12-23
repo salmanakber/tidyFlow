@@ -9,6 +9,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import axios from "axios"
 import { CreditCard, Lock, Loader2, ShieldAlert, LogOut } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 function authHeaders() {
   const token =
@@ -35,6 +36,7 @@ function isBillingExempt(pathname: string | null) {
 }
 
 export default function SubscriptionLock({ children }: { children: React.ReactNode }) {
+  const tx = useTx()
   const pathname = usePathname()
   const router = useRouter()
   const [checking, setChecking] = useState(true)
@@ -95,7 +97,7 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
     return (
       <div className="flex min-h-[40vh] items-center justify-center gap-2 text-slate-400">
         <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm">Checking subscription…</span>
+        <span className="text-sm">{tx("Checking subscription…")}</span>
       </div>
     )
   }
@@ -122,10 +124,10 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
               </div>
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                  Access locked
+                  {tx("Access locked")}
                 </p>
                 <h2 className="text-lg font-extrabold tracking-tight">
-                  Subscription inactive
+                  {tx("Subscription inactive")}
                 </h2>
               </div>
             </div>
@@ -137,19 +139,18 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
               <p>
                 {companyName ? (
                   <>
-                    <strong>{companyName}</strong> needs an active plan to use the workspace.
+                    <strong>{companyName}</strong> {tx("needs an active plan to use the workspace.")}
                   </>
                 ) : (
-                  <>Your company needs an active plan to use the workspace.</>
+                  <>{tx("Your company needs an active plan to use the workspace.")}</>
                 )}{" "}
-                Status: <span className="font-mono font-bold">{statusLabel || "inactive"}</span>
+                {tx("Status")}: <span className="font-mono font-bold">{tx(statusLabel || "inactive")}</span>
               </p>
             </div>
 
             <p className="text-sm text-slate-600 dark:text-slate-300">
               {role === "MANAGER"
-                ? "Managers inherit the owner’s plan. Ask your account owner to renew to unlock the workspace."
-                : "Renew or choose a plan to unlock properties, jobs, live monitor, chat, and the rest of TidyFlow."}
+                ? tx("Managers inherit the owner’s plan. Ask your account owner to renew to unlock the workspace.") : tx("Renew or choose a plan to unlock properties, jobs, live monitor, chat, and the rest of TidyFlow.")}
             </p>
 
             {role === "MANAGER" ? (
@@ -162,16 +163,14 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
                 }}
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-950 text-sm font-bold text-white shadow-sm transition hover:bg-navy-900"
               >
-                <LogOut size={16} />
-                Sign out
-              </button>
+                <LogOut size={16} />{tx("Sign out")}</button>
             ) : (
               <Link
                 href="/account/billing"
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700"
               >
                 <CreditCard size={16} />
-                Go to billing &amp; plans
+                {tx("Go to billing & plans")}
               </Link>
             )}
 
@@ -180,7 +179,7 @@ export default function SubscriptionLock({ children }: { children: React.ReactNo
               onClick={() => void check()}
               className="w-full text-center text-xs font-semibold text-slate-500 hover:text-amber-700"
             >
-              I already renewed — refresh status
+              {tx("I already renewed — refresh status")}
             </button>
           </div>
         </div>

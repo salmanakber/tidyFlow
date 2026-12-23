@@ -1,6 +1,7 @@
 "use client"
 
 import { COOWNER_LANGUAGES } from "@/lib/coowner/languages"
+import { tx, useTx } from "@/i18n/useTx"
 
 export default function LanguagePicker({
   value,
@@ -9,9 +10,10 @@ export default function LanguagePicker({
   value?: string | null
   onChange: (language: string) => void
 }) {
+  const tx = useTx()
   return (
     <label className="block text-sm font-semibold">
-      Language
+      {tx("Language")}
       <select
         value={value || "en"}
         onChange={(event) => onChange(event.target.value)}
@@ -19,11 +21,11 @@ export default function LanguagePicker({
       >
         {COOWNER_LANGUAGES.map((item) => (
           <option key={item.code} value={item.code}>
-            {item.nativeLabel} · {item.label}
+            {item.nativeLabel} · {tx(item.label)}
           </option>
         ))}
       </select>
-      <span className="mt-1 block text-xs font-normal text-slate-500">This agent talks and replies in the language you choose.</span>
+      <span className="mt-1 block text-xs font-normal text-slate-500">{tx("This agent talks and replies in the language you choose.")}</span>
     </label>
   )
 }

@@ -7,6 +7,7 @@ import { Mail, MessageSquare, CheckCircle, XCircle, AlertCircle, Loader2 } from 
 import { PERMISSIONS } from "@/lib/permissions";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import RequirePermission from "@/components/RequirePermission";
+import { uiDateLocale } from "@/i18n/useTx"
 
 interface SupportTicketMessage {
   id: number
@@ -242,7 +243,7 @@ export default function SupportTicketsPage() {
                     </div>
                     <div className="text-xs text-gray-500">
                       Created at:{" "}
-                      {new Date(selectedTicket.createdAt).toLocaleString(undefined, {
+                      {new Date(selectedTicket.createdAt).toLocaleString(uiDateLocale(), {
                         day: "2-digit",
                         month: "short",
                         year: "numeric",
@@ -253,7 +254,7 @@ export default function SupportTicketsPage() {
                     {selectedTicket.resolvedAt && (
                       <div className="text-xs text-gray-500">
                         Resolved at:{" "}
-                        {new Date(selectedTicket.resolvedAt).toLocaleString(undefined, {
+                        {new Date(selectedTicket.resolvedAt).toLocaleString(uiDateLocale(), {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
@@ -300,7 +301,7 @@ export default function SupportTicketsPage() {
                                   isAdmin ? "text-indigo-100/80" : "text-gray-400"
                                 }`}
                               >
-                                {new Date(msg.createdAt).toLocaleString(undefined, {
+                                {new Date(msg.createdAt).toLocaleString(uiDateLocale(), {
                                   day: "2-digit",
                                   month: "short",
                                   year: "2-digit",

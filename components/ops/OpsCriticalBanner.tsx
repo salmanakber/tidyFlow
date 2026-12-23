@@ -7,6 +7,7 @@ import { AlertTriangle, MapPin, ShieldAlert, X } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { fetchLiveCleaners } from "@/lib/ops-tracking"
 import { useInterval } from "@/hooks/useOpsRealtime"
+import { tx, useTx } from "@/i18n/useTx"
 
 function authHeaders() {
   const token =
@@ -17,6 +18,7 @@ function authHeaders() {
 }
 
 export default function OpsCriticalBanner() {
+  const tx = useTx()
   const { href } = useCompanyWorkspace()
   const [sosCount, setSosCount] = useState(0)
   const [offSiteCount, setOffSiteCount] = useState(0)
@@ -62,7 +64,6 @@ export default function OpsCriticalBanner() {
   if (sosCount <= 0 && offSiteCount <= 0) return null
 
   const critical = sosCount > 0
-
   return (
     <div
       className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
@@ -80,7 +81,7 @@ export default function OpsCriticalBanner() {
         )}
         <div className="min-w-0">
           <p className={`text-sm font-bold ${critical ? "text-amber-400" : ""}`}>
-            {critical ? "SOS ACTIVE" : "Geofence alert"}
+            {critical ? tx("SOS ACTIVE") : tx("Geofence alert")}
           </p>
           <p className={`mt-0.5 text-xs ${critical ? "text-slate-300" : "text-amber-900/80 dark:text-amber-100/80"}`}>
             {sosCount > 0 && (
@@ -103,7 +104,7 @@ export default function OpsCriticalBanner() {
             href={`${href("safety")}?tab=sos`}
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-navy-950 hover:bg-amber-400"
           >
-            <AlertTriangle size={12} /> Open Safety
+            <AlertTriangle size={12} /> {tx("Open Safety")}
           </Link>
         )}
         {offSiteCount > 0 && (
@@ -114,15 +115,13 @@ export default function OpsCriticalBanner() {
                 ? "border border-white/20 bg-white/10 text-white hover:bg-white/15"
                 : "bg-navy-900 text-white hover:bg-navy-800 dark:bg-amber-600 dark:text-navy-950"
             }`}
-          >
-            Live monitor
-          </Link>
+          >{tx("Live monitor")}</Link>
         )}
         <button
           type="button"
           onClick={() => setDismissed(true)}
           className={`rounded-lg p-1.5 ${critical ? "text-slate-400 hover:bg-white/10" : "text-amber-800/60 hover:bg-amber-100 dark:text-amber-200/60"}`}
-          aria-label="Dismiss"
+          aria-label={tx("Dismiss")}
         >
           <X size={14} />
         </button>

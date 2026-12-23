@@ -24,6 +24,7 @@ import {
   OpsPrimaryButton,
   OpsFlash,
 } from "@/components/ops/OpsChrome"
+import { uiDateLocale } from "@/i18n/useTx"
 
 type PartnerType = "MARKETER" | "INVESTOR"
 type Tab = PartnerType | "CLAIMS" | "ASSETS" | "PROGRESS" | "PAYOUTS"
@@ -1010,7 +1011,7 @@ export default function AdminPartnersPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-600">
                           {r.createdAt
-                            ? new Date(r.createdAt).toLocaleString(undefined, {
+                            ? new Date(r.createdAt).toLocaleString(uiDateLocale(), {
                                 dateStyle: "medium",
                                 timeStyle: "short",
                               })
@@ -1096,7 +1097,7 @@ export default function AdminPartnersPage() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-600">
                           {c.createdAt
-                            ? new Date(c.createdAt).toLocaleString(undefined, {
+                            ? new Date(c.createdAt).toLocaleString(uiDateLocale(), {
                                 dateStyle: "medium",
                                 timeStyle: "short",
                               })

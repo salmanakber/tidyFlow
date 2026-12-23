@@ -16,6 +16,7 @@ import {
   ZoomOut,
   LocateFixed,
 } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type Vec3 = { x: number; y: number; z: number }
 type Ring = Array<[number, number]>
@@ -203,10 +204,10 @@ async function reverseGeocode(lat: number, lng: number): Promise<PlaceInfo> {
 }
 
 function signalLabel(s?: FleetMapMarker["signal"]) {
-  if (s === "live") return "Live"
-  if (s === "stale") return "Stale"
-  if (s === "offline") return "Offline"
-  return "Unknown"
+  if (s === "live") return tx("Live")
+  if (s === "stale") return tx("Stale")
+  if (s === "offline") return tx("Offline")
+  return tx("Unknown")
 }
 
 function signalTone(s?: FleetMapMarker["signal"]) {
@@ -261,19 +262,8 @@ export default function LiveFleetGlobe({
   immersive?: boolean
   onMarkerClick?: (m: FleetMapMarker) => void
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const rotRef = useRef(0.55)
-  const tiltRef = useRef(0.28)
-  const zoomRef = useRef(1.35)
-  const dragRef = useRef<{ x: number; y: number; rot: number; tilt: number } | null>(null)
-  const markersRef = useRef(markers)
-  markersRef.current = markers
-  const clickRef = useRef(onMarkerClick)
-  clickRef.current = onMarkerClick
-  const hitRef = useRef<Hit[]>([])
-  const countriesRef = useRef<CountryPoly[]>([])
-  const placesRef = useRef<Record<string, PlaceInfo>>({})
+  const tx = useTx()
+  const canvasRef = useRef<HTMLCanvasElement>(null); const wrapRef = useRef<HTMLDivElement>(null); const rotRef = useRef(0.55); const tiltRef = useRef(0.28); const zoomRef = useRef(1.35); const dragRef = useRef<{ x: number; y: number; rot: number; tilt: number } | null>(null); const markersRef = useRef(markers); markersRef.current = markers; const clickRef = useRef(onMarkerClick); clickRef.current = onMarkerClick; const hitRef = useRef<Hit[]>([]); const countriesRef = useRef<CountryPoly[]>([]); const placesRef = useRef<Record<string, PlaceInfo>>({})
   const [geoReady, setGeoReady] = useState(false)
   const [zoom, setZoom] = useState(1.35)
   const [popover, setPopover] = useState<PopoverState | null>(null)
@@ -573,7 +563,7 @@ export default function LiveFleetGlobe({
 
         // Compact name + location chip — only for this marker
         const place = placesRef.current[m.id]
-        const title = (m.label || "Team").slice(0, 20)
+        const title = (m.label || tx("Team")).slice(0, 20)
         const placeLine = (place?.label || m.sub || "").slice(0, 26)
         const padX = 8
         const chipH = placeLine ? 34 : 22
@@ -731,11 +721,9 @@ export default function LiveFleetGlobe({
 
       <div className="pointer-events-none absolute left-4 top-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">
-            Legend
-          </p>
-          <motionLegendRow color="#2DD4BF" label="Live cleaner" />
-          <motionLegendRow color="#3B82F6" label="Active job" pulse />
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Legend")}</p>
+          <motionLegendRow color="#2DD4BF" label={tx("Live cleaner")} />
+          <motionLegendRow color="#3B82F6" label={tx("Active job")} pulse />
         </div>
         {liveCount > 0 && (
           <span className="self-start rounded-lg border border-teal-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-teal-700 shadow-sm">
@@ -749,7 +737,7 @@ export default function LiveFleetGlobe({
           type="button"
           onClick={() => applyZoom(zoomRef.current + 0.25)}
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
-          title="Zoom in"
+          title={tx("Zoom in")}
         >
           <ZoomIn size={17} />
         </button>
@@ -757,7 +745,7 @@ export default function LiveFleetGlobe({
           type="button"
           onClick={() => applyZoom(zoomRef.current - 0.25)}
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
-          title="Zoom out"
+          title={tx("Zoom out")}
         >
           <ZoomOut size={17} />
         </button>
@@ -765,23 +753,19 @@ export default function LiveFleetGlobe({
           type="button"
           onClick={focusNearestLive}
           className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] shadow-md hover:border-[#B5B5B5] hover:bg-[#FAFAFA]"
-          title="Focus live cleaner"
+          title={tx("Focus live cleaner")}
         >
           <LocateFixed size={16} />
         </button>
       </div>
 
       {!geoReady && (
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-slate-500 shadow-sm">
-          Loading country map…
-        </div>
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-slate-500 shadow-sm">{tx("Loading country map…")}</div>
       )}
 
       {markers.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs font-medium text-slate-500 shadow-sm">
-            Waiting for live GPS pins…
-          </p>
+          <p className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs font-medium text-slate-500 shadow-sm">{tx("Waiting for live GPS pins…")}</p>
         </div>
       )}
 
@@ -798,7 +782,7 @@ export default function LiveFleetGlobe({
             type="button"
             className="absolute right-2 top-2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
             onClick={() => setPopover(null)}
-            aria-label="Close"
+            aria-label={tx("Close")}
           >
             <X size={12} />
           </button>
@@ -857,9 +841,7 @@ export default function LiveFleetGlobe({
                   onMarkerClick?.(popover.marker)
                   setPopover(null)
                 }}
-              >
-                Open details
-              </button>
+              >{tx("Open details")}</button>
             </div>
           </div>
         </div>

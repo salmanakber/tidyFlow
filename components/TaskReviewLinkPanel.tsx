@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import axios from "axios"
 import { Link2, Copy, Share2, MessageSquare, Star, Users, Mail } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface ReviewData {
   reviewLink: string | null
@@ -23,6 +24,7 @@ export default function TaskReviewLinkPanel({
   taskId: number
   taskStatus?: string
 }) {
+  const tx = useTx()
   const [data, setData] = useState<ReviewData | null>(null)
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
@@ -82,8 +84,7 @@ export default function TaskReviewLinkPanel({
       if (res.data.success) {
         setMessage(
           res.data.data.reused
-            ? "Existing link loaded — email/SMS resent when configured."
-            : "Review link created — email/SMS sent when configured."
+            ? tx("Existing link loaded — email/SMS resent when configured.") : tx("Review link created — email/SMS sent when configured.")
         )
         load()
       }
@@ -129,11 +130,10 @@ export default function TaskReviewLinkPanel({
       <div>
         <div className="flex items-center gap-2">
           <Link2 size={16} className="text-teal-700" />
-          <h3 className="text-sm font-semibold text-teal-900">Share Client Review Link</h3>
+          <h3 className="text-sm font-semibold text-teal-900">{tx("Share Client Review Link")}</h3>
         </div>
         <p className="text-xs text-teal-700 mt-1">
-          Send this link after the job. Feedback is assigned to the cleaner(s) on this task.
-          4–5★ can go public; lower ratings stay private.
+          {tx("Send this link after the job. Feedback is assigned to the cleaner(s) on this task. 4–5★ can go public; lower ratings stay private.")}
         </p>
       </div>
 
@@ -141,7 +141,7 @@ export default function TaskReviewLinkPanel({
         <div className="flex items-start gap-2 text-xs text-teal-800 bg-white/70 rounded-lg px-3 py-2 border border-teal-100">
           <Users size={14} className="mt-0.5 shrink-0" />
           <span>
-            Client: <strong>{data.clientName}</strong>
+            {tx("Client:")} <strong>{data.clientName}</strong>
           </span>
         </div>
       ) : null}
@@ -156,14 +156,14 @@ export default function TaskReviewLinkPanel({
         </div>
       ) : (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          Assign a cleaner first so client feedback counts toward their performance.
+          {tx("Assign a cleaner first so client feedback counts toward their performance.")}
         </p>
       )}
 
       {hasFeedback && (
         <div className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
           <Star size={14} className="fill-amber-400 text-amber-400" />
-          Client submitted {data!.clientFeedback[0].rating}/5 — assigned to cleaner(s).
+          {tx("Client submitted")} {data!.clientFeedback[0].rating}/5 — assigned to cleaner(s).
         </div>
       )}
 
@@ -173,7 +173,7 @@ export default function TaskReviewLinkPanel({
             type="url"
             value={googleUrl}
             onChange={(e) => setGoogleUrl(e.target.value)}
-            placeholder="Google review URL (optional, for 4–5★ redirect)"
+            placeholder={tx("Google review URL (optional, for 4–5★ redirect)")}
             className="w-full px-3 py-2 border border-teal-200 rounded-lg text-sm bg-white"
           />
           <div className="relative">
@@ -185,7 +185,7 @@ export default function TaskReviewLinkPanel({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Client email (optional — sends email with link)"
+              placeholder={tx("Client email (optional — sends email with link)")}
               autoComplete="email"
               className="w-full pl-9 pr-3 py-2 border border-teal-200 rounded-lg text-sm bg-white"
             />
@@ -194,7 +194,7 @@ export default function TaskReviewLinkPanel({
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="Client phone (optional — sends SMS with link)"
+            placeholder={tx("Client phone (optional — sends SMS with link)")}
             autoComplete="tel"
             className="w-full px-3 py-2 border border-teal-200 rounded-lg text-sm bg-white"
           />
@@ -207,8 +207,7 @@ export default function TaskReviewLinkPanel({
             {generating
               ? "Working..."
               : link
-                ? "Refresh / Resend"
-                : "Generate Review Link"}
+                ? tx("Refresh / Resend") : tx("Generate Review Link")}
           </button>
         </form>
       )}
@@ -216,7 +215,7 @@ export default function TaskReviewLinkPanel({
       {link && (
         <div className="space-y-2">
           <div className="text-xs bg-white border border-teal-200 rounded-lg p-2 break-all">
-            <span className="font-medium text-teal-800">Link: </span>
+            <span className="font-medium text-teal-800">{tx("Link:")} </span>
             <a href={link} target="_blank" rel="noreferrer" className="text-teal-600 underline">
               {link}
             </a>
@@ -227,14 +226,14 @@ export default function TaskReviewLinkPanel({
               onClick={copyLink}
               className="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-semibold rounded-lg border border-teal-200 bg-white text-teal-800 hover:bg-teal-50"
             >
-              <Copy size={14} /> Copy
+              <Copy size={14} /> {tx("Copy")}
             </button>
             <button
               type="button"
               onClick={shareLink}
               className="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-semibold rounded-lg border border-teal-200 bg-white text-teal-800 hover:bg-teal-50"
             >
-              <Share2 size={14} /> Share
+              <Share2 size={14} /> {tx("Share")}
             </button>
             {(phone || email) && canInvite && (
               <button
@@ -242,7 +241,7 @@ export default function TaskReviewLinkPanel({
                 onClick={() => generate()}
                 className="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-semibold rounded-lg bg-teal-600 text-white"
               >
-                <MessageSquare size={14} /> Resend
+                <MessageSquare size={14} /> {tx("Resend")}
               </button>
             )}
           </div>

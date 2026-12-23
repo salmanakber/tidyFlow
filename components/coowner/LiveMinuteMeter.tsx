@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { coownerSend } from "@/lib/coowner/client"
+import { tx, useTx } from "@/i18n/useTx"
 
 export type LiveMinuteView = {
   includedMinutes: number
@@ -49,6 +50,7 @@ export default function LiveMinuteMeter({
   meeting?: boolean
   onBought?: () => void
 }) {
+  const tx = useTx()
   const [packsOpen, setPacksOpen] = useState(false)
   const [buyingId, setBuyingId] = useState<string | null>(null)
   if (!quota) return null
@@ -65,7 +67,7 @@ export default function LiveMinuteMeter({
     <div className={`${compact ? "tfw-livequota compact" : "tfw-livequota"}${meeting ? " meeting" : ""}${quota.exceeded ? " empty" : ""}`}>
       <div className="tfw-livequota-head">
         <div>
-          {meeting ? null : <em>Live minutes</em>}
+          {meeting ? null : <em>{tx("Live minutes")}</em>}
           <b>{remainingLabel}</b>
         </div>
         {meeting ? null : (
@@ -87,7 +89,7 @@ export default function LiveMinuteMeter({
       )}
       {meeting ? (
         <button type="button" className="tfw-livequota-add" onClick={() => setPacksOpen((value) => !value)}>
-          {packsOpen ? "Hide packs" : "Add time"}
+          {packsOpen ? tx("Hide packs") : tx("Add time")}
         </button>
       ) : null}
       {showPacks ? (

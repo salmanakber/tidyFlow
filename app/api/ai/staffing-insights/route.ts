@@ -4,6 +4,7 @@ import { requireAuth, resolveCompanyIdAsync } from "@/lib/rbac"
 import { getPlanLimits, requireAIFeature, logAIUsage } from "@/lib/subscription"
 import { getCompanySupplyForecast } from "@/lib/supply-forecast"
 import { getAIConfig, isAIEnabled, hasAIProviderKeys, aiChat, parseJSONResponse } from "@/lib/ai"
+import { getRequestLocale } from "@/lib/locale"
 
 export const dynamic = "force-dynamic"
 
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest) {
     select: { planTier: true, name: true },
   })
   const limits = await getPlanLimits(company?.planTier)
+  const locale = getRequestLocale(request)
 
   const now = new Date()
   const weekEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
@@ -119,7 +121,7 @@ Rules for actions:
               }),
             },
           ],
-          { companyId, jsonMode: true, temperature: 0.2, maxTokens: 400 }
+          { companyId, jsonMode: true, temperature: 0.2, maxTokens: 400, locale }
         )
         const parsed = parseJSONResponse<{
           narrative?: string

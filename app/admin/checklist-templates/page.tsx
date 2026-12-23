@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import axios from "axios"
 import AdminLayout from "@/components/AdminLayout"
+import { tx } from "@/i18n/useTx"
 
 interface ChecklistTemplate {
   id: number
@@ -47,7 +48,7 @@ export default function ChecklistTemplatesPage() {
   }
 
   const handleDelete = async (templateId: number) => {
-    if (!confirm("Are you sure you want to delete this checklist template?")) return
+    if (!confirm(tx("Are you sure you want to delete this checklist template?"))) return
 
     try {
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -57,7 +58,7 @@ export default function ChecklistTemplatesPage() {
       loadTemplates()
     } catch (error) {
       console.error("Error deleting template:", error)
-      alert("Failed to delete template")
+      alert(tx("Failed to delete template"))
     }
   }
 
@@ -74,7 +75,7 @@ export default function ChecklistTemplatesPage() {
       loadTemplates()
     } catch (error) {
       console.error("Error setting default template:", error)
-      alert("Failed to set default template")
+      alert(tx("Failed to set default template"))
     }
   }
 
@@ -85,14 +86,14 @@ export default function ChecklistTemplatesPage() {
         <div className="mb-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Checklist Templates</h1>
-              <p className="text-gray-600 mt-1">Manage reusable checklist templates for tasks</p>
+              <h1 className="text-3xl font-bold text-gray-900">{tx("Checklist Templates")}</h1>
+              <p className="text-gray-600 mt-1">{tx("Manage reusable checklist templates for tasks")}</p>
             </div>
             <button
               onClick={() => setShowCreateModal(true)}
               className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-teal-600 text-white rounded-lg hover:from-cyan-600 hover:to-teal-700 transition"
             >
-              + Create Template
+              {tx("+ Create Template")}
             </button>
           </div>
         </div>
@@ -114,7 +115,7 @@ export default function ChecklistTemplatesPage() {
                     <h3 className="text-lg font-bold text-gray-900">{template.name}</h3>
                     {template.isDefault && (
                       <span className="inline-block mt-1 px-2 py-1 text-xs font-semibold bg-blue-100 text-blue-800 rounded">
-                        Default
+                        {tx("Default")}
                       </span>
                     )}
                   </div>
@@ -148,21 +149,21 @@ export default function ChecklistTemplatesPage() {
                     }}
                     className="flex-1 px-3 py-2 text-sm text-blue-600 hover:text-blue-800 border border-blue-300 rounded-lg hover:bg-blue-50"
                   >
-                    Edit
+                    {tx("Edit")}
                   </button>
                   {!template.isDefault && (
                     <button
                       onClick={() => handleSetDefault(template.id)}
                       className="flex-1 px-3 py-2 text-sm text-green-600 hover:text-green-800 border border-green-300 rounded-lg hover:bg-green-50"
                     >
-                      Set Default
+                      {tx("Set Default")}
                     </button>
                   )}
                   <button
                     onClick={() => handleDelete(template.id)}
                     className="px-3 py-2 text-sm text-red-600 hover:text-red-800 border border-red-300 rounded-lg hover:bg-red-50"
                   >
-                    Delete
+                    {tx("Delete")}
                   </button>
                 </div>
               </div>
@@ -172,7 +173,7 @@ export default function ChecklistTemplatesPage() {
 
         {!loading && templates.length === 0 && (
           <div className="bg-white rounded-lg shadow p-12 text-center text-gray-500">
-            No checklist templates found. Create your first template to get started.
+            {tx("No checklist templates found. Create your first template to get started.")}
           </div>
         )}
       </div>
@@ -240,7 +241,7 @@ function ChecklistTemplateModal({
 
     const validItems = formData.items.filter((item) => item.trim() !== "")
     if (validItems.length === 0) {
-      setError("At least one checklist item is required")
+      setError(tx("At least one checklist item is required"))
       return
     }
 
@@ -279,12 +280,12 @@ function ChecklistTemplateModal({
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
         <h2 className="text-2xl font-bold mb-4">
-          {template ? "Edit Checklist Template" : "Create Checklist Template"}
+          {template ? tx("Edit Checklist Template") : tx("Create Checklist Template")}
         </h2>
         {error && <div className="mb-4 p-3 bg-red-50 text-red-800 rounded">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{tx("Name *")}</label>
             <input
               type="text"
               required
@@ -294,7 +295,7 @@ function ChecklistTemplateModal({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">{tx("Description")}</label>
             <textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -304,13 +305,13 @@ function ChecklistTemplateModal({
           </div>
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium text-gray-700">Checklist Items *</label>
+              <label className="block text-sm font-medium text-gray-700">{tx("Checklist Items *")}</label>
               <button
                 type="button"
                 onClick={handleAddItem}
                 className="text-sm text-blue-600 hover:text-blue-800"
               >
-                + Add Item
+                {tx("+ Add Item")}
               </button>
             </div>
             <div className="space-y-2">
@@ -329,7 +330,7 @@ function ChecklistTemplateModal({
                       onClick={() => handleRemoveItem(index)}
                       className="px-3 py-2 text-red-600 hover:text-red-800"
                     >
-                      Remove
+                      {tx("Remove")}
                     </button>
                   )}
                 </div>
@@ -344,7 +345,7 @@ function ChecklistTemplateModal({
                 onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
                 className="w-4 h-4"
               />
-              <span className="text-sm font-medium text-gray-700">Set as default template</span>
+              <span className="text-sm font-medium text-gray-700">{tx("Set as default template")}</span>
             </label>
           </div>
           <div className="flex gap-3">
@@ -353,14 +354,14 @@ function ChecklistTemplateModal({
               onClick={onClose}
               className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
             >
-              Cancel
+              {tx("Cancel")}
             </button>
             <button
               type="submit"
               disabled={loading}
               className="flex-1 px-4 py-2 bg-gradient-to-r from-cyan-500 to-teal-600 text-white rounded-lg hover:from-cyan-600 hover:to-teal-700 disabled:opacity-50"
             >
-              {loading ? "Saving..." : template ? "Update Template" : "Create Template"}
+              {loading ? "Saving..." : template ? tx("Update Template") : tx("Create Template")}
             </button>
           </div>
         </form>

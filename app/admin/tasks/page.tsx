@@ -45,6 +45,7 @@ import {
   InlineScheduleInput,
   InlineAssigneeSelect,
 } from "@/components/ops/InlineTableEditors"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 const BOARD_COLUMNS = ["PLANNED", "ASSIGNED", "IN_PROGRESS", "SUBMITTED", "APPROVED"]
 const PAGE_SIZE = 20
@@ -52,17 +53,17 @@ const PAGE_SIZE = 20
 const TASK_STATUS_VALUES = new Set(Object.keys(JOB_STATUS_CONFIG))
 
 function formatSmartDate(dateString?: string) {
-  if (!dateString) return "Unscheduled"
+  if (!dateString) return tx("Unscheduled")
   const date = new Date(dateString)
   const now = new Date()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-  if (d.getTime() === today.getTime()) return `Today · ${time}`
+  const time = date.toLocaleTimeString(uiDateLocale(), { hour: "2-digit", minute: "2-digit" })
+  if (d.getTime() === today.getTime()) return `${tx("Today")} · ${time}`
   const tomorrow = new Date(today)
   tomorrow.setDate(tomorrow.getDate() + 1)
-  if (d.getTime() === tomorrow.getTime()) return `Tomorrow · ${time}`
-  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${time}`
+  if (d.getTime() === tomorrow.getTime()) return `${tx("Tomorrow")} · ${time}`
+  return `${date.toLocaleDateString(uiDateLocale(), { month: "short", day: "numeric" })} · ${time}`
 }
 
 function assigneeName(t: JobTask) {
@@ -72,17 +73,10 @@ function assigneeName(t: JobTask) {
 }
 
 function TasksContent() {
+  const tx = useTx()
   const searchParams = useSearchParams()
   const router = useRouter()
-  const [tasks, setTasks] = useState<JobTask[]>([])
-  const [properties, setProperties] = useState<JobProperty[]>([])
-  const [cleaners, setCleaners] = useState<JobCleaner[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [viewMode, setViewMode] = useState<"list" | "board">("list")
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [selected, setSelected] = useState<JobTask | null>(null)
+  const [tasks, setTasks] = useState<JobTask[]>([]); const [properties, setProperties] = useState<JobProperty[]>([]); const [cleaners, setCleaners] = useState<JobCleaner[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [viewMode, setViewMode] = useState<"list" | "board">("list"); const [drawerOpen, setDrawerOpen] = useState(false); const [selected, setSelected] = useState<JobTask | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useUrlQueryState("status", "all")
   const [propertyFilter, setPropertyFilter] = useState("all")
@@ -131,7 +125,7 @@ function TasksContent() {
         )
       )
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load jobs")
+      setError(e.response?.data?.message || tx("Failed to load jobs"))
     } finally {
       setLoading(false)
     }
@@ -252,7 +246,7 @@ function TasksContent() {
 
   const patchTask = async (taskId: number, body: Record<string, unknown>) => {
     const res = await axios.patch(`/api/tasks/${taskId}`, body, { headers: authHeaders() })
-    if (!res.data?.success) throw new Error(res.data?.message || "Update failed")
+    if (!res.data?.success) throw new Error(res.data?.message || tx("Update failed"))
     const updated = res.data?.data?.task || res.data?.data
     setTasks((prev) =>
       prev.map((t) => {
@@ -288,17 +282,17 @@ function TasksContent() {
         )
       )
     }
-    setToast("Job updated")
+    setToast(tx("Job updated"))
   }
 
   const handleDelete = async (taskId: number) => {
-    if (!confirm("Delete this job?")) return
+    if (!confirm(tx("Delete this job?"))) return
     try {
       await axios.delete(`/api/tasks/${taskId}`, { headers: authHeaders() })
       setTasks((prev) => prev.filter((t) => t.id !== taskId))
-      setToast("Job deleted")
+      setToast(tx("Job deleted"))
     } catch {
-      setError("Failed to delete job")
+      setError(tx("Failed to delete job"))
     }
   }
 
@@ -306,7 +300,7 @@ function TasksContent() {
     try {
       await patchTask(task.id, { status: "APPROVED" })
     } catch (e: any) {
-      setError(e.message || "Could not update status")
+      setError(e.message || tx("Could not update status"))
     }
   }
 
@@ -316,7 +310,7 @@ function TasksContent() {
     try {
       await patchTask(task.id, { scheduledDate: base.toISOString() })
     } catch (e: any) {
-      setError(e.message || "Could not reschedule")
+      setError(e.message || tx("Could not reschedule"))
     }
   }
 
@@ -330,15 +324,14 @@ function TasksContent() {
     <>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Navigate"
-          title="Jobs"
-          subtitle="Dispatch board · list & kanban"
+          eyebrow={tx("Navigate")}
+          title={tx("Jobs")}
+          subtitle={tx("Dispatch board · list & kanban")}
           actions={
             <>
               <OpsRefreshButton onClick={load} loading={loading} />
               <OpsPrimaryButton onClick={openCreate}>
-                <Plus size={14} strokeWidth={2.5} /> New job
-              </OpsPrimaryButton>
+                <Plus size={14} strokeWidth={2.5} />{tx("New job")}</OpsPrimaryButton>
             </>
           }
         />
@@ -347,13 +340,13 @@ function TasksContent() {
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <OpsKpi label="Total jobs" value={stats.total} />
-          <OpsKpi label="In progress" value={stats.inProgress} />
-          <OpsKpi label="Pending" value={stats.pending} />
+          <OpsKpi label={tx("Total jobs")} value={stats.total} />
+          <OpsKpi label={tx("In progress")} value={stats.inProgress} />
+          <OpsKpi label={tx("Pending")} value={stats.pending} />
           <OpsKpi
-            label="Rejected"
+            label={tx("Rejected")}
             value={stats.issues}
-            hint={stats.issues ? "Needs attention" : undefined}
+            hint={stats.issues ? tx("Needs attention") : undefined}
           />
         </div>
 
@@ -367,7 +360,7 @@ function TasksContent() {
               <input
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search title, address, or job ID…"
+                placeholder={tx("Search title, address, or job ID…")}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm focus:border-amber-600 focus:outline-none dark:border-navy-800 dark:bg-navy-950"
               />
             </div>
@@ -378,18 +371,18 @@ function TasksContent() {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold dark:border-navy-800 dark:bg-navy-950"
               >
-                <option value="all">All statuses</option>
-                <option value="unassigned">Unassigned</option>
+                <option value="all">{tx("All statuses")}</option>
+                <option value="unassigned">{tx("Unassigned")}</option>
                 {Object.entries(JOB_STATUS_CONFIG).map(([k, v]) => (
                   <option key={k} value={k}>
-                    {v.label}
+                    {tx(v.label)}
                   </option>
                 ))}
               </select>
               <div className="w-[200px] max-w-[42vw]">
                 <SearchableSelect
                   allowClear
-                  clearLabel="All properties"
+                  clearLabel={tx("All properties")}
                   value={propertyFilter === "all" ? "" : propertyFilter}
                   onChange={(v) => setPropertyFilter(v || "all")}
                   options={properties.map((p) => ({
@@ -397,9 +390,9 @@ function TasksContent() {
                     label: p.address,
                     subtitle: p.clientName || undefined,
                   }))}
-                  placeholder="All properties"
-                  searchPlaceholder="Search properties…"
-                  emptyMessage="No properties match"
+                  placeholder={tx("All properties")}
+                  searchPlaceholder={tx("Search properties…")}
+                  emptyMessage={tx("No properties match")}
                 />
               </div>
               <div className="ml-auto flex rounded-lg bg-slate-100 p-0.5 dark:bg-navy-900">
@@ -434,8 +427,8 @@ function TasksContent() {
           ) : viewMode === "list" ? (
             filtered.length === 0 ? (
               <OpsEmpty
-                message="No jobs match your filters"
-                ctaLabel="New job"
+                message={tx("No jobs match your filters")}
+                ctaLabel={tx("New job")}
                 onCta={openCreate}
               />
             ) : (
@@ -443,11 +436,11 @@ function TasksContent() {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-navy-950">
                     <tr>
-                      <th className="px-5 py-3">Job</th>
-                      <th className="px-5 py-3">Schedule</th>
-                      <th className="px-5 py-3">Assignee</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
+                      <th className="px-5 py-3">{tx("Job")}</th>
+                      <th className="px-5 py-3">{tx("Schedule")}</th>
+                      <th className="px-5 py-3">{tx("Assignee")}</th>
+                      <th className="px-5 py-3">{tx("Status")}</th>
+                      <th className="px-5 py-3 text-right">{tx("Actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -478,7 +471,7 @@ function TasksContent() {
                               try {
                                 await patchTask(task.id, { scheduledDate: iso })
                               } catch (e: any) {
-                                setError(e.message || "Could not update schedule")
+                                setError(e.message || tx("Could not update schedule"))
                               }
                             }}
                           />
@@ -487,7 +480,7 @@ function TasksContent() {
                           </p>
                           {task.isRecurring && (
                             <span className="mt-1 inline-flex items-center gap-1 rounded border border-blue-100 bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">
-                              <Repeat size={10} /> {task.recurringPattern || "recurring"}
+                              <Repeat size={10} /> {task.recurringPattern || tx("recurring")}
                             </span>
                           )}
                         </td>
@@ -510,7 +503,7 @@ function TasksContent() {
                                     : {}),
                                 })
                               } catch (e: any) {
-                                setError(e.message || "Could not update assignee")
+                                setError(e.message || tx("Could not update assignee"))
                               }
                             }}
                           />
@@ -522,7 +515,7 @@ function TasksContent() {
                               try {
                                 await patchTask(task.id, { status })
                               } catch (e: any) {
-                                setError(e.message || "Could not update status")
+                                setError(e.message || tx("Could not update status"))
                               }
                             }}
                           />
@@ -536,7 +529,7 @@ function TasksContent() {
                               type="button"
                               onClick={() => openEdit(task)}
                               className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-navy-900 dark:hover:bg-navy-800"
-                              title="Open details"
+                              title={tx("Open details")}
                             >
                               <Pencil size={14} />
                             </button>
@@ -544,7 +537,7 @@ function TasksContent() {
                               type="button"
                               onClick={() => void markApproved(task)}
                               className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                              title="Mark approved"
+                              title={tx("Mark approved")}
                             >
                               <CheckCircle2 size={14} />
                             </button>
@@ -552,7 +545,7 @@ function TasksContent() {
                               type="button"
                               onClick={() => void scheduleTomorrow(task)}
                               className="rounded-lg p-1.5 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                              title="Push +1 day"
+                              title={tx("Push +1 day")}
                             >
                               <Calendar size={14} />
                             </button>
@@ -560,7 +553,7 @@ function TasksContent() {
                               type="button"
                               onClick={() => handleDelete(task.id)}
                               className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                              title="Delete"
+                              title={tx("Delete")}
                             >
                               <Trash2 size={14} />
                             </button>
@@ -587,7 +580,7 @@ function TasksContent() {
                         <span
                           className={`text-[10px] font-bold uppercase tracking-wider ${cfg.color}`}
                         >
-                          {cfg.label}
+                          {tx(cfg.label)}
                         </span>
                         <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500 shadow-sm dark:bg-navy-900">
                           {columnTasks.length}
@@ -595,9 +588,7 @@ function TasksContent() {
                       </div>
                       <div className="max-h-[560px] space-y-2 overflow-y-auto p-2.5">
                         {columnTasks.length === 0 ? (
-                          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400 dark:border-navy-800">
-                            Empty
-                          </div>
+                          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400 dark:border-navy-800">{tx("Empty")}</div>
                         ) : (
                           columnTasks.map((task) => (
                             <button
@@ -621,11 +612,11 @@ function TasksContent() {
                                 <span className="flex items-center gap-1 text-[10px] text-slate-500">
                                   <Clock size={10} />
                                   {task.scheduledDate
-                                    ? new Date(task.scheduledDate).toLocaleDateString(undefined, {
+                                    ? new Date(task.scheduledDate).toLocaleDateString(uiDateLocale(), {
                                         month: "short",
                                         day: "numeric",
                                       })
-                                    : "No date"}
+                                    : tx("No date")}
                                 </span>
                                 {task.assignedUser ? (
                                   <span className="flex items-center gap-1 rounded-full bg-navy-50 py-0.5 pl-0.5 pr-2 text-[10px] font-bold text-navy-800 dark:bg-navy-900 dark:text-amber-400">
@@ -666,7 +657,7 @@ function TasksContent() {
         properties={properties}
         cleaners={cleaners}
         onSaved={() => {
-          setToast(selected ? "Job updated" : "Job created")
+          setToast(selected ? tx("Job updated") : tx("Job created"))
           load()
         }}
         onError={(msg) => setError(msg)}
@@ -676,11 +667,12 @@ function TasksContent() {
 }
 
 export default function TasksPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Suspense
         fallback={
-          <OpsLoader message="Loading tasks…" size="lg" fullPage />
+          <OpsLoader message={tx("Loading tasks…")} size="lg" fullPage />
         }
       >
         <TasksContent />

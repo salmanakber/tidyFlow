@@ -155,7 +155,8 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     featureEnabled,
   });
 
-  if (!input.existingActionId && idempotencyKey) {
+  let existingActionId = input.existingActionId;
+  if (!existingActionId && idempotencyKey) {
     const prior = await input.runtime.findActionByIdempotencyKey(companyId, idempotencyKey);
     if (prior?.status === 'executed' || prior?.status === 'approved') {
       return {
@@ -183,9 +184,23 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
         reason: prior.resultSummary || 'Review the interrupted action before retrying',
       };
     }
-    if (prior?.status === 'awaiting_approval' || prior?.status === 'failed' || prior?.status === 'declined') {
+    if (prior?.status === 'failed' && / is turned off for /.test(String(prior.resultSummary || ''))) {
+      existingActionId = prior.id;
+    } else if (prior?.status === 'awaiting_approval') {
+      const existingApproval = await input.runtime.getApprovalForAction(companyId, prior.id);
       return {
-        ok: prior.status === 'awaiting_approval',
+        ok: true,
+        status: 'awaiting_approval',
+        decision: 'needs_approval',
+        actionId: prior.id,
+        approvalId: existingApproval?.id,
+        reason: prior.resultSummary || 'This action is waiting for your confirmation',
+      };
+    } else if (prior?.status === 'declined' && !input.approvalGranted && !isBackgroundReason(input.reason)) {
+      existingActionId = prior.id;
+    } else if (prior?.status === 'failed' || prior?.status === 'declined') {
+      return {
+        ok: false,
         status: prior.status,
         actionId: prior.id,
         reason: prior.resultSummary || 'This action was already recorded',
@@ -193,8 +208,8 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     }
   }
 
-  const action = input.existingActionId
-    ? await input.runtime.getAction(companyId, input.existingActionId)
+  const action = existingActionId
+    ? await input.runtime.getAction(companyId, existingActionId)
     : await input.runtime.createAction({
         agentId: agent.id,
         companyId,
@@ -213,7 +228,23 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
     throw new CoownerScopeError('Action not found in this company');
   }
   if (action.status === 'declined') {
-    return { ok: false, status: 'denied', decision: 'deny', reason: 'The owner declined this action', actionId: action.id };
+    if (input.approvalGranted || isBackgroundReason(input.reason)) {
+      return { ok: false, status: 'denied', decision: 'deny', reason: 'The owner declined this action', actionId: action.id };
+    }
+    const declinedApproval = await input.runtime.getApprovalForAction(companyId, action.id);
+    if (declinedApproval) {
+      await input.runtime.updateApproval(companyId, declinedApproval.id, {
+        status: 'pending',
+        decidedBy: null,
+        decidedAt: null,
+        expiresAt: approvalExpiresAt(),
+      });
+    }
+    await input.runtime.updateAction(companyId, action.id, {
+      status: 'proposed',
+      resultSummary: 'Asked again after the owner cancelled',
+    });
+    action.status = 'proposed';
   }
   if (action.status === 'executed' && input.existingActionId) {
     return { ok: true, status: 'executed', decision: 'allow', actionId: action.id, reason: 'This action already ran' };

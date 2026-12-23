@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
-import { getAIConfig, getGlobalAIConfigurationRow, isAIEnabled, hasAIProviderKeys } from '@/lib/ai';
+import { getAIConfig, getGlobalAIConfigurationRow, isAIEnabled, hasAIProviderKeys, generateCompanyInsights } from '@/lib/ai';
 import { withAIActivityGuard, companyActivityFingerprint } from '@/lib/ai/activity-queue';
 import { getCompanyPlan } from '@/lib/subscription';
+import { getRequestLocale } from '@/lib/locale';
+import { resolveAILocale } from '@/lib/ai/language';
+
+function looksEnglish(text: string) {
+  return /\b(the|and|tasks|jobs|with|are|is|of|to|in|for|this|that|cleaner|training|quality|consider)\b/i.test(text);
+}
+
+function looksUnlocalized(text: string, locale: string) {
+  if (locale === 'ar') return /[A-Za-z]{3,}/.test(text) && !/[\u0600-\u06FF]/.test(text);
+  if (locale === 'cn' || locale === 'zh') return /[A-Za-z]{3,}/.test(text) && !/[\u4E00-\u9FFF]/.test(text);
+  return looksEnglish(text);
+}
 
 export async function GET(request: NextRequest) {
   const auth = requireAuth(request);
@@ -20,11 +32,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const locale = resolveAILocale(getRequestLocale(request));
     const { data: dashboardData, fromCache } = await withAIActivityGuard(
       {
         companyId,
         feature: 'dashboard',
-        scopeKey: 'summary',
+        scopeKey: `summary:${locale}`,
         getFingerprint: () => companyActivityFingerprint(companyId),
       },
       async () => {
@@ -35,12 +48,32 @@ export async function GET(request: NextRequest) {
     ]);
     const minScore = config.minPhotoScore ?? 60;
 
-    const [insights, photoAlerts, unassignedTasks, recentPhotoScores, recentTasks] = await Promise.all([
-      prisma.aIInsight.findMany({
-        where: { companyId, dismissedAt: null },
-        orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
-        take: 5,
-      }),
+    let insights = await prisma.aIInsight.findMany({
+      where: { companyId, dismissedAt: null },
+      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
+      take: 12,
+    });
+    if (locale !== 'en') {
+      const localized = insights.filter((row) => !looksUnlocalized(`${row.title} ${row.message}`, locale));
+      if (!localized.length) {
+        try {
+          await generateCompanyInsights(companyId, locale);
+          insights = await prisma.aIInsight.findMany({
+            where: { companyId, dismissedAt: null },
+            orderBy: [{ createdAt: 'desc' }],
+            take: 12,
+          });
+        } catch (error) {
+          console.warn('Localized dashboard insights skipped:', error);
+        }
+      }
+      const preferred = insights.filter((row) => !looksUnlocalized(`${row.title} ${row.message}`, locale));
+      insights = (preferred.length ? preferred : insights).slice(0, 5);
+    } else {
+      insights = insights.slice(0, 5);
+    }
+
+    const [photoAlerts, unassignedTasks, recentPhotoScores, recentTasks] = await Promise.all([
       prisma.aIPhotoScore.findMany({
         where: {
           score: { lt: minScore },

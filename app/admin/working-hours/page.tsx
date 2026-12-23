@@ -19,12 +19,14 @@ import {
   opsTh,
   opsTd,
 } from "@/components/ops/OpsChrome"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
 type Tab = "hours" | "edits"
 
 export default function WorkingHoursPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
@@ -35,14 +37,10 @@ export default function WorkingHoursPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const [tab, setTabRaw] = useUrlQueryState("status", "hours")
   const setTab = (id: string) => setTabRaw(id === "edits" ? "edits" : "hours")
-  const [hours, setHours] = useState<any[]>([])
-  const [edits, setEdits] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [hours, setHours] = useState<any[]>([]); const [edits, setEdits] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null)
   const [page, setPage] = useState(1)
 
   const end = new Date()
@@ -71,7 +69,7 @@ function Content() {
         setEdits(Array.isArray(raw) ? raw : [])
       } else setEdits([])
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load")
+      setError(e.response?.data?.message || tx("Failed to load"))
       setHours([])
       setEdits([])
     } finally {
@@ -92,11 +90,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPost(`/api/working-hours/${id}/approve`, { action })
       if (res.data.success) {
-        setToast(`Hours ${action}d`)
+        setToast(tx(action === "approve" ? "Hours approved" : "Hours rejected"))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -107,11 +105,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPatch(`/api/hours-edit-requests/${id}`, { action })
       if (res.data.success) {
-        setToast(`Edit request ${action}d`)
+        setToast(tx(action === "approve" ? "Edit request approved" : "Edit request rejected"))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -127,9 +125,9 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Working hours"
-        subtitle="Approve submitted hours and GPS duration edit requests"
+        eyebrow={tx("Manage")}
+        title={tx("Working hours")}
+        subtitle={tx("Approve submitted hours and GPS duration edit requests")}
         actions={<OpsRefreshButton onClick={load} loading={loading} />}
       />
 
@@ -137,12 +135,12 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3">
-        <OpsKpi label="Pending hours" value={pendingHours} />
-        <OpsKpi label="Pending edits" value={safeEdits.length} />
+        <OpsKpi label={tx("Pending hours")} value={pendingHours} />
+        <OpsKpi label={tx("Pending edits")} value={safeEdits.length} />
       </div>
 
       <OpsTableShell
-        title={activeTab === "hours" ? "Hour submissions" : "Edit requests"}
+        title={activeTab === "hours" ? tx("Hour submissions") : tx("Edit requests")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -150,8 +148,8 @@ function Content() {
           </span>
         }
         tabs={[
-          { id: "hours", label: "Submissions" },
-          { id: "edits", label: "Edit requests" },
+          { id: "hours", label: tx("Submissions") },
+          { id: "edits", label: tx("Edit requests") },
         ]}
         activeTab={activeTab}
         onTabChange={setTab}
@@ -160,18 +158,18 @@ function Content() {
           <OpsSkeleton rows={6} cols={6} />
         ) : activeTab === "hours" ? (
           safeHours.length === 0 ? (
-            <OpsEmpty message="No records in the last 30 days" />
+            <OpsEmpty message={tx("No records in the last 30 days")} />
           ) : (
             <>
               <table className="w-full text-left">
                 <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                   <tr>
-                    <th className={opsTh}>Staff</th>
-                    <th className={opsTh}>Date</th>
-                    <th className={opsTh}>Hours</th>
-                    <th className={opsTh}>Notes</th>
-                    <th className={opsTh}>Status</th>
-                    <th className={`${opsTh} text-right`}>Actions</th>
+                    <th className={opsTh}>{tx("Staff")}</th>
+                    <th className={opsTh}>{tx("Date")}</th>
+                    <th className={opsTh}>{tx("Hours")}</th>
+                    <th className={opsTh}>{tx("Notes")}</th>
+                    <th className={opsTh}>{tx("Status")}</th>
+                    <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -220,17 +218,17 @@ function Content() {
             </>
           )
         ) : safeEdits.length === 0 ? (
-          <OpsEmpty message="No pending duration edit requests" />
+          <OpsEmpty message={tx("No pending duration edit requests")} />
         ) : (
           <>
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Job</th>
-                  <th className={opsTh}>Requester</th>
-                  <th className={opsTh}>Current → Proposed</th>
-                  <th className={opsTh}>Reason</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Job")}</th>
+                  <th className={opsTh}>{tx("Requester")}</th>
+                  <th className={opsTh}>{tx("Current → Proposed")}</th>
+                  <th className={opsTh}>{tx("Reason")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -248,9 +246,7 @@ function Content() {
                       {e.currentDurationMinutes ?? "—"}m →{" "}
                       <span className="font-bold text-amber-700">{e.proposedDurationMinutes}m</span>
                       {e.geoFlagged && (
-                        <span className="ml-2 text-[10px] font-bold uppercase text-red-600">
-                          GPS flag
-                        </span>
+                        <span className="ml-2 text-[10px] font-bold uppercase text-red-600">{tx("GPS flag")}</span>
                       )}
                     </td>
                     <td className={`${opsTd} max-w-[180px] truncate text-slate-500`}>

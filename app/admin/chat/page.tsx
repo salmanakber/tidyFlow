@@ -23,6 +23,7 @@ import {
   MapPin,
   UserX,
 } from "lucide-react"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 type InboxTask = {
   taskId: number
@@ -64,15 +65,15 @@ function initials(name: string) {
 }
 
 function senderName(msg: ChatMessage) {
-  if (msg.isMe) return "You"
+  if (msg.isMe) return tx("You")
   const s = msg.sender
-  if (!s) return "Team"
-  return [s.firstName, s.lastName].filter(Boolean).join(" ").trim() || "Team"
+  if (!s) return tx("Team")
+  return [s.firstName, s.lastName].filter(Boolean).join(" ").trim() || tx("Team")
 }
 
 function formatTime(iso: string) {
   try {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+    return new Date(iso).toLocaleTimeString(uiDateLocale(), { hour: "2-digit", minute: "2-digit" })
   } catch {
     return ""
   }
@@ -92,6 +93,7 @@ function isChatEnabled(task: InboxTask) {
 }
 
 export default function ChatPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -100,20 +102,14 @@ export default function ChatPage() {
 }
 
 function Content() {
-  const [inbox, setInbox] = useState<InboxTask[]>([])
-  const [totalUnread, setTotalUnread] = useState(0)
-  const [loadingInbox, setLoadingInbox] = useState(true)
-  const [activeTaskId, setActiveTaskId] = useState<number | null>(null)
-  const [threadTitle, setThreadTitle] = useState("")
-  const [activeAssignees, setActiveAssignees] = useState<AssigneeBubble[]>([])
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const tx = useTx()
+  const [inbox, setInbox] = useState<InboxTask[]>([]); const [totalUnread, setTotalUnread] = useState(0); const [loadingInbox, setLoadingInbox] = useState(true); const [activeTaskId, setActiveTaskId] = useState<number | null>(null); const [threadTitle, setThreadTitle] = useState(""); const [activeAssignees, setActiveAssignees] = useState<AssigneeBubble[]>([]); const [messages, setMessages] = useState<ChatMessage[]>([])
   const [loadingThread, setLoadingThread] = useState(false)
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
-  const bottomRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLTextAreaElement>(null)
   const deepLinkHandled = useRef(false)
 
   const loadInbox = useCallback(async (silent = false) => {
@@ -125,7 +121,7 @@ function Content() {
         setTotalUnread(Number(res.data.data?.totalUnread || 0))
       }
     } catch (e: any) {
-      if (!silent) setError(e.response?.data?.message || "Failed to load chat inbox")
+      if (!silent) setError(e.response?.data?.message || tx("Failed to load chat inbox"))
     } finally {
       if (!silent) setLoadingInbox(false)
     }
@@ -147,7 +143,7 @@ function Content() {
         setMessages(list)
       }
     } catch (e: any) {
-      if (!silent) setError(e.response?.data?.message || "Failed to load conversation")
+      if (!silent) setError(e.response?.data?.message || tx("Failed to load conversation"))
     } finally {
       if (!silent) setLoadingThread(false)
     }
@@ -171,7 +167,7 @@ function Content() {
       setActiveAssignees(task.assignees || [])
     } else if (task && !isChatEnabled(task)) {
       deepLinkHandled.current = true
-      setError("This job has no assigned cleaners — assign someone before chatting.")
+      setError(tx("This job has no assigned cleaners — assign someone before chatting."))
     }
   }, [inbox, loadingInbox])
 
@@ -216,7 +212,7 @@ function Content() {
 
   const openThread = (task: InboxTask) => {
     if (!isChatEnabled(task)) {
-      setError("Assign a cleaner to this job before opening chat.")
+      setError(tx("Assign a cleaner to this job before opening chat."))
       return
     }
     setActiveTaskId(task.taskId)
@@ -255,12 +251,12 @@ function Content() {
       } else {
         setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
         setDraft(text)
-        setError(res.data?.message || "Message not sent")
+        setError(res.data?.message || tx("Message not sent"))
       }
     } catch (e: any) {
       setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
       setDraft(text)
-      setError(e.response?.data?.message || "Message not sent")
+      setError(e.response?.data?.message || tx("Message not sent"))
     } finally {
       setSending(false)
       inputRef.current?.focus()
@@ -277,9 +273,9 @@ function Content() {
   return (
     <div className="flex h-[calc(100vh-7.5rem)] min-h-[560px] flex-col gap-4">
       <OpsPageHeader
-        eyebrow="Team communication"
-        title="Task chat"
-        subtitle="Job threads with assigned cleaners — live over websocket with mobile push"
+        eyebrow={tx("Team communication")}
+        title={tx("Task chat")}
+        subtitle={tx("Job threads with assigned cleaners — live over websocket with mobile push")}
         actions={
           <div className="flex items-center gap-2">
             <span
@@ -290,7 +286,7 @@ function Content() {
               }`}
             >
               {socketStatus === "live" ? <Wifi size={11} /> : <WifiOff size={11} />}
-              {socketStatus === "live" ? "LIVE" : "POLLING"}
+              {socketStatus === "live" ? tx("LIVE") : tx("POLLING")}
             </span>
             <OpsRefreshButton
               onClick={() => {
@@ -313,9 +309,7 @@ function Content() {
         >
           <div className="border-b border-slate-100 px-4 py-3 dark:border-navy-800">
             <div className="mb-2 flex items-center justify-between">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Inbox
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Inbox")}</p>
               {totalUnread > 0 && (
                 <span className="rounded-full bg-rose-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                   {totalUnread}
@@ -325,7 +319,7 @@ function Content() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search jobs or people…"
+              placeholder={tx("Search jobs or people…")}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none ring-amber-500/30 placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 dark:border-navy-800 dark:bg-navy-950"
             />
           </div>
@@ -334,11 +328,11 @@ function Content() {
             {loadingInbox ? (
               <div className="flex items-center justify-center gap-2 py-16 text-slate-400">
                 <Loader2 className="h-5 w-5 animate-spin" />
-                <span className="text-sm">Loading threads…</span>
+                <span className="text-sm">{tx("Loading threads…")}</span>
               </div>
             ) : filteredInbox.length === 0 ? (
               <div className="px-4 py-10">
-                <OpsEmpty message="No active job threads yet — chats appear when tasks are assigned" />
+                <OpsEmpty message={tx("No active job threads yet — chats appear when tasks are assigned")} />
               </div>
             ) : (
               <ul>
@@ -374,8 +368,7 @@ function Content() {
                           </div>
                           {!enabled ? (
                             <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                              <UserX size={11} /> Unassigned — chat disabled
-                            </p>
+                              <UserX size={11} />{tx("Unassigned — chat disabled")}</p>
                           ) : (
                             <p className="mt-0.5 truncate text-[11px] text-slate-500">
                               {assignees.map((a) => a.name).join(", ")}
@@ -416,13 +409,8 @@ function Content() {
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-navy-900 text-amber-300 shadow-lg">
                 <MessageCircle size={28} />
               </div>
-              <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">
-                Select an assigned job
-              </h2>
-              <p className="max-w-sm text-sm text-slate-500">
-                Only jobs with cleaners assigned can be opened. Unassigned threads stay visible but
-                disabled.
-              </p>
+              <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{tx("Select an assigned job")}</h2>
+              <p className="max-w-sm text-sm text-slate-500">{tx("Only jobs with cleaners assigned can be opened. Unassigned threads stay visible but disabled.")}</p>
             </div>
           ) : (
             <>
@@ -431,7 +419,7 @@ function Content() {
                   type="button"
                   onClick={() => setActiveTaskId(null)}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 lg:hidden dark:border-navy-800"
-                  aria-label="Back to inbox"
+                  aria-label={tx("Back to inbox")}
                 >
                   <ArrowLeft size={16} />
                 </button>
@@ -443,7 +431,7 @@ function Content() {
                   <p className="truncate text-[11px] text-slate-500">
                     {activeAssignees.length
                       ? activeAssignees.map((a) => a.name).join(" · ")
-                      : "No assignees"}
+                      : tx("No assignees")}
                     <span className="font-mono text-slate-400"> · TASK #{activeTaskId}</span>
                   </p>
                 </div>
@@ -453,14 +441,12 @@ function Content() {
                 {loadingThread ? (
                   <div className="flex items-center justify-center gap-2 py-20 text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    <span className="text-sm">Loading messages…</span>
+                    <span className="text-sm">{tx("Loading messages…")}</span>
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center text-center">
-                    <p className="text-sm font-semibold text-slate-500">No messages yet</p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      Say hello — the team gets a push on mobile and a live update here.
-                    </p>
+                    <p className="text-sm font-semibold text-slate-500">{tx("No messages yet")}</p>
+                    <p className="mt-1 text-xs text-slate-400">{tx("Say hello — the team gets a push on mobile and a live update here.")}</p>
                   </div>
                 ) : (
                   <div className="mx-auto flex max-w-3xl flex-col gap-3">
@@ -530,7 +516,7 @@ function Content() {
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={onKeyDown}
                     rows={1}
-                    placeholder="Write a message… (Enter to send)"
+                    placeholder={tx("Write a message… (Enter to send)")}
                     className="max-h-32 min-h-[44px] flex-1 resize-y rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none ring-amber-500/30 placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 dark:border-navy-800 dark:bg-navy-950"
                   />
                   <button
@@ -538,7 +524,7 @@ function Content() {
                     onClick={sendMessage}
                     disabled={sending || !draft.trim()}
                     className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-40"
-                    aria-label="Send"
+                    aria-label={tx("Send")}
                   >
                     {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
                   </button>

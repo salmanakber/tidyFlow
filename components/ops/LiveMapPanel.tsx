@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ExternalLink, MapPin, Navigation, Radio } from "lucide-react"
 import { mapsUrl, osmEmbedUrl } from "@/lib/ops-tracking"
+import { tx, useTx } from "@/i18n/useTx"
 
 export type MapPoint = {
   id: string | number
@@ -21,15 +22,14 @@ export type MapPoint = {
 export default function LiveMapPanel({
   points,
   height = 280,
-  emptyMessage = "No live coordinates yet",
+  emptyMessage = tx("No live coordinates yet"),
 }: {
   points: MapPoint[]
   height?: number
   emptyMessage?: string
 }) {
-  const mapRef = useRef<HTMLDivElement>(null)
-  const mapInst = useRef<any>(null)
-  const [mode, setMode] = useState<"loading" | "leaflet" | "embed" | "empty">("loading")
+  const tx = useTx()
+  const mapRef = useRef<HTMLDivElement>(null); const mapInst = useRef<any>(null); const [mode, setMode] = useState<"loading" | "leaflet" | "embed" | "empty">("loading")
 
   const valid = points.filter(
     (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90
@@ -92,7 +92,6 @@ export default function LiveMapPanel({
         if (!cancelled) setMode("embed")
       }
     })()
-
     return () => {
       cancelled = true
       if (mapInst.current) {
@@ -114,7 +113,7 @@ export default function LiveMapPanel({
         </div>
       ) : mode === "embed" && focus ? (
         <iframe
-          title="Live map"
+          title={tx("Live map")}
           src={osmEmbedUrl(focus.lat, focus.lng)}
           className="w-full border-0"
           style={{ height }}
@@ -154,8 +153,7 @@ export default function LiveMapPanel({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase text-amber-700 hover:border-amber-500 dark:border-amber-800/50"
               >
-                <Navigation size={10} /> Open
-                <ExternalLink size={9} />
+                <Navigation size={10} />{tx("Open")}<ExternalLink size={9} />
               </a>
             </li>
           ))}

@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import SupportAutoReplyStudio from "@/components/ops/SupportAutoReplyStudio"
 import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
+import { tx, useTx } from "@/i18n/useTx"
 
 type CatalogItem = {
   provider: string
@@ -45,10 +46,11 @@ function authHeaders() {
 }
 
 function ProviderLogo({ provider }: { provider: string }) {
+  const tx = useTx()
   if (provider === "xero") {
     return (
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#13B5EA] shadow-[0_10px_28px_rgba(19,181,234,0.35)]">
-        <span className="text-xl font-black tracking-tight text-white">Xero</span>
+        <span className="text-xl font-black tracking-tight text-white">{tx("Xero")}</span>
       </div>
     )
   }
@@ -86,7 +88,7 @@ function ProviderLogo({ provider }: { provider: string }) {
   if (provider === "twilio_sms") {
     return (
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F22F46] shadow-[0_10px_28px_rgba(242,47,70,0.3)]">
-        <span className="text-[11px] font-black uppercase tracking-wider text-white">SMS</span>
+        <span className="text-[11px] font-black uppercase tracking-wider text-white">{tx("SMS")}</span>
       </div>
     )
   }
@@ -100,14 +102,14 @@ function ProviderLogo({ provider }: { provider: string }) {
   if (provider === "quickbooks") {
     return (
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#2CA01C] shadow-[0_10px_28px_rgba(44,160,28,0.35)]">
-        <span className="text-sm font-black text-white">QB</span>
+        <span className="text-sm font-black text-white">{tx("QB")}</span>
       </div>
     )
   }
   if (provider === "sheets") {
     return (
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0F9D58] shadow-[0_10px_28px_rgba(15,157,88,0.3)]">
-        <span className="text-sm font-black text-white">Sheets</span>
+        <span className="text-sm font-black text-white">{tx("Sheets")}</span>
       </div>
     )
   }
@@ -119,6 +121,7 @@ function ProviderLogo({ provider }: { provider: string }) {
 }
 
 function StatusPill({ on }: { on: boolean }) {
+  const tx = useTx()
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
@@ -128,21 +131,15 @@ function StatusPill({ on }: { on: boolean }) {
       }`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${on ? "bg-emerald-500" : "bg-slate-300"}`} />
-      {on ? "Connected" : "Not connected"}
+      {on ? tx("Connected") : tx("Not connected")}
     </span>
   )
 }
 
 export default function IntegrationsPage() {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
-  const [catalog, setCatalog] = useState<CatalogItem[]>([])
-  const [connections, setConnections] = useState<Connection[]>([])
-  const [qb, setQb] = useState<any>(null)
-  const [sheets, setSheets] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [savingProvider, setSavingProvider] = useState<string | null>(null)
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]); const [connections, setConnections] = useState<Connection[]>([]); const [qb, setQb] = useState<any>(null); const [sheets, setSheets] = useState<any>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [savingProvider, setSavingProvider] = useState<string | null>(null)
   const [qbWorking, setQbWorking] = useState(false)
   const [qbAllowed, setQbAllowed] = useState(true)
 
@@ -168,12 +165,12 @@ export default function IntegrationsPage() {
         setConnections(hub.data.data.connections || [])
         setQbAllowed(hub.data.data.plan?.quickbooksEnabled !== false)
       } else {
-        setError(hub.data?.message || "Could not load integrations")
+        setError(hub.data?.message || tx("Could not load integrations"))
       }
       if (qbRes?.data?.success) setQb(qbRes.data.data)
       if (sheetRes?.data?.success) setSheets(sheetRes.data.data)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Could not load integrations")
+      setError(e.response?.data?.message || tx("Could not load integrations"))
     } finally {
       setLoading(false)
     }
@@ -183,11 +180,11 @@ export default function IntegrationsPage() {
     void load()
     const params = new URLSearchParams(window.location.search)
     if (params.get("gcal") === "connected" || params.get("xero") === "connected") {
-      setToast("Connected successfully")
+      setToast(tx("Connected successfully"))
       window.history.replaceState({}, "", window.location.pathname)
     }
     if (params.get("gcal") === "error" || params.get("xero") === "error") {
-      setError("We couldn’t finish connecting that account. Please try again in a moment.")
+      setError(tx("We couldn’t finish connecting that account. Please try again in a moment."))
       window.history.replaceState({}, "", window.location.pathname)
     }
   }, [load])
@@ -201,11 +198,11 @@ export default function IntegrationsPage() {
         { provider: item.provider, action: turnOn ? "enable" : "disable" },
         { headers: authHeaders() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || "Failed")
-      setToast(res.data.message || (turnOn ? "Turned on" : "Turned off"))
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Failed"))
+      setToast(res.data.message || (turnOn ? tx("Turned on") : tx("Turned off")))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Failed")
+      setError(e.response?.data?.message || e.message || tx("Failed"))
     } finally {
       setSavingProvider(null)
     }
@@ -225,11 +222,11 @@ export default function IntegrationsPage() {
         { headers: authHeaders() }
       )
       if (!res.data?.success || !res.data?.data?.url) {
-        throw new Error(res.data?.message || "Connect unavailable")
+        throw new Error(res.data?.message || tx("Connect unavailable"))
       }
       window.location.href = res.data.data.url
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Failed to start connect")
+      setError(e.response?.data?.message || e.message || tx("Failed to start connect"))
       setSavingProvider(null)
     }
   }
@@ -244,11 +241,11 @@ export default function IntegrationsPage() {
         { provider: item.provider, action: "disconnect" },
         { headers: authHeaders() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || "Failed")
-      setToast(res.data.message || "Disconnected")
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Failed"))
+      setToast(res.data.message || tx("Disconnected"))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || e.message || "Failed")
+      setError(e.response?.data?.message || e.message || tx("Failed"))
     } finally {
       setSavingProvider(null)
     }
@@ -268,22 +265,22 @@ export default function IntegrationsPage() {
         res.data?.data?.authorizeUrl ||
         res.data?.data?.authUrl
       if (url) window.location.href = url
-      else setError("Connect URL not available")
+      else setError(tx("Connect URL not available"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to start QuickBooks connect")
+      setError(e.response?.data?.message || tx("Failed to start QuickBooks connect"))
     } finally {
       setQbWorking(false)
     }
   }
 
   const disconnectQb = async () => {
-    if (!confirm("Disconnect QuickBooks?")) return
+    if (!confirm(tx("Disconnect QuickBooks?"))) return
     try {
       await axios.delete("/api/integrations/quickbooks", { headers: authHeaders() })
-      setToast("QuickBooks disconnected")
+      setToast(tx("QuickBooks disconnected"))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Disconnect failed")
+      setError(e.response?.data?.message || tx("Disconnect failed"))
     }
   }
 
@@ -297,10 +294,10 @@ export default function IntegrationsPage() {
   const sections = useMemo(() => {
     const order = ["messaging", "ai", "accounting", "calendar"]
     const labels: Record<string, { title: string; subtitle: string }> = {
-      messaging: { title: "Messaging", subtitle: "Client SMS & WhatsApp on your plan" },
-      ai: { title: "Client AI", subtitle: "Booking help and support replies" },
-      accounting: { title: "Accounting", subtitle: "Ledger sync for invoices" },
-      calendar: { title: "Calendars", subtitle: "Push jobs to your calendar" },
+      messaging: { title: tx("Messaging"), subtitle: tx("Client SMS & WhatsApp on your plan") },
+      ai: { title: tx("Client AI"), subtitle: tx("Booking help and support replies") },
+      accounting: { title: tx("Accounting"), subtitle: tx("Ledger sync for invoices") },
+      calendar: { title: tx("Calendars"), subtitle: tx("Push jobs to your calendar") },
     }
     const grouped = catalog.reduce<Record<string, CatalogItem[]>>((acc, item) => {
       ;(acc[item.category] ||= []).push(item)
@@ -320,21 +317,12 @@ export default function IntegrationsPage() {
           <div className="pointer-events-none absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl" />
           <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
             <div className="max-w-xl">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-amber-300/90">
-                Company workspace
-              </p>
-              <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Integrations
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                Connect the tools your team already uses. Messaging and AI are ready on the
-                platform — link accounting and calendars in one secure click.
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-amber-300/90">{tx("Company workspace")}</p>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{tx("Integrations")}</h1>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300">{tx("Connect the tools your team already uses. Messaging and AI are ready on the platform — link accounting and calendars in one secure click.")}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/15">
-                  <ShieldCheck size={13} className="text-emerald-300" />
-                  Encrypted at rest
-                </span>
+                  <ShieldCheck size={13} className="text-emerald-300" />{tx("Encrypted at rest")}</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/15">
                   <PlugZap size={13} className="text-amber-300" />
                   {connectedCount} connected
@@ -351,10 +339,8 @@ export default function IntegrationsPage() {
         {/* Built-ins */}
         <section className="space-y-3">
           <div>
-            <h2 className="text-sm font-bold text-navy-900 dark:text-white">Core tools</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Google Sheets on every plan · QuickBooks on Standard &amp; Premium
-            </p>
+            <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Core tools")}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">{tx("Google Sheets on every plan · QuickBooks on Standard & Premium")}</p>
           </div>
           <div className="overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.05)] dark:border-navy-800 dark:bg-control-darkCard">
             {/* QB */}
@@ -374,19 +360,13 @@ export default function IntegrationsPage() {
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-navy-900 dark:text-white">
-                      QuickBooks Online
-                    </h3>
+                    <h3 className="text-base font-bold text-navy-900 dark:text-white">{tx("QuickBooks Online")}</h3>
                     <StatusPill on={qbConnected} />
                     {!qbAllowed ? (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">
-                        Standard+
-                      </span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">{tx("Standard+")}</span>
                     ) : null}
                   </div>
-                  <p className="mt-1 max-w-xl text-sm text-slate-500">
-                    Sync invoices and payroll vendors with your QuickBooks company.
-                  </p>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">{tx("Sync invoices and payroll vendors with your QuickBooks company.")}</p>
                 </div>
               </div>
               {qbConnected ? (
@@ -394,9 +374,7 @@ export default function IntegrationsPage() {
                   type="button"
                   onClick={() => void disconnectQb()}
                   className="h-10 rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-600"
-                >
-                  Disconnect
-                </button>
+                >{tx("Disconnect")}</button>
               ) : !qbAllowed ? (
                 <PlanUpgradeLock featureName="QuickBooks Online" billingHref={billingHref} />
               ) : (
@@ -407,7 +385,7 @@ export default function IntegrationsPage() {
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
                 >
                   {qbWorking ? <Loader2 size={14} className="animate-spin" /> : null}
-                  Connect QuickBooks
+                  {tx("Connect QuickBooks")}
                 </button>
               )}
             </div>
@@ -418,21 +396,17 @@ export default function IntegrationsPage() {
                 <ProviderLogo provider="sheets" />
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-navy-900 dark:text-white">
-                      Google Sheets
-                    </h3>
+                    <h3 className="text-base font-bold text-navy-900 dark:text-white">{tx("Google Sheets")}</h3>
                     <StatusPill on={sheetsConnected} />
                   </div>
-                  <p className="mt-1 max-w-xl text-sm text-slate-500">
-                    Master properties and tasks workbook with on-demand sync.
-                  </p>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">{tx("Master properties and tasks workbook with on-demand sync.")}</p>
                 </div>
               </div>
               <Link
                 href={wsHref("sheets")}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-navy-950 hover:bg-amber-400"
               >
-                {sheetsConnected ? "Manage" : "Connect"}
+                {sheetsConnected ? tx("Manage") : tx("Connect")}
                 <ExternalLink size={12} />
               </Link>
             </div>
@@ -442,11 +416,9 @@ export default function IntegrationsPage() {
         {supportAiOn ? <SupportAutoReplyStudio /> : null}
 
         {loading ? (
-          <div className="py-16 text-center text-sm text-slate-400">Loading integrations…</div>
+          <div className="py-16 text-center text-sm text-slate-400">{tx("Loading integrations…")}</div>
         ) : sections.length === 0 ? (
-          <div className="rounded-[24px] border border-dashed border-slate-200 py-16 text-center text-sm text-slate-400">
-            No plan features ready to show yet.
-          </div>
+          <div className="rounded-[24px] border border-dashed border-slate-200 py-16 text-center text-sm text-slate-400">{tx("No plan features ready to show yet.")}</div>
         ) : (
           sections.map((section) => (
             <section key={section.key} className="space-y-3">
@@ -489,13 +461,9 @@ export default function IntegrationsPage() {
                               </h3>
                               <StatusPill on={on} />
                               {locked ? (
-                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">
-                                  Standard+
-                                </span>
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-800 dark:text-slate-400">{tx("Standard+")}</span>
                               ) : item.premiumOnly ? (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                                  Premium
-                                </span>
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">{tx("Premium")}</span>
                               ) : null}
                             </div>
                             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-500">
@@ -512,8 +480,7 @@ export default function IntegrationsPage() {
                         <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1">
                           {locked ? (
                             <PlanUpgradeLock featureName={item.name} billingHref={billingHref} />
-                          ) : isOauth ? (
-                            on ? (
+                          ) : isOauth ? ( on ? (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -530,7 +497,7 @@ export default function IntegrationsPage() {
                                 className="inline-flex h-10 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
                               >
                                 {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-                                Connect {item.provider === "xero" ? "Xero" : "Google"}
+                                Connect {item.provider === "xero" ? tx("Xero") : tx("Google")}
                               </button>
                             )
                           ) : (
@@ -547,9 +514,9 @@ export default function IntegrationsPage() {
                               {busy ? (
                                 <Loader2 size={14} className="animate-spin" />
                               ) : on ? (
-                                "Turn off"
+                                tx("Turn off")
                               ) : (
-                                "Turn on"
+                                tx("Turn on")
                               )}
                             </button>
                           )}

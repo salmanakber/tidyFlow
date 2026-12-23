@@ -6,6 +6,7 @@ import { cloudTtsProvider, readAloudAllowed } from "@/lib/coowner/tts"
 import { STORK_FACES, avatarLookFor, storkFaceFor } from "@/lib/coowner/avatar"
 import AgentStage, { speakAvatarClip } from "./AgentStage"
 import type { CoownerAgentView } from "./types"
+import { tx, useTx } from "@/i18n/useTx"
 
 export type AvatarChoice = "portrait" | "photo"
 
@@ -33,9 +34,9 @@ function previewAgent(base: Partial<CoownerAgentView> | null | undefined, choice
   const draft = draftFromChoice(choice, face)
   return {
     id: base?.id || 0,
-    name: base?.name || "Preview",
+    name: base?.name || tx("Preview"),
     role: base?.role || "operations",
-    roleLabel: base?.roleLabel || "Operations",
+    roleLabel: base?.roleLabel || tx("Operations"),
     tone: base?.tone || "professional",
     status: "active",
     authorityPreset: base?.authorityPreset || "balanced",
@@ -63,6 +64,7 @@ export default function AvatarPicker({
   onChange?: (choice: AvatarChoice) => void
   onSaved?: (agent: CoownerAgentView) => void
 }) {
+  const tx = useTx()
   const [choice, setChoice] = useState<AvatarChoice>(value || choiceFromAgent(agent))
   const [face, setFace] = useState(storkFaceFor({ avatarRef: agent?.avatarRef, gender: agent?.gender }))
   const [customFace, setCustomFace] = useState(agent?.avatarRef && !/^[a-h]$/.test(agent.avatarRef) ? agent.avatarRef : "")
@@ -89,7 +91,7 @@ export default function AvatarPicker({
       language: preview.language,
     })
     if (!blob) {
-      setError("Preview audio is not available right now.")
+      setError(tx("Preview audio is not available right now."))
       return
     }
     const played = await speakAvatarClip(blob, true, true)
@@ -103,7 +105,7 @@ export default function AvatarPicker({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-semibold">Presence</p>
+      <p className="text-sm font-semibold">{tx("Presence")}</p>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -111,10 +113,10 @@ export default function AvatarPicker({
           className={`overflow-hidden rounded-2xl border p-2 text-left ${choice === "portrait" ? "border-amber-600" : "border-slate-200"}`}
         >
           <div className="relative mb-2 h-24 overflow-hidden rounded-xl bg-slate-950">
-            {choice === "portrait" ? <AgentStage agent={preview} presence="idle" /> : <div className="grid h-full place-items-center text-[11px] font-bold uppercase tracking-wider text-slate-400">Portrait</div>}
+            {choice === "portrait" ? <AgentStage agent={preview} presence="idle" /> : <div className="grid h-full place-items-center text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Portrait")}</div>}
           </div>
-          <b className="block text-sm">Talking portrait</b>
-          <span className="text-xs text-slate-500">A live face that speaks with your agent</span>
+          <b className="block text-sm">{tx("Talking portrait")}</b>
+          <span className="text-xs text-slate-500">{tx("A live face that speaks with your agent")}</span>
         </button>
         <button
           type="button"
@@ -128,8 +130,8 @@ export default function AvatarPicker({
               <div className="grid h-full place-items-center text-2xl font-extrabold text-white">{(agent?.name || "A").slice(0, 1)}</div>
             )}
           </div>
-          <b className="block text-sm">Profile photo</b>
-          <span className="text-xs text-slate-500">Uses the photo you uploaded</span>
+          <b className="block text-sm">{tx("Profile photo")}</b>
+          <span className="text-xs text-slate-500">{tx("Uses the photo you uploaded")}</span>
         </button>
       </div>
       {choice === "portrait" ? (
@@ -150,7 +152,7 @@ export default function AvatarPicker({
             ))}
           </div>
           <label className="block text-xs text-slate-500">
-            Custom portrait address, if you have one
+            {tx("Custom portrait address, if you have one")}
             <input
               value={customFace}
               onChange={(e) => setCustomFace(e.target.value)}
@@ -161,13 +163,13 @@ export default function AvatarPicker({
               className="mt-1 w-full rounded-xl border px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
             />
           </label>
-          <p className="text-xs text-slate-500">Choose a talking portrait, or use the agent photo. Meetings and chat follow the presence you save here.</p>
+          <p className="text-xs text-slate-500">{tx("Choose a talking portrait, or use the agent photo. Meetings and chat follow the presence you save here.")}</p>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Upload a profile photo above if this agent does not have one yet.</p>
+        <p className="text-xs text-slate-500">{tx("Upload a profile photo above if this agent does not have one yet.")}</p>
       )}
       <button type="button" className="rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => void previewLine()}>
-        Preview voice
+        {tx("Preview voice")}
       </button>
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -181,9 +183,9 @@ export default function AvatarPicker({
             onSaved?.(saved)
           }}
         />
-        Read aloud
+        {tx("Read aloud")}
       </label>
-      <p className="text-xs text-slate-500">Read aloud stays off until you turn it on. Nothing plays until you tap Preview or send a message.</p>
+      <p className="text-xs text-slate-500">{tx("Read aloud stays off until you turn it on. Nothing plays until you tap Preview or send a message.")}</p>
       {error ? <p className="text-xs text-rose-600">{error}</p> : null}
     </div>
   )

@@ -14,6 +14,7 @@ import AddressAutocomplete from "@/components/ops/AddressAutocomplete"
 import { OpsField, opsFieldCls, OpsSecondaryButton } from "@/components/ops/OpsForm"
 import { OpsKpi, OpsPrimaryButton } from "@/components/ops/OpsChrome"
 import { JobStatusBadge } from "@/components/ops/JobInspectorDrawer"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PROPERTY_TYPES = [
   { id: "apartment", label: "Apartment / Flat" },
@@ -68,12 +69,8 @@ export default function PropertyInspectorDrawer({
   onClose: () => void
   onSaved?: () => void
 }) {
-  const [tab, setTab] = useState<Tab>("details")
-  const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-  const [tasks, setTasks] = useState<PropertyTask[]>([])
-  const [report, setReport] = useState<PropertyReport | null>(null)
+  const tx = useTx()
+  const [tab, setTab] = useState<Tab>("details"); const [loading, setLoading] = useState(false); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [tasks, setTasks] = useState<PropertyTask[]>([]); const [report, setReport] = useState<PropertyReport | null>(null)
   const [form, setForm] = useState({
     name: "",
     clientName: "",
@@ -166,7 +163,7 @@ export default function PropertyInspectorDrawer({
       const res = await adminGet(`/api/properties/${propertyId}`)
       const property = res.data?.data?.property
       const rep = res.data?.data?.report as PropertyReport | undefined
-      if (!property) throw new Error(res.data?.message || "Not found")
+      if (!property) throw new Error(res.data?.message || tx("Not found"))
       setTasks(Array.isArray(property.tasks) ? property.tasks : [])
       setReport(rep || null)
       setForm({
@@ -183,7 +180,7 @@ export default function PropertyInspectorDrawer({
         longitude: property.longitude != null ? Number(property.longitude) : null,
       })
     } catch (e: any) {
-      setError(e?.response?.data?.message || e?.message || "Could not load property")
+      setError(e?.response?.data?.message || e?.message || tx("Could not load property"))
     } finally {
       setLoading(false)
     }
@@ -199,11 +196,11 @@ export default function PropertyInspectorDrawer({
     if (!propertyId) return
     setError("")
     if (!form.address.trim()) {
-      setError("Address is required")
+      setError(tx("Address is required"))
       return
     }
     if (!form.propertyType) {
-      setError("Please select a property type")
+      setError(tx("Please select a property type"))
       return
     }
     setSaving(true)
@@ -220,11 +217,11 @@ export default function PropertyInspectorDrawer({
         latitude: form.latitude,
         longitude: form.longitude,
       })
-      if (!res.data?.success) throw new Error(res.data?.message || "Save failed")
+      if (!res.data?.success) throw new Error(res.data?.message || tx("Save failed"))
       onSaved?.()
       await load()
     } catch (e: any) {
-      setError(e?.response?.data?.message || e?.message || "Save failed")
+      setError(e?.response?.data?.message || e?.message || tx("Save failed"))
     } finally {
       setSaving(false)
     }
@@ -236,7 +233,7 @@ export default function PropertyInspectorDrawer({
     if (report) return report
     const byStatus: Record<string, number> = {}
     for (const t of tasks) {
-      const s = String(t.status || "DRAFT").toUpperCase()
+      const s = String(t.status || tx("DRAFT")).toUpperCase()
       byStatus[s] = (byStatus[s] || 0) + 1
     }
     const totalTasks = tasks.length
@@ -259,9 +256,9 @@ export default function PropertyInspectorDrawer({
   if (!open) return null
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "details", label: "Details", icon: <Building2 size={13} /> },
-    { id: "reporting", label: "Reporting", icon: <BarChart3 size={13} /> },
-    { id: "activity", label: "Activity", icon: <ScrollText size={13} /> },
+    { id: "details", label: tx("Details"), icon: <Building2 size={13} /> },
+    { id: "reporting", label: tx("Reporting"), icon: <BarChart3 size={13} /> },
+    { id: "activity", label: tx("Activity"), icon: <ScrollText size={13} /> },
   ]
 
   return (
@@ -280,7 +277,7 @@ export default function PropertyInspectorDrawer({
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize property drawer"
+          aria-label={tx("Resize property drawer")}
           className="absolute inset-y-0 left-0 z-20 hidden w-3 cursor-col-resize touch-none sm:block"
           onMouseDown={(e) => {
             e.preventDefault()
@@ -295,9 +292,7 @@ export default function PropertyInspectorDrawer({
         <header className="flex-shrink-0 border-b border-amber-900/30 bg-navy-950 px-5 py-4 text-white">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-400">
-                Property inspector
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-400">{tx("Property inspector")}</p>
               <h2 className="mt-1 truncate text-lg font-extrabold tracking-tight">{headline}</h2>
               <p className="mt-1 truncate text-xs text-slate-400">{form.address || "—"}</p>
             </div>
@@ -305,7 +300,7 @@ export default function PropertyInspectorDrawer({
               type="button"
               onClick={onClose}
               className="rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <X size={18} />
             </button>
@@ -338,26 +333,24 @@ export default function PropertyInspectorDrawer({
 
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
-              <Loader2 size={16} className="animate-spin text-amber-600" />
-              Loading property…
-            </div>
+              <Loader2 size={16} className="animate-spin text-amber-600" />{tx("Loading property…")}</div>
           ) : tab === "details" ? (
             <div className="space-y-4">
-              <OpsField label="Display name">
+              <OpsField label={tx("Display name")}>
                 <input
                   className={opsFieldCls}
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, clientName: e.target.value }))}
                 />
               </OpsField>
-              <OpsField label="Client name" hint="Shown on jobs and invoices">
+              <OpsField label={tx("Client name")} hint={tx("Shown on jobs and invoices")}>
                 <input
                   className={opsFieldCls}
                   value={form.clientName}
                   onChange={(e) => setForm((f) => ({ ...f, clientName: e.target.value }))}
                 />
               </OpsField>
-              <OpsField label="Address" required>
+              <OpsField label={tx("Address")} required>
                 <AddressAutocomplete
                   value={form.address}
                   onChange={(v) => setForm((f) => ({ ...f, address: v }))}
@@ -373,14 +366,14 @@ export default function PropertyInspectorDrawer({
                 />
               </OpsField>
               <div className="grid gap-4 sm:grid-cols-2">
-                <OpsField label="Postcode">
+                <OpsField label={tx("Postcode")}>
                   <input
                     className={opsFieldCls}
                     value={form.postcode}
                     onChange={(e) => setForm((f) => ({ ...f, postcode: e.target.value }))}
                   />
                 </OpsField>
-                <OpsField label="Property type">
+                <OpsField label={tx("Property type")}>
                   <select
                     className={opsFieldCls}
                     value={form.propertyType}
@@ -388,14 +381,14 @@ export default function PropertyInspectorDrawer({
                   >
                     {PROPERTY_TYPES.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.label}
+                        {tx(t.label)}
                       </option>
                     ))}
                   </select>
                 </OpsField>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <OpsField label="Client email">
+                <OpsField label={tx("Client email")}>
                   <input
                     type="email"
                     className={opsFieldCls}
@@ -403,7 +396,7 @@ export default function PropertyInspectorDrawer({
                     onChange={(e) => setForm((f) => ({ ...f, clientEmail: e.target.value }))}
                   />
                 </OpsField>
-                <OpsField label="Client phone">
+                <OpsField label={tx("Client phone")}>
                   <input
                     className={opsFieldCls}
                     value={form.clientPhone}
@@ -418,9 +411,9 @@ export default function PropertyInspectorDrawer({
                   onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
                   className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
                 />
-                <span className="text-sm font-semibold text-navy-900 dark:text-white">Active property</span>
+                <span className="text-sm font-semibold text-navy-900 dark:text-white">{tx("Active property")}</span>
               </label>
-              <OpsField label="Notes">
+              <OpsField label={tx("Notes")}>
                 <textarea
                   rows={4}
                   className={`${opsFieldCls} resize-y`}
@@ -432,16 +425,14 @@ export default function PropertyInspectorDrawer({
           ) : tab === "reporting" ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <OpsKpi label="Total tasks" value={computedReport.totalTasks ?? 0} />
-                <OpsKpi label="Completed" value={computedReport.completedTasks ?? 0} />
-                <OpsKpi label="In progress" value={computedReport.inProgressTasks ?? 0} />
-                <OpsKpi label="Upcoming" value={computedReport.upcomingTasks ?? 0} />
+                <OpsKpi label={tx("Total tasks")} value={computedReport.totalTasks ?? 0} />
+                <OpsKpi label={tx("Completed")} value={computedReport.completedTasks ?? 0} />
+                <OpsKpi label={tx("In progress")} value={computedReport.inProgressTasks ?? 0} />
+                <OpsKpi label={tx("Upcoming")} value={computedReport.upcomingTasks ?? 0} />
               </div>
               {computedReport.byStatus && Object.keys(computedReport.byStatus).length > 0 ? (
                 <div>
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Status breakdown
-                  </p>
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Status breakdown")}</p>
                   <ul className="space-y-1.5">
                     {Object.entries(computedReport.byStatus)
                       .sort((a, b) => b[1] - a[1])
@@ -459,13 +450,13 @@ export default function PropertyInspectorDrawer({
                   </ul>
                 </div>
               ) : (
-                <p className="text-sm text-slate-400">No task history yet for this property.</p>
+                <p className="text-sm text-slate-400">{tx("No task history yet for this property.")}</p>
               )}
             </div>
           ) : (
             <div className="space-y-3">
               {tasks.length === 0 ? (
-                <p className="text-sm text-slate-400">No recent jobs on this property.</p>
+                <p className="text-sm text-slate-400">{tx("No recent jobs on this property.")}</p>
               ) : (
                 <ul className="divide-y divide-slate-100 dark:divide-navy-900">
                   {tasks.map((t) => (
@@ -489,15 +480,15 @@ export default function PropertyInspectorDrawer({
 
         {tab === "details" ? (
           <footer className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-control-border bg-slate-50/90 px-5 py-3.5 dark:border-navy-800 dark:bg-navy-950/80">
-            <OpsSecondaryButton onClick={onClose}>Cancel</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={onClose}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton onClick={save} disabled={saving || loading}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? tx("Saving…") : tx("Save changes")}
             </OpsPrimaryButton>
           </footer>
         ) : (
           <footer className="flex flex-shrink-0 justify-end border-t border-control-border bg-slate-50/90 px-5 py-3.5 dark:border-navy-800 dark:bg-navy-950/80">
-            <OpsSecondaryButton onClick={onClose}>Close</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={onClose}>{tx("Close")}</OpsSecondaryButton>
           </footer>
         )}
       </aside>

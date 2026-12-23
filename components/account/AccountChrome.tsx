@@ -14,6 +14,7 @@ import {
 import AppDownloadBanner from "@/components/AppDownloadBanner"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
 import { ghostBtn } from "@/components/account/accountUi"
+import { tx, useTx } from "@/i18n/useTx"
 
 type AccountPage = "billing" | "settings"
 
@@ -39,6 +40,7 @@ export default function AccountChrome({
   extraActions?: ReactNode
   children: ReactNode
 }) {
+  const tx = useTx()
   const stored = getCustomerUser()
   const [profileImage, setProfileImage] = useState(stored?.profileImage || "")
   const [firstName, setFirstName] = useState(stored?.firstName || "")
@@ -85,7 +87,7 @@ export default function AccountChrome({
         { headers: { Authorization: `Bearer ${token}` } }
       )
       if (!res.data?.success) {
-        setWorkspaceError(res.data?.message || "Could not open workspace")
+        setWorkspaceError(res.data?.message || tx("Could not open workspace"))
         return
       }
       const { token: adminToken, user, company, path } = res.data.data
@@ -100,7 +102,7 @@ export default function AccountChrome({
       window.location.href = path || "/login"
     } catch (e: any) {
       setWorkspaceError(
-        e.response?.data?.message || e.message || "Could not open workspace"
+        e.response?.data?.message || e.message || tx("Could not open workspace")
       )
     } finally {
       setOpeningWorkspace(false)
@@ -119,7 +121,7 @@ export default function AccountChrome({
   }
 
   const initials = `${(firstName || email || "T").slice(0, 1)}${(lastName || "").slice(0, 1)}`.toUpperCase()
-  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || "Your account"
+  const displayName = [firstName, lastName].filter(Boolean).join(" ") || email || tx("Your account")
 
   return (
     <main className="account-shell">
@@ -305,7 +307,7 @@ export default function AccountChrome({
         <header className="account-header">
           <div style={{ minWidth: 0, flex: "1 1 240px" }}>
             <div className="account-identity">
-              <Link href="/account/settings" aria-label="Open settings" style={{ textDecoration: "none" }}>
+              <Link href="/account/settings" aria-label={tx("Open settings")} style={{ textDecoration: "none" }}>
                 {profileImage ? (
                   <img src={profileImage} alt="" className="account-avatar" />
                 ) : (
@@ -314,15 +316,15 @@ export default function AccountChrome({
               </Link>
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.5, color: T.amberDeep, margin: 0 }}>
-                  TIDYFLOW ACCOUNT
+                  {tx("TIDYFLOW ACCOUNT")}
                 </p>
                 <h1 className="account-title">{title}</h1>
                 <p className="account-sub">{subtitle || displayName}</p>
               </div>
             </div>
             <nav className="account-nav">
-              <NavLink href="/account/billing" label="Billing" current={active === "billing"} />
-              <NavLink href="/account/settings" label="Settings" current={active === "settings"} />
+              <NavLink href="/account/billing" label={tx("Billing")} current={active === "billing"} />
+              <NavLink href="/account/settings" label={tx("Settings")} current={active === "settings"} />
             </nav>
             {workspaceError ? (
               <p style={{ margin: "10px 0 0", color: "#b91c1c", fontSize: 12, fontWeight: 600 }}>
@@ -340,11 +342,11 @@ export default function AccountChrome({
                 disabled={openingWorkspace}
                 onClick={openWorkspace}
               >
-                {openingWorkspace ? "Opening…" : "Web dashboard"}
+                {openingWorkspace ? tx("Opening…") : tx("Web dashboard")}
               </button>
             ) : (
               <Link href="/login" className="account-go-btn account-go-primary">
-                Web dashboard
+                {tx("Web dashboard")}
               </Link>
             )}
             <a
@@ -361,7 +363,7 @@ export default function AccountChrome({
                 }
               }}
             >
-              Get mobile app
+              {tx("Get mobile app")}
             </a>
           </div>
 
@@ -370,13 +372,13 @@ export default function AccountChrome({
             className="account-more-toggle"
             onClick={() => setShowMoreActions((v) => !v)}
           >
-            {showMoreActions ? "Hide more actions ▲" : "More actions · payment, refresh, sign out ▼"}
+            {showMoreActions ? tx("Hide more actions ▲") : tx("More actions · payment, refresh, sign out ▼")}
           </button>
 
           <div className={`account-actions${showMoreActions ? " is-open" : ""}`}>
             {extraActions}
             <button type="button" onClick={signOut} style={ghostBtn}>
-              Sign out
+              {tx("Sign out")}
             </button>
           </div>
 
@@ -390,22 +392,22 @@ export default function AccountChrome({
                 disabled={openingWorkspace}
                 onClick={openWorkspace}
               >
-                {openingWorkspace ? "Opening…" : "Open web app"}
+                {openingWorkspace ? tx("Opening…") : tx("Open web app")}
               </button>
             )}
             {extraActions}
             <button type="button" onClick={signOut} style={ghostBtn}>
-              Sign out
+              {tx("Sign out")}
             </button>
           </div>
         </header>
 
         <div id="account-get-app" className="account-quick-access">
           <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber, position: "relative", zIndex: 1 }}>
-            QUICK ACCESS
+            {tx("QUICK ACCESS")}
           </p>
           <p style={{ margin: "6px 0 12px", fontSize: 15, fontWeight: 800, lineHeight: 1.3, position: "relative", zIndex: 1 }}>
-            Open the web dashboard or get the mobile app
+            {tx("Open the web dashboard or get the mobile app")}
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, position: "relative", zIndex: 1 }}>
             <a
@@ -426,7 +428,7 @@ export default function AccountChrome({
                 textDecoration: "none",
               }}
             >
-              App Store
+              {tx("App Store")}
             </a>
             <a
               href={android}
@@ -446,7 +448,7 @@ export default function AccountChrome({
                 textDecoration: "none",
               }}
             >
-              Google Play
+              {tx("Google Play")}
             </a>
           </div>
         </div>

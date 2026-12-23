@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import axios from "axios"
 import { Building2, ChevronDown, Search } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface Company {
   id: number
@@ -17,12 +18,8 @@ interface CompanySelectorProps {
 }
 
 export default function CompanySelector({ selectedCompanyId, onCompanyChange, userRole }: CompanySelectorProps) {
-  const [companies, setCompanies] = useState<Company[]>([])
-  const [loading, setLoading] = useState(true)
-  const [isOpen, setIsOpen] = useState(false)
-  const [search, setSearch] = useState("")
-  const containerRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
+  const tx = useTx()
+  const [companies, setCompanies] = useState<Company[]>([]); const [loading, setLoading] = useState(true); const [isOpen, setIsOpen] = useState(false); const [search, setSearch] = useState(""); const containerRef = useRef<HTMLDivElement>(null); const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (userRole === "SUPER_ADMIN" || userRole === "OWNER" || userRole === "DEVELOPER") {
@@ -119,7 +116,7 @@ export default function CompanySelector({ selectedCompanyId, onCompanyChange, us
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search companies…"
+                placeholder={tx("Search companies…")}
                 className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
@@ -138,10 +135,10 @@ export default function CompanySelector({ selectedCompanyId, onCompanyChange, us
                   : "text-gray-700 hover:bg-gray-50"
               }`}
             >
-              All Companies
+              {tx("All Companies")}
             </button>
             {filteredCompanies.length === 0 ? (
-              <p className="px-3 py-4 text-sm text-gray-400 text-center">No companies match your search.</p>
+              <p className="px-3 py-4 text-sm text-gray-400 text-center">{tx("No companies match your search.")}</p>
             ) : (
               filteredCompanies.map((company) => (
                 <button

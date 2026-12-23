@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom"
 import axios from "axios"
 import { MapPin, Loader2 } from "lucide-react"
+import { tx } from "@/i18n/useTx"
 
 export type AddressDetails = {
   formattedAddress: string
@@ -31,7 +32,7 @@ export default function AddressAutocomplete({
   onChange,
   onResolved,
   required,
-  placeholder = "Start typing an address…",
+  placeholder = tx("Start typing an address…"),
   className = "",
   id,
 }: {
@@ -44,17 +45,7 @@ export default function AddressAutocomplete({
   id?: string
 }) {
   const [countryCode, setCountryCode] = useState("GB")
-  const [predictions, setPredictions] = useState<Prediction[]>([])
-  const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [active, setActive] = useState(0)
-  const [hint, setHint] = useState("")
-  const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number } | null>(
-    null
-  )
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [predictions, setPredictions] = useState<Prediction[]>([]); const [open, setOpen] = useState(false); const [loading, setLoading] = useState(false); const [active, setActive] = useState(0); const [hint, setHint] = useState(""); const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number } | null>( null ); const wrapRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null); const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -129,7 +120,7 @@ export default function AddressAutocomplete({
           if (res.data?.success === false) {
             setPredictions([])
             setOpen(false)
-            setHint(res.data?.message || "Address suggestions unavailable")
+            setHint(res.data?.message || tx("Address suggestions unavailable"))
             return
           }
           const list = Array.isArray(res.data?.data?.predictions)
@@ -146,7 +137,7 @@ export default function AddressAutocomplete({
           setOpen(false)
           setHint(
             err.response?.data?.message ||
-              "Could not load suggestions (check Maps API key in admin settings)"
+              tx("Could not load suggestions (check Maps API key in admin settings)")
           )
         } finally {
           setLoading(false)
@@ -211,11 +202,7 @@ export default function AddressAutocomplete({
                 </button>
               </li>
             ))}
-          </ul>,
-          document.body
-        )
-      : null
-
+          </ul>, document.body) : null
   return (
     <div ref={wrapRef} className="relative">
       <div className="relative">

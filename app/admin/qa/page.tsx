@@ -27,10 +27,12 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
 export default function QAPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
@@ -41,8 +43,8 @@ export default function QAPage() {
 }
 
 function Content() {
-  const [scores, setScores] = useState<any[]>([])
-  const [performance, setPerformance] = useState<{ stats: any[]; summary?: any } | null>(null)
+  const tx = useTx()
+  const [scores, setScores] = useState<any[]>([]); const [performance, setPerformance] = useState<{ stats: any[]; summary?: any } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [page, setPage] = useState(1)
@@ -61,7 +63,7 @@ function Content() {
       }
       if (perfRes.data.success) setPerformance(perfRes.data.data)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load QA data")
+      setError(e.response?.data?.message || tx("Failed to load QA data"))
       setScores([])
     } finally {
       setLoading(false)
@@ -86,18 +88,18 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Finance"
-        title="QA Performance"
-        subtitle="Cleaner QA scores, on-time rates, and recent reviews"
+        eyebrow={tx("Finance")}
+        title={tx("QA Performance")}
+        subtitle={tx("Cleaner QA scores, on-time rates, and recent reviews")}
         actions={<OpsRefreshButton onClick={load} loading={loading} />}
       />
 
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="QA reviews" value={safeScores.length} />
+        <OpsKpi label={tx("QA reviews")} value={safeScores.length} />
         <OpsKpi
-          label="Avg QA score"
+          label={tx("Avg QA score")}
           value={
             summary.averageOverallScore != null
               ? Number(summary.averageOverallScore).toFixed(1)
@@ -105,25 +107,23 @@ function Content() {
           }
         />
         <OpsKpi
-          label="Avg completion %"
+          label={tx("Avg completion %")}
           value={
             summary.averageCompletionRate != null
               ? `${Number(summary.averageCompletionRate).toFixed(0)}%`
               : "—"
           }
         />
-        <OpsKpi label="Cleaners scored" value={summary.cleanersWithScores ?? stats.length} />
+        <OpsKpi label={tx("Cleaners scored")} value={summary.cleanersWithScores ?? stats.length} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <OpsCard className="xl:col-span-2">
-          <h2 className="mb-4 text-sm font-bold text-navy-900 dark:text-white">
-            Cleaner combined scores
-          </h2>
+          <h2 className="mb-4 text-sm font-bold text-navy-900 dark:text-white">{tx("Cleaner combined scores")}</h2>
           {loading ? (
             <OpsSkeleton rows={5} cols={4} />
           ) : chartData.length === 0 ? (
-            <OpsEmpty message="No performance data yet" />
+            <OpsEmpty message={tx("No performance data yet")} />
           ) : (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -140,7 +140,7 @@ function Content() {
         </OpsCard>
 
         <OpsCard>
-          <h2 className="mb-4 text-sm font-bold text-navy-900 dark:text-white">Top performers</h2>
+          <h2 className="mb-4 text-sm font-bold text-navy-900 dark:text-white">{tx("Top performers")}</h2>
           <div className="space-y-3">
             {stats.slice(0, 5).map((s: any, idx: number) => (
               <div
@@ -165,14 +165,14 @@ function Content() {
               </div>
             ))}
             {!loading && stats.length === 0 && (
-              <p className="text-sm text-slate-500">No cleaner stats yet</p>
+              <p className="text-sm text-slate-500">{tx("No cleaner stats yet")}</p>
             )}
           </div>
         </OpsCard>
       </div>
 
       <OpsTableShell
-        title="Recent QA scores"
+        title={tx("Recent QA scores")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -183,18 +183,18 @@ function Content() {
         {loading ? (
           <OpsSkeleton rows={6} cols={6} />
         ) : safeScores.length === 0 ? (
-          <OpsEmpty message="No QA scores recorded" />
+          <OpsEmpty message={tx("No QA scores recorded")} />
         ) : (
           <>
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Job</th>
-                  <th className={opsTh}>Overall</th>
-                  <th className={opsTh}>Cleanliness</th>
-                  <th className={opsTh}>Timeliness</th>
-                  <th className={opsTh}>Reviewer</th>
-                  <th className={opsTh}>Date</th>
+                  <th className={opsTh}>{tx("Job")}</th>
+                  <th className={opsTh}>{tx("Overall")}</th>
+                  <th className={opsTh}>{tx("Cleanliness")}</th>
+                  <th className={opsTh}>{tx("Timeliness")}</th>
+                  <th className={opsTh}>{tx("Reviewer")}</th>
+                  <th className={opsTh}>{tx("Date")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">

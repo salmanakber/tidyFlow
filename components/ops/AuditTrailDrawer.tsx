@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react"
 import axios from "axios"
 import { X, ScrollText, Loader2, Download } from "lucide-react"
 import { humanizeAuditAction } from "@/lib/audit-labels"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 export type AuditTrailLog = {
   id: number
@@ -33,6 +34,7 @@ export default function AuditTrailDrawer({
   entityType?: string
   entityId?: string
 }) {
+  const tx = useTx()
   const [logs, setLogs] = useState<AuditTrailLog[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -55,12 +57,12 @@ export default function AuditTrailDrawer({
           setLogs(res.data.data)
         } else {
           setLogs([])
-          setError(res.data?.message || "Failed to load audit trail")
+          setError(res.data?.message || tx("Failed to load audit trail"))
         }
       } catch (e: any) {
         if (!cancelled) {
           setLogs([])
-          setError(e.response?.data?.message || "Failed to load audit trail")
+          setError(e.response?.data?.message || tx("Failed to load audit trail"))
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -99,16 +101,14 @@ export default function AuditTrailDrawer({
         }`}
         role="dialog"
         aria-modal="true"
-        aria-label="Audit trail"
+        aria-label={tx("Audit trail")}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-navy-800">
           <div className="flex items-center gap-2">
             <ScrollText className="h-4 w-4 text-amber-600" />
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                Ops
-              </p>
-              <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">Audit trail</h2>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Ops")}</p>
+              <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">{tx("Audit trail")}</h2>
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -135,8 +135,8 @@ export default function AuditTrailDrawer({
                 }
               }}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-navy-900 dark:hover:text-amber-300"
-              aria-label="Export CSV"
-              title="Export CSV"
+              aria-label={tx("Export CSV")}
+              title={tx("Export CSV")}
             >
               <Download size={16} />
             </button>
@@ -144,7 +144,7 @@ export default function AuditTrailDrawer({
               type="button"
               onClick={onClose}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-900 hover:text-white"
-              aria-label="Close"
+              aria-label={tx("Close")}
             >
               <X size={18} />
             </button>
@@ -153,9 +153,9 @@ export default function AuditTrailDrawer({
 
         {(entityType || entityId) && (
           <div className="border-b border-slate-100 px-4 py-2 text-[11px] text-slate-500 dark:border-navy-800">
-            Filter:{" "}
+            {tx("Filter")}:{" "}
             <span className="font-semibold text-slate-700 dark:text-slate-300">
-              {[entityType, entityId].filter(Boolean).join(" · ")}
+              {[entityType ? tx(entityType) : "", entityId].filter(Boolean).join(" · ")}
             </span>
           </div>
         )}
@@ -164,14 +164,14 @@ export default function AuditTrailDrawer({
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-16 text-slate-400">
               <Loader2 className="h-5 w-5 animate-spin" />
-              <span className="text-sm">Loading…</span>
+              <span className="text-sm">{tx("Loading…")}</span>
             </div>
           ) : error ? (
             <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
               {error}
             </p>
           ) : filtered.length === 0 ? (
-            <p className="py-12 text-center text-sm text-slate-400">No audit events yet</p>
+            <p className="py-12 text-center text-sm text-slate-400">{tx("No audit events yet")}</p>
           ) : (
             <ul className="space-y-2">
               {filtered.map((log) => {
@@ -216,7 +216,7 @@ function formatWhen(iso: string) {
   try {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return iso
-    return d.toLocaleString(undefined, {
+    return d.toLocaleString(uiDateLocale(), {
       month: "short",
       day: "numeric",
       hour: "2-digit",

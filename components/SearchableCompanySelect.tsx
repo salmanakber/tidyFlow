@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Building2, ChevronDown, Search } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 export interface CompanyOption {
   id: number
@@ -28,10 +29,10 @@ export default function SearchableCompanySelect({
   className = "",
   emptyMessage = "No companies found.",
 }: SearchableCompanySelectProps) {
+  const tx = useTx()
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const containerRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null); const searchRef = useRef<HTMLInputElement>(null)
 
   const selected = companies.find((c) => c.id === value)
 
@@ -93,7 +94,7 @@ export default function SearchableCompanySelect({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search companies…"
+                placeholder={tx("Search companies…")}
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500"
               />
             </div>

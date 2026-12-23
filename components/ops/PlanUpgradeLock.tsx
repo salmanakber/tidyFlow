@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowUpRight, Lock, Sparkles, X } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type Props = {
   featureName: string
@@ -22,6 +23,7 @@ export default function PlanUpgradeLock({
   billingHref,
   className = "",
 }: Props) {
+  const tx = useTx()
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -48,15 +50,13 @@ export default function PlanUpgradeLock({
       >
         <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-amber-100 group-hover:text-amber-700 dark:bg-navy-800">
           <Lock size={13} strokeWidth={2.5} />
-        </span>
-        Unlock
-      </button>
+        </span>{tx("Unlock")}</button>
 
       {open ? (
         <div className="fixed inset-0 z-[80]">
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tx("Close")}
             className="absolute inset-0 bg-navy-950/25 backdrop-blur-[2px] transition-opacity duration-200"
             onClick={() => setOpen(false)}
           />
@@ -79,7 +79,7 @@ export default function PlanUpgradeLock({
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
-                aria-label="Dismiss"
+                aria-label={tx("Dismiss")}
               >
                 <X size={16} />
               </button>
@@ -88,22 +88,15 @@ export default function PlanUpgradeLock({
             <h3 id={`${panelId}-title`} className="relative mt-4 text-lg font-extrabold tracking-tight">
               Unlock {featureName}
             </h3>
-            <p className="relative mt-2 text-sm leading-relaxed text-slate-300">
-              Available on <span className="font-semibold text-amber-300">{requiredPlanLabel}</span>.
-              Upgrade your workspace to connect this integration in one click.
-            </p>
+            <p className="relative mt-2 text-sm leading-relaxed text-slate-300">{tx("Available on")}<span className="font-semibold text-amber-300">{requiredPlanLabel}</span>{tx(". Upgrade your workspace to connect this integration in one click.")}</p>
 
             <Link
               href={billingHref}
               onClick={() => setOpen(false)}
               className="relative mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-sm font-bold text-navy-950 transition hover:bg-amber-300"
-            >
-              View plans & upgrade
-              <ArrowUpRight size={16} strokeWidth={2.5} />
+            >{tx("View plans & upgrade")}<ArrowUpRight size={16} strokeWidth={2.5} />
             </Link>
-            <p className="relative mt-3 text-center text-[11px] text-slate-500">
-              Change plans anytime from Billing
-            </p>
+            <p className="relative mt-3 text-center text-[11px] text-slate-500">{tx("Change plans anytime from Billing")}</p>
           </div>
 
           <style>{`

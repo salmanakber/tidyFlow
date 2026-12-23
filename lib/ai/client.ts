@@ -78,7 +78,7 @@ async function tryChatProvider(
   }
 
   if (provider === 'google') {
-    const model = options.model || config.googleModel || 'gemini-2.0-flash';
+    const model = options.model || config.googleModel || 'gemini-3.5-flash-lite';
     const text = await googleAIChat(localizedMessages, {
       companyId: options.companyId,
       model,
@@ -117,7 +117,7 @@ async function tryVisionProvider(
   }
 
   if (provider === 'google') {
-    const model = config.googleVisionModel || 'gemini-2.0-flash';
+    const model = config.googleVisionModel || 'gemini-3.8-flash';
     console.log(
       `[AI Vision] Trying Google (model: ${model}, key: ${config.googleKeySource || 'missing'})`
     );

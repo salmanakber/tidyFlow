@@ -7,6 +7,22 @@
 import React from "react"
 import { RefreshCw } from "lucide-react"
 import { OpsLoadingPanel, OpsSpinner } from "@/components/ops/OpsLoader"
+import { tx, useTx } from "@/i18n/useTx"
+import { PHRASE_KEYS } from "@/i18n/phrase-map"
+
+function statusPhrase(status: string) {
+  const spaced = String(status || "—").replace(/_/g, " ").trim()
+  if (!spaced || spaced === "—") return spaced
+  if (PHRASE_KEYS[spaced]) return spaced
+  const lower = spaced.toLowerCase()
+  if (lower === "sent" && PHRASE_KEYS["Sent"]) return "Sent"
+  if (lower === "void" && PHRASE_KEYS["Void"]) return "Void"
+  const sentence = lower.charAt(0).toUpperCase() + lower.slice(1)
+  if (PHRASE_KEYS[sentence]) return sentence
+  const title = lower.replace(/\b\w/g, (ch) => ch.toUpperCase())
+  if (PHRASE_KEYS[title]) return title
+  return sentence
+}
 
 export { OpsLoader, OpsLoadingPanel, OpsSpinner } from "@/components/ops/OpsLoader"
 
@@ -21,19 +37,20 @@ export function OpsPageHeader({
   subtitle?: string
   actions?: React.ReactNode
 }) {
+  const tx = useTx()
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         {eyebrow && (
           <p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-            {eyebrow}
+            {tx(eyebrow)}
           </p>
         )}
         <h1 className="text-2xl font-extrabold tracking-tight text-navy-900 dark:text-white">
-          {title}
+          {tx(title)}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{tx(subtitle)}</p>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -88,6 +105,7 @@ export function OpsRefreshButton({
   onClick: () => void
   loading?: boolean
 }) {
+  const tx = useTx()
   return (
     <button
       type="button"
@@ -96,7 +114,7 @@ export function OpsRefreshButton({
       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 disabled:opacity-50 dark:border-amber-800/50 dark:bg-control-darkCard dark:text-slate-200 dark:hover:border-amber-500 dark:hover:text-amber-300"
     >
       {loading ? <OpsSpinner /> : <RefreshCw size={14} />}
-      Refresh
+      {tx("Refresh")}
     </button>
   )
 }
@@ -133,6 +151,7 @@ export function OpsFlash({
   text: string
   onClose: () => void
 }) {
+  const tx = useTx()
   return (
     <div
       className={`flex items-center justify-between rounded-xl px-4 py-3 text-sm ${
@@ -143,7 +162,7 @@ export function OpsFlash({
     >
       <span>{text}</span>
       <button type="button" onClick={onClose} className="text-xs font-bold opacity-70">
-        Dismiss
+        {tx("Dismiss")}
       </button>
     </div>
   )
@@ -206,8 +225,9 @@ export function OpsSkeleton({
   branded?: boolean
   message?: string
 }) {
+  const tx = useTx()
   if (branded) {
-    return <OpsLoadingPanel message={message || "Loading…"} rows={rows} />
+    return <OpsLoadingPanel message={message || tx("Loading…")} rows={rows} />
   }
   return (
     <div className="animate-pulse space-y-0 p-2">
@@ -232,6 +252,7 @@ export function OpsSkeleton({
 }
 
 export function OpsBadge({ status }: { status?: string | null }) {
+  const tx = useTx()
   const label = String(status || "—")
   const s = label.toLowerCase().replace(/\s+/g, "_")
   let cls =
@@ -261,18 +282,19 @@ export function OpsBadge({ status }: { status?: string | null }) {
     <span
       className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${cls}`}
     >
-      {label.replace(/_/g, " ")}
+      {tx(statusPhrase(label))}
     </span>
   )
 }
 
 /** Shell-level status color legend */
 export function OpsStatusLegend({ compact }: { compact?: boolean } = {}) {
+  const tx = useTx()
   const items = [
-    { label: "Active / Done", cls: "bg-emerald-500" },
-    { label: "Pending / Live", cls: "bg-amber-500" },
-    { label: "Risk / Rejected", cls: "bg-red-500" },
-    { label: "Neutral", cls: "bg-slate-400" },
+    { label: tx("Active / Done"), cls: "bg-emerald-500" },
+    { label: tx("Pending / Live"), cls: "bg-amber-500" },
+    { label: tx("Risk / Rejected"), cls: "bg-red-500" },
+    { label: tx("Neutral"), cls: "bg-slate-400" },
   ]
   return (
     <div
@@ -310,11 +332,12 @@ export function OpsTableShell({
   children: React.ReactNode
   stickyHeader?: boolean
 }) {
+  const tx = useTx()
   return (
     <div className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-amber-900/40 dark:bg-control-darkCard">
       <div className="flex flex-col gap-3 border-b border-control-border px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-navy-800">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-sm font-bold text-navy-900 dark:text-white">{title}</h2>
+          <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx(title)}</h2>
           {badge}
         </div>
         {tabs && tabs.length > 0 && (
@@ -330,7 +353,7 @@ export function OpsTableShell({
                     : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
                 }`}
               >
-                {t.label}
+                {tx(t.label)}
               </button>
             ))}
           </div>
@@ -364,6 +387,7 @@ export function OpsFilterChips({
   value: string
   onChange: (id: string) => void
 }) {
+  const tx = useTx()
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((o) => (
@@ -377,7 +401,7 @@ export function OpsFilterChips({
               : "border-slate-200 text-slate-500 hover:border-amber-400 dark:border-navy-700 dark:hover:border-amber-700"
           }`}
         >
-          {o.label}
+          {tx(o.label)}
         </button>
       ))}
     </div>
@@ -395,6 +419,7 @@ export function OpsPagination({
   total: number
   onPageChange: (page: number) => void
 }) {
+  const tx = useTx()
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const safePage = Math.min(Math.max(1, page), totalPages)
   const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1
@@ -405,7 +430,7 @@ export function OpsPagination({
   return (
     <div className="flex flex-col gap-2 border-t border-control-border bg-slate-50 px-5 py-2.5 sm:flex-row sm:items-center sm:justify-between dark:border-navy-800 dark:bg-navy-950">
       <span className="font-mono text-[10px] text-slate-400">
-        SHOWING {from}–{to} OF {total}
+        {tx("SHOWING {{from}}–{{to}} OF {{total}}", { from, to, total })}
       </span>
       <div className="flex items-center gap-1.5">
         <button
@@ -413,9 +438,7 @@ export function OpsPagination({
           disabled={safePage <= 1}
           onClick={() => onPageChange(safePage - 1)}
           className="h-7 rounded-md border border-slate-200 px-2.5 text-[10px] font-bold uppercase disabled:opacity-40 dark:border-navy-700"
-        >
-          Prev
-        </button>
+        >{tx("Prev")}</button>
         <span className="px-2 font-mono text-[10px] font-bold text-navy-900 dark:text-white">
           {safePage} / {totalPages}
         </span>
@@ -424,9 +447,7 @@ export function OpsPagination({
           disabled={safePage >= totalPages}
           onClick={() => onPageChange(safePage + 1)}
           className="h-7 rounded-md border border-slate-200 px-2.5 text-[10px] font-bold uppercase disabled:opacity-40 dark:border-navy-700"
-        >
-          Next
-        </button>
+        >{tx("Next")}</button>
       </div>
     </div>
   )

@@ -60,6 +60,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { tx, useTx } from "@/i18n/useTx"
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -310,6 +311,7 @@ function SectionTitle({
 }
 
 function KpiSkeleton() {
+  const tx = useTx()
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
       {Array.from({ length: 6 }).map((_, i) => (
@@ -325,15 +327,9 @@ function KpiSkeleton() {
 /* ─── Page ──────────────────────────────────────────────────────────────── */
 
 export default function ReportingPage() {
+  const tx = useTx()
   const { formatMoney, currency } = useCurrency()
-  const [tab, setTab] = useState<TabId>("finance")
-  const [opsData, setOpsData] = useState<OpsReportData | null>(null)
-  const [revenueData, setRevenueData] = useState<RevenueReportData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [isExporting, setIsExporting] = useState(false)
-  const [error, setError] = useState("")
-  const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null)
-  const [clientCrm, setClientCrm] = useState<{
+  const [tab, setTab] = useState<TabId>("finance"); const [opsData, setOpsData] = useState<OpsReportData | null>(null); const [revenueData, setRevenueData] = useState<RevenueReportData | null>(null); const [loading, setLoading] = useState(true); const [isExporting, setIsExporting] = useState(false); const [error, setError] = useState(""); const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null); const [clientCrm, setClientCrm] = useState<{
     totalClients: number
     pendingBookings: number
     bookingsThisMonth: number
@@ -342,13 +338,7 @@ export default function ReportingPage() {
     start: toISODate(daysAgo(30)),
     end: toISODate(new Date()),
   }))
-  const [activeFilter, setActiveFilter] = useState<DatePreset>("30d")
-  const [exportFormat, setExportFormat] = useState<"csv" | "pdf">("csv")
-  const [basisView, setBasisView] = useState<RevenueBasisView>("cash")
-  const [partnerOpen, setPartnerOpen] = useState(false)
-
-  const [aiLoading, setAiLoading] = useState(false)
-  const [aiReport, setAiReport] = useState<RevenueAnalysisReport | null>(null)
+  const [activeFilter, setActiveFilter] = useState<DatePreset>("30d"); const [exportFormat, setExportFormat] = useState<"csv" | "pdf">("csv"); const [basisView, setBasisView] = useState<RevenueBasisView>("cash"); const [partnerOpen, setPartnerOpen] = useState(false); const [aiLoading, setAiLoading] = useState(false); const [aiReport, setAiReport] = useState<RevenueAnalysisReport | null>(null)
 
   const loadReports = useCallback(async () => {
     try {
@@ -391,14 +381,14 @@ export default function ReportingPage() {
         setError(
           opsRes.data?.message ||
             revRes.data?.message ||
-            "Failed to load reports"
+            tx("Failed to load reports")
         )
       }
     } catch (err: unknown) {
       console.error("Error loading reports:", err)
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data
-          ?.message || "Could not load workspace reports"
+          ?.message || tx("Could not load workspace reports")
       setError(msg)
     } finally {
       setLoading(false)
@@ -452,10 +442,10 @@ export default function ReportingPage() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-      setFlash({ ok: true, text: "Report downloaded." })
+      setFlash({ ok: true, text: tx("Report downloaded.") })
     } catch (err) {
       console.error("Error exporting report:", err)
-      setFlash({ ok: false, text: "Failed to export report." })
+      setFlash({ ok: false, text: tx("Failed to export report.") })
     } finally {
       setIsExporting(false)
     }
@@ -470,27 +460,23 @@ export default function ReportingPage() {
         to: dateRange.end,
         focus: "overall",
         report: {
-          summary: revenueData.summary as unknown as Record<string, unknown>,
-          marginByProperty: revenueData.marginByProperty as unknown as Array<
+          summary: revenueData.summary as unknown as Record<string, unknown>, marginByProperty: revenueData.marginByProperty as unknown as Array<
             Record<string, unknown>
-          >,
-          marginByClient: revenueData.marginByClient as unknown as Array<
+          >, marginByClient: revenueData.marginByClient as unknown as Array<
             Record<string, unknown>
-          >,
-          expensesByCategory: revenueData.expensesByCategory,
-          unpaidInvoices: revenueData.unpaidInvoices as unknown as Array<
+          >, expensesByCategory: revenueData.expensesByCategory, unpaidInvoices: revenueData.unpaidInvoices as unknown as Array<
             Record<string, unknown>
           >,
         },
       })
       setAiReport(analysis)
-      setFlash({ ok: true, text: "AI analysis ready." })
+      setFlash({ ok: true, text: tx("AI analysis ready.") })
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } }; message?: string })
           ?.response?.data?.message ||
         (err as { message?: string })?.message ||
-        "Could not generate AI revenue analysis."
+        tx("Could not generate AI revenue analysis.")
       setFlash({ ok: false, text: msg })
     } finally {
       setAiLoading(false)
@@ -546,9 +532,9 @@ export default function ReportingPage() {
 
   const issueChartData = opsData
     ? [
-        { name: "Resolved", value: opsData.issueStats.resolved, color: CHART_EMERALD },
-        { name: "Open", value: opsData.issueStats.open, color: CHART_AMBER },
-        { name: "High sev", value: opsData.issueStats.highSeverity, color: CHART_ROSE },
+        { name: tx("Resolved"), value: opsData.issueStats.resolved, color: CHART_EMERALD },
+        { name: tx("Open"), value: opsData.issueStats.open, color: CHART_AMBER },
+        { name: tx("High sev"), value: opsData.issueStats.highSeverity, color: CHART_ROSE },
       ]
     : []
 
@@ -585,7 +571,7 @@ export default function ReportingPage() {
   const exportMarketerCsv = () => {
     const rows = partner?.marketers || []
     if (!rows.length) {
-      setFlash({ ok: false, text: "No marketer revenue data to export for this period." })
+      setFlash({ ok: false, text: tx("No marketer revenue data to export for this period.") })
       return
     }
     const header = [
@@ -665,9 +651,9 @@ export default function ReportingPage() {
     ].join("\n")
     try {
       await navigator.clipboard.writeText(text)
-      setFlash({ ok: true, text: "Partner summary copied — ready to share." })
+      setFlash({ ok: true, text: tx("Partner summary copied — ready to share.") })
     } catch {
-      setFlash({ ok: false, text: "Could not copy to clipboard." })
+      setFlash({ ok: false, text: tx("Could not copy to clipboard.") })
     }
   }
 
@@ -678,9 +664,9 @@ export default function ReportingPage() {
       <RequirePermission permissions={[PERMISSIONS.REPORTS_VIEW]}>
         <div className="space-y-5">
           <OpsPageHeader
-            eyebrow="Company workspace"
-            title="Reporting"
-            subtitle={`Ops performance, P&L, team scores & collections · ${currency}`}
+            eyebrow={tx("Company workspace")}
+            title={tx("Reporting")}
+            subtitle={tx("Ops performance, P&L, team scores & collections · {{currency}}", { currency })}
             actions={
               <>
                 <OpsRefreshButton onClick={loadReports} loading={loading} />
@@ -690,8 +676,8 @@ export default function ReportingPage() {
                     onChange={(e) => setExportFormat(e.target.value as "csv" | "pdf")}
                     className="border-none bg-transparent py-2 pl-3 pr-2 text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200"
                   >
-                    <option value="csv">CSV</option>
-                    <option value="pdf">PDF</option>
+                    <option value="csv">{tx("CSV")}</option>
+                    <option value="pdf">{tx("PDF")}</option>
                   </select>
                   <OpsPrimaryButton onClick={handleExport} disabled={isExporting}>
                     {isExporting ? (
@@ -699,7 +685,7 @@ export default function ReportingPage() {
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
-                    Export
+                    {tx("Export")}
                   </OpsPrimaryButton>
                 </div>
               </>
@@ -718,17 +704,17 @@ export default function ReportingPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-navy-950">
                     <QuickDateBtn
-                      label="This month"
+                      label={tx("This month")}
                       active={activeFilter === "month"}
                       onClick={() => applyPreset("month")}
                     />
                     <QuickDateBtn
-                      label="Last 30d"
+                      label={tx("Last 30d")}
                       active={activeFilter === "30d"}
                       onClick={() => applyPreset("30d")}
                     />
                     <QuickDateBtn
-                      label="Last 90d"
+                      label={tx("Last 90d")}
                       active={activeFilter === "90d"}
                       onClick={() => applyPreset("90d")}
                     />
@@ -757,7 +743,7 @@ export default function ReportingPage() {
                   </div>
                 </div>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  Period · {dateRange.start} → {dateRange.end}
+                  {tx("Period")} · {dateRange.start} → {dateRange.end}
                 </p>
               </div>
 
@@ -773,7 +759,7 @@ export default function ReportingPage() {
                         : "text-slate-500 hover:text-navy-900 dark:hover:text-white"
                     }`}
                   >
-                    {t.label}
+                    {tx(t.label)}
                     {t.id === "collections" && summary?.unpaidInvoiceCount
                       ? ` (${summary.unpaidInvoiceCount})`
                       : ""}
@@ -787,7 +773,7 @@ export default function ReportingPage() {
             <div className="space-y-4">
               <KpiSkeleton />
               <OpsCard>
-                <OpsSkeleton rows={6} cols={4} message="Loading reporting suite…" />
+                <OpsSkeleton rows={6} cols={4} message={tx("Loading reporting suite…")} />
               </OpsCard>
             </div>
           ) : (
@@ -798,17 +784,17 @@ export default function ReportingPage() {
                   {summary?.revenueBasis && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-slate-500">
-                        API basis:{" "}
+                        {tx("API basis")}:{" "}
                         <span className="font-semibold text-navy-900 dark:text-white">
-                          {summary.revenueBasis}
+                          {tx(summary.revenueBasis === "cash" ? "Cash" : summary.revenueBasis === "accrual" ? "Accrual" : String(summary.revenueBasis))}
                         </span>
                         {" · "}
-                        Viewing:
+                        {tx("Viewing:")}
                       </p>
                       <OpsFilterChips
                         options={[
-                          { id: "cash", label: "Cash" },
-                          { id: "accrual", label: "Accrual" },
+                          { id: "cash", label: tx("Cash") },
+                          { id: "accrual", label: tx("Accrual") },
                         ]}
                         value={basisView}
                         onChange={(id) => setBasisView(id as RevenueBasisView)}
@@ -821,41 +807,41 @@ export default function ReportingPage() {
                   ) : summary ? (
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
                       <OpsKpi
-                        label="Revenue"
+                        label={tx("Revenue")}
                         value={formatMoney(displayRevenue)}
-                        hint={useCashView ? "Paid invoices" : "Job budgets"}
+                        hint={useCashView ? tx("Paid invoices") : tx("Job budgets")}
                       />
                       <OpsKpi
-                        label="Expenses"
+                        label={tx("Expenses")}
                         value={formatMoney(displayExpenses)}
-                        hint={`Labor ${formatMoney(summary.laborCost)}`}
+                        hint={tx("Labor {{amount}}", { amount: formatMoney(summary.laborCost) })}
                       />
                       <OpsKpi
-                        label="Net profit"
+                        label={tx("Net profit")}
                         value={formatMoney(displayProfit)}
-                        hint={displayProfit >= 0 ? "In the black" : "Loss period"}
+                        hint={displayProfit >= 0 ? tx("In the black") : tx("Loss period")}
                       />
                       <OpsKpi
-                        label="Outstanding AR"
+                        label={tx("Outstanding AR")}
                         value={formatMoney(summary.outstandingAR)}
-                        hint={`${summary.unpaidInvoiceCount || 0} unpaid`}
+                        hint={tx("{{count}} unpaid", { count: summary.unpaidInvoiceCount || 0 })}
                       />
                       <OpsKpi
-                        label="Overdue AR"
+                        label={tx("Overdue AR")}
                         value={formatMoney(summary.overdueAR)}
-                        hint="Past due date"
+                        hint={tx("Past due date")}
                       />
                       <OpsKpi
-                        label="Margin %"
+                        label={tx("Margin %")}
                         value={`${marginPct}%`}
-                        hint={useCashView ? "Cash margin" : "Accrual margin"}
+                        hint={useCashView ? tx("Cash margin") : tx("Accrual margin")}
                       />
                     </div>
                   ) : (
                     <OpsCard>
                       <OpsEmpty
-                        message="No finance data for this period"
-                        hint="Create invoices, log expenses, or complete billed jobs"
+                        message={tx("No finance data for this period")}
+                        hint={tx("Create invoices, log expenses, or complete billed jobs")}
                       />
                     </OpsCard>
                   )}
@@ -868,12 +854,8 @@ export default function ReportingPage() {
                           <Sparkles size={16} />
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-navy-900 dark:text-white">
-                            AI profit analysis
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            Narrative P&amp;L insights using your company AI config
-                          </p>
+                          <p className="text-sm font-bold text-navy-900 dark:text-white">{tx("AI profit analysis")}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">{tx("Narrative P&L insights using your company AI config")}</p>
                         </div>
                       </div>
                       <OpsPrimaryButton
@@ -885,7 +867,7 @@ export default function ReportingPage() {
                         ) : (
                           <Sparkles className="h-3.5 w-3.5" />
                         )}
-                        {aiLoading ? "Analyzing…" : "Analyze"}
+                        {aiLoading ? tx("Analyzing…") : tx("Analyze")}
                       </OpsPrimaryButton>
                     </div>
 
@@ -894,7 +876,7 @@ export default function ReportingPage() {
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                              {aiReport.periodLabel || "Analysis"}
+                              {aiReport.periodLabel || tx("Analysis")}
                             </p>
                             <h3 className="mt-1 text-base font-extrabold text-navy-900 dark:text-white">
                               {aiReport.title}
@@ -927,9 +909,7 @@ export default function ReportingPage() {
                           <div className="grid gap-3 md:grid-cols-2">
                             {aiReport.highlights?.length > 0 && (
                               <div>
-                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Insights
-                                </p>
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Insights")}</p>
                                 <ul className="space-y-1.5">
                                   {aiReport.highlights.map((h, i) => (
                                     <li
@@ -945,9 +925,7 @@ export default function ReportingPage() {
                             )}
                             {aiReport.risks?.length > 0 && (
                               <div>
-                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Risks
-                                </p>
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Risks")}</p>
                                 <ul className="space-y-1.5">
                                   {aiReport.risks.map((r, i) => (
                                     <li
@@ -969,9 +947,7 @@ export default function ReportingPage() {
 
                         {aiReport.recommendations?.length > 0 && (
                           <div>
-                            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              Recommendations
-                            </p>
+                            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Recommendations")}</p>
                             <div className="space-y-2">
                               {aiReport.recommendations.map((rec, i) => (
                                 <div
@@ -1014,16 +990,15 @@ export default function ReportingPage() {
                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                       <OpsCard className="lg:col-span-2">
                         <SectionTitle
-                          title="Revenue vs expenses"
+                          title={tx("Revenue vs expenses")}
                           subtitle={
                             useCashView
-                              ? "Cash in (paid) vs outflows"
-                              : "Accrual revenue vs outflows"
+                              ? tx("Cash in (paid) vs outflows") : tx("Accrual revenue vs outflows")
                           }
                         />
                         <div className="mt-4 h-[280px] w-full">
                           {chartSeries.every((d) => !d.revenue && !d.expenses) ? (
-                            <OpsEmpty message="No chart activity in this range." />
+                            <OpsEmpty message={tx("No chart activity in this range.")} />
                           ) : (
                             <ResponsiveContainer width="100%" height="100%">
                               <AreaChart
@@ -1079,7 +1054,7 @@ export default function ReportingPage() {
                                 <RechartsTooltip
                                   formatter={(value: number, name: string) => [
                                     formatMoney(value),
-                                    name === "revenue" ? "Revenue" : "Expenses",
+                                    name === "revenue" ? tx("Revenue") : tx("Expenses"),
                                   ]}
                                   labelFormatter={(l) => String(l)}
                                   contentStyle={{
@@ -1109,10 +1084,10 @@ export default function ReportingPage() {
                       </OpsCard>
 
                       <OpsCard>
-                        <SectionTitle title="Expenses by category" />
+                        <SectionTitle title={tx("Expenses by category")} />
                         <div className="mt-4 h-56 w-full">
                           {expensePie.length === 0 ? (
-                            <OpsEmpty message="No expense categories yet." />
+                            <OpsEmpty message={tx("No expense categories yet.")} />
                           ) : (
                             <ResponsiveContainer width="100%" height="100%">
                               <PieChart>
@@ -1149,11 +1124,11 @@ export default function ReportingPage() {
                   {summary && (
                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                       <MarginTable
-                        title="Top margin by property"
+                        title={tx("Top margin by property")}
                         rows={(revenueData?.marginByProperty || []).slice(0, 8)}
                       />
                       <MarginTable
-                        title="Top margin by client"
+                        title={tx("Top margin by client")}
                         rows={(revenueData?.marginByClient || []).slice(0, 8)}
                       />
                     </div>
@@ -1168,12 +1143,8 @@ export default function ReportingPage() {
                         className="flex w-full items-center justify-between px-5 py-4 text-left"
                       >
                         <div>
-                          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                            Partners
-                          </p>
-                          <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
-                            Marketer payouts &amp; investor capital
-                          </p>
+                          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Partners")}</p>
+                          <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">{tx("Marketer payouts & investor capital")}</p>
                         </div>
                         {partnerOpen ? (
                           <ChevronUp className="text-slate-400" size={18} />
@@ -1189,22 +1160,18 @@ export default function ReportingPage() {
                               onClick={copyMarketerSummary}
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-slate-200"
                             >
-                              <Copy size={14} /> Copy summary
-                            </button>
+                              <Copy size={14} />{tx("Copy summary")}</button>
                             <button
                               type="button"
                               onClick={exportMarketerCsv}
                               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 dark:border-control-darkBorder dark:bg-control-darkCard dark:text-slate-200"
                             >
-                              <Download size={14} /> CSV
-                            </button>
+                              <Download size={14} />{tx("CSV")}</button>
                           </div>
                           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                             <div className="rounded-xl border border-control-border p-4 dark:border-navy-800">
                               <div className="mb-3 flex items-center justify-between">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Revenue split
-                                </p>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Revenue split")}</p>
                                 <Wallet className="h-4 w-4 text-amber-600" />
                               </div>
                               <p className="text-2xl font-extrabold tabular-nums text-navy-900 dark:text-white">
@@ -1226,19 +1193,19 @@ export default function ReportingPage() {
                               </div>
                               <ul className="mt-4 space-y-2 text-sm">
                                 <li className="flex justify-between">
-                                  <span className="text-slate-600">Paid</span>
+                                  <span className="text-slate-600">{tx("Paid")}</span>
                                   <span className="font-bold tabular-nums">
                                     {formatMoney(partnerSummary.paidCommissions)}
                                   </span>
                                 </li>
                                 <li className="flex justify-between">
-                                  <span className="text-slate-600">Pending</span>
+                                  <span className="text-slate-600">{tx("Pending")}</span>
                                   <span className="font-bold tabular-nums">
                                     {formatMoney(partnerSummary.pendingCommissions)}
                                   </span>
                                 </li>
                                 <li className="flex justify-between">
-                                  <span className="text-slate-600">Retained</span>
+                                  <span className="text-slate-600">{tx("Retained")}</span>
                                   <span className="font-bold tabular-nums">
                                     {formatMoney(partnerSummary.retainedRevenue)}
                                   </span>
@@ -1248,13 +1215,11 @@ export default function ReportingPage() {
 
                             <div className="rounded-xl border border-control-border p-4 dark:border-navy-800">
                               <div className="mb-3 flex items-center justify-between">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Top marketers
-                                </p>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Top marketers")}</p>
                                 <Handshake className="h-4 w-4 text-amber-600" />
                               </div>
                               {topMarketers.length === 0 ? (
-                                <OpsEmpty message="No marketer commissions." />
+                                <OpsEmpty message={tx("No marketer commissions.")} />
                               ) : (
                                 <div className="space-y-2">
                                   {topMarketers.map((m) => (
@@ -1282,31 +1247,25 @@ export default function ReportingPage() {
 
                             <div className="rounded-xl border border-control-border p-4 dark:border-navy-800">
                               <div className="mb-3 flex items-center justify-between">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Investors
-                                </p>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Investors")}</p>
                                 <PiggyBank className="h-4 w-4 text-amber-600" />
                               </div>
                               <div className="mb-3 grid grid-cols-2 gap-2">
                                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-navy-950">
-                                  <p className="text-[10px] uppercase text-slate-400">
-                                    Invested
-                                  </p>
+                                  <p className="text-[10px] uppercase text-slate-400">{tx("Invested")}</p>
                                   <p className="font-extrabold tabular-nums">
                                     {formatMoney(partnerSummary.totalInvested)}
                                   </p>
                                 </div>
                                 <div className="rounded-lg bg-slate-50 p-2 dark:bg-navy-950">
-                                  <p className="text-[10px] uppercase text-slate-400">
-                                    Equity
-                                  </p>
+                                  <p className="text-[10px] uppercase text-slate-400">{tx("Equity")}</p>
                                   <p className="font-extrabold tabular-nums">
                                     {partnerSummary.totalEquityAssigned}%
                                   </p>
                                 </div>
                               </div>
                               {topInvestors.length === 0 ? (
-                                <OpsEmpty message="No investor records." />
+                                <OpsEmpty message={tx("No investor records.")} />
                               ) : (
                                 <div className="space-y-2">
                                   {topInvestors.map((inv) => (
@@ -1338,28 +1297,28 @@ export default function ReportingPage() {
                 <div className="space-y-5">
                   {!opsData ? (
                     <OpsCard>
-                      <OpsEmpty message="No operations data for this period." />
+                      <OpsEmpty message={tx("No operations data for this period.")} />
                     </OpsCard>
                   ) : (
                     <>
                       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <OpsKpi
-                          label="Tasks completed"
+                          label={tx("Tasks completed")}
                           value={opsData.taskCompletion.completed}
                           hint={`${opsData.taskCompletion.completionRate}% completion`}
                         />
                         <OpsKpi
-                          label="In progress"
+                          label={tx("In progress")}
                           value={opsData.taskCompletion.inProgress}
                           hint={`${opsData.taskCompletion.pending} pending`}
                         />
                         <OpsKpi
-                          label="Open issues"
+                          label={tx("Open issues")}
                           value={opsData.issueStats.open}
                           hint={`${opsData.issueStats.highSeverity} high severity`}
                         />
                         <OpsKpi
-                          label="Active subs"
+                          label={tx("Active subs")}
                           value={opsData.billingSummary.activeSubscriptions}
                           hint={`${opsData.billingSummary.failedPayments} failed payments`}
                         />
@@ -1368,9 +1327,9 @@ export default function ReportingPage() {
                       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                         <div className="space-y-5 lg:col-span-2">
                           <OpsCard>
-                            <SectionTitle title="Task distribution" />
+                            <SectionTitle title={tx("Task distribution")} />
                             <div className="mt-3 flex items-center justify-between text-sm">
-                              <span className="text-slate-600">Completion progress</span>
+                              <span className="text-slate-600">{tx("Completion progress")}</span>
                               <span className="font-extrabold tabular-nums text-navy-900 dark:text-white">
                                 {opsData.taskCompletion.completionRate}%
                               </span>
@@ -1388,25 +1347,19 @@ export default function ReportingPage() {
                                 <div className="text-xl font-extrabold tabular-nums text-navy-900 dark:text-white">
                                   {opsData.taskCompletion.completed}
                                 </div>
-                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Done
-                                </div>
+                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Done")}</div>
                               </div>
                               <div className="rounded-lg border border-control-border bg-slate-50 p-3 text-center dark:border-control-darkBorder dark:bg-navy-950">
                                 <div className="text-xl font-extrabold tabular-nums text-amber-700">
                                   {opsData.taskCompletion.inProgress}
                                 </div>
-                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Active
-                                </div>
+                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Active")}</div>
                               </div>
                               <div className="rounded-lg border border-control-border bg-slate-50 p-3 text-center dark:border-control-darkBorder dark:bg-navy-950">
                                 <div className="text-xl font-extrabold tabular-nums text-slate-400">
                                   {opsData.taskCompletion.pending}
                                 </div>
-                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                  Pending
-                                </div>
+                                <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Pending")}</div>
                               </div>
                             </div>
 
@@ -1461,12 +1414,12 @@ export default function ReportingPage() {
                         <div className="space-y-5">
                           <OpsCard>
                             <SectionTitle
-                              title="Issue breakdown"
-                              subtitle={`${opsData.issueStats.total} total reported`}
+                              title={tx("Issue breakdown")}
+                              subtitle={tx("{{count}} total reported", { count: opsData.issueStats.total })}
                             />
                             <div className="mt-4 h-56 w-full">
                               {opsData.issueStats.total === 0 ? (
-                                <OpsEmpty message="No issues in this period." />
+                                <OpsEmpty message={tx("No issues in this period.")} />
                               ) : (
                                 <ResponsiveContainer width="100%" height="100%">
                                   <PieChart>
@@ -1490,8 +1443,7 @@ export default function ReportingPage() {
                               )}
                             </div>
                             <div className="mt-2 flex items-center justify-between border-t border-control-border pt-3 text-sm dark:border-navy-800">
-                              <span className="flex items-center gap-2 text-slate-600">
-                                Critical <OpsBadge status="high" />
+                              <span className="flex items-center gap-2 text-slate-600">{tx("Critical")}<OpsBadge status="high" />
                               </span>
                               <span className="font-bold tabular-nums text-navy-900 dark:text-white">
                                 {opsData.issueStats.highSeverity}
@@ -1500,24 +1452,20 @@ export default function ReportingPage() {
                           </OpsCard>
 
                           <div className="overflow-hidden rounded-xl border border-navy-800 bg-navy-900 p-5 text-white shadow-sm">
-                            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                              Billing snapshot
-                            </p>
-                            <p className="mt-1 text-xs text-slate-400">
-                              Workspace subscription revenue
-                            </p>
+                            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Billing snapshot")}</p>
+                            <p className="mt-1 text-xs text-slate-400">{tx("Workspace subscription revenue")}</p>
                             <p className="mt-3 text-3xl font-extrabold tabular-nums">
                               {formatMoney(opsData.billingSummary.totalRevenue)}
                             </p>
                             <div className="mt-4 space-y-2">
                               <div className="flex items-center justify-between rounded-lg bg-white/10 px-3 py-2 text-sm">
-                                <span className="text-slate-300">Active subs</span>
+                                <span className="text-slate-300">{tx("Active subs")}</span>
                                 <span className="font-bold tabular-nums">
                                   {opsData.billingSummary.activeSubscriptions}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between rounded-lg border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm">
-                                <span className="text-red-200">Failed payments</span>
+                                <span className="text-red-200">{tx("Failed payments")}</span>
                                 <span className="font-bold tabular-nums text-red-100">
                                   {opsData.billingSummary.failedPayments}
                                 </span>
@@ -1534,24 +1482,24 @@ export default function ReportingPage() {
               {/* ═══════════════ TEAM ═══════════════ */}
               {tab === "team" && (
                 <OpsTableShell
-                  title="Cleaner performance"
+                  title={tx("Cleaner performance")}
                   badge={
                     <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                       {(opsData?.cleanerPerformance || []).length}
                     </span>
                   }
-                  footer={<span>TEAM SCOREBOARD · PERIOD</span>}
+                  footer={<span>{tx("TEAM SCOREBOARD · PERIOD")}</span>}
                 >
                   {!opsData?.cleanerPerformance?.length ? (
-                    <OpsEmpty message="No performance data for this period." />
+                    <OpsEmpty message={tx("No performance data for this period.")} />
                   ) : (
                     <table className="w-full">
                       <thead>
                         <tr className="border-b border-control-border dark:border-navy-800">
-                          <th className={opsTh}>Cleaner</th>
-                          <th className={`${opsTh} text-center`}>Tasks</th>
-                          <th className={`${opsTh} text-center`}>Avg score</th>
-                          <th className={`${opsTh} text-center`}>On-time %</th>
+                          <th className={opsTh}>{tx("Cleaner")}</th>
+                          <th className={`${opsTh} text-center`}>{tx("Tasks")}</th>
+                          <th className={`${opsTh} text-center`}>{tx("Avg score")}</th>
+                          <th className={`${opsTh} text-center`}>{tx("On-time %")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1598,17 +1546,17 @@ export default function ReportingPage() {
                   {summary && (
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                       <OpsKpi
-                        label="Outstanding AR"
+                        label={tx("Outstanding AR")}
                         value={formatMoney(summary.outstandingAR)}
                         hint={`${summary.unpaidInvoiceCount || 0} invoices`}
                       />
                       <OpsKpi
-                        label="Overdue AR"
+                        label={tx("Overdue AR")}
                         value={formatMoney(summary.overdueAR)}
-                        hint="Past due"
+                        hint={tx("Past due")}
                       />
                       <OpsKpi
-                        label="Cash collected"
+                        label={tx("Cash collected")}
                         value={formatMoney(summary.cashRevenue)}
                         hint={`${summary.paidInvoicesCount || 0} paid invoices`}
                       />
@@ -1616,29 +1564,29 @@ export default function ReportingPage() {
                   )}
 
                   <OpsTableShell
-                    title="Unpaid invoices"
+                    title={tx("Unpaid invoices")}
                     badge={
                       <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                         {(revenueData?.unpaidInvoices || []).length}
                       </span>
                     }
-                    footer={<span>ACCOUNTS RECEIVABLE · COLLECTIONS</span>}
+                    footer={<span>{tx("ACCOUNTS RECEIVABLE · COLLECTIONS")}</span>}
                   >
                     {!(revenueData?.unpaidInvoices || []).length ? (
                       <OpsEmpty
-                        message="No unpaid invoices"
-                        hint="All invoices in this range are paid — or none issued yet"
+                        message={tx("No unpaid invoices")}
+                        hint={tx("All invoices in this range are paid — or none issued yet")}
                       />
                     ) : (
                       <table className="w-full">
                         <thead>
                           <tr className="border-b border-control-border dark:border-navy-800">
-                            <th className={opsTh}>Invoice</th>
-                            <th className={opsTh}>Client</th>
-                            <th className={opsTh}>Amount</th>
-                            <th className={opsTh}>Status</th>
-                            <th className={opsTh}>Due</th>
-                            <th className={opsTh}>Property</th>
+                            <th className={opsTh}>{tx("Invoice")}</th>
+                            <th className={opsTh}>{tx("Client")}</th>
+                            <th className={opsTh}>{tx("Amount")}</th>
+                            <th className={opsTh}>{tx("Status")}</th>
+                            <th className={opsTh}>{tx("Due")}</th>
+                            <th className={opsTh}>{tx("Property")}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1660,9 +1608,7 @@ export default function ReportingPage() {
                               </td>
                               <td className={opsTd}>
                                 {inv.overdue ? (
-                                  <span className="inline-flex rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
-                                    Overdue
-                                  </span>
+                                  <span className="inline-flex rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">{tx("Overdue")}</span>
                                 ) : (
                                   <OpsBadge status={inv.status} />
                                 )}
@@ -1689,28 +1635,28 @@ export default function ReportingPage() {
                 <div className="space-y-5">
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <OpsKpi
-                      label="Clients"
+                      label={tx("Clients")}
                       value={String(clientCrm?.totalClients ?? "—")}
-                      hint="CRM records"
+                      hint={tx("CRM records")}
                     />
                     <OpsKpi
-                      label="Pending bookings"
+                      label={tx("Pending bookings")}
                       value={String(clientCrm?.pendingBookings ?? "—")}
-                      hint="Awaiting approval"
+                      hint={tx("Awaiting approval")}
                     />
                     <OpsKpi
-                      label="Bookings this month"
+                      label={tx("Bookings this month")}
                       value={String(clientCrm?.bookingsThisMonth ?? "—")}
                     />
                     <OpsKpi
-                      label="Client margin rows"
+                      label={tx("Client margin rows")}
                       value={String((revenueData?.marginByClient || []).length)}
-                      hint="Selected period"
+                      hint={tx("Selected period")}
                     />
                   </div>
 
                   <MarginTable
-                    title="Margin by client"
+                    title={tx("Margin by client")}
                     rows={(revenueData?.marginByClient || []).slice(0, 20)}
                   />
 
@@ -1726,12 +1672,10 @@ export default function ReportingPage() {
                             ? "/admin/clients"
                             : path.replace(/\/reporting.*/, "/clients")
                         }}
-                      >
-                        Clients
-                      </button>{" "}
+                      >{tx("Clients")}</button>{" "}
                       workspace to manage properties, tasks, and booking requests.
                       Public booking link &amp; embed live under{" "}
-                      <strong>Booking page</strong>.
+                      <strong>{tx("Booking page")}</strong>.
                     </p>
                   </OpsCard>
                 </div>
@@ -1745,18 +1689,19 @@ export default function ReportingPage() {
 }
 
 function MarginTable({ title, rows }: { title: string; rows: MarginRow[] }) {
+  const tx = useTx()
   const { formatMoney } = useCurrency()
   return (
-    <OpsTableShell title={title} footer={<span>MARGIN RANKING</span>}>
+    <OpsTableShell title={title} footer={<span>{tx("MARGIN RANKING")}</span>}>
       {rows.length === 0 ? (
-        <OpsEmpty message="No margin rows for this period." />
+        <OpsEmpty message={tx("No margin rows for this period.")} />
       ) : (
         <table className="w-full">
           <thead>
             <tr className="border-b border-control-border dark:border-navy-800">
-              <th className={opsTh}>Name</th>
-              <th className={`${opsTh} text-right`}>Revenue</th>
-              <th className={`${opsTh} text-right`}>Margin</th>
+              <th className={opsTh}>{tx("Name")}</th>
+              <th className={`${opsTh} text-right`}>{tx("Revenue")}</th>
+              <th className={`${opsTh} text-right`}>{tx("Margin")}</th>
               <th className={`${opsTh} text-right`}>%</th>
             </tr>
           </thead>

@@ -2,6 +2,7 @@
  * Live fleet helpers — web read-only. Never pings.
  */
 import type { LiveCleaner, ActiveTrackingJob, ActiveJobCleaner } from "@/lib/ops-tracking"
+import { tx } from "@/i18n/useTx"
 
 export type SignalState = "live" | "stale" | "offline" | "unknown"
 
@@ -18,13 +19,13 @@ export function signalFromUpdatedAt(iso?: string | null, isLiveFlag?: boolean): 
 }
 
 export function ageLabel(iso?: string | null): string {
-  if (!iso) return "No signal"
+  if (!iso) return tx("No signal")
   const age = Date.now() - new Date(iso).getTime()
   if (!Number.isFinite(age) || age < 0) return "—"
-  if (age < 15_000) return "just now"
-  if (age < 60_000) return `${Math.round(age / 1000)}s ago`
-  if (age < 3600_000) return `${Math.round(age / 60_000)}m ago`
-  return `${Math.round(age / 3600_000)}h ago`
+  if (age < 15_000) return tx("just now")
+  if (age < 60_000) return tx("{{count}}s ago", { count: Math.round(age / 1000) })
+  if (age < 3600_000) return tx("{{count}}m ago", { count: Math.round(age / 60_000) })
+  return tx("{{count}}h ago", { count: Math.round(age / 3600_000) })
 }
 
 /** Merge socket cleaner:location into live list (parity with mobile). */
@@ -146,13 +147,13 @@ export function buildExceptions(opts: {
     const name =
       [a.user?.firstName, a.user?.lastName].filter(Boolean).join(" ") ||
       a.cleanerName ||
-      "Cleaner"
+      tx("Cleaner")
     out.push({
       id: `sos-${a.id}`,
       kind: "sos",
       urgency: "critical",
-      title: `SOS · ${name}`,
-      detail: a.task?.title || a.notes || "Emergency alert — respond now",
+      title: tx("SOS · {{name}}", { name }),
+      detail: a.task?.title || a.notes || tx("Emergency alert — respond now"),
       taskId: a.taskId ?? a.task?.id ?? null,
       userId: a.userId ?? a.user?.id ?? null,
       lat: a.latitude != null ? Number(a.latitude) : null,
@@ -169,8 +170,8 @@ export function buildExceptions(opts: {
           id: `late-${j.taskId}-${c.userId}`,
           kind: "late",
           urgency: "high",
-          title: `${c.name} late`,
-          detail: `${sv.label} · ${j.title || `Job #${j.taskId}`}`,
+          title: tx("{{name}} late", { name: c.name }),
+          detail: `${sv.label} · ${j.title || tx("Job #{{id}}", { id: j.taskId })}`,
           taskId: j.taskId,
           userId: c.userId,
           lat: c.latitude,
@@ -183,9 +184,11 @@ export function buildExceptions(opts: {
           id: `off-${j.taskId}-${c.userId}`,
           kind: "offsite",
           urgency: "critical",
-          title: `${c.name} off-site`,
-          detail: `${j.title || `Job #${j.taskId}`} · ${
-            c.distanceFromProperty != null ? `${Math.round(c.distanceFromProperty)}m out` : "Outside geofence"
+          title: tx("{{name}} off-site", { name: c.name }),
+          detail: `${j.title || tx("Job #{{id}}", { id: j.taskId })} · ${
+            c.distanceFromProperty != null
+              ? tx("{{count}}m out", { count: Math.round(c.distanceFromProperty) })
+              : tx("Outside geofence")
           }`,
           taskId: j.taskId,
           userId: c.userId,
@@ -200,8 +203,10 @@ export function buildExceptions(opts: {
             id: `nogps-${j.taskId}-${c.userId}`,
             kind: "no_gps",
             urgency: "high",
-            title: `${c.name} · no GPS`,
-            detail: `Active on ${j.title || `Job #${j.taskId}`} — last known unavailable`,
+            title: tx("{{name}} · no GPS", { name: c.name }),
+            detail: tx("Active on {{job}} — last known unavailable", {
+              job: j.title || tx("Job #{{id}}", { id: j.taskId }),
+            }),
             taskId: j.taskId,
             userId: c.userId,
             at: c.updatedAt,
@@ -214,8 +219,11 @@ export function buildExceptions(opts: {
             id: `stale-${j.taskId}-${c.userId}`,
             kind: "stale",
             urgency: sig === "offline" ? "high" : "medium",
-            title: `${c.name} · ${sig} signal`,
-            detail: `Last known ${ageLabel(c.updatedAt)} · ${j.propertyAddress || j.title}`,
+            title: tx("{{name}} · {{signal}} signal", { name: c.name, signal: tx(sig) }),
+            detail: tx("Last known {{age}} · {{place}}", {
+              age: ageLabel(c.updatedAt),
+              place: j.propertyAddress || j.title || "",
+            }),
             taskId: j.taskId,
             userId: c.userId,
             lat: c.latitude,
@@ -229,8 +237,8 @@ export function buildExceptions(opts: {
           id: `break-${j.taskId}-${c.userId}`,
           kind: "break",
           urgency: "medium",
-          title: `${c.name} on break`,
-          detail: j.title || `Job #${j.taskId}`,
+          title: tx("{{name}} on break", { name: c.name }),
+          detail: j.title || tx("Job #{{id}}", { id: j.taskId }),
           taskId: j.taskId,
           userId: c.userId,
           lat: c.latitude,
@@ -266,7 +274,7 @@ export function buildIncidentTimeline(opts: {
       id: `sos-e-${a.id}`,
       at: a.createdAt || a.triggeredAt || new Date().toISOString(),
       kind: "sos",
-      label: `SOS ${String(a.status || "active")}`,
+      label: tx("SOS {{status}}", { status: tx(String(a.status || "active")) }),
       detail:
         [a.user?.firstName, a.user?.lastName].filter(Boolean).join(" ") ||
         a.cleanerName ||
@@ -283,7 +291,7 @@ export function buildIncidentTimeline(opts: {
           id: `gps-${g.id}`,
           at: g.recordedAt,
           kind: off ? "geofence_exit" : "gps",
-          label: off ? "Left geofence" : "GPS ping",
+          label: off ? tx("Left geofence") : tx("GPS ping"),
           detail: `${c.name} · ${j.title || `#${j.taskId}`}`,
           warn: off,
         })
@@ -293,7 +301,7 @@ export function buildIncidentTimeline(opts: {
           id: `start-${j.taskId}-${c.userId}`,
           at: c.startedAt,
           kind: "start",
-          label: "Work started",
+          label: tx("Work started"),
           detail: `${c.name} · ${j.title || `#${j.taskId}`}`,
         })
       }
@@ -315,19 +323,29 @@ export function scheduleVsReality(
 } {
   if (!c.startedAt) {
     if (scheduledDate && new Date(scheduledDate).getTime() < Date.now() - 15 * 60 * 1000) {
-      return { label: "Late to start", late: true }
+      return { label: tx("Late to start"), late: true }
     }
-    return { label: "Not started", late: false }
+    return { label: tx("Not started"), late: false }
   }
   const mins = c.workMinutes || 0
   if (scheduledDate) {
     const skew = Math.round(
       (new Date(c.startedAt).getTime() - new Date(scheduledDate).getTime()) / 60000
     )
-    if (skew > 15) return { label: `Started +${skew}m late · ${mins}m on site`, late: true }
-    if (skew < -10) return { label: `Started ${Math.abs(skew)}m early · ${mins}m`, late: false }
+    if (skew > 15) {
+      return {
+        label: tx("Started +{{late}}m late · {{mins}}m on site", { late: skew, mins }),
+        late: true,
+      }
+    }
+    if (skew < -10) {
+      return {
+        label: tx("Started {{early}}m early · {{mins}}m", { early: Math.abs(skew), mins }),
+        late: false,
+      }
+    }
   }
-  return { label: `On site ${mins}m`, late: false }
+  return { label: tx("On site {{mins}}m", { mins }), late: false }
 }
 
 export type FleetFilter =

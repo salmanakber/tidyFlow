@@ -48,7 +48,9 @@ import {
   MessageCircle,
   FileCog,
 } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import LanguageSwitcher from "@/components/i18n/LanguageSwitcher"
 import { CurrencyProvider } from "@/contexts/CurrencyContext"
 import CompanySetupHost from "@/components/account/CompanySetupHost"
 import WorkspaceAppFooter from "@/components/WorkspaceAppFooter"
@@ -71,6 +73,7 @@ import CoownerDock from "@/components/coowner/CoownerDock"
 import { coownerGet } from "@/lib/coowner/client"
 import type { CoownerStatus } from "@/components/coowner/types"
 import { parseCompanyIdFromSlug } from "@/lib/company-slug"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface User {
   id: number
@@ -244,9 +247,13 @@ type CmdEntry =
     }
 
 export default function CompanyShell({ children }: { children: React.ReactNode }) {
+  const { t, i18n } = useTranslation()
   const router = useRouter()
   const pathname = usePathname()
   const { href: wsHref, companySlug } = useCompanyWorkspace()
+  const navLabel = (item: NavItem) => t(`web.nav.${item.page}`, { defaultValue: item.name })
+  const navHint = (item: NavItem) =>
+    item.hint ? t(`web.hint.${item.page}`, { defaultValue: item.hint }) : undefined
   const [user, setUser] = useState<User | null>(null)
   const [companyName, setCompanyName] = useState("")
   const [loading, setLoading] = useState(true)
@@ -272,8 +279,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     notificationsUnread: 0,
     unassignedJobs: 0,
   })
-  const cmdInputRef = useRef<HTMLInputElement>(null)
-  const headerSearchRef = useRef<HTMLInputElement>(null)
+  const cmdInputRef = useRef<HTMLInputElement>(null); const headerSearchRef = useRef<HTMLInputElement>(null)
   const { status: liveStatus } = useOpsRealtime(() => {}, !loading && !!user)
   const [coownerStatus, setCoownerStatus] = useState<CoownerStatus>({ enabled: false })
   const [coownerDockOpen, setCoownerDockOpen] = useState(false)
@@ -469,39 +475,39 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       case "bookings":
         return [
           ...(navBadges.bookingsPending > 0
-            ? [{ count: navBadges.bookingsPending, title: "Pending bookings", tone: "amber" as const }]
+            ? [{ count: navBadges.bookingsPending, title: tx("Pending bookings"), tone: "amber" as const }]
             : []),
           ...(navBadges.bookingsUpcoming > 0
-            ? [{ count: navBadges.bookingsUpcoming, title: "Upcoming bookings", tone: "sky" as const }]
+            ? [{ count: navBadges.bookingsUpcoming, title: tx("Upcoming bookings"), tone: "sky" as const }]
             : []),
         ]
       case "leave":
         return navBadges.leavePending > 0
-          ? [{ count: navBadges.leavePending, title: "Pending leave requests", tone: "amber" }]
+          ? [{ count: navBadges.leavePending, title: tx("Pending leave requests"), tone: "amber" }]
           : []
       case "issues":
         return navBadges.issuesOpen > 0
-          ? [{ count: navBadges.issuesOpen, title: "Open issues", tone: "rose" }]
+          ? [{ count: navBadges.issuesOpen, title: tx("Open issues"), tone: "rose" }]
           : []
       case "working-hours":
         return navBadges.workingHoursPending > 0
-          ? [{ count: navBadges.workingHoursPending, title: "Pending hours approvals", tone: "amber" }]
+          ? [{ count: navBadges.workingHoursPending, title: tx("Pending hours approvals"), tone: "amber" }]
           : []
       case "ai-workforce":
         return (coownerStatus.pendingApprovals || 0) > 0
-          ? [{ count: coownerStatus.pendingApprovals || 0, title: "Pending AI Workforce approvals", tone: "amber" }]
+          ? [{ count: coownerStatus.pendingApprovals || 0, title: tx("Pending AI Workforce approvals"), tone: "amber" }]
           : []
       case "chat":
         return navBadges.chatUnread > 0
-          ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "sky" }]
+          ? [{ count: navBadges.chatUnread, title: tx("Unread chat"), tone: "sky" }]
           : []
       case "notifications":
         return navBadges.notificationsUnread > 0
-          ? [{ count: navBadges.notificationsUnread, title: "Unread notifications", tone: "amber" }]
+          ? [{ count: navBadges.notificationsUnread, title: tx("Unread notifications"), tone: "amber" }]
           : []
       case "jobs":
         return navBadges.unassignedJobs > 0
-          ? [{ count: navBadges.unassignedJobs, title: "Unassigned jobs", tone: "amber" }]
+          ? [{ count: navBadges.unassignedJobs, title: tx("Unassigned jobs"), tone: "amber" }]
           : []
       default:
         return []
@@ -539,10 +545,10 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             {
               kind: "action" as const,
               id: "ask-ai-workforce",
-              name: `Ask AI Workforce: ${search.trim()}`,
+              name: tx("Ask AI Workforce: {{query}}", { query: search.trim() }),
               href: "coowner:ask",
               icon: Sparkles,
-              detail: "Opens the AI Workforce panel and sends this question",
+              detail: tx("Opens the AI Workforce panel and sends this question"),
             },
           ]
         : []
@@ -551,65 +557,65 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       {
         kind: "action",
         id: "smart-assign",
-        name: "Smart assign / AI recommend",
+        name: tx("Smart assign / AI recommend"),
         href: `${wsHref("jobs")}?smart=1`,
         icon: Sparkles,
       },
       {
         kind: "action",
         id: "live-map",
-        name: "Open live map / GPS",
+        name: tx("Open live map / GPS"),
         href: wsHref("monitor"),
         icon: Crosshair,
       },
       {
         kind: "action",
         id: "unassigned",
-        name: "Today unassigned",
+        name: tx("Today unassigned"),
         href: `${wsHref("jobs")}?status=unassigned`,
         icon: Crosshair,
       },
       {
         kind: "action",
         id: "create-job",
-        name: "Create job",
+        name: tx("Create job"),
         href: `${wsHref("jobs")}?create=1`,
         icon: Plus,
       },
       {
         kind: "action",
         id: "draft-invoices",
-        name: "Draft client invoices (ready to bill)",
+        name: tx("Draft client invoices (ready to bill)"),
         href: `${wsHref("invoices")}?create=1`,
         icon: FileText,
       },
       {
         kind: "action",
         id: "smart-fill-rota",
-        name: "Rota AI smart fill",
+        name: tx("Rota AI smart fill"),
         href: `${wsHref("rota")}?smart=1`,
         icon: CalendarDays,
       },
       {
         kind: "action",
         id: "send-digest",
-        name: "Send digest",
+        name: tx("Send digest"),
         href: wsHref("digests"),
         icon: Mail,
       },
     ]
-  }, [wsHref, coownerStatus.enabled, search])
+  }, [wsHref, coownerStatus.enabled, search, i18n.language])
 
   const pageCommands = useMemo((): CmdEntry[] => {
     return navigation.map((item) => ({
       kind: "page" as const,
       id: `page-${item.page}`,
-      name: item.name,
+      name: navLabel(item),
       href: wsHref(item.page),
       icon: item.icon,
       page: item.page,
     }))
-  }, [navigation, wsHref])
+  }, [navigation, wsHref, t])
 
   const cmdEntries = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -767,17 +773,15 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               alt=""
               className="mx-auto mb-4 h-14 w-14 rounded-2xl border border-amber-400/30 bg-navy-900 object-contain"
             />
-            <p className="text-[11px] font-extrabold tracking-[0.16em] text-amber-400">
-              TIDYFLOW DESKTOP
-            </p>
-            <p className="mt-2 text-lg font-extrabold text-white">Opening your workspace</p>
+            <p className="text-[11px] font-extrabold tracking-[0.16em] text-amber-400">{tx("TIDYFLOW DESKTOP")}</p>
+            <p className="mt-2 text-lg font-extrabold text-white">{tx("Opening your workspace")}</p>
             <div className="mx-auto mt-6 h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
               <div className="h-full w-2/5 animate-pulse rounded-full bg-gradient-to-r from-amber-300 to-amber-600" />
             </div>
-            <p className="mt-4 text-xs text-slate-400">Preparing company chrome…</p>
+            <p className="mt-4 text-xs text-slate-400">{tx("Preparing company chrome…")}</p>
           </div>
         ) : (
-          <OpsLoader message="Opening company workspace…" size="lg" />
+          <OpsLoader message={tx("Opening company workspace…")} size="lg" />
         )}
       </div>
     )
@@ -827,7 +831,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/assets/logot-transparent.png"
-              alt="TidyFlow"
+              alt={tx("TidyFlow")}
               className="h-9 w-9 flex-shrink-0 rounded-lg bg-white/5 object-contain p-0.5"
               onError={(e) => {
                 const el = e.currentTarget
@@ -840,15 +844,12 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               className={`min-w-0 leading-tight ${sidebarCollapsed ? "lg:hidden" : ""}`}
             >
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black tracking-tight text-white">
-                  Tidy<span className="text-amber-500">Flow</span>
+                <span className="text-sm font-black tracking-tight text-white">{tx("Tidy")}<span className="text-amber-500">{tx("Flow")}</span>
                 </span>
-                <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-300">
-                  OS
-                </span>
+                <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-300">{tx("OS")}</span>
               </div>
               <p className="truncate text-[11px] font-medium text-slate-400">
-                {companyName || "Company workspace"}
+                {companyName || tx("Company workspace")}
               </p>
             </div>
           </div>
@@ -868,8 +869,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               liveStatus === "live"
                 ? "Realtime connected"
                 : liveStatus === "connecting"
-                  ? "Connecting…"
-                  : "Realtime offline — polling"
+                  ? tx("Connecting…") : tx("Realtime offline — polling")
             }
           >
             <span
@@ -882,11 +882,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               }`}
             />
             <span className="text-slate-300">
-              {liveStatus === "live" ? "LIVE" : liveStatus === "connecting" ? "SYNC…" : "OFFLINE"}
+              {liveStatus === "live" ? t("web.shell.live") : liveStatus === "connecting" ? t("web.shell.sync") : t("web.shell.offline")}
             </span>
           </div>
           <span className="truncate font-bold text-amber-400">
-            {user?.role?.replace(/_/g, " ")}
+            {tx(String(user?.role || "").replace(/_/g, " "))}
           </span>
         </div>
 
@@ -902,7 +902,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   sidebarCollapsed ? "lg:hidden" : ""
                 }`}
               >
-                {group.label}
+                {t(`web.group.${group.id}`, { defaultValue: group.label })}
               </div>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
@@ -920,7 +920,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                     <Link
                       key={item.page}
                       href={to}
-                      title={item.hint ? `${item.name}: ${item.hint}` : item.name}
+                      title={navHint(item) ? `${navLabel(item)}: ${navHint(item)}` : navLabel(item)}
                       onClick={() => setSidebarOpen(false)}
                       className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition ${
                         sidebarCollapsed ? "lg:justify-center lg:gap-0 lg:px-2" : ""
@@ -941,20 +941,20 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                       </span>
                       <span className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate">{item.name}</span>
+                          <span className="truncate">{navLabel(item)}</span>
                           {item.beta ? (
                             <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${active ? "bg-white/20 text-white" : "bg-amber-500/20 text-amber-300"}`}>
-                              Beta
+                              {t("web.shell.beta")}
                             </span>
                           ) : null}
                         </span>
-                        {item.hint ? (
+                        {navHint(item) ? (
                           <span
                             className={`mt-0.5 block truncate text-[9px] font-normal normal-case tracking-normal ${
                               active ? "text-amber-100/90" : "text-slate-500"
                             }`}
                           >
-                            {item.hint}
+                            {navHint(item)}
                           </span>
                         ) : null}
                       </span>
@@ -1017,14 +1017,14 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               type="button"
               onClick={toggleSidebarCollapsed}
               className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-navy-900 hover:text-amber-400 lg:inline-flex"
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? t("web.shell.expandSidebar") : t("web.shell.collapseSidebar")}
             >
               {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
             <button
               onClick={toggleTheme}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-900 hover:text-amber-400"
-              title="Toggle theme"
+              title={t("web.shell.toggleTheme")}
             >
               {darkMode ? <Sun size={16} /> : <Moon size={16} />}
             </button>
@@ -1042,7 +1042,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               type="button"
               onClick={toggleSidebarCollapsed}
               className="hidden rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-amber-700 lg:inline-flex dark:hover:bg-navy-900 dark:hover:text-amber-400"
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? t("web.shell.expandSidebar") : t("web.shell.collapseSidebar")}
             >
               {sidebarCollapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
             </button>
@@ -1065,7 +1065,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                 readOnly
                 onFocus={openCommandPalette}
                 onClick={openCommandPalette}
-                placeholder="Ask TidyFlow… ⌘K"
+                placeholder={t("web.shell.askPlaceholder")}
                 className="w-full cursor-pointer rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-12 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-amber-600 focus:outline-none dark:border-navy-900 dark:bg-navy-950 dark:text-slate-100"
               />
               <button
@@ -1080,13 +1080,14 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               type="button"
               onClick={openCommandPalette}
               className="rounded-lg border border-slate-200 px-2 py-1.5 font-mono text-[10px] font-bold text-slate-500 sm:hidden dark:border-navy-800"
-              aria-label="Open command palette"
+              aria-label={t("web.shell.openCommandPalette")}
             >
               ⌘K
             </button>
           </div>
 
           <div className="flex items-center gap-2">
+            <LanguageSwitcher />
             {user &&
               ["OWNER", "COMPANY_ADMIN", "DEVELOPER"].includes(
                 String(user.role || "").toUpperCase()
@@ -1096,7 +1097,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/50 dark:hover:bg-navy-900 sm:inline-flex"
                 >
                   <CreditCard size={14} className="text-amber-600" />
-                  Billing &amp; usage
+                  {t("web.shell.billingUsage")}
                 </Link>
               )}
             {coownerStatus.enabled ? (
@@ -1107,11 +1108,11 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   setCoownerDockOpen(true)
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300"
-                title="AI Workforce · ⌘J"
+                title={tx("AI Workforce · ⌘J")}
               >
                 <Sparkles size={14} className="text-amber-600" />
-                <span className="hidden sm:inline">AI Workforce</span>
-                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">Beta</span>
+                <span className="hidden sm:inline">{t("web.shell.aiWorkforce")}</span>
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">{t("web.shell.beta")}</span>
                 {(coownerStatus.pendingApprovals || 0) > 0 ? (
                   <span className="rounded-full bg-amber-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                     {coownerStatus.pendingApprovals}
@@ -1123,10 +1124,10 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               type="button"
               onClick={toggleTheme}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/40"
-              title="Toggle theme"
+              title={t("web.shell.toggleTheme")}
             >
               {darkMode ? <Sun size={14} className="text-amber-500" /> : <Moon size={14} className="text-navy-700" />}
-              <span className="hidden sm:inline">{darkMode ? "Dark" : "Light"}</span>
+              <span className="hidden sm:inline">{darkMode ? t("web.shell.dark") : t("web.shell.light")}</span>
             </button>
             <HeaderChatBadge />
             <HeaderNotifications />
@@ -1135,7 +1136,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               onClick={openCreateJob}
               className="hidden items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-amber-glow transition hover:bg-amber-700 active:scale-95 sm:inline-flex"
             >
-              <Plus size={14} strokeWidth={2.5} /> New Job
+              <Plus size={14} strokeWidth={2.5} /> {t("web.shell.newJob")}
             </button>
             <div className="relative">
               <button
@@ -1160,7 +1161,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                       onClick={() => setUserMenu(false)}
                       className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
                     >
-                      <Settings size={14} /> Profile
+                      <Settings size={14} /> {t("web.shell.profile")}
                     </Link>
                     {user &&
                       ["OWNER", "COMPANY_ADMIN", "DEVELOPER"].includes(
@@ -1171,14 +1172,14 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           onClick={() => setUserMenu(false)}
                           className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900 sm:hidden"
                         >
-                          <CreditCard size={14} /> Billing &amp; usage
+                          <CreditCard size={14} /> {t("web.shell.billingUsage")}
                         </Link>
                       )}
                     <button
                       onClick={logout}
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50"
                     >
-                      <LogOut size={14} /> Sign out
+                      <LogOut size={14} /> {t("web.shell.signOut")}
                     </button>
                   </div>
                 </>
@@ -1230,28 +1231,24 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={onCmdKeyDown}
-                placeholder="Ask: unassigned tomorrow · bill client · job #42…"
+                placeholder={tx("Ask: unassigned tomorrow · bill client · job #42…")}
                 className="w-full bg-transparent py-3.5 text-sm font-medium text-navy-900 outline-none placeholder:text-slate-400 dark:text-white"
               />
-              <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline dark:border-navy-800 dark:bg-navy-950">
-                ESC
-              </kbd>
+              <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline dark:border-navy-800 dark:bg-navy-950">{tx("ESC")}</kbd>
             </div>
             <div className="max-h-80 overflow-y-auto py-2">
               {flatCmd.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-slate-400">
-                  Try “unassigned today”, “create invoice”, or a page name
-                </p>
+                <p className="px-4 py-8 text-center text-sm text-slate-400">{tx("Try “unassigned today”, “create invoice”, or a page name")}</p>
               ) : (
                 <>
                   {cmdEntries.ask.length > 0 && (
                     <div className="mb-1">
                       <div className="flex items-center justify-between gap-2 px-4 py-1.5">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
-                          {cmdEntries.aiAskUsed ? "Ask TidyFlow · AI config" : "Ask TidyFlow"}
+                          {cmdEntries.aiAskUsed ? tx("Ask TidyFlow · AI config") : tx("Ask TidyFlow")}
                         </span>
                         {cmdEntries.aiAskLoading && (
-                          <span className="font-mono text-[9px] text-slate-400">thinking…</span>
+                          <span className="font-mono text-[9px] text-slate-400">{tx("thinking…")}</span>
                         )}
                       </div>
                       {cmdEntries.ask.map((item) => {
@@ -1294,7 +1291,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   {cmdEntries.actions.length > 0 && (
                     <div className="mb-1">
                       <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Actions
+                        {t("web.shell.actions")}
                       </div>
                       {cmdEntries.actions.map((item) => {
                         const idx = flatCmd.indexOf(item)
@@ -1329,7 +1326,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                   {cmdEntries.pages.length > 0 && (
                     <div>
                       <div className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Pages
+                        {t("web.shell.pages")}
                       </div>
                       {cmdEntries.pages.map((item) => {
                         const idx = flatCmd.indexOf(item)
@@ -1365,9 +1362,9 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
               )}
             </div>
             <div className="flex items-center gap-3 border-t border-control-border bg-slate-50 px-4 py-2 font-mono text-[10px] text-slate-400 dark:border-amber-900/30 dark:bg-navy-950">
-              <span>↑↓ navigate</span>
-              <span>↵ open</span>
-              <span className="ml-auto">natural language · esc</span>
+              <span>{tx("↑↓ navigate")}</span>
+              <span>{tx("↵ open")}</span>
+              <span className="ml-auto">{tx("natural language · esc")}</span>
             </div>
           </div>
         </div>
@@ -1378,6 +1375,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
 }
 
 function ImpersonationBanner() {
+  const tx = useTx()
   const [info, setInfo] = useState<{ companyName?: string; asEmail?: string } | null>(null)
 
   useEffect(() => {
@@ -1397,8 +1395,8 @@ function ImpersonationBanner() {
     <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
         <p className="font-medium">
-          Platform admin view · logged in as{" "}
-          <strong>{info.asEmail || "company user"}</strong>
+          {tx("Platform admin view · logged in as")}{" "}
+          <strong>{info.asEmail || tx("company user")}</strong>
           {info.companyName ? ` · ${info.companyName}` : ""}
         </p>
         <button
@@ -1412,9 +1410,7 @@ function ImpersonationBanner() {
             window.location.href = "/admin/control-center"
           }}
           className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100"
-        >
-          End company session
-        </button>
+        >{tx("End company session")}</button>
       </div>
     </div>
   )

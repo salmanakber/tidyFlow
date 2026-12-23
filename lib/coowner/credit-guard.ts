@@ -14,7 +14,7 @@ export function friendlyTurnLimits(input: {
   );
   const maxTokens = Math.min(
     input.settings.maxTokensPerTurn,
-    tight ? 480 : input.voice || input.meeting ? 700 : 1100
+    tight ? 480 : input.voice || input.meeting ? 1024 : 1100
   );
   const note = input.budget.exceeded
     ? 'Monthly credits are used up. Stay brief, use read tools only, and do not start extra work.'

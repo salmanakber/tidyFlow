@@ -216,7 +216,7 @@ export default function AdminAiWorkforcePage() {
                 <input
                   className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   value={settings.liteModel}
-                  placeholder="Leave blank to use TidyFlow AI default"
+                  placeholder="Leave blank to use gemini-3.5-flash-lite"
                   onChange={(e) => setSettings({ ...settings, liteModel: e.target.value })}
                 />
               </label>
@@ -351,7 +351,7 @@ export default function AdminAiWorkforcePage() {
                   <p className="font-mono text-[10px] font-bold uppercase tracking-[.16em] text-[#F59E0B]">Gemini Live</p>
                   <h2 className="mt-1 text-lg font-extrabold tracking-tight">Meeting voice</h2>
                   <p className="mt-1 max-w-xl text-sm leading-6 text-[#9DB2C1]">
-                    The meeting room uses the Gemini key from TidyFlow AI settings. If that key is empty, the app falls back to the server environment. The Live model below follows the same rule.
+                    Meeting speech uses the Gemini key from TidyFlow AI settings, with gemini-3.8-flash-lite-tts and a distinct voice per agent. If that key is empty, the app falls back to the server environment. Live remains available as an optional meeting path.
                   </p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${live?.keyConfigured && settings.geminiLiveEnabled ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/15 text-amber-200"}`}>
@@ -419,7 +419,7 @@ export default function AdminAiWorkforcePage() {
                 <input
                   className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
                   value={settings.geminiTtsModel || ""}
-                  placeholder="Leave blank to use the current default"
+                  placeholder="Leave blank to use gemini-3.8-flash-lite-tts"
                   onChange={(e) => setSettings({ ...settings, geminiTtsModel: e.target.value })}
                 />
               </label>

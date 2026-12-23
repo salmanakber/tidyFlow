@@ -7,6 +7,7 @@ import { Bell, Check, CheckCheck, ExternalLink } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { resolveNotificationHref } from "@/lib/notification-links"
 import { useInterval } from "@/hooks/useOpsRealtime"
+import { tx, useTx } from "@/i18n/useTx"
 
 type Notif = {
   id: number
@@ -46,11 +47,10 @@ function relativeTime(iso?: string) {
 }
 
 export default function HeaderNotifications() {
+  const tx = useTx()
   const { href } = useCompanyWorkspace()
   const [open, setOpen] = useState(false)
-  const [items, setItems] = useState<Notif[]>([])
-  const [loading, setLoading] = useState(false)
-  const wrapRef = useRef<HTMLDivElement>(null)
+  const [items, setItems] = useState<Notif[]>([]); const [loading, setLoading] = useState(false); const wrapRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -125,7 +125,7 @@ export default function HeaderNotifications() {
           if (!open) void load()
         }}
         className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-300 dark:hover:border-amber-700/50"
-        aria-label={unread ? `${unread} unread notifications` : "Notifications"}
+        aria-label={unread ? tx("{{count}} unread notifications", { count: unread }) : tx("Notifications")}
       >
         <Bell size={16} />
         {unread > 0 && (
@@ -139,7 +139,7 @@ export default function HeaderNotifications() {
         <div className="absolute right-0 z-40 mt-2 w-[min(100vw-1.5rem,22rem)] overflow-hidden rounded-xl border border-control-border bg-white shadow-xl dark:border-amber-900/30 dark:bg-control-darkCard">
           <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2.5 dark:border-navy-800">
             <div>
-              <p className="text-sm font-bold text-navy-900 dark:text-white">Notifications</p>
+              <p className="text-sm font-bold text-navy-900 dark:text-white">{tx("Notifications")}</p>
               <p className="font-mono text-[10px] text-slate-400">
                 {unread} unread{loading ? " · refreshing" : ""}
               </p>
@@ -150,7 +150,7 @@ export default function HeaderNotifications() {
                 onClick={() => void markAll()}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-navy-900"
               >
-                <CheckCheck size={12} /> Mark all
+                <CheckCheck size={12} /> {tx("Mark all")}
               </button>
             )}
           </div>
@@ -159,8 +159,8 @@ export default function HeaderNotifications() {
             {preview.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <Bell size={20} className="mx-auto text-slate-300" />
-                <p className="mt-2 text-sm text-slate-500">You&apos;re all caught up</p>
-                <p className="mt-1 text-xs text-slate-400">Job updates and SOS will appear here</p>
+                <p className="mt-2 text-sm text-slate-500">{tx("You're all caught up")}</p>
+                <p className="mt-1 text-xs text-slate-400">{tx("Job updates and SOS will appear here")}</p>
               </div>
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -184,7 +184,7 @@ export default function HeaderNotifications() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
                             <span className="text-sm font-semibold text-navy-900 dark:text-white line-clamp-1">
-                              {n.title || "Alert"}
+                              {n.title || tx("Alert")}
                             </span>
                             <span className="flex-shrink-0 font-mono text-[10px] text-slate-400">
                               {relativeTime(n.createdAt)}
@@ -194,8 +194,7 @@ export default function HeaderNotifications() {
                             {n.message || n.body || ""}
                           </span>
                           {dest && (
-                            <span className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-400">
-                              Open <ExternalLink size={10} />
+                            <span className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-700 dark:text-amber-400">{tx("Open")}<ExternalLink size={10} />
                             </span>
                           )}
                         </span>
@@ -217,14 +216,14 @@ export default function HeaderNotifications() {
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700"
               disabled={!unread}
             >
-              <Check size={12} /> Mark top read
+              <Check size={12} /> {tx("Mark top read")}
             </button>
             <Link
               href={href("notifications")}
               onClick={() => setOpen(false)}
               className="text-[11px] font-bold text-amber-700 hover:text-amber-800 dark:text-amber-400"
             >
-              View all →
+              {tx("View all →")}
             </Link>
           </div>
         </div>

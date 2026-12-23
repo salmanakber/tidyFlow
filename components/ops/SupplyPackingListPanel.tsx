@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react"
 import axios from "axios"
 import { ChevronDown, ChevronUp, Loader2, PackageCheck, AlertTriangle, ShoppingBag } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type PackingItem = {
   supplyItemId: number
@@ -40,6 +41,7 @@ export default function SupplyPackingListPanel({
   taskId: number
   onLogged?: () => void
 }) {
+  const tx = useTx()
   const [loading, setLoading] = useState(true)
   const [logging, setLogging] = useState(false)
   const [expanded, setExpanded] = useState(true)
@@ -59,11 +61,11 @@ export default function SupplyPackingListPanel({
       if (res.data?.success) setData(res.data.data)
       else {
         setData(null)
-        setError(res.data?.message || "Could not build packing list")
+        setError(res.data?.message || tx("Could not build packing list"))
       }
     } catch (e: any) {
       setData(null)
-      setError(e.response?.data?.message || "Could not build packing list")
+      setError(e.response?.data?.message || tx("Could not build packing list"))
     } finally {
       setLoading(false)
     }
@@ -91,11 +93,11 @@ export default function SupplyPackingListPanel({
           )
         }
       }
-      setToast("Packing list logged to inventory")
+      setToast(tx("Packing list logged to inventory"))
       onLogged?.()
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to log packing list")
+      setError(e.response?.data?.message || tx("Failed to log packing list"))
     } finally {
       setLogging(false)
     }
@@ -105,7 +107,7 @@ export default function SupplyPackingListPanel({
     return (
       <div className="flex items-center gap-3 rounded-2xl border border-control-border bg-white px-4 py-5 dark:border-amber-900/40 dark:bg-control-darkCard">
         <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
-        <p className="text-sm text-slate-500">Building packing list…</p>
+        <p className="text-sm text-slate-500">{tx("Building packing list…")}</p>
       </div>
     )
   }
@@ -131,7 +133,7 @@ export default function SupplyPackingListPanel({
           <ShoppingBag size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-extrabold text-navy-900 dark:text-white">What to bring</p>
+          <p className="text-sm font-extrabold text-navy-900 dark:text-white">{tx("What to bring")}</p>
           <p className="truncate text-xs text-slate-500">
             {data.totalItems} predicted item{data.totalItems === 1 ? "" : "s"}
             {data.taskTitle ? ` · ${data.taskTitle}` : ""}
@@ -176,13 +178,12 @@ export default function SupplyPackingListPanel({
               >
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-navy-900 dark:text-white">{item.name}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Bring <span className="font-semibold text-navy-800 dark:text-slate-200">{item.bringQuantity}</span>{" "}
+                  <p className="mt-0.5 text-[11px] text-slate-500">{tx("Bring")}<span className="font-semibold text-navy-800 dark:text-slate-200">{item.bringQuantity}</span>{" "}
                     {item.unit}
                     {" · "}
                     Stock {item.currentStock}
                     {!item.inStock ? (
-                      <span className="ml-1 font-bold uppercase text-rose-600"> · short</span>
+                      <span className="ml-1 font-bold uppercase text-rose-600">{tx("· short")}</span>
                     ) : null}
                   </p>
                   {item.reason ? (
@@ -204,7 +205,7 @@ export default function SupplyPackingListPanel({
             className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-navy-900 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
           >
             {logging ? <Loader2 size={14} className="animate-spin" /> : <PackageCheck size={14} />}
-            Log packing list to inventory
+            {tx("Log packing list to inventory")}
           </button>
         </div>
       )}

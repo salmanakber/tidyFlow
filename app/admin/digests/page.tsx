@@ -18,6 +18,7 @@ import {
   opsTd,
 } from "@/components/ops/OpsChrome"
 import { Mail, MessageCircle, Eye } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type DigestJob = {
   id: number
@@ -45,6 +46,7 @@ type DigestData = {
 }
 
 export default function DigestsPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -53,6 +55,7 @@ export default function DigestsPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const [data, setData] = useState<DigestData | null>(null)
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
@@ -76,11 +79,11 @@ function Content() {
       if (res.data?.success) setData(res.data.data)
       else {
         setData(null)
-        setError(res.data?.message || "Failed to load digest")
+        setError(res.data?.message || tx("Failed to load digest"))
       }
     } catch (e: any) {
       setData(null)
-      setError(e.response?.data?.message || "Failed to load digest preview")
+      setError(e.response?.data?.message || tx("Failed to load digest preview"))
     } finally {
       setLoading(false)
     }
@@ -104,13 +107,13 @@ function Content() {
         }
       )
       if (res.data?.success) {
-        setToast(res.data.message || "Digest email sent")
+        setToast(res.data.message || tx("Digest email sent"))
         if (res.data.data) setData(res.data.data)
       } else {
-        setError(res.data?.message || "Send failed")
+        setError(res.data?.message || tx("Send failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to send digest email")
+      setError(e.response?.data?.message || tx("Failed to send digest email"))
     } finally {
       setSending(false)
     }
@@ -119,9 +122,9 @@ function Content() {
   return (
     <div className="space-y-5 p-4 sm:p-6">
       <OpsPageHeader
-        eyebrow="Owner ops"
-        title="Daily digests"
-        subtitle="Preview today's jobs, email yourself a summary, or open WhatsApp with prefilled text."
+        eyebrow={tx("Owner ops")}
+        title={tx("Daily digests")}
+        subtitle={tx("Preview today's jobs, email yourself a summary, or open WhatsApp with prefilled text.")}
         actions={
           <>
             <OpsRefreshButton onClick={load} loading={loading} />
@@ -130,12 +133,10 @@ function Content() {
               onClick={load}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 dark:border-amber-800/50 dark:bg-control-darkCard dark:text-slate-200"
             >
-              <Eye size={14} />
-              Preview
-            </button>
+              <Eye size={14} />{tx("Preview")}</button>
             <OpsPrimaryButton onClick={sendEmail} disabled={sending || loading}>
               <Mail size={14} className="mr-1" />
-              {sending ? "Sending…" : "Send email"}
+              {sending ? tx("Sending…") : tx("Send email")}
             </OpsPrimaryButton>
             {data?.whatsappUrl && (
               <a
@@ -144,9 +145,7 @@ function Content() {
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-600/40 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-200"
               >
-                <MessageCircle size={14} />
-                Open WhatsApp
-              </a>
+                <MessageCircle size={14} />{tx("Open WhatsApp")}</a>
             )}
           </>
         }
@@ -158,7 +157,7 @@ function Content() {
       {loading && !data ? (
         <OpsSkeleton rows={4} />
       ) : !data ? (
-        <OpsEmpty message="No digest preview available." ctaLabel="Retry" onCta={load} />
+        <OpsEmpty message={tx("No digest preview available.")} ctaLabel={tx("Retry")} onCta={load} />
       ) : (
         <>
           <p className="text-sm text-slate-500">
@@ -174,28 +173,28 @@ function Content() {
           </p>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <OpsKpi label="Jobs today" value={data.summary.total} />
-            <OpsKpi label="Completed" value={data.summary.completed} />
-            <OpsKpi label="Late" value={data.lateCount} hint="Past schedule, not done" />
-            <OpsKpi label="Unassigned" value={data.unassignedCount} />
+            <OpsKpi label={tx("Jobs today")} value={data.summary.total} />
+            <OpsKpi label={tx("Completed")} value={data.summary.completed} />
+            <OpsKpi label={tx("Late")} value={data.lateCount} hint={tx("Past schedule, not done")} />
+            <OpsKpi label={tx("Unassigned")} value={data.unassignedCount} />
           </div>
 
           <OpsCard padding={false}>
             <div className="border-b border-slate-100 px-5 py-3 dark:border-navy-800">
-              <h2 className="text-sm font-bold text-navy-900 dark:text-white">Today&apos;s jobs</h2>
+              <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Today's jobs")}</h2>
             </div>
             {data.jobs.length === 0 ? (
               <div className="px-5 py-10">
-                <OpsEmpty message="No jobs scheduled for today." />
+                <OpsEmpty message={tx("No jobs scheduled for today.")} />
               </div>
             ) : (
               <OpsTableShell>
                 <thead>
                   <tr>
-                    <th className={opsTh}>Job</th>
-                    <th className={opsTh}>Property</th>
-                    <th className={opsTh}>Cleaner</th>
-                    <th className={opsTh}>Status</th>
+                    <th className={opsTh}>{tx("Job")}</th>
+                    <th className={opsTh}>{tx("Property")}</th>
+                    <th className={opsTh}>{tx("Cleaner")}</th>
+                    <th className={opsTh}>{tx("Status")}</th>
                   </tr>
                 </thead>
                 <tbody>

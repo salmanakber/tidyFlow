@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
+import { tx, useTx } from "@/i18n/useTx"
 
 export default function AccountUpgradeBanner({
   needsCheckout,
@@ -16,6 +17,7 @@ export default function AccountUpgradeBanner({
   currentLabel?: string
   onChoosePlan: () => void
 }) {
+  const tx = useTx()
   if (!needsCheckout && !onTrial) return null
 
   return (
@@ -51,19 +53,19 @@ export default function AccountUpgradeBanner({
       />
       <div style={{ maxWidth: 640, position: "relative", zIndex: 1 }}>
         <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber }}>
-          {needsCheckout ? "CHOOSE A PLAN TO CONTINUE" : "YOU ARE ON A FREE TRIAL"}
+          {needsCheckout ? tx("CHOOSE A PLAN TO CONTINUE") : tx("YOU ARE ON A FREE TRIAL")}
         </p>
         <h2 style={{ margin: "6px 0 0", fontSize: 18, fontWeight: 800, letterSpacing: "-0.02em" }}>
           {needsCheckout
-            ? "No plan is selected yet"
-            : `${currentLabel || "Your plan"} trial is active`}
+            ? tx("No plan is selected yet")
+            : tx("{{plan}} trial is active", { plan: currentLabel || tx("Your plan") })}
         </h2>
         <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgba(255,255,255,0.82)" }}>
           {needsCheckout
-            ? "Pick Startup, Standard, or Premium when you are ready. Nothing is billed until you complete checkout."
+            ? tx("Pick Startup, Standard, or Premium when you are ready. Nothing is billed until you complete checkout.")
             : trialDaysLeft > 0
-              ? `${trialDaysLeft} day${trialDaysLeft === 1 ? "" : "s"} left. Upgrade anytime to unlock higher limits.`
-              : "Upgrade to keep access and unlock more properties, cleaners, and AI tools."}
+              ? tx(trialDaysLeft === 1 ? "{{count}} day left. Upgrade anytime to unlock higher limits." : "{{count}} days left. Upgrade anytime to unlock higher limits.", { count: trialDaysLeft })
+              : tx("Upgrade to keep access and unlock more properties, cleaners, and AI tools.")}
         </p>
         <Link
           href="/subscribe"
@@ -77,7 +79,7 @@ export default function AccountUpgradeBanner({
             textUnderlineOffset: 3,
           }}
         >
-          Compare full plan scope
+          {tx("Compare full plan scope")}
         </Link>
       </div>
       <button
@@ -106,7 +108,7 @@ export default function AccountUpgradeBanner({
           boxShadow: needsCheckout ? "0 10px 22px rgba(217,119,6,0.28)" : "none",
         }}
       >
-        {needsCheckout ? "Choose a plan" : "Upgrade"}
+        {needsCheckout ? tx("Choose a plan") : tx("Upgrade")}
       </button>
     </div>
   )

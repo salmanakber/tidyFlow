@@ -544,8 +544,8 @@ export default function TidyFlowAIPage() {
                     ["openaiVisionModel", "OpenAI vision", "gpt-4o"],
                     ["model", "Groq chat", "llama-3.3-70b-versatile"],
                     ["visionModel", "Groq vision", "meta-llama/llama-4-scout-17b-16e-instruct"],
-                    ["googleModel", "Google chat", "gemini-2.0-flash"],
-                    ["googleVisionModel", "Google vision", "gemini-2.0-flash"],
+                    ["googleModel", "Google chat", "gemini-3.5-flash-lite"],
+                    ["googleVisionModel", "Google vision", "gemini-3.8-flash"],
                   ] as const
                 ).map(([key, label, placeholder]) => (
                   <label key={key} className="block space-y-1.5">

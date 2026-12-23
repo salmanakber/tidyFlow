@@ -31,6 +31,7 @@ import {
   Filter,
   User,
 } from "lucide-react"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 type ComplianceStatus = "valid" | "expiring" | "expired" | "pending" | "missing"
 
@@ -94,16 +95,13 @@ function statusTone(status: string) {
 }
 
 function userLabel(user?: AuditLogItem["user"] | null) {
-  if (!user) return "System"
-  return [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email || "User"
+  if (!user) return tx("System")
+  return [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email || tx("User")
 }
 
 export default function CompliancePage() {
-  const [checklist, setChecklist] = useState<ChecklistItem[]>([])
-  const [docs, setDocs] = useState<any[]>([])
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const [docTypes, setDocTypes] = useState<DocTypeOption[]>([])
-  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([])
+  const tx = useTx()
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([]); const [docs, setDocs] = useState<any[]>([]); const [summary, setSummary] = useState<Summary | null>(null); const [docTypes, setDocTypes] = useState<DocTypeOption[]>([]); const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
@@ -112,10 +110,7 @@ export default function CompliancePage() {
   const [docType, setDocType] = useState("id_verification")
   const [expiresAt, setExpiresAt] = useState("")
   const [notes, setNotes] = useState("")
-  const [file, setFile] = useState<File | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [file, setFile] = useState<File | null>(null); const [saving, setSaving] = useState(false); const [exporting, setExporting] = useState(false); const [deletingId, setDeletingId] = useState<number | null>(null)
   const [tab, setTab] = useState("all")
 
   // Audit filters
@@ -138,7 +133,7 @@ export default function CompliancePage() {
       }
       return true
     }
-    setError(docsRes.data.message || "Failed to load compliance")
+    setError(docsRes.data.message || tx("Failed to load compliance"))
     return false
   }, [])
 
@@ -167,7 +162,7 @@ export default function CompliancePage() {
       setError("")
       await Promise.all([loadDocs(), loadAudit()])
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load compliance documents")
+      setError(e.response?.data?.message || tx("Failed to load compliance documents"))
       setChecklist([])
       setDocs([])
       setAuditLogs([])
@@ -216,7 +211,7 @@ export default function CompliancePage() {
         headers: authHeaders(),
       })
       if (res.data.success) {
-        setToast("Document uploaded")
+        setToast(tx("Document uploaded"))
         setShowForm(false)
         setTitle("")
         setExpiresAt("")
@@ -224,24 +219,24 @@ export default function CompliancePage() {
         setFile(null)
         await load()
       } else {
-        setError(res.data.message || "Failed to upload")
+        setError(res.data.message || tx("Failed to upload"))
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to add document")
+      setError(err.response?.data?.message || tx("Failed to add document"))
     } finally {
       setSaving(false)
     }
   }
 
   const deleteDoc = async (id: number) => {
-    if (!confirm("Delete this compliance document? This cannot be undone.")) return
+    if (!confirm(tx("Delete this compliance document? This cannot be undone."))) return
     try {
       setDeletingId(id)
       await axios.delete(`/api/compliance/documents/${id}`, { headers: authHeaders() })
-      setToast("Document deleted")
+      setToast(tx("Document deleted"))
       await load()
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to delete document")
+      setError(err.response?.data?.message || tx("Failed to delete document"))
     } finally {
       setDeletingId(null)
     }
@@ -275,7 +270,7 @@ export default function CompliancePage() {
         const blob = new Blob([html], { type: "text/html;charset=utf-8" })
         const url = URL.createObjectURL(blob)
         window.open(url, "_blank")
-        setToast("Printable audit report opened — use Save as PDF")
+        setToast(tx("Printable audit report opened — use Save as PDF"))
         return
       }
 
@@ -291,9 +286,9 @@ export default function CompliancePage() {
       a.download = "tidyflow-audit-trail.csv"
       a.click()
       URL.revokeObjectURL(url)
-      setToast("Audit trail exported (CSV)")
+      setToast(tx("Audit trail exported (CSV)"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to export audit trail")
+      setError(e.response?.data?.message || tx("Failed to export audit trail"))
     } finally {
       setExporting(false)
     }
@@ -308,11 +303,11 @@ export default function CompliancePage() {
     docTypes.length > 0
       ? docTypes
       : [
-          { type: "id_verification", title: "ID Verification" },
-          { type: "coshh", title: "COSHH Documentation" },
-          { type: "insurance", title: "Insurance Certificates" },
-          { type: "health_safety", title: "Health & Safety Policy" },
-          { type: "dbs_check", title: "DBS / Background Check" },
+          { type: "id_verification", title: tx("ID Verification") },
+          { type: "coshh", title: tx("COSHH Documentation") },
+          { type: "insurance", title: tx("Insurance Certificates") },
+          { type: "health_safety", title: tx("Health & Safety Policy") },
+          { type: "dbs_check", title: tx("DBS / Background Check") },
         ]
 
   const attentionNeeded =
@@ -322,9 +317,9 @@ export default function CompliancePage() {
     <AdminLayout>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Safety & compliance"
-          title="Compliance"
-          subtitle="Required documents, expiry tracking, and company audit trail"
+          eyebrow={tx("Safety & compliance")}
+          title={tx("Compliance")}
+          subtitle={tx("Required documents, expiry tracking, and company audit trail")}
           actions={
             <>
               <OpsRefreshButton onClick={load} loading={loading} />
@@ -335,7 +330,7 @@ export default function CompliancePage() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 disabled:opacity-50 dark:border-amber-800/50 dark:bg-control-darkCard dark:text-slate-200"
               >
                 {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                Export CSV
+                {tx("Export CSV")}
               </button>
               <button
                 type="button"
@@ -343,12 +338,9 @@ export default function CompliancePage() {
                 disabled={exporting}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 disabled:opacity-50 dark:border-amber-800/50 dark:bg-control-darkCard dark:text-slate-200"
               >
-                <Printer size={14} />
-                Print / PDF
-              </button>
+                <Printer size={14} />{tx("Print / PDF")}</button>
               <OpsPrimaryButton onClick={() => openUploadFor(docType || typeOptions[0].type)}>
-                <Plus size={14} /> Upload document
-              </OpsPrimaryButton>
+                <Plus size={14} />{tx("Upload document")}</OpsPrimaryButton>
             </>
           }
         />
@@ -357,9 +349,7 @@ export default function CompliancePage() {
 
         {attentionNeeded > 0 && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
-            <strong>{attentionNeeded}</strong> document(s) need attention (missing, expiring, or
-            expired). Managers also receive a weekly compliance digest every Monday.
-          </div>
+            <strong>{attentionNeeded}</strong>{tx("document(s) need attention (missing, expiring, or expired). Managers also receive a weekly compliance digest every Monday.")}</div>
         )}
 
         {summary && (
@@ -386,9 +376,7 @@ export default function CompliancePage() {
           <OpsCard>
             <form onSubmit={create} className="grid gap-3 md:grid-cols-2">
               <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Document type
-                </label>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Document type")}</label>
                 <select
                   value={docType}
                   onChange={(e) => setDocType(e.target.value)}
@@ -402,20 +390,16 @@ export default function CompliancePage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Title (optional)
-                </label>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Title (optional)")}</label>
                 <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Override default title"
+                  placeholder={tx("Override default title")}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Expires at
-                </label>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Expires at")}</label>
                 <input
                   type="date"
                   value={expiresAt}
@@ -424,21 +408,17 @@ export default function CompliancePage() {
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Notes
-                </label>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Notes")}</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}
-                  placeholder="Optional notes"
+                  placeholder={tx("Optional notes")}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  File
-                </label>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("File")}</label>
                 <input
                   type="file"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
@@ -450,11 +430,9 @@ export default function CompliancePage() {
                   type="button"
                   onClick={() => setShowForm(false)}
                   className="text-sm font-semibold text-slate-500"
-                >
-                  Cancel
-                </button>
+                >{tx("Cancel")}</button>
                 <OpsPrimaryButton type="submit" disabled={saving}>
-                  {saving ? "Uploading…" : "Save document"}
+                  {saving ? tx("Uploading…") : tx("Save document")}
                 </OpsPrimaryButton>
               </div>
             </form>
@@ -462,36 +440,36 @@ export default function CompliancePage() {
         )}
 
         <OpsTableShell
-          title="Required documents"
+          title={tx("Required documents")}
           badge={
             <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
               {filteredChecklist.length}
             </span>
           }
           tabs={[
-            { id: "all", label: "All" },
-            { id: "valid", label: "Valid" },
-            { id: "expiring", label: "Expiring" },
-            { id: "expired", label: "Expired" },
-            { id: "missing", label: "Missing" },
+            { id: "all", label: tx("All") },
+            { id: "valid", label: tx("Valid") },
+            { id: "expiring", label: tx("Expiring") },
+            { id: "expired", label: tx("Expired") },
+            { id: "missing", label: tx("Missing") },
           ]}
           activeTab={tab}
           onTabChange={setTab}
-          footer={<span>COMPANY COMPLIANCE CHECKLIST</span>}
+          footer={<span>{tx("COMPANY COMPLIANCE CHECKLIST")}</span>}
         >
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+            <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
           ) : filteredChecklist.length === 0 ? (
-            <OpsEmpty message="No required documents in this filter" />
+            <OpsEmpty message={tx("No required documents in this filter")} />
           ) : (
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Document</th>
-                  <th className={opsTh}>Uploaded by</th>
-                  <th className={opsTh}>Expires</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={opsTh}>Actions</th>
+                  <th className={opsTh}>{tx("Document")}</th>
+                  <th className={opsTh}>{tx("Uploaded by")}</th>
+                  <th className={opsTh}>{tx("Expires")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={opsTh}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -543,7 +521,7 @@ export default function CompliancePage() {
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-amber-500 hover:text-amber-700 dark:border-navy-800"
-                            title="View file"
+                            title={tx("View file")}
                           >
                             <Eye size={14} />
                           </a>
@@ -552,7 +530,7 @@ export default function CompliancePage() {
                           type="button"
                           onClick={() => openUploadFor(item.docType)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:border-amber-500 hover:text-amber-700 dark:border-navy-800"
-                          title="Upload / replace"
+                          title={tx("Upload / replace")}
                         >
                           <Upload size={14} />
                         </button>
@@ -562,7 +540,7 @@ export default function CompliancePage() {
                             onClick={() => deleteDoc(item.document!.id)}
                             disabled={deletingId === item.document.id}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-rose-500 hover:border-rose-400 hover:bg-rose-50 disabled:opacity-50 dark:border-navy-800"
-                            title="Delete"
+                            title={tx("Delete")}
                           >
                             {deletingId === item.document.id ? (
                               <Loader2 size={14} className="animate-spin" />
@@ -585,9 +563,7 @@ export default function CompliancePage() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ScrollText className="h-4 w-4 text-amber-600" />
-                <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">
-                  Recent audit activity
-                </h2>
+                <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">{tx("Recent audit activity")}</h2>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -595,34 +571,29 @@ export default function CompliancePage() {
                   onClick={() => exportAuditTrail("csv")}
                   disabled={exporting}
                   className="text-[11px] font-bold text-amber-700 hover:underline disabled:opacity-50"
-                >
-                  CSV
-                </button>
+                >{tx("CSV")}</button>
                 <button
                   type="button"
                   onClick={() => exportAuditTrail("pdf")}
                   disabled={exporting}
                   className="text-[11px] font-bold text-amber-700 hover:underline disabled:opacity-50"
-                >
-                  Print / PDF
-                </button>
+                >{tx("Print / PDF")}</button>
               </div>
             </div>
 
             <div className="mb-3 grid gap-2 rounded-lg border border-slate-100 bg-slate-50/80 p-3 dark:border-navy-800 dark:bg-navy-950/40 sm:grid-cols-2">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:col-span-2">
-                <Filter size={12} /> Filters
-              </div>
+                <Filter size={12} />{tx("Filters")}</div>
               <input
                 value={auditSearch}
                 onChange={(e) => setAuditSearch(e.target.value)}
-                placeholder="Search action / user / entity"
+                placeholder={tx("Search action / user / entity")}
                 className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs dark:border-navy-800 dark:bg-navy-950"
               />
               <input
                 value={auditAction}
                 onChange={(e) => setAuditAction(e.target.value)}
-                placeholder="Action contains…"
+                placeholder={tx("Action contains…")}
                 className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs dark:border-navy-800 dark:bg-navy-950"
               />
               <input
@@ -642,7 +613,7 @@ export default function CompliancePage() {
                 onChange={(e) => setAuditUserId(e.target.value)}
                 className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs sm:col-span-2 dark:border-navy-800 dark:bg-navy-950"
               >
-                <option value="">All users</option>
+                <option value="">{tx("All users")}</option>
                 {auditUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
@@ -652,9 +623,9 @@ export default function CompliancePage() {
             </div>
 
             {loading ? (
-              <p className="py-8 text-center text-sm text-slate-400">Loading…</p>
+              <p className="py-8 text-center text-sm text-slate-400">{tx("Loading…")}</p>
             ) : auditLogs.length === 0 ? (
-              <OpsEmpty message="No audit events for these filters" />
+              <OpsEmpty message={tx("No audit events for these filters")} />
             ) : (
               <ul className="max-h-96 space-y-2 overflow-y-auto">
                 {auditLogs.map((log) => (
@@ -667,7 +638,7 @@ export default function CompliancePage() {
                         {log.actionLabel || humanizeAuditAction(log.action)}
                       </p>
                       <time className="shrink-0 font-mono text-[10px] text-slate-400">
-                        {new Date(log.createdAt).toLocaleString(undefined, {
+                        {new Date(log.createdAt).toLocaleString(uiDateLocale(), {
                           month: "short",
                           day: "numeric",
                           hour: "2-digit",
@@ -688,12 +659,10 @@ export default function CompliancePage() {
           <OpsCard>
             <div className="mb-3 flex items-center gap-2">
               <Shield className="h-4 w-4 text-amber-600" />
-              <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">
-                Upload history
-              </h2>
+              <h2 className="text-sm font-extrabold text-navy-900 dark:text-white">{tx("Upload history")}</h2>
             </div>
             {docs.length === 0 ? (
-              <OpsEmpty message="No uploads yet" />
+              <OpsEmpty message={tx("No uploads yet")} />
             ) : (
               <ul className="max-h-96 space-y-2 overflow-y-auto">
                 {docs.slice(0, 20).map((d) => (
@@ -712,7 +681,7 @@ export default function CompliancePage() {
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {d.uploader
                           ? [d.uploader.firstName, d.uploader.lastName].filter(Boolean).join(" ") ||
-                            "Team"
+                            tx("Team")
                           : "—"}{" "}
                         · {formatDate(d.updatedAt || d.createdAt)}
                       </p>

@@ -16,6 +16,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import { formatDate } from "@/lib/admin-session"
 import { AlertTriangle, MapPin, Search } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface Issue {
   id: number
@@ -56,8 +57,8 @@ function reporter(i: Issue) {
 }
 
 export default function IssuesPage() {
-  const [issues, setIssues] = useState<Issue[]>([])
-  const [stats, setStats] = useState<any>(null)
+  const tx = useTx()
+  const [issues, setIssues] = useState<Issue[]>([]); const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
@@ -85,11 +86,11 @@ export default function IssuesPage() {
         setIssues(Array.isArray(list) ? list : [])
       } else {
         setIssues([])
-        setError(issuesRes.data?.message || "Failed to load issues")
+        setError(issuesRes.data?.message || tx("Failed to load issues"))
       }
       if (statsRes?.data?.success) setStats(statsRes.data.data)
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load issues")
+      setError(e.response?.data?.message || tx("Failed to load issues"))
       setIssues([])
     } finally {
       setLoading(false)
@@ -127,9 +128,9 @@ export default function IssuesPage() {
     <AdminLayout>
       <div className="space-y-5">
         <OpsPageHeader
-          eyebrow="Manage"
-          title="Issues"
-          subtitle="Monitor and resolve operational incidents"
+          eyebrow={tx("Manage")}
+          title={tx("Issues")}
+          subtitle={tx("Monitor and resolve operational incidents")}
           actions={<OpsRefreshButton onClick={load} loading={loading} />}
         />
 
@@ -143,26 +144,24 @@ export default function IssuesPage() {
               </div>
               <div>
                 <div className="flex items-center gap-2 font-mono text-xs">
-                  <span className="font-bold text-amber-400">ATTENTION</span>
+                  <span className="font-bold text-amber-400">{tx("ATTENTION")}</span>
                   <span className="text-slate-400">•</span>
                   <span className="text-slate-200">
                     {openCount} open issue{openCount === 1 ? "" : "s"} need review
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Resolve blockers before they delay today&apos;s jobs.
-                </p>
+                <p className="mt-0.5 text-xs text-slate-400">{tx("Resolve blockers before they delay today's jobs.")}</p>
               </div>
             </div>
           </section>
         )}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <OpsKpi label="Total" value={stats?.totalIssues ?? issues.length} />
-          <OpsKpi label="Open" value={openCount} />
-          <OpsKpi label="In progress" value={stats?.inProgressIssues ?? 0} />
+          <OpsKpi label={tx("Total")} value={stats?.totalIssues ?? issues.length} />
+          <OpsKpi label={tx("Open")} value={openCount} />
+          <OpsKpi label={tx("In progress")} value={stats?.inProgressIssues ?? 0} />
           <OpsKpi
-            label="Resolved"
+            label={tx("Resolved")}
             value={
               stats
                 ? Math.max(
@@ -182,7 +181,7 @@ export default function IssuesPage() {
             <input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search issue, property, or job…"
+              placeholder={tx("Search issue, property, or job…")}
               className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-amber-600 focus:outline-none dark:border-navy-800 dark:bg-navy-950"
             />
           </div>
@@ -191,46 +190,46 @@ export default function IssuesPage() {
             onChange={(e) => setSeverityFilter(e.target.value)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold dark:border-navy-800 dark:bg-navy-950"
           >
-            <option value="all">All severities</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
+            <option value="all">{tx("All severities")}</option>
+            <option value="HIGH">{tx("High")}</option>
+            <option value="MEDIUM">{tx("Medium")}</option>
+            <option value="LOW">{tx("Low")}</option>
           </select>
         </div>
 
         <OpsTableShell
-          title="Issue queue"
+          title={tx("Issue queue")}
           badge={
             <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
               {filtered.length}
             </span>
           }
           tabs={[
-            { id: "all", label: "All" },
-            { id: "open", label: "Open" },
-            { id: "in_progress", label: "In progress" },
-            { id: "resolved", label: "Resolved" },
-            { id: "exceptions", label: "Exceptions" },
+            { id: "all", label: tx("All") },
+            { id: "open", label: tx("Open") },
+            { id: "in_progress", label: tx("In progress") },
+            { id: "resolved", label: tx("Resolved") },
+            { id: "exceptions", label: tx("Exceptions") },
           ]}
           activeTab={tab}
           onTabChange={setTab}
-          footer={<span>OPS INCIDENT LEDGER · LIVE</span>}
+          footer={<span>{tx("OPS INCIDENT LEDGER · LIVE")}</span>}
         >
           {loading ? (
-            <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+            <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
           ) : filtered.length === 0 ? (
-            <OpsEmpty message="No issues found" />
+            <OpsEmpty message={tx("No issues found")} />
           ) : (
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Issue ID</th>
-                  <th className={opsTh}>Details</th>
-                  <th className={opsTh}>Job / property</th>
-                  <th className={opsTh}>Reporter</th>
-                  <th className={opsTh}>Severity</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={opsTh}>Opened</th>
+                  <th className={opsTh}>{tx("Issue ID")}</th>
+                  <th className={opsTh}>{tx("Details")}</th>
+                  <th className={opsTh}>{tx("Job / property")}</th>
+                  <th className={opsTh}>{tx("Reporter")}</th>
+                  <th className={opsTh}>{tx("Severity")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={opsTh}>{tx("Opened")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">

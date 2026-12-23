@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation"
 import { OpsCard, OpsEmpty, OpsFlash, OpsRefreshButton } from "@/components/ops/OpsChrome"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { AlertTriangle, Sparkles, ArrowRight } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
+import { getAdminAuthHeaders } from "@/lib/admin-session"
 
 function headers() {
-  return {
-    Authorization: `Bearer ${localStorage.getItem("authToken") || sessionStorage.getItem("authToken")}`,
-  }
+  return getAdminAuthHeaders()
 }
 
 type InsightAction = { id: string; label: string; hrefKey: string }
@@ -61,19 +61,20 @@ function normalizeHrefKey(raw: unknown): string {
 function fallbackActions(data: any): InsightAction[] {
   const actions: InsightAction[] = []
   if (Number(data?.unassignedTotal || 0) > 0) {
-    actions.push({ id: "fb-jobs", label: "Assign open jobs", hrefKey: "jobs" })
+    actions.push({ id: "fb-jobs", label: tx("Assign open jobs"), hrefKey: "jobs" })
   }
   if ((data?.understaffedDays || []).length > 0) {
-    actions.push({ id: "fb-rota", label: "Review rota coverage", hrefKey: "rota" })
+    actions.push({ id: "fb-rota", label: tx("Review rota coverage"), hrefKey: "rota" })
   }
-  actions.push({ id: "fb-team", label: "View team", hrefKey: "team" })
+  actions.push({ id: "fb-team", label: tx("View team"), hrefKey: "team" })
   if (data?.planAllowsSupplyForecast) {
-    actions.push({ id: "fb-supplies", label: "Check supplies", hrefKey: "supplies" })
+    actions.push({ id: "fb-supplies", label: tx("Check supplies"), hrefKey: "supplies" })
   }
   return actions.slice(0, 4)
 }
 
 export default function StaffingInsightsPanel() {
+  const tx = useTx()
   const router = useRouter()
   const { href } = useCompanyWorkspace()
   const [data, setData] = useState<any>(null)
@@ -86,9 +87,9 @@ export default function StaffingInsightsPanel() {
       setError("")
       const res = await axios.get("/api/ai/staffing-insights", { headers: headers() })
       if (res.data?.success) setData(res.data.data)
-      else setError(res.data?.message || "Could not load insights")
+      else setError(res.data?.message || tx("Could not load insights"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Could not load staffing insights")
+      setError(e.response?.data?.message || tx("Could not load staffing insights"))
     } finally {
       setLoading(false)
     }
@@ -114,7 +115,6 @@ export default function StaffingInsightsPanel() {
     const raw = Array.isArray(data?.actions) ? (data.actions as InsightAction[]) : []
     const cleaned: InsightAction[] = []
     const seen = new Set<string>()
-
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i]
       const keys = expandHrefKeys(a?.hrefKey)
@@ -137,7 +137,7 @@ export default function StaffingInsightsPanel() {
       seen.add(key)
       cleaned.push({
         id: String(a?.id || `a-${i}`),
-        label: label || HREF_LABELS[key] || "Open",
+        label: label || HREF_LABELS[key] || tx("Open"),
         hrefKey: key,
       })
     }
@@ -157,10 +157,8 @@ export default function StaffingInsightsPanel() {
     <OpsCard>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">
-            Premium insights
-          </p>
-          <h2 className="text-sm font-bold text-navy-900 dark:text-white">Staffing & supply</h2>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Premium insights")}</p>
+          <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Staffing & supply")}</h2>
         </div>
         <OpsRefreshButton onClick={load} loading={loading} />
       </div>
@@ -168,40 +166,39 @@ export default function StaffingInsightsPanel() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       {loading && !data ? (
-        <p className="py-8 text-center text-sm text-slate-400">Crunching the next 7 days…</p>
+        <p className="py-8 text-center text-sm text-slate-400">{tx("Crunching the next 7 days…")}</p>
       ) : !data ? (
-        <OpsEmpty message="No staffing data yet" />
+        <OpsEmpty message={tx("No staffing data yet")} />
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2">
             <div className="rounded-lg border border-control-border bg-slate-50 p-3 dark:border-navy-800 dark:bg-navy-950">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Cleaners</p>
+              <p className="text-[10px] font-bold uppercase text-slate-400">{tx("Cleaners")}</p>
               <p className="mt-1 text-xl font-extrabold text-navy-900 dark:text-white">
                 {data.activeCleaners}
               </p>
             </div>
             <div className="rounded-lg border border-control-border bg-slate-50 p-3 dark:border-navy-800 dark:bg-navy-950">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Jobs / 7d</p>
+              <p className="text-[10px] font-bold uppercase text-slate-400">{tx("Jobs / 7d")}</p>
               <p className="mt-1 text-xl font-extrabold text-navy-900 dark:text-white">
                 {data.jobsNext7Days}
               </p>
             </div>
             <div className="rounded-lg border border-control-border bg-slate-50 p-3 dark:border-navy-800 dark:bg-navy-950">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Unassigned</p>
+              <p className="text-[10px] font-bold uppercase text-slate-400">{tx("Unassigned")}</p>
               <p className="mt-1 text-xl font-extrabold text-amber-700">{data.unassignedTotal}</p>
             </div>
           </div>
 
           <div className="flex gap-3 rounded-xl border border-amber-200/80 bg-amber-50/70 p-4 dark:border-amber-900/40 dark:bg-amber-950/20">
             <Sparkles size={18} className="mt-0.5 flex-shrink-0 text-amber-700" />
-            <p className="text-sm leading-relaxed text-navy-900 dark:text-amber-50">{data.narrative}</p>
+            <p className="text-sm leading-relaxed text-navy-900 dark:text-amber-50">{tx(data.narrative)}</p>
           </div>
 
           {(data.understaffedDays || []).length > 0 && (
             <div className="space-y-2">
               <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <AlertTriangle size={12} className="text-amber-600" /> Risk days
-              </p>
+                <AlertTriangle size={12} className="text-amber-600" />{tx("Risk days")}</p>
               <div className="flex flex-wrap gap-2">
                 {data.understaffedDays.slice(0, 5).map((d: any) => (
                   <button
@@ -209,9 +206,9 @@ export default function StaffingInsightsPanel() {
                     type="button"
                     onClick={() => go("rota")}
                     className="rounded-lg border border-control-border bg-white px-2.5 py-1.5 font-mono text-[11px] font-bold text-navy-900 hover:border-amber-500 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
-                    title="Open rota"
+                    title={tx("Open rota")}
                   >
-                    {d.date} · {d.unassigned} open · {d.jobs} jobs
+                    {d.date} · {tx("{{count}} open", { count: d.unassigned })} · {tx("{{count}} jobs", { count: d.jobs })}
                   </button>
                 ))}
               </div>
@@ -227,7 +224,7 @@ export default function StaffingInsightsPanel() {
                   onClick={() => go(a.hrefKey)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-navy-900 hover:border-amber-500 hover:bg-amber-50 dark:border-navy-700 dark:bg-navy-950 dark:text-white dark:hover:bg-navy-900"
                 >
-                  {a.label}
+                  {tx(a.label)}
                   <ArrowRight size={13} className="opacity-60" />
                 </button>
               ))}
@@ -235,9 +232,7 @@ export default function StaffingInsightsPanel() {
           )}
 
           {!data.planAllowsSupplyForecast && (
-            <p className="text-xs text-slate-400">
-              Supply forecast detail unlocks on Premium — staffing heuristics still run on your plan.
-            </p>
+            <p className="text-xs text-slate-400">{tx("Supply forecast detail unlocks on Premium — staffing heuristics still run on your plan.")}</p>
           )}
         </div>
       )}

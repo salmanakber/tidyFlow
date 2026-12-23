@@ -23,6 +23,7 @@ import {
   opsTd,
 } from "@/components/ops/OpsChrome"
 import { Plus, Trash2, Loader2, UserPlus } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 const ROLES = ["OWNER", "MANAGER", "CLEANER"] as const
@@ -45,6 +46,7 @@ function statusOf(u: any) {
 }
 
 export default function UsersManagementPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Content />
@@ -53,6 +55,7 @@ export default function UsersManagementPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -84,10 +87,10 @@ function Content() {
         setItems(list)
       } else {
         setItems([])
-        setError(res.data?.message || "Failed")
+        setError(res.data?.message || tx("Failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load team")
+      setError(e.response?.data?.message || tx("Failed to load team"))
       setItems([])
     } finally {
       setLoading(false)
@@ -128,7 +131,7 @@ function Content() {
       }
       const res = await adminPost("/api/users", payload)
       if (res.data?.success) {
-        setToast("Team member created")
+        setToast(tx("Team member created"))
         setShowForm(false)
         setForm({
           name: "",
@@ -140,9 +143,9 @@ function Content() {
           defaultHourlyRate: "",
         })
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to create user")
+      setError(err.response?.data?.message || tx("Failed to create user"))
     } finally {
       setSaving(false)
     }
@@ -153,11 +156,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPatch(`/api/users/${id}`, { role })
       if (res.data?.success) {
-        setToast("Role updated")
+        setToast(tx("Role updated"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -168,11 +171,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPatch(`/api/users/${id}`, { salaryType })
       if (res.data?.success) {
-        setToast(salaryType === "monthly" ? "Set to fixed salary" : "Set to hourly")
+        setToast(salaryType === "monthly" ? tx("Set to fixed salary") : tx("Set to hourly"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -184,27 +187,27 @@ function Content() {
       const next = !(u.isActive !== false && statusOf(u) !== "inactive")
       const res = await adminPatch(`/api/users/${u.id}`, { isActive: next })
       if (res.data?.success) {
-        setToast(next ? "User activated" : "User deactivated")
+        setToast(next ? tx("User activated") : tx("User deactivated"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
   }
 
   const remove = async (id: number) => {
-    if (!confirm("Delete this team member?")) return
+    if (!confirm(tx("Delete this team member?"))) return
     try {
       setBusyId(id)
       const res = await adminDelete(`/api/users/${id}`)
       if (res.data?.success) {
-        setToast("User deleted")
+        setToast(tx("User deleted"))
         await load()
-      } else setError(res.data?.message || "Failed")
+      } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -224,15 +227,14 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Team"
-        subtitle="Owners, managers, and cleaners — invite and manage roles"
+        eyebrow={tx("Manage")}
+        title={tx("Team")}
+        subtitle={tx("Owners, managers, and cleaners — invite and manage roles")}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={() => setShowForm(true)}>
-              <Plus size={14} /> Invite member
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Invite member")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -241,10 +243,10 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="Total" value={safe.length} />
-        <OpsKpi label="Owners" value={owners} />
-        <OpsKpi label="Managers" value={managers} />
-        <OpsKpi label="Cleaners" value={cleaners} />
+        <OpsKpi label={tx("Total")} value={safe.length} />
+        <OpsKpi label={tx("Owners")} value={owners} />
+        <OpsKpi label={tx("Managers")} value={managers} />
+        <OpsKpi label={tx("Cleaners")} value={cleaners} />
         </div>
 
       {showForm && (
@@ -252,18 +254,14 @@ function Content() {
           onSubmit={create}
           className="grid grid-cols-1 gap-3 rounded-xl border border-control-border bg-white p-5 dark:border-navy-800 dark:bg-control-darkCard md:grid-cols-4"
         >
-          <label className="space-y-1 text-xs font-semibold">
-            Name
-                  <input
+          <label className="space-y-1 text-xs font-semibold">{tx("Name")}<input
               required
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </label>
-          <label className="space-y-1 text-xs font-semibold">
-            Email
-                  <input
+          <label className="space-y-1 text-xs font-semibold">{tx("Email")}<input
               required
               type="email"
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
@@ -271,9 +269,7 @@ function Content() {
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </label>
-          <label className="space-y-1 text-xs font-semibold">
-            Role
-                  <select
+          <label className="space-y-1 text-xs font-semibold">{tx("Role")}<select
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
               value={form.role}
               onChange={(e) => setForm({ ...form, role: e.target.value })}
@@ -285,9 +281,7 @@ function Content() {
                     ))}
                   </select>
           </label>
-          <label className="space-y-1 text-xs font-semibold">
-            Password
-                  <input
+          <label className="space-y-1 text-xs font-semibold">{tx("Password")}<input
               required
               type="password"
               minLength={6}
@@ -298,9 +292,7 @@ function Content() {
           </label>
           {form.role === "CLEANER" && (
             <>
-              <label className="space-y-1 text-xs font-semibold">
-                Pay type
-                <select
+              <label className="space-y-1 text-xs font-semibold">{tx("Pay type")}<select
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
                   value={form.salaryType}
                   onChange={(e) =>
@@ -310,14 +302,12 @@ function Content() {
                     })
                   }
                 >
-                  <option value="hourly">Hourly (time tracking on)</option>
-                  <option value="monthly">Fixed salary (no job timer)</option>
+                  <option value="hourly">{tx("Hourly (time tracking on)")}</option>
+                  <option value="monthly">{tx("Fixed salary (no job timer)")}</option>
                 </select>
               </label>
               {form.salaryType === "monthly" ? (
-                <label className="space-y-1 text-xs font-semibold">
-                  Monthly salary
-                  <input
+                <label className="space-y-1 text-xs font-semibold">{tx("Monthly salary")}<input
                     type="number"
                     min="0"
                     step="0.01"
@@ -328,9 +318,7 @@ function Content() {
                   />
                 </label>
               ) : (
-                <label className="space-y-1 text-xs font-semibold">
-                  Default hourly rate
-                  <input
+                <label className="space-y-1 text-xs font-semibold">{tx("Default hourly rate")}<input
                     type="number"
                     min="0"
                     step="0.01"
@@ -344,49 +332,47 @@ function Content() {
             </>
           )}
           <div className="flex justify-end gap-2 md:col-span-4">
-            <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm font-semibold">
-                  Cancel
-                </button>
+            <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm font-semibold">{tx("Cancel")}</button>
             <OpsPrimaryButton type="submit" disabled={saving}>
               {saving ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
-              Create
+              {tx("Create")}
             </OpsPrimaryButton>
           </div>
         </form>
       )}
 
       <OpsTableShell
-        title="Team members"
+        title={tx("Team members")}
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
             {filtered.length}
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "OWNER", label: "Owners" },
-          { id: "MANAGER", label: "Managers" },
-          { id: "CLEANER", label: "Cleaners" },
+          { id: "all", label: tx("All") },
+          { id: "OWNER", label: tx("Owners") },
+          { id: "MANAGER", label: tx("Managers") },
+          { id: "CLEANER", label: tx("Cleaners") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
       >
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+          <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
         ) : filtered.length === 0 ? (
-          <OpsEmpty message="No team members yet" />
+          <OpsEmpty message={tx("No team members yet")} />
         ) : (
           <>
             <table className="w-full text-left">
               <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                 <tr>
-                  <th className={opsTh}>Name</th>
-                  <th className={opsTh}>Email</th>
-                  <th className={opsTh}>Role</th>
-                  <th className={opsTh}>Pay</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={opsTh}>Joined</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Name")}</th>
+                  <th className={opsTh}>{tx("Email")}</th>
+                  <th className={opsTh}>{tx("Role")}</th>
+                  <th className={opsTh}>{tx("Pay")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={opsTh}>{tx("Joined")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -422,10 +408,10 @@ function Content() {
                             onChange={(e) =>
                               setSalaryType(u.id, e.target.value as "hourly" | "monthly")
                             }
-                            title="Hourly shows job time tracking; fixed salary hides it"
+                            title={tx("Hourly shows job time tracking; fixed salary hides it")}
                           >
-                            <option value="hourly">Hourly</option>
-                            <option value="monthly">Fixed</option>
+                            <option value="hourly">{tx("Hourly")}</option>
+                            <option value="monthly">{tx("Fixed")}</option>
                           </select>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
@@ -443,14 +429,14 @@ function Content() {
                             onClick={() => toggleActive(u)}
                             className="rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-navy-700 hover:bg-navy-50 dark:text-amber-400"
                           >
-                            {active ? "Deactivate" : "Activate"}
+                            {active ? tx("Deactivate") : tx("Activate")}
                 </button>
                 <button
                             type="button"
                             disabled={busyId === u.id}
                             onClick={() => remove(u.id)}
                             className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
-                            title="Delete"
+                            title={tx("Delete")}
                           >
                             {busyId === u.id ? (
                               <Loader2 size={14} className="animate-spin" />

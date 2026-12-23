@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { getAndroidPlayStoreUrl, getIosAppStoreUrl } from "@/lib/app-store-links"
 import { getMacDmgUrl, getWindowsExeUrl } from "@/lib/desktop-deep-link"
 import { SUBSCRIBE_THEME as T } from "@/lib/public-plan-scope"
+import { tx, useTx } from "@/i18n/useTx"
 
 type Variant = "hero" | "compact" | "sticky" | "loginHero"
 
@@ -16,6 +17,7 @@ function AppleIcon() {
 }
 
 function PlayIcon() {
+  const tx = useTx()
   return (
     <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden>
       <path fill="#34A853" d="M.8 1.2v17.6L10.2 10 .8 1.2z" />
@@ -27,6 +29,7 @@ function PlayIcon() {
 }
 
 function MacIcon() {
+  const tx = useTx()
   return (
     <svg width="18" height="16" viewBox="0 0 24 20" fill="currentColor" aria-hidden>
       <path d="M4 3.5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-5.2l1.1 2.2H18a.75.75 0 0 1 0 1.5H6a.75.75 0 0 1 0-1.5h2.1L9.2 15.5H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm0 1.5a.5.5 0 0 0-.5.5v7c0 .28.22.5.5.5h16a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5H4Z" />
@@ -35,6 +38,7 @@ function MacIcon() {
 }
 
 function WindowsIcon() {
+  const tx = useTx()
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       <path d="M3 5.5 11 4.3v7.2H3V5.5Zm9-.9 9-1.3v9.4h-9V4.6ZM3 13.5h8V20.7L3 19.5v-6Zm9 0h9v8.6l-9-1.3v-7.3Z" />
@@ -85,6 +89,7 @@ function StoreButton({
 }
 
 export default function AppDownloadBanner({ variant = "hero" }: { variant?: Variant }) {
+  const tx = useTx()
   const ios = getIosAppStoreUrl()
   const android = getAndroidPlayStoreUrl()
   const mac = getMacDmgUrl()
@@ -100,10 +105,10 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
         justifyContent: variant === "compact" ? "center" : "flex-start",
       }}
     >
-      <StoreButton href={ios} kicker="Download on the" title="App Store" icon={<AppleIcon />} dark={dark} />
-      <StoreButton href={android} kicker="Get it on" title="Google Play" icon={<PlayIcon />} dark={dark} />
-      <StoreButton href={mac} kicker="Desktop for" title="Mac" icon={<MacIcon />} dark={dark} />
-      <StoreButton href={win} kicker="Desktop for" title="Windows" icon={<WindowsIcon />} dark={dark} />
+      <StoreButton href={ios} kicker={tx("Download on the")} title={tx("App Store")} icon={<AppleIcon />} dark={dark} />
+      <StoreButton href={android} kicker={tx("Get it on")} title={tx("Google Play")} icon={<PlayIcon />} dark={dark} />
+      <StoreButton href={mac} kicker={tx("Desktop for")} title={tx("Mac")} icon={<MacIcon />} dark={dark} />
+      <StoreButton href={win} kicker={tx("Desktop for")} title={tx("Windows")} icon={<WindowsIcon />} dark={dark} />
     </div>
   )
 
@@ -147,10 +152,10 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
         <div className="sticky-row">
           <div className="sticky-copy">
             <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: T.amber }}>
-              GET THE APP
+              {tx("GET THE APP")}
             </p>
             <p style={{ margin: "4px 0 0", color: "rgba(255,255,255,0.86)", fontSize: 14, fontWeight: 600 }}>
-              Run jobs, photos, and rota from your phone
+              {tx("Run jobs, photos, and rota from your phone")}
             </p>
           </div>
           {buttons}
@@ -168,10 +173,10 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
           gap: 10,
         }}
       >
-        <StoreButton href={ios} kicker="Download on the" title="App Store" icon={<AppleIcon />} />
-        <StoreButton href={android} kicker="Get it on" title="Google Play" icon={<PlayIcon />} />
-        <StoreButton href={mac} kicker="Desktop for" title="Mac" icon={<MacIcon />} />
-        <StoreButton href={win} kicker="Desktop for" title="Windows" icon={<WindowsIcon />} />
+        <StoreButton href={ios} kicker={tx("Download on the")} title={tx("App Store")} icon={<AppleIcon />} />
+        <StoreButton href={android} kicker={tx("Get it on")} title={tx("Google Play")} icon={<PlayIcon />} />
+        <StoreButton href={mac} kicker={tx("Desktop for")} title={tx("Mac")} icon={<MacIcon />} />
+        <StoreButton href={win} kicker={tx("Desktop for")} title={tx("Windows")} icon={<WindowsIcon />} />
       </div>
     )
   }
@@ -189,10 +194,10 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
         }}
       >
         <p style={{ margin: "0 0 4px", fontSize: 12, fontWeight: 800, letterSpacing: 1, color: T.amberDeep }}>
-          TIDYFLOW APP
+          {tx("TIDYFLOW APP")}
         </p>
         <p style={{ margin: "0 0 12px", fontSize: 13, color: T.inkMid }}>
-          Download for iPhone and Android, then sign in with this email
+          {tx("Download for iPhone and Android, then sign in with this email")}
         </p>
         {buttons}
       </div>
@@ -222,13 +227,13 @@ export default function AppDownloadBanner({ variant = "hero" }: { variant?: Vari
       >
         <div style={{ maxWidth: 460 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 800, letterSpacing: 1.4, color: T.amber }}>
-            WORK FROM THE FIELD
+            {tx("WORK FROM THE FIELD")}
           </p>
           <h2 style={{ margin: "6px 0 0", fontSize: 22, fontWeight: 800, letterSpacing: -0.3 }}>
-            Download TidyFlow
+            {tx("Download TidyFlow")}
           </h2>
           <p style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5, color: "rgba(255,255,255,0.78)" }}>
-            Mobile for the field, desktop for Mac & Windows — same login as this dashboard.
+            {tx("Mobile for the field, desktop for Mac & Windows — same login as this dashboard.")}
           </p>
         </div>
         {buttons}

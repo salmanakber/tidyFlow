@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { DEFAULT_CURRENCY, normalizeCurrencyCode } from '@/lib/stripe-currencies'
+import { uiApiLocale, uiDateLocale } from '@/i18n/useTx'
 
 /** Module-level currency synced by CurrencyProvider (GET /api/company/currency). */
 let activeCurrency = DEFAULT_CURRENCY
@@ -20,6 +21,7 @@ export function getAdminAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
   if (companyId) headers['X-Company-Id'] = companyId
+  headers['Accept-Language'] = uiApiLocale()
   return headers
 }
 
@@ -85,7 +87,7 @@ export function formatMoney(n: number | null | undefined, currency?: string) {
 
 export function formatDate(d?: string | Date | null) {
   if (!d) return '—'
-  return new Date(d).toLocaleDateString(undefined, {
+  return new Date(d).toLocaleDateString(uiDateLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

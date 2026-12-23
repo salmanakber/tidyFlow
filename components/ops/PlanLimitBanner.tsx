@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import axios from "axios"
 import { AlertTriangle, ArrowUpRight, X } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 type UsageSnap = {
   subscriptionActive?: boolean
@@ -55,6 +56,7 @@ function nearLimit(u?: { current: number; max: number; atLimit: boolean }) {
 }
 
 export default function PlanLimitBanner() {
+  const tx = useTx()
   const [snap, setSnap] = useState<UsageSnap | null>(null)
   const [dismissed, setDismissed] = useState(false)
 
@@ -130,7 +132,7 @@ export default function PlanLimitBanner() {
         <div className="min-w-0">
           <p className="text-sm font-bold">
             {atHard
-              ? `${snap.label || "Plan"} limit reached`
+              ? `${snap.label || tx("Plan")} limit reached`
               : `Approaching ${snap.label || "plan"} limits`}
           </p>
           <p className="mt-0.5 text-[12px] leading-relaxed opacity-80">
@@ -147,14 +149,13 @@ export default function PlanLimitBanner() {
         <Link
           href="/account/billing"
           className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy-900 px-3 text-[11px] font-bold text-white hover:bg-navy-800"
-        >
-          Manage plan <ArrowUpRight size={12} />
+        >{tx("Manage plan")}<ArrowUpRight size={12} />
         </Link>
         <button
           type="button"
           onClick={() => setDismissed(true)}
           className="rounded-md p-1.5 opacity-50 hover:bg-black/5 hover:opacity-100"
-          aria-label="Dismiss"
+          aria-label={tx("Dismiss")}
         >
           <X size={14} />
         </button>

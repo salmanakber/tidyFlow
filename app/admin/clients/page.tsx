@@ -42,6 +42,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 type ClientRow = {
   id: number
@@ -83,12 +84,13 @@ type BookingRequest = {
 }
 
 export default function ClientsPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Suspense
         fallback={
           <div className="p-6">
-            <OpsSkeleton rows={4} cols={4} message="Loading clients…" />
+            <OpsSkeleton rows={4} cols={4} message={tx("Loading clients…")} />
           </div>
         }
       >
@@ -99,26 +101,17 @@ export default function ClientsPage() {
 }
 
 function Content() {
+  const tx = useTx()
   const router = useRouter()
   const { href: wsHref } = useCompanyWorkspace()
   const { formatMoney } = useCurrency()
   const [tab, setTab] = useUrlQueryState("tab", "clients")
-  const [clients, setClients] = useState<ClientRow[]>([])
-  const [summary, setSummary] = useState<Summary | null>(null)
-  const [bookings, setBookings] = useState<BookingRequest[]>([])
+  const [clients, setClients] = useState<ClientRow[]>([]); const [summary, setSummary] = useState<Summary | null>(null); const [bookings, setBookings] = useState<BookingRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [bookingsLoading, setBookingsLoading] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
-  const [approvedTaskId, setApprovedTaskId] = useState<number | null>(null)
-  const [query, setQuery] = useState("")
-  const [queryDebounced, setQueryDebounced] = useState("")
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [detail, setDetail] = useState<any>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [showCreate, setShowCreate] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const [approvedTaskId, setApprovedTaskId] = useState<number | null>(null); const [query, setQuery] = useState(""); const [queryDebounced, setQueryDebounced] = useState(""); const [selectedId, setSelectedId] = useState<number | null>(null); const [detail, setDetail] = useState<any>(null); const [detailLoading, setDetailLoading] = useState(false); const [showCreate, setShowCreate] = useState(false); const [saving, setSaving] = useState(false); const [busyId, setBusyId] = useState<number | null>(null)
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -154,11 +147,11 @@ function Content() {
         setSummary(data?.summary || null)
       } else {
         setClients([])
-        setError(res.data?.message || "Failed to load clients")
+        setError(res.data?.message || tx("Failed to load clients"))
       }
     } catch (e: any) {
       setClients([])
-      setError(e.response?.data?.message || "Failed to load clients")
+      setError(e.response?.data?.message || tx("Failed to load clients"))
     } finally {
       setLoading(false)
     }
@@ -215,9 +208,9 @@ function Content() {
     try {
       const res = await adminGet(`/api/clients?id=${id}`)
       if (res.data?.success) setDetail(res.data.data)
-      else setError(res.data?.message || "Failed to load client")
+      else setError(res.data?.message || tx("Failed to load client"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load client")
+      setError(e.response?.data?.message || tx("Failed to load client"))
     } finally {
       setDetailLoading(false)
     }
@@ -235,14 +228,14 @@ function Content() {
         notes: form.notes.trim() || undefined,
       })
       if (res.data?.success) {
-        setToast("Client created")
+        setToast(tx("Client created"))
         setShowCreate(false)
         setForm({ name: "", email: "", phone: "", notes: "" })
         await loadClients()
         if (res.data.data?.id) openDetail(res.data.data.id)
-      } else setError(res.data?.message || "Create failed")
+      } else setError(res.data?.message || tx("Create failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Create failed")
+      setError(err.response?.data?.message || tx("Create failed"))
     } finally {
       setSaving(false)
     }
@@ -260,16 +253,16 @@ function Content() {
           setApprovedTaskId(taskId)
           setToast(
             recurringJobId
-              ? `Approved · task #${taskId} + recurring series #${recurringJobId}`
-              : `Booking approved · planned task #${taskId} created`
+              ? tx("Approved · task #{{taskId}} + recurring series #{{seriesId}}", { taskId, seriesId: recurringJobId })
+              : tx("Booking approved · planned task #{{taskId}} created", { taskId })
           )
         } else {
-          setToast(action === "approve" ? "Booking approved" : "Booking rejected")
+          setToast(action === "approve" ? tx("Booking approved") : tx("Booking rejected"))
         }
         await Promise.all([loadBookings(), loadClients()])
-      } else setError(res.data?.message || "Action failed")
+      } else setError(res.data?.message || tx("Action failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Action failed")
+      setError(e.response?.data?.message || tx("Action failed"))
     } finally {
       setBusyId(null)
     }
@@ -280,7 +273,7 @@ function Content() {
     patch: Partial<{ name: string; email: string; phone: string; notes: string }>
   ) => {
     const res = await adminPatch("/api/clients", { id, ...patch })
-    if (!res.data?.success) throw new Error(res.data?.message || "Update failed")
+    if (!res.data?.success) throw new Error(res.data?.message || tx("Update failed"))
     await loadClients()
     if (selectedId === id) await openDetail(id)
   }
@@ -295,9 +288,9 @@ function Content() {
         phone: contactForm.phone.trim(),
         notes: contactForm.notes.trim(),
       })
-      setToast("Client updated")
+      setToast(tx("Client updated"))
     } catch (e: any) {
-      setError(e.message || "Could not save client")
+      setError(e.message || tx("Could not save client"))
     } finally {
       setContactSaving(false)
     }
@@ -314,19 +307,17 @@ function Content() {
     bookings.filter((b) => String(b.status).toLowerCase() === "pending").length
 
   const filteredClients = useMemo(() => clients, [clients])
-
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Manage"
-        title="Clients"
-        subtitle="CRM for property clients and online booking requests"
+        eyebrow={tx("Manage")}
+        title={tx("Clients")}
+        subtitle={tx("CRM for property clients and online booking requests")}
         actions={
           <div className="flex flex-wrap gap-2">
             <OpsRefreshButton onClick={refreshAll} loading={loading || bookingsLoading} />
             <OpsPrimaryButton onClick={() => setShowCreate(true)}>
-              <Plus size={14} /> Add client
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Add client")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -338,36 +329,35 @@ function Content() {
           </div>
           {approvedTaskId ? (
             <OpsPrimaryButton onClick={() => openPlannedTask(approvedTaskId)}>
-              <ExternalLink size={14} /> Open planned task
-            </OpsPrimaryButton>
+              <ExternalLink size={14} />{tx("Open planned task")}</OpsPrimaryButton>
           ) : null}
         </div>
       )}
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <OpsKpi label="Total clients" value={summary?.totalClients ?? clients.length} />
+        <OpsKpi label={tx("Total clients")} value={summary?.totalClients ?? clients.length} />
         <OpsKpi
-          label="Pending bookings"
+          label={tx("Pending bookings")}
           value={pendingCount}
-          hint="Awaiting approve / reject"
+          hint={tx("Awaiting approve / reject")}
         />
         <OpsKpi
-          label="Bookings this month"
+          label={tx("Bookings this month")}
           value={summary?.bookingsThisMonth ?? "—"}
         />
       </div>
 
       <OpsTableShell
-        title={tab === "bookings" ? "Booking inbox" : "Client directory"}
+        title={tab === "bookings" ? tx("Booking inbox") : tx("Client directory")}
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
             {tab === "bookings" ? bookings.length : filteredClients.length}
           </span>
         }
         tabs={[
-          { id: "clients", label: "Clients" },
-          { id: "bookings", label: `Booking requests${pendingCount ? ` (${pendingCount})` : ""}` },
+          { id: "clients", label: tx("Clients") },
+          { id: "bookings", label: pendingCount ? `${tx("Booking requests")} (${pendingCount})` : tx("Booking requests") },
         ]}
         activeTab={tab === "bookings" ? "bookings" : "clients"}
         onTabChange={(id) => setTab(id === "bookings" ? "bookings" : "clients")}
@@ -383,26 +373,26 @@ function Content() {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search name, email, phone…"
+                  placeholder={tx("Search name, email, phone…")}
                   className={`${opsFieldCls} pl-9`}
                 />
               </div>
             </div>
 
             {loading ? (
-              <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+              <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
             ) : filteredClients.length === 0 ? (
-              <OpsEmpty message="No clients yet — add one or approve a booking" />
+              <OpsEmpty message={tx("No clients yet — add one or approve a booking")} />
             ) : (
               <table className="w-full text-left">
                 <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                   <tr>
-                    <th className={opsTh}>Name / loyalty</th>
-                    <th className={opsTh}>Contact</th>
-                    <th className={opsTh}>Properties</th>
-                    <th className={opsTh}>Bookings</th>
-                    <th className={opsTh}>Source</th>
-                    <th className={`${opsTh} text-right`}>Updated</th>
+                    <th className={opsTh}>{tx("Name / loyalty")}</th>
+                    <th className={opsTh}>{tx("Contact")}</th>
+                    <th className={opsTh}>{tx("Properties")}</th>
+                    <th className={opsTh}>{tx("Bookings")}</th>
+                    <th className={opsTh}>{tx("Source")}</th>
+                    <th className={`${opsTh} text-right`}>{tx("Updated")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -426,7 +416,7 @@ function Content() {
                               value={c.name}
                               onSave={async (next) => {
                                 await patchClientField(c.id, { name: next })
-                                setToast("Name updated")
+                                setToast(tx("Name updated"))
                               }}
                             />
                             <span className="mt-1 block">
@@ -441,10 +431,10 @@ function Content() {
                         >
                           <InlineTextSave
                             value={c.email || ""}
-                            placeholder="Email"
+                            placeholder={tx("Email")}
                             onSave={async (next) => {
                               await patchClientField(c.id, { email: next })
-                              setToast("Email updated")
+                              setToast(tx("Email updated"))
                             }}
                           />
                         </div>
@@ -454,10 +444,10 @@ function Content() {
                         >
                           <InlineTextSave
                             value={c.phone || ""}
-                            placeholder="Phone"
+                            placeholder={tx("Phone")}
                             onSave={async (next) => {
                               await patchClientField(c.id, { phone: next })
-                              setToast("Phone updated")
+                              setToast(tx("Phone updated"))
                             }}
                           />
                         </div>
@@ -483,19 +473,19 @@ function Content() {
             )}
           </>
         ) : bookingsLoading ? (
-          <div className="py-12 text-center text-sm text-slate-400">Loading…</div>
+          <div className="py-12 text-center text-sm text-slate-400">{tx("Loading…")}</div>
         ) : bookings.length === 0 ? (
-          <OpsEmpty message="No booking requests yet" />
+          <OpsEmpty message={tx("No booking requests yet")} />
         ) : (
           <table className="w-full text-left">
             <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
               <tr>
-                <th className={opsTh}>Guest</th>
-                <th className={opsTh}>Service</th>
-                <th className={opsTh}>When</th>
-                <th className={opsTh}>Address</th>
-                <th className={opsTh}>Status</th>
-                <th className={`${opsTh} text-right`}>Actions</th>
+                <th className={opsTh}>{tx("Guest")}</th>
+                <th className={opsTh}>{tx("Service")}</th>
+                <th className={opsTh}>{tx("When")}</th>
+                <th className={opsTh}>{tx("Address")}</th>
+                <th className={opsTh}>{tx("Status")}</th>
+                <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -516,7 +506,7 @@ function Content() {
                   </td>
                   <td className={`${opsTd} text-xs`}>
                     {b.requestedStart
-                      ? new Date(b.requestedStart).toLocaleString(undefined, {
+                      ? new Date(b.requestedStart).toLocaleString(uiDateLocale(), {
                           month: "short",
                           day: "numeric",
                           hour: "2-digit",
@@ -540,8 +530,7 @@ function Content() {
                             openPlannedTask(Number(b.task?.id || (b as any).taskId))
                           }
                         >
-                          <ExternalLink size={12} /> Open task
-                        </OpsRowAction>
+                          <ExternalLink size={12} />{tx("Open task")}</OpsRowAction>
                       ) : null}
                       {String(b.status).toLowerCase() === "pending" ? (
                         <>
@@ -555,15 +544,14 @@ function Content() {
                             ) : (
                               <Check size={12} />
                             )}
-                            Approve
+                            {tx("Approve")}
                           </OpsRowAction>
                           <OpsRowAction
                             tone="danger"
                             disabled={busyId === b.id}
                             onClick={() => bookingAction(b.id, "reject")}
                           >
-                            <X size={12} /> Reject
-                          </OpsRowAction>
+                            <X size={12} />{tx("Reject")}</OpsRowAction>
                         </>
                       ) : null}
                     </div>
@@ -579,12 +567,12 @@ function Content() {
       <OpsDrawer
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        eyebrow="CRM"
-        title="New client"
-        subtitle="Add a client manually to your directory"
+        eyebrow={tx("CRM")}
+        title={tx("New client")}
+        subtitle={tx("Add a client manually to your directory")}
         footer={
           <div className="flex justify-end gap-2">
-            <OpsSecondaryButton onClick={() => setShowCreate(false)}>Cancel</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={() => setShowCreate(false)}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton
               type="submit"
               disabled={saving || !form.name.trim()}
@@ -594,13 +582,13 @@ function Content() {
               }}
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
-              Create
+              {tx("Create")}
             </OpsPrimaryButton>
           </div>
         }
       >
         <form id="create-client-form" onSubmit={createClient} className="space-y-4">
-          <OpsField label="Name" required>
+          <OpsField label={tx("Name")} required>
             <input
               required
               className={opsFieldCls}
@@ -608,7 +596,7 @@ function Content() {
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </OpsField>
-          <OpsField label="Email">
+          <OpsField label={tx("Email")}>
             <input
               type="email"
               className={opsFieldCls}
@@ -616,14 +604,14 @@ function Content() {
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </OpsField>
-          <OpsField label="Phone">
+          <OpsField label={tx("Phone")}>
             <input
               className={opsFieldCls}
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
             />
           </OpsField>
-          <OpsField label="Notes">
+          <OpsField label={tx("Notes")}>
             <textarea
               rows={3}
               className={opsFieldCls}
@@ -641,8 +629,8 @@ function Content() {
           setSelectedId(null)
           setDetail(null)
         }}
-        eyebrow="Client"
-        title={detail?.name || (detailLoading ? "Loading…" : "Client")}
+        eyebrow={tx("Client")}
+        title={detail?.name || (detailLoading ? tx("Loading…") : tx("Client"))}
         subtitle={detail?.email || detail?.phone || undefined}
         wide
         tone="quiet"
@@ -658,7 +646,7 @@ function Content() {
                 ) : (
                   <Check size={14} />
                 )}
-                Save contact
+                {tx("Save contact")}
               </OpsPrimaryButton>
             ) : null}
             <OpsSecondaryButton
@@ -666,16 +654,14 @@ function Content() {
                 setSelectedId(null)
                 setDetail(null)
               }}
-            >
-              Close
-            </OpsSecondaryButton>
+            >{tx("Close")}</OpsSecondaryButton>
           </div>
         }
       >
         {detailLoading ? (
-          <div className="py-10 text-center text-sm text-slate-400">Loading detail…</div>
+          <div className="py-10 text-center text-sm text-slate-400">{tx("Loading detail…")}</div>
         ) : !detail ? (
-          <OpsEmpty message="Client not found" />
+          <OpsEmpty message={tx("Client not found")} />
         ) : (
           <div className="space-y-6">
             {(() => {
@@ -700,22 +686,20 @@ function Content() {
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                           {[detail.email, detail.phone].filter(Boolean).join(" · ") ||
-                            "No contact on file"}
+                            tx("No contact on file")}
                         </p>
-                        <p className="mt-2 text-[11px] text-slate-400">
-                          Reputation from completed jobs — badge upgrades as they return.
-                        </p>
+                        <p className="mt-2 text-[11px] text-slate-400">{tx("Reputation from completed jobs — badge upgrades as they return.")}</p>
                       </div>
                     </div>
                     <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4 dark:border-navy-800 dark:bg-navy-800">
                       <HeroKpi
-                        label="Properties"
+                        label={tx("Properties")}
                         value={detail._count?.properties ?? detail.properties?.length ?? 0}
                       />
-                      <HeroKpi label="Jobs" value={jobCount} />
-                      <HeroKpi label="Completed" value={completed} />
+                      <HeroKpi label={tx("Jobs")} value={jobCount} />
+                      <HeroKpi label={tx("Completed")} value={completed} />
                       <HeroKpi
-                        label="Bookings"
+                        label={tx("Bookings")}
                         value={
                           detail._count?.bookingRequests ??
                           detail.bookingRequests?.length ??
@@ -726,10 +710,8 @@ function Content() {
                   </div>
 
                   <div className="space-y-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                      Contact
-                    </p>
-                    <OpsField label="Name" required>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">{tx("Contact")}</p>
+                    <OpsField label={tx("Name")} required>
                       <input
                         className={opsFieldCls}
                         value={contactForm.name}
@@ -739,7 +721,7 @@ function Content() {
                       />
                     </OpsField>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <OpsField label="Email">
+                      <OpsField label={tx("Email")}>
                         <input
                           type="email"
                           className={opsFieldCls}
@@ -749,7 +731,7 @@ function Content() {
                           }
                         />
                       </OpsField>
-                      <OpsField label="Phone">
+                      <OpsField label={tx("Phone")}>
                         <input
                           className={opsFieldCls}
                           value={contactForm.phone}
@@ -759,7 +741,7 @@ function Content() {
                         />
                       </OpsField>
                     </div>
-                    <OpsField label="Notes">
+                    <OpsField label={tx("Notes")}>
                       <textarea
                         rows={3}
                         className={opsFieldCls}
@@ -776,10 +758,9 @@ function Content() {
                 </>
               )
             })()}
-
-            <DetailBlock title="Properties" count={detail.properties?.length}>
+            <DetailBlock title={tx("Properties")} count={detail.properties?.length}>
               {(detail.properties || []).length === 0 ? (
-                <p className="text-xs text-slate-400">No linked properties</p>
+                <p className="text-xs text-slate-400">{tx("No linked properties")}</p>
               ) : (
                 <ul className="space-y-2">
                   {detail.properties.map((p: any) => (
@@ -799,17 +780,17 @@ function Content() {
               )}
             </DetailBlock>
 
-            <DetailBlock title="Tasks" count={detail.tasks?.length}>
+            <DetailBlock title={tx("Tasks")} count={detail.tasks?.length}>
               {(detail.tasks || []).length === 0 ? (
-                <p className="text-xs text-slate-400">No tasks</p>
+                <p className="text-xs text-slate-400">{tx("No tasks")}</p>
               ) : (
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="text-[10px] uppercase text-slate-400">
-                      <th className="pb-2 font-bold">Job</th>
-                      <th className="pb-2 font-bold">Status</th>
-                      <th className="pb-2 font-bold">Date</th>
-                      <th className="pb-2 text-right font-bold">Amount</th>
+                      <th className="pb-2 font-bold">{tx("Job")}</th>
+                      <th className="pb-2 font-bold">{tx("Status")}</th>
+                      <th className="pb-2 font-bold">{tx("Date")}</th>
+                      <th className="pb-2 text-right font-bold">{tx("Amount")}</th>
                       <th className="pb-2 text-right font-bold"> </th>
                     </tr>
                   </thead>
@@ -830,8 +811,7 @@ function Content() {
                         </td>
                         <td className="py-2 text-right">
                           <OpsRowAction onClick={() => openPlannedTask(Number(t.id))}>
-                            <ExternalLink size={12} /> Open
-                          </OpsRowAction>
+                            <ExternalLink size={12} />{tx("Open")}</OpsRowAction>
                         </td>
                       </tr>
                     ))}
@@ -840,17 +820,17 @@ function Content() {
               )}
             </DetailBlock>
 
-            <DetailBlock title="Invoices" count={detail.invoices?.length}>
+            <DetailBlock title={tx("Invoices")} count={detail.invoices?.length}>
               {(detail.invoices || []).length === 0 ? (
-                <p className="text-xs text-slate-400">No invoices</p>
+                <p className="text-xs text-slate-400">{tx("No invoices")}</p>
               ) : (
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="text-[10px] uppercase text-slate-400">
-                      <th className="pb-2 font-bold">Invoice</th>
-                      <th className="pb-2 font-bold">Status</th>
-                      <th className="pb-2 font-bold">Date</th>
-                      <th className="pb-2 text-right font-bold">Total</th>
+                      <th className="pb-2 font-bold">{tx("Invoice")}</th>
+                      <th className="pb-2 font-bold">{tx("Status")}</th>
+                      <th className="pb-2 font-bold">{tx("Date")}</th>
+                      <th className="pb-2 text-right font-bold">{tx("Total")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -875,9 +855,9 @@ function Content() {
               )}
             </DetailBlock>
 
-            <DetailBlock title="Bookings" count={detail.bookingRequests?.length}>
+            <DetailBlock title={tx("Bookings")} count={detail.bookingRequests?.length}>
               {(detail.bookingRequests || []).length === 0 ? (
-                <p className="text-xs text-slate-400">No booking history</p>
+                <p className="text-xs text-slate-400">{tx("No booking history")}</p>
               ) : (
                 <ul className="space-y-2">
                   {detail.bookingRequests.map((b: any) => (
@@ -886,7 +866,7 @@ function Content() {
                       className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-sm dark:border-navy-800"
                     >
                       <div>
-                        <p className="font-semibold">{b.serviceType || "Booking"}</p>
+                        <p className="font-semibold">{b.serviceType || tx("Booking")}</p>
                         <p className="text-xs text-slate-400">
                           {formatDate(b.requestedStart || b.createdAt)}
                         </p>

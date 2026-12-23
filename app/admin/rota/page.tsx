@@ -37,6 +37,7 @@ import {
   Clock,
 } from "lucide-react"
 import { getCleanerRecommendations } from "@/lib/ops-ai"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
@@ -154,12 +155,13 @@ type SmartProposal = {
 }
 
 export default function RotaBuilderPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <Suspense
         fallback={
           <div className="p-6">
-            <OpsSkeleton rows={4} cols={4} message="Loading rota…" />
+            <OpsSkeleton rows={4} cols={4} message={tx("Loading rota…")} />
           </div>
         }
       >
@@ -170,6 +172,7 @@ export default function RotaBuilderPage() {
 }
 
 function RotaContent() {
+  const tx = useTx()
   const searchParams = useSearchParams()
   const [rotaData, setRotaData] = useState<RotaData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -185,15 +188,7 @@ function RotaContent() {
   const [page, setPage] = useState(1)
   const [smartBusy, setSmartBusy] = useState(false)
   const [smartPreview, setSmartPreview] = useState(false)
-  const [proposals, setProposals] = useState<SmartProposal[]>([])
-  const [applying, setApplying] = useState(false)
-  const [pubBusy, setPubBusy] = useState(false)
-  const [templates, setTemplates] = useState<RotaTemplate[]>([])
-  const [showTemplates, setShowTemplates] = useState(false)
-  const [templateName, setTemplateName] = useState("")
-  const [templateBusy, setTemplateBusy] = useState(false)
-  const [editTask, setEditTask] = useState<Task | null>(null)
-  const [selectedCleanerIds, setSelectedCleanerIds] = useState<number[]>([])
+  const [proposals, setProposals] = useState<SmartProposal[]>([]); const [applying, setApplying] = useState(false); const [pubBusy, setPubBusy] = useState(false); const [templates, setTemplates] = useState<RotaTemplate[]>([]); const [showTemplates, setShowTemplates] = useState(false); const [templateName, setTemplateName] = useState(""); const [templateBusy, setTemplateBusy] = useState(false); const [editTask, setEditTask] = useState<Task | null>(null); const [selectedCleanerIds, setSelectedCleanerIds] = useState<number[]>([])
   const [assigneeBusy, setAssigneeBusy] = useState(false)
 
   const weekDates = useMemo(() => {
@@ -224,7 +219,7 @@ function RotaContent() {
     return { weekStart: start, weekEnd: endDate.toISOString().split("T")[0] }
   }
 
-  const publicationStatus = (rotaData?.publication?.status || "DRAFT").toUpperCase()
+  const publicationStatus = (rotaData?.publication?.status || tx("DRAFT")).toUpperCase()
   const isLocked = publicationStatus === "LOCKED"
 
   const loadRota = async () => {
@@ -252,10 +247,10 @@ function RotaContent() {
           workloadStats: rotaRes.data.data?.workloadStats,
         })
       } else {
-        setError(rotaRes.data.message || "Failed to load rota")
+        setError(rotaRes.data.message || tx("Failed to load rota"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load rota")
+      setError(e.response?.data?.message || tx("Failed to load rota"))
     } finally {
       setLoading(false)
     }
@@ -290,7 +285,7 @@ function RotaContent() {
     cleanerIds?: number[]
   ) => {
     if (isLocked) {
-      setError("This week is locked. Unlock before editing.")
+      setError(tx("This week is locked. Unlock before editing."))
       return
     }
     try {
@@ -317,27 +312,26 @@ function RotaContent() {
       }
       setToast(
         cleanerIds?.length === 0 || cleanerId === null
-          ? "Task unassigned"
+          ? tx("Task unassigned")
           : scheduledDate
-            ? "Assignment & schedule updated"
-            : "Assignment updated"
+            ? tx("Assignment & schedule updated") : tx("Assignment updated")
       )
       await loadRota()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to assign")
+      setError(e.response?.data?.message || tx("Failed to assign"))
     }
   }
 
   const smartFillUnassigned = async () => {
     if (isLocked) {
-      setError("This week is locked.")
+      setError(tx("This week is locked."))
       return
     }
     const unassigned = (Array.isArray(rotaData?.tasks) ? rotaData!.tasks : []).filter(
       (t) => taskAssignees(t).length === 0
     )
     if (unassigned.length === 0) {
-      setToast("No unassigned jobs this week")
+      setToast(tx("No unassigned jobs this week"))
       return
     }
     try {
@@ -367,10 +361,10 @@ function RotaContent() {
       }
       setProposals(next)
       if (next.length === 0) {
-        setToast("AI found no matches for unassigned jobs this week")
+        setToast(tx("AI found no matches for unassigned jobs this week"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Smart scheduling failed")
+      setError(e.response?.data?.message || tx("Smart scheduling failed"))
       setSmartPreview(false)
     } finally {
       setSmartBusy(false)
@@ -395,12 +389,12 @@ function RotaContent() {
           /* skip */
         }
       }
-      setToast(`Applied ${filled} of ${proposals.length} AI assignments`)
+      setToast(tx("Applied {{filled}} of {{total}} AI assignments", { filled, total: proposals.length }))
       setSmartPreview(false)
       setProposals([])
       await loadRota()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to apply assignments")
+      setError(e.response?.data?.message || tx("Failed to apply assignments"))
     } finally {
       setApplying(false)
     }
@@ -425,21 +419,21 @@ function RotaContent() {
 
   const handleCloneWeek = async () => {
     if (isLocked) {
-      setError("Unlock this week before cloning into it.")
+      setError(tx("Unlock this week before cloning into it."))
       return
     }
-    if (!confirm("Clone this week’s assignments to the next week?")) return
+    if (!confirm(tx("Clone this week’s assignments to the next week?"))) return
     try {
       const { weekStart, weekEnd } = weekRange()
       const payload: any = { weekStart, weekEnd, ...companyParams() }
       if (payload.companyId) payload.companyId = parseInt(payload.companyId, 10)
       await axios.post("/api/admin/rota/week-clone", payload, { headers: authHeaders() })
-      setToast("Week cloned")
+      setToast(tx("Week cloned"))
       const next = new Date(selectedWeek + "T12:00:00")
       next.setDate(next.getDate() + 7)
       setSelectedWeek(next.toISOString().split("T")[0])
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to clone week")
+      setError(e.response?.data?.message || tx("Failed to clone week"))
     }
   }
 
@@ -460,25 +454,24 @@ function RotaContent() {
       await axios.post("/api/admin/rota/publish", payload, { headers: authHeaders() })
       setToast(
         action === "publish"
-          ? "Rota published"
+          ? tx("Rota published")
           : action === "lock"
-            ? "Week locked"
+            ? tx("Week locked")
             : action === "unlock"
-              ? "Week unlocked"
-              : "Back to draft"
+              ? tx("Week unlocked") : tx("Back to draft")
       )
       await loadRota()
     } catch (e: any) {
       if (e.response?.status === 409 && action === "publish") {
         const ok = confirm(
-          `${e.response?.data?.message || "Conflicts found"}\n\nPublish anyway?`
+          `${e.response?.data?.message || tx("Conflicts found")}\n\n${tx("Publish anyway?")}`
         )
         if (ok) {
           await runPublishAction("publish", true)
           return
         }
       }
-      setError(e.response?.data?.message || "Publish action failed")
+      setError(e.response?.data?.message || tx("Publish action failed"))
     } finally {
       setPubBusy(false)
     }
@@ -496,11 +489,11 @@ function RotaContent() {
       }
       if (payload.companyId) payload.companyId = parseInt(payload.companyId, 10)
       await axios.post("/api/admin/rota/templates", payload, { headers: authHeaders() })
-      setToast("Template saved")
+      setToast(tx("Template saved"))
       setTemplateName("")
       await loadTemplates()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to save template")
+      setError(e.response?.data?.message || tx("Failed to save template"))
     } finally {
       setTemplateBusy(false)
     }
@@ -508,10 +501,10 @@ function RotaContent() {
 
   const applyTemplate = async (templateId: number) => {
     if (isLocked) {
-      setError("Unlock this week before applying a template.")
+      setError(tx("Unlock this week before applying a template."))
       return
     }
-    if (!confirm("Apply this template to unassigned jobs this week?")) return
+    if (!confirm(tx("Apply this template to unassigned jobs this week?"))) return
     try {
       setTemplateBusy(true)
       const payload: any = {
@@ -524,11 +517,11 @@ function RotaContent() {
       const res = await axios.post("/api/admin/rota/templates", payload, {
         headers: authHeaders(),
       })
-      setToast(`Applied template to ${res.data?.data?.applied ?? 0} jobs`)
+      setToast(tx("Applied template to {{count}} jobs", { count: res.data?.data?.applied ?? 0 }))
       setShowTemplates(false)
       await loadRota()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to apply template")
+      setError(e.response?.data?.message || tx("Failed to apply template"))
     } finally {
       setTemplateBusy(false)
     }
@@ -542,7 +535,7 @@ function RotaContent() {
       })
       await loadTemplates()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to delete template")
+      setError(e.response?.data?.message || tx("Failed to delete template"))
     }
   }
 
@@ -568,7 +561,7 @@ function RotaContent() {
           a.download = `rota-${selectedWeek}.ics`
           a.click()
           URL.revokeObjectURL(url)
-          setToast("ICS downloaded")
+          setToast(tx("ICS downloaded"))
         } else {
           const w = window.open("", "_blank")
           if (w) {
@@ -577,7 +570,7 @@ function RotaContent() {
           }
         }
       } catch (e: any) {
-        setError(e.response?.data?.message || "Export failed")
+        setError(e.response?.data?.message || tx("Export failed"))
       }
     })()
   }
@@ -645,33 +638,29 @@ function RotaContent() {
     if (publicationStatus === "LOCKED") {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-          <Lock size={11} /> Locked
-        </span>
+          <Lock size={11} />{tx("Locked")}</span>
       )
     }
     if (publicationStatus === "PUBLISHED") {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-          <Check size={11} /> Published
-        </span>
+          <Check size={11} />{tx("Published")}</span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">
-        Draft
-      </span>
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{tx("Draft")}</span>
     )
   }
 
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Enterprise rota"
-        title="Schedule & assignments"
-        subtitle={`Drag to assign or reschedule · week of ${weekDates[0]?.toLocaleDateString(undefined, {
+        eyebrow={tx("Enterprise rota")}
+        title={tx("Schedule & assignments")}
+        subtitle={`${tx("Drag to assign or reschedule")} · ${tx("week of")} ${weekDates[0]?.toLocaleDateString(uiDateLocale(), {
           month: "short",
           day: "numeric",
-        })} – ${weekDates[6]?.toLocaleDateString(undefined, {
+        })} – ${weekDates[6]?.toLocaleDateString(uiDateLocale(), {
           month: "short",
           day: "numeric",
           year: "numeric",
@@ -704,9 +693,7 @@ function RotaContent() {
             <button
               onClick={() => setSelectedWeek(mondayOf(new Date()).toISOString().split("T")[0])}
               className="h-9 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:border-amber-600 hover:text-amber-700 dark:bg-control-darkCard"
-            >
-              This week
-            </button>
+            >{tx("This week")}</button>
             <OpsRefreshButton onClick={loadRota} loading={loading} />
           </div>
         }
@@ -724,7 +711,7 @@ function RotaContent() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
             {pubBusy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-            Publish
+            {tx("Publish")}
           </button>
         )}
         {publicationStatus === "PUBLISHED" && (
@@ -735,16 +722,13 @@ function RotaContent() {
               onClick={() => runPublishAction("lock")}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
             >
-              <Lock size={14} /> Lock week
-            </button>
+              <Lock size={14} />{tx("Lock week")}</button>
             <button
               type="button"
               disabled={pubBusy}
               onClick={() => runPublishAction("unpublish")}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:bg-navy-950"
-            >
-              Back to draft
-            </button>
+            >{tx("Back to draft")}</button>
           </>
         )}
         {publicationStatus === "LOCKED" && (
@@ -754,8 +738,7 @@ function RotaContent() {
             onClick={() => runPublishAction("unlock")}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
           >
-            <Unlock size={14} /> Unlock
-          </button>
+            <Unlock size={14} />{tx("Unlock")}</button>
         )}
 
         <div className="mx-1 h-6 w-px bg-slate-200 dark:bg-navy-800" />
@@ -767,15 +750,14 @@ function RotaContent() {
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
         >
           {smartBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-          Smart fill
+          {tx("Smart fill")}
         </button>
         <button
           onClick={handleCloneWeek}
           disabled={isLocked}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy-900 px-3 text-xs font-bold text-white hover:bg-navy-800 disabled:opacity-50"
         >
-          <Copy size={14} /> Clone week
-        </button>
+          <Copy size={14} />{tx("Clone week")}</button>
         <button
           type="button"
           onClick={() => {
@@ -784,22 +766,19 @@ function RotaContent() {
           }}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:bg-navy-950"
         >
-          <LayoutTemplate size={14} /> Templates
-        </button>
+          <LayoutTemplate size={14} />{tx("Templates")}</button>
         <button
           type="button"
           onClick={() => openExport("ics")}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:bg-navy-950"
         >
-          <Download size={14} /> ICS
-        </button>
+          <Download size={14} />{tx("ICS")}</button>
         <button
           type="button"
           onClick={() => openExport("print")}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-control-border bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:bg-navy-950"
         >
-          <Printer size={14} /> Print
-        </button>
+          <Printer size={14} />{tx("Print")}</button>
         {safeConflicts.length > 0 && (
           <button
             onClick={() => setShowConflicts(!showConflicts)}
@@ -809,9 +788,7 @@ function RotaContent() {
           </button>
         )}
         {isLocked && (
-          <span className="ml-auto text-[11px] font-medium text-slate-500">
-            Editing disabled while locked
-          </span>
+          <span className="ml-auto text-[11px] font-medium text-slate-500">{tx("Editing disabled while locked")}</span>
         )}
       </div>
 
@@ -822,24 +799,22 @@ function RotaContent() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <OpsKpi label="Jobs this week" value={stats.jobs} />
-        <OpsKpi label="Assigned" value={stats.assigned} />
+        <OpsKpi label={tx("Jobs this week")} value={stats.jobs} />
+        <OpsKpi label={tx("Assigned")} value={stats.assigned} />
         <OpsKpi
-          label="Unassigned"
+          label={tx("Unassigned")}
           value={stats.unassigned}
-          hint={stats.unassigned ? "Needs assignment" : undefined}
+          hint={stats.unassigned ? tx("Needs assignment") : undefined}
         />
-        <OpsKpi label="Cleaners" value={stats.cleaners} />
-        <OpsKpi label="Hours scheduled" value={stats.totalHours} />
-        <OpsKpi label="Conflicts" value={stats.conflicts} />
+        <OpsKpi label={tx("Cleaners")} value={stats.cleaners} />
+        <OpsKpi label={tx("Hours scheduled")} value={stats.totalHours} />
+        <OpsKpi label={tx("Conflicts")} value={stats.conflicts} />
       </div>
 
       {showConflicts && safeConflicts.length > 0 && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/30">
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-red-900 dark:text-red-200">
-              Scheduling conflicts
-            </h3>
+            <h3 className="text-sm font-bold text-red-900 dark:text-red-200">{tx("Scheduling conflicts")}</h3>
             <button
               onClick={() => setShowConflicts(false)}
               className="text-red-400 hover:text-red-600"
@@ -861,7 +836,7 @@ function RotaContent() {
         {loading ? (
           <OpsSkeleton rows={8} cols={8} />
         ) : !rotaData ? (
-          <OpsEmpty message="No rota data for this week" />
+          <OpsEmpty message={tx("No rota data for this week")} />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -870,8 +845,7 @@ function RotaContent() {
                   <tr className="border-b border-control-border bg-navy-950 text-slate-300 dark:border-navy-800">
                     <th className="sticky left-0 z-10 w-52 bg-navy-950 px-4 py-3 text-[10px] font-bold uppercase tracking-wider">
                       <span className="inline-flex items-center gap-1.5">
-                        <Users size={12} className="text-amber-500" /> Cleaner
-                      </span>
+                        <Users size={12} className="text-amber-500" />{tx("Cleaner")}</span>
                     </th>
                     {weekDates.map((date, idx) => {
                       const isToday = dateKey(date) === todayKey
@@ -887,14 +861,14 @@ function RotaContent() {
                               isToday ? "text-amber-400" : "text-slate-400"
                             }`}
                           >
-                            {dayNames[idx]}
+                            {tx(dayNames[idx])}
                           </div>
                           <div
                             className={`mt-0.5 font-mono text-sm font-bold ${
                               isToday ? "text-amber-300" : "text-white"
                             }`}
                           >
-                            {date.toLocaleDateString(undefined, {
+                            {date.toLocaleDateString(uiDateLocale(), {
                               day: "numeric",
                               month: "short",
                             })}
@@ -924,9 +898,7 @@ function RotaContent() {
                               {cleanerName(cleaner)}
                             </div>
                             {cleaner.onLeave && (
-                              <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700">
-                                Leave
-                              </span>
+                              <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700">{tx("Leave")}</span>
                             )}
                           </div>
                           <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-500">
@@ -1000,9 +972,7 @@ function RotaContent() {
                             >
                               <div className="min-h-[72px] space-y-1.5">
                                 {showDropConflict && (
-                                  <div className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                                    Conflict risk
-                                  </div>
+                                  <div className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300">{tx("Conflict risk")}</div>
                                 )}
                                 {dayTasks.map((task) => (
                                   <JobChip
@@ -1026,12 +996,8 @@ function RotaContent() {
 
                   <tr className="border-t-2 border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20">
                     <td className="sticky left-0 z-10 border-r border-amber-100 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/40">
-                      <div className="text-sm font-extrabold text-amber-900 dark:text-amber-300">
-                        Unassigned
-                      </div>
-                      <div className="mt-0.5 text-[10px] font-medium text-amber-700/80">
-                        Drop here to unassign · drag onto a cleaner
-                      </div>
+                      <div className="text-sm font-extrabold text-amber-900 dark:text-amber-300">{tx("Unassigned")}</div>
+                      <div className="mt-0.5 text-[10px] font-medium text-amber-700/80">{tx("Drop here to unassign · drag onto a cleaner")}</div>
                     </td>
                     {weekDates.map((date, dayIdx) => {
                       const cellKey = `unassigned-${dateKey(date)}`
@@ -1099,9 +1065,9 @@ function RotaContent() {
           setSmartPreview(false)
           setProposals([])
         }}
-        eyebrow="AI smart fill"
-        title="Review proposed assignments"
-        subtitle="Nothing is saved until you apply — remove any row you disagree with"
+        eyebrow={tx("AI smart fill")}
+        title={tx("Review proposed assignments")}
+        subtitle={tx("Nothing is saved until you apply — remove any row you disagree with")}
         wide
         footer={
           <>
@@ -1111,9 +1077,7 @@ function RotaContent() {
                 setProposals([])
               }}
               disabled={applying}
-            >
-              Cancel
-            </OpsSecondaryButton>
+            >{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton
               onClick={applySmartProposals}
               disabled={applying || proposals.length === 0 || smartBusy || isLocked}
@@ -1131,12 +1095,10 @@ function RotaContent() {
         {smartBusy ? (
           <div className="flex flex-col items-center gap-3 py-12">
             <Loader2 size={28} className="animate-spin text-amber-600" />
-            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Ranking cleaners for this week…
-            </p>
+            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-400">{tx("Ranking cleaners for this week…")}</p>
           </div>
         ) : proposals.length === 0 ? (
-          <OpsEmpty message="No AI matches for unassigned jobs this week" />
+          <OpsEmpty message={tx("No AI matches for unassigned jobs this week")} />
         ) : (
           <ul className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
             {proposals.map((p) => (
@@ -1176,7 +1138,7 @@ function RotaContent() {
                     type="button"
                     onClick={() => removeProposal(p.taskId)}
                     className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                    title="Remove from batch"
+                    title={tx("Remove from batch")}
                   >
                     <X size={14} />
                   </button>
@@ -1191,19 +1153,17 @@ function RotaContent() {
       <OpsDrawer
         open={showTemplates}
         onClose={() => setShowTemplates(false)}
-        eyebrow="Staffing templates"
-        title="Save or apply patterns"
-        subtitle="Capture this week’s assignments and reuse on future draft weeks"
+        eyebrow={tx("Staffing templates")}
+        title={tx("Save or apply patterns")}
+        subtitle={tx("Capture this week’s assignments and reuse on future draft weeks")}
         wide
         footer={
-          <OpsSecondaryButton onClick={() => setShowTemplates(false)}>Close</OpsSecondaryButton>
+          <OpsSecondaryButton onClick={() => setShowTemplates(false)}>{tx("Close")}</OpsSecondaryButton>
         }
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-navy-800 dark:bg-navy-950">
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Save current week
-            </p>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{tx("Save current week")}</p>
             <div className="flex gap-2">
               <input
                 value={templateName}
@@ -1213,13 +1173,13 @@ function RotaContent() {
               />
               <OpsPrimaryButton onClick={saveTemplate} disabled={templateBusy}>
                 {templateBusy ? <Loader2 size={14} className="animate-spin" /> : null}
-                Save
+                {tx("Save")}
               </OpsPrimaryButton>
             </div>
           </div>
           <ul className="space-y-2">
             {templates.length === 0 ? (
-              <OpsEmpty message="No templates yet — save this week to create one" />
+              <OpsEmpty message={tx("No templates yet — save this week to create one")} />
             ) : (
               templates.map((t) => (
                 <li
@@ -1240,16 +1200,12 @@ function RotaContent() {
                       disabled={isLocked || templateBusy}
                       onClick={() => applyTemplate(t.id)}
                       className="h-8 rounded-lg bg-amber-600 px-2.5 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50"
-                    >
-                      Apply
-                    </button>
+                    >{tx("Apply")}</button>
                     <button
                       type="button"
                       onClick={() => deleteTemplate(t.id)}
                       className="h-8 rounded-lg border border-red-200 px-2.5 text-[11px] font-bold text-red-600 hover:bg-red-50"
-                    >
-                      Delete
-                    </button>
+                    >{tx("Delete")}</button>
                   </div>
                 </li>
               ))
@@ -1262,17 +1218,15 @@ function RotaContent() {
       <OpsDrawer
         open={!!editTask}
         onClose={() => setEditTask(null)}
-        eyebrow="Assignees"
+        eyebrow={tx("Assignees")}
         title={editTask ? `#JOB-${editTask.id} ${editTask.title}` : "Assignees"}
-        subtitle={editTask?.property?.address || "Select one or more cleaners"}
+        subtitle={editTask?.property?.address || tx("Select one or more cleaners")}
         footer={
           <>
-            <OpsSecondaryButton onClick={() => setEditTask(null)} disabled={assigneeBusy}>
-              Cancel
-            </OpsSecondaryButton>
+            <OpsSecondaryButton onClick={() => setEditTask(null)} disabled={assigneeBusy}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton onClick={saveAssignees} disabled={assigneeBusy || isLocked}>
               {assigneeBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-              Save assignees
+              {tx("Save assignees")}
             </OpsPrimaryButton>
           </>
         }
@@ -1315,9 +1269,7 @@ function RotaContent() {
             )
           })}
           {selectedCleanerIds.length === 0 && (
-            <p className="pt-2 text-center text-[11px] text-slate-500">
-              No cleaners selected — saving will unassign this job
-            </p>
+            <p className="pt-2 text-center text-[11px] text-slate-500">{tx("No cleaners selected — saving will unassign this job")}</p>
           )}
         </div>
       </OpsDrawer>
@@ -1340,6 +1292,7 @@ function JobChip({
   onUnassign?: () => void
   onOpen?: () => void
 }) {
+  const tx = useTx()
   const style =
     (unassigned
       ? "bg-amber-100 border-amber-300 text-amber-950"
@@ -1362,7 +1315,7 @@ function JobChip({
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate text-[11px] font-bold leading-tight">
-            {task.property?.address || "No address"}
+            {task.property?.address || tx("No address")}
           </div>
           <div className="mt-0.5 truncate text-[10px] opacity-70">{task.title}</div>
           {assignees.length > 0 && (
@@ -1395,9 +1348,7 @@ function JobChip({
                   onUnassign()
                 }}
                 className="text-[9px] font-bold uppercase text-red-600 opacity-0 hover:underline group-hover:opacity-100"
-              >
-                Remove
-              </button>
+              >{tx("Remove")}</button>
             )}
           </div>
         </div>

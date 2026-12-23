@@ -61,7 +61,7 @@ export const DEFAULT_COOWNER_PLATFORM_SETTINGS: CoownerPlatformSettings = {
   proModel: '',
   maxToolIterations: 6,
   maxTokensPerTurn: 2048,
-  historyMessages: 12,
+  historyMessages: 18,
   rateLimitPerHour: 40,
   defaultCreditLimit: 10000,
   defaultBudgetCents: 500,

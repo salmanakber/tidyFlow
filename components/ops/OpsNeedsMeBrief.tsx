@@ -14,6 +14,7 @@ import {
   Zap,
 } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { tx, useTx } from "@/i18n/useTx"
 
 export type NeedsMeItem = {
   id: string
@@ -50,6 +51,7 @@ export default function OpsNeedsMeBrief({
   onAiAssignAll?: () => void
   aiAssignBusy?: boolean
 }) {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
   const actionable = items.filter((i) => i.kind !== "ok")
   const critical = actionable.filter((i) => i.urgency === "critical")
@@ -90,26 +92,23 @@ export default function OpsNeedsMeBrief({
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-400">
-                What needs me
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-400">{tx("What needs me")}</p>
               {!loading && actionable.length > 0 && (
                 <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                  {actionable.length} open
+                  {tx("{{count}} open", { count: actionable.length })}
                 </span>
               )}
               {!loading && totalUrgent > 0 && (
                 <span className="rounded-full bg-red-500/90 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                  {totalUrgent} urgent
+                  {tx("{{count}} urgent", { count: totalUrgent })}
                 </span>
               )}
             </div>
             <p className="mt-1 text-sm font-medium text-slate-200">
               {loading
-                ? "Scanning exceptions…"
+                ? tx("Scanning exceptions…")
                 : actionable.length === 0
-                  ? "You’re clear — nothing blocking ops right now"
-                  : "Tap an item to jump straight to the fix"}
+                  ? tx("You’re clear — nothing blocking ops right now") : tx("Tap an item to jump straight to the fix")}
             </p>
           </div>
         </div>
@@ -123,20 +122,17 @@ export default function OpsNeedsMeBrief({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 font-mono text-[10px] font-bold uppercase tracking-wide text-navy-950 shadow-sm hover:bg-amber-400 disabled:opacity-50"
             >
               <Sparkles size={13} />
-              {aiAssignBusy ? "Assigning…" : "AI fill unassigned"}
+              {aiAssignBusy ? tx("Assigning…") : tx("AI fill unassigned")}
             </button>
           )}
           <Link
             href={wsHref("monitor")}
             className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 font-mono text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
-          >
-            Live map
-          </Link>
+          >{tx("Live map")}</Link>
           <Link
             href={wsHref("rota")}
             className="inline-flex h-9 items-center gap-1 rounded-xl border border-white/15 px-3 font-mono text-[10px] font-bold uppercase text-slate-200 hover:bg-white/10"
-          >
-            Rota <ArrowRight size={12} />
+          >{tx("Rota")}<ArrowRight size={12} />
           </Link>
         </div>
       </div>
@@ -152,9 +148,7 @@ export default function OpsNeedsMeBrief({
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
             <div className="h-full w-full rounded-full bg-emerald-500/80" />
           </div>
-          <p className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-            Healthy
-          </p>
+          <p className="shrink-0 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-400">{tx("Healthy")}</p>
         </div>
       ) : (
         <ul className="grid gap-2 border-t border-white/10 p-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -200,7 +194,7 @@ export default function OpsNeedsMeBrief({
                       </p>
                     )}
                     <p className="mt-2 inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wide text-amber-400 group-hover:text-amber-300">
-                      {item.actionLabel || "Open"}{" "}
+                      {item.actionLabel || tx("Open")}{" "}
                       <ArrowRight size={10} className="transition group-hover:translate-x-0.5" />
                     </p>
                   </div>
@@ -231,72 +225,72 @@ export function buildNeedsMeItems(input: {
     items.push({
       id: "sos",
       kind: "sos",
-      title: "SOS alerts open",
-      detail: "Safety first — review and resolve immediately",
+      title: tx("SOS alerts open"),
+      detail: tx("Safety first — review and resolve immediately"),
       href: `${wsHref("safety")}?tab=sos`,
       count: input.sosCount,
       urgency: "critical",
-      actionLabel: "Review SOS",
+      actionLabel: tx("Review SOS"),
     })
   }
   if (input.offSiteCount > 0) {
     items.push({
       id: "gps",
       kind: "gps",
-      title: "Cleaners off-site",
-      detail: "Active job GPS outside geofence",
+      title: tx("Cleaners off-site"),
+      detail: tx("Active job GPS outside geofence"),
       href: wsHref("monitor"),
       count: input.offSiteCount,
       urgency: "critical",
-      actionLabel: "Open live map",
+      actionLabel: tx("Open live map"),
     })
   }
   if (input.unassignedToday > 0) {
     items.push({
       id: "assign",
       kind: "assign",
-      title: "Unassigned today",
-      detail: "Use AI assign or open jobs to dispatch",
+      title: tx("Unassigned today"),
+      detail: tx("Use AI assign or open jobs to dispatch"),
       href: `${wsHref("jobs")}?status=unassigned`,
       count: input.unassignedToday,
       urgency: "high",
-      actionLabel: "Assign now",
+      actionLabel: tx("Assign now"),
     })
   }
   if ((input.overdueJobs || 0) > 0) {
     items.push({
       id: "overdue",
       kind: "overdue",
-      title: "Overdue jobs",
-      detail: "Scheduled earlier — still open",
+      title: tx("Overdue jobs"),
+      detail: tx("Scheduled earlier — still open"),
       href: `${wsHref("jobs")}?status=overdue`,
       count: input.overdueJobs,
       urgency: "high",
-      actionLabel: "Triage",
+      actionLabel: tx("Triage"),
     })
   }
   if (input.openIssues > 0) {
     items.push({
       id: "issues",
       kind: "issue",
-      title: "Open issues",
-      detail: "Reported problems awaiting action",
+      title: tx("Open issues"),
+      detail: tx("Reported problems awaiting action"),
       href: wsHref("issues"),
       count: input.openIssues,
       urgency: "medium",
-      actionLabel: "View issues",
+      actionLabel: tx("View issues"),
     })
   }
   if (input.billableGroups > 0) {
     items.push({
       id: "invoice",
       kind: "invoice",
-      title: "Ready to bill",
-      detail: "Completed jobs with no open invoice",
+      title: tx("Ready to bill"),
+      detail: tx("Completed jobs with no open invoice"),
       href: `${wsHref("invoices")}?create=1`,
       count: input.billableGroups,
       urgency: "medium",
-      actionLabel: "Draft invoices",
+      actionLabel: tx("Draft invoices"),
     })
   }
 
@@ -304,7 +298,7 @@ export function buildNeedsMeItems(input: {
     items.push({
       id: "ok",
       kind: "ok",
-      title: "All clear",
+      title: tx("All clear"),
       href: wsHref("dashboard"),
       urgency: "resolved",
     })

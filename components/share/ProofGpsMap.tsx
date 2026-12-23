@@ -2,6 +2,7 @@
 
 import type { ProofMapBounds, ProofMapCheckpoint } from '@/lib/proof-map';
 import { buildOsmEmbedUrl } from '@/lib/proof-map';
+import { uiDateLocale } from "@/i18n/useTx"
 
 const KIND_COLORS: Record<string, string> = {
   property: '#0D1B2A',
@@ -92,7 +93,7 @@ export default function ProofGpsMap({ bounds, checkpoints, propertyAddress }: Pr
             <span className="flex-1 truncate font-medium">{cp.label}</span>
             {cp.recordedAt ? (
               <span className="shrink-0 text-gray-400">
-                {new Date(cp.recordedAt).toLocaleTimeString([], {
+                {new Date(cp.recordedAt).toLocaleTimeString(uiDateLocale(), {
                   hour: '2-digit',
                   minute: '2-digit',
                 })}

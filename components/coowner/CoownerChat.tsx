@@ -12,6 +12,7 @@ import {
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
 import { readAloudAllowed } from "@/lib/coowner/tts"
 import type { ChatItem, CoownerAgentView } from "./types"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PRESENCE_LABEL: Record<string, string> = {
   idle: "Watching your business",
@@ -38,14 +39,10 @@ export default function CoownerChat({
   onSwitchAgent?: (agentId: number, prompt?: string) => void
   onHandoffConsumed?: () => void
 }) {
-  const [items, setItems] = useState<ChatItem[]>([])
-  const [text, setText] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [conversationId, setConversationId] = useState<number | null>(null)
+  const tx = useTx()
+  const [items, setItems] = useState<ChatItem[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [conversationId, setConversationId] = useState<number | null>(null)
   const [presence, setPresence] = useState(agent.status === "paused" ? "paused" : "idle")
-  const abortRef = useRef<AbortController | null>(null)
-  const feedRef = useRef<HTMLDivElement>(null)
+  const abortRef = useRef<AbortController | null>(null); const feedRef = useRef<HTMLDivElement>(null)
   const seeded = useRef(false)
   const lastAsk = useRef("")
   const [listening, setListening] = useState(false)
@@ -84,7 +81,7 @@ export default function CoownerChat({
             }))
         )
       } catch (err: any) {
-        if (!cancelled) setError(err.message || "Could not load conversation")
+        if (!cancelled) setError(err.message || tx("Could not load conversation"))
       }
     })()
     return () => {
@@ -108,14 +105,14 @@ export default function CoownerChat({
       setLive("acting")
       setItems((prev) => [
         ...prev,
-        { kind: "tool", id: `t-${evt.actionId || Date.now()}`, tool: String(evt.tool || "tool"), running: true },
+        { kind: "tool", id: `t-${evt.actionId || Date.now()}`, tool: String(evt.tool || tx("tool")), running: true },
       ])
     }
     if (evt.type === "tool_finished") {
       setItems((prev) =>
         prev.map((item) =>
           item.kind === "tool" && item.running
-            ? { ...item, running: false, summary: String(evt.summary || evt.tool || "Done") }
+            ? { ...item, running: false, summary: String(evt.summary || evt.tool || tx("Done")) }
             : item
         )
       )
@@ -128,7 +125,7 @@ export default function CoownerChat({
           kind: "approval",
           id: `p-${evt.approvalId}`,
           approvalId: Number(evt.approvalId),
-          tool: String(evt.tool || "action"),
+          tool: String(evt.tool || tx("action")),
           reason: String(evt.reason || ""),
           args: (evt.args as Record<string, unknown>) || undefined,
         },
@@ -155,7 +152,7 @@ export default function CoownerChat({
       })
       setLive("idle")
     }
-    if (evt.type === "error") setError(String(evt.message || "Something went wrong"))
+    if (evt.type === "error") setError(String(evt.message || tx("Something went wrong")))
   }
 
   const send = async (value: string, inputMode: "text" | "voice" = "text") => {
@@ -187,7 +184,7 @@ export default function CoownerChat({
         await speakCloud(reply, { agentId: agent.id, gender: agent.gender, language: agent.language })
       }
     } catch (err: any) {
-      if (err.name !== "AbortError") setError(err.message || "Could not send")
+      if (err.name !== "AbortError") setError(err.message || tx("Could not send"))
       setLive("idle")
     } finally {
       setBusy(false)
@@ -216,7 +213,7 @@ export default function CoownerChat({
       )
       if (decision === "decline") setLive("idle")
     } catch (err: any) {
-      setError(err.message || "Could not save that decision")
+      setError(err.message || tx("Could not save that decision"))
     } finally {
       setBusy(false)
     }
@@ -227,28 +224,28 @@ export default function CoownerChat({
   return (
     <div className={`tfw-chat ${compact ? "!m-0 !rounded-none !border-0" : ""}`}>
       {pendingApproval ? (
-        <div className="tfw-home-approve" role="dialog" aria-label="Confirm this change">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-amber-700">Needs your confirmation</p>
-          <b>{agent.name} wants to {pendingApproval.tool.replace(/_/g, " ")}</b>
-          <span>{pendingApproval.reason || "This change is set to ask first."}</span>
+        <div className="tfw-home-approve" role="dialog" aria-label={tx("Confirm this change")}>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-amber-700">{tx("Needs your confirmation")}</p>
+          <b>{tx("{{name}} wants to {{action}}", { name: agent.name, action: pendingApproval.tool.replace(/_/g, " ") })}</b>
+          <span>{pendingApproval.reason || tx("This change is set to ask first.")}</span>
           <div>
-            <button type="button" onClick={() => void decide(pendingApproval, "decline")}>Cancel</button>
-            <button type="button" className="ok" onClick={() => void decide(pendingApproval, "approve")}>Confirm</button>
+            <button type="button" onClick={() => void decide(pendingApproval, "decline")}>{tx("Cancel")}</button>
+            <button type="button" className="ok" onClick={() => void decide(pendingApproval, "approve")}>{tx("Confirm")}</button>
           </div>
         </div>
       ) : null}
       <div className="tfw-chat-h">
         <div className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-[#6F8798]">
-          Live conversation
+          {tx("Live conversation")}
         </div>
-        <em>● ENCRYPTED · AUDITED</em>
+        <em>{tx("● ENCRYPTED · AUDITED")}</em>
       </div>
       <div ref={feedRef} className="tfw-feed" aria-live="polite">
         {items.length === 0 && !error ? (
           <p className="text-sm text-[#8FA5B5]">
             {agent.status === "paused"
-              ? `${agent.name} is paused. Resume to keep working.`
-              : `Ask ${agent.name} what happened today, or pick a prompt below.`}
+              ? tx("{{name}} is paused. Resume to keep working.", { name: agent.name })
+              : tx("Ask {{name}} what happened today, or pick a prompt below.", { name: agent.name })}
           </p>
         ) : null}
         {items.map((item) => {
@@ -265,7 +262,7 @@ export default function CoownerChat({
                       className="mt-2 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold"
                       onClick={() => onSwitchAgent?.(item.switchAgentId!)}
                     >
-                      Switch teammate
+                      {tx("Switch teammate")}
                     </button>
                   ) : null}
                 </div>
@@ -277,27 +274,27 @@ export default function CoownerChat({
               <details key={item.id} className="tfw-box">
                 <summary className={`tfw-row ${item.running ? "" : "done"}`}>
                   {item.running ? <i className="tfw-spin" /> : <i className="tfw-ok" />}
-                  {item.running ? `Checking with ${item.tool}…` : item.summary || item.tool}
+                  {item.running ? tx("Checking with {{tool}}…", { tool: item.tool }) : item.summary || item.tool}
                 </summary>
-                <p className="mt-2 text-xs text-[#8FA5B5]">Why? {item.reason || "Used a company-scoped tool and recorded the result."}</p>
+                <p className="mt-2 text-xs text-[#8FA5B5]">{tx("Why?")} {item.reason || tx("Used a company-scoped tool and recorded the result.")}</p>
               </details>
             )
           }
           if (item.kind !== "approval") return null
           return (
             <div key={item.id} className="tfw-box tfw-apr">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">Needs your OK</div>
+              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F59E0B]">{tx("Needs your OK")}</div>
               <h4 className="mt-1 text-[15px] font-bold">{item.tool.replace(/_/g, " ")}</h4>
-              <p className="mb-3 text-xs text-[#8FA5B5]">{item.reason || "This action is above the current authority."}</p>
+              <p className="mb-3 text-xs text-[#8FA5B5]">{item.reason || tx("This action is above the current authority.")}</p>
               {item.decided ? (
                 <span className="font-mono text-[10px] font-bold uppercase text-[#34D399]">{item.decided}</span>
               ) : (
                 <div className="flex gap-2">
                   <button type="button" className="flex-1 rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white" onClick={() => decide(item, "approve")}>
-                    Approve
+                    {tx("Approve")}
                   </button>
                   <button type="button" className="flex-1 rounded-xl border border-white/20 px-3 py-2 text-xs font-bold" onClick={() => decide(item, "decline")}>
-                    Decline
+                    {tx("Decline")}
                   </button>
                 </div>
               )}
@@ -309,12 +306,12 @@ export default function CoownerChat({
       <div className="tfw-foot">
         <label className="mb-2 flex items-center gap-2 text-xs text-[#8FA5B5]">
           <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
-          Read aloud
+          {tx("Read aloud")}
         </label>
         <div className="tfw-chips">
           {(agent.starterChips || []).map((chip) => (
             <button key={chip} type="button" className="tfw-chip" disabled={busy} onClick={() => send(chip)}>
-              {chip}
+              {tx(chip)}
             </button>
           ))}
         </div>
@@ -328,15 +325,15 @@ export default function CoownerChat({
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={agent.status === "paused" ? `${agent.name} is paused` : "Ask anything. Delegate anything."}
-            aria-label="Message agent"
+            placeholder={agent.status === "paused" ? tx("{{name}} is paused", { name: agent.name }) : tx("Ask anything. Delegate anything.")}
+            aria-label={tx("Message agent")}
             disabled={busy || agent.status === "paused"}
           />
           {busy ? (
             <button
               type="button"
               className="tfw-ib"
-              title="Stop generating"
+              title={tx("Stop generating")}
               onClick={() => abortRef.current?.abort()}
             >
               <Square size={14} />
@@ -345,8 +342,8 @@ export default function CoownerChat({
           <button
             type="button"
             className={`tfw-ib voice ${listening ? "on" : ""}`}
-            title={listening ? "Listening…" : "Speak"}
-            aria-label={listening ? "Listening" : "Speak to agent"}
+            title={listening ? tx("Listening…") : tx("Speak")}
+            aria-label={listening ? tx("Listening") : tx("Speak to agent")}
             disabled={busy || agent.status === "paused"}
             onClick={() => {
               if (listening) {
@@ -356,7 +353,7 @@ export default function CoownerChat({
                 return
               }
               if (!voiceInputSupported()) {
-                setError("Voice needs a microphone in this browser.")
+                setError(tx("Voice needs a microphone in this browser."))
                 return
               }
               setListening(true)
@@ -365,17 +362,17 @@ export default function CoownerChat({
                 .then((spoken) => {
                   if (spoken.trim()) void send(spoken, "voice")
                 })
-                .catch((err: any) => setError(err.message || "Could not start the microphone."))
+                .catch((err: any) => setError(err.message || tx("Could not start the microphone.")))
                 .finally(() => setListening(false))
             }}
           >
             <Mic size={16} />
           </button>
-          <button type="submit" className="tfw-ib send" disabled={busy || !text.trim()} aria-label="Send">
+          <button type="submit" className="tfw-ib send" disabled={busy || !text.trim()} aria-label={tx("Send")}>
             <Send size={16} />
           </button>
         </form>
-        <p className="sr-only">{PRESENCE_LABEL[presence]}</p>
+        <p className="sr-only">{tx(PRESENCE_LABEL[presence] || "")}</p>
       </div>
     </div>
   )

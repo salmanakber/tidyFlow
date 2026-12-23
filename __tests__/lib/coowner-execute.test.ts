@@ -101,6 +101,27 @@ describe('approval flow', () => {
     expect(task?.assignedUserId).toBeNull();
   });
 
+  it('returns the same approval when a waiting change is asked again', async () => {
+    const runtime = seedRuntime('ask');
+    const pending = await executeTool({
+      runtime,
+      actor,
+      agentId: 7,
+      toolName: 'assign_cleaner',
+      args: { taskId: 52, cleanerId: 9 },
+    });
+    const again = await executeTool({
+      runtime,
+      actor,
+      agentId: 7,
+      toolName: 'assign_cleaner',
+      args: { taskId: 52, cleanerId: 9 },
+    });
+    expect(again.status).toBe('awaiting_approval');
+    expect(again.approvalId).toBe(pending.approvalId);
+    expect(runtime.approvals).toHaveLength(1);
+  });
+
   it('updates a supply when the owner assigned supply control', async () => {
     const runtime = createMemoryRuntime({
       companies: [{ id: 1, aiCoownerEnabled: true }],

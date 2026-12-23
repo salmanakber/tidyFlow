@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, ChevronDown, Search, X } from "lucide-react"
+import { tx } from "@/i18n/useTx"
 
 export type SearchableSelectOption = {
   value: string
@@ -31,10 +32,10 @@ export default function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = "Select…",
-  searchPlaceholder = "Search…",
-  emptyMessage = "No matches",
-  clearLabel = "Clear selection",
+  placeholder = tx("Select…"),
+  searchPlaceholder = tx("Search…"),
+  emptyMessage = tx("No matches"),
+  clearLabel = tx("Clear selection"),
   allowClear = false,
   disabled = false,
   required = false,
@@ -42,8 +43,7 @@ export default function SearchableSelect({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const rootRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null); const searchRef = useRef<HTMLInputElement>(null)
 
   const selected = options.find((o) => o.value === value)
 

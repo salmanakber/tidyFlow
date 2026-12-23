@@ -48,6 +48,7 @@ import {
 } from "@/lib/company-slug"
 import { OpsStatusLegend } from "@/components/ops/OpsChrome"
 import { OpsLoader } from "@/components/ops/OpsLoader"
+import { tx, useTx } from "@/i18n/useTx"
 
 interface User {
   id: number
@@ -113,11 +114,11 @@ export default function AdminLayout({
   immersiveTitle?: string
   onExitImmersive?: () => void
 }) {
+  const tx = useTx()
   const router = useRouter()
   const pathname = usePathname()
   const { isCompanyWorkspace } = useCompanyWorkspace()
-  const [user, setUser] = useState<User | null>(null)
-  const [perms, setPerms] = useState<string[]>([])
+  const [user, setUser] = useState<User | null>(null); const [perms, setPerms] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [userMenu, setUserMenu] = useState(false)
@@ -252,7 +253,7 @@ export default function AdminLayout({
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-control-canvas dark:bg-control-darkCanvas">
-        <OpsLoader message="Loading admin console…" size="lg" />
+        <OpsLoader message={tx("Loading admin console…")} size="lg" />
       </div>
     )
   }
@@ -270,16 +271,13 @@ export default function AdminLayout({
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-900 hover:border-amber-500 hover:text-amber-700 dark:border-navy-700 dark:bg-navy-950 dark:text-slate-200"
             >
-              <X size={14} /> Exit fullscreen
-            </button>
+              <X size={14} />{tx("Exit fullscreen")}</button>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-navy-900 dark:text-white">
                 {immersiveTitle || "AI Sales Agent"}
               </p>
             </div>
-            <span className="hidden rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-700 sm:inline dark:text-amber-300">
-              FOCUS
-            </span>
+            <span className="hidden rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-700 sm:inline dark:text-amber-300">{tx("FOCUS")}</span>
           </header>
           <main className="min-h-0 flex-1 overflow-y-auto p-0">{children}</main>
         </div>
@@ -307,7 +305,7 @@ export default function AdminLayout({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/assets/logot-transparent.png"
-              alt="TidyFlow"
+              alt={tx("TidyFlow")}
               className="h-9 w-9 flex-shrink-0 rounded-lg bg-white/5 object-contain p-0.5"
               onError={(e) => {
                 const el = e.currentTarget
@@ -318,14 +316,11 @@ export default function AdminLayout({
             />
             <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black tracking-tight text-white">
-                  Tidy<span className="text-amber-500">Flow</span>
+                <span className="text-sm font-black tracking-tight text-white">{tx("Tidy")}<span className="text-amber-500">{tx("Flow")}</span>
                 </span>
-                <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-300">
-                  ADMIN
-                </span>
+                <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-amber-300">{tx("ADMIN")}</span>
               </div>
-              <p className="truncate text-[11px] font-medium text-slate-400">Platform console</p>
+              <p className="truncate text-[11px] font-medium text-slate-400">{tx("Platform console")}</p>
             </div>
           </div>
           <button className="p-1 text-slate-400 lg:hidden" onClick={() => setSidebarOpen(false)}>
@@ -336,7 +331,7 @@ export default function AdminLayout({
         <div className="flex items-center justify-between border-b border-navy-900 bg-navy-900/80 px-4 py-2 font-mono text-[11px]">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-            <span className="text-slate-300">PLATFORM</span>
+            <span className="text-slate-300">{tx("PLATFORM")}</span>
           </div>
           <span className="truncate font-bold text-amber-400">
             {user?.role?.replace(/_/g, " ")}
@@ -347,7 +342,7 @@ export default function AdminLayout({
           {grouped.map((g) => (
             <div key={g.id}>
               <div className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                {g.label}
+                {tx(g.label)}
               </div>
               <div className="space-y-0.5">
                 {g.items.map((item) => {
@@ -368,7 +363,7 @@ export default function AdminLayout({
                           size={16}
                           className={active ? "text-white" : "text-slate-400"}
                         />
-                        {item.name}
+                        {tx(item.name)}
                       </span>
                       {item.name === "Support Tickets" && ticketCount > 0 && (
                         <span className="rounded-full bg-navy-950 px-1.5 font-mono text-[10px] font-bold text-amber-300">
@@ -388,12 +383,11 @@ export default function AdminLayout({
             onClick={logout}
             className="flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs text-red-300 hover:bg-red-950/40"
           >
-            <LogOut size={14} /> Sign out
-          </button>
+            <LogOut size={14} />{tx("Sign out")}</button>
           <button
             onClick={toggleTheme}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-navy-900 hover:text-amber-400"
-            title="Toggle theme"
+            title={tx("Toggle theme")}
           >
             {darkMode ? <Sun size={16} /> : <Moon size={16} />}
           </button>
@@ -417,7 +411,7 @@ export default function AdminLayout({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter pages…"
+                placeholder={tx("Filter pages…")}
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs font-medium focus:border-amber-600 focus:outline-none dark:border-navy-900 dark:bg-navy-950"
               />
             </div>
@@ -453,15 +447,11 @@ export default function AdminLayout({
                       href="/admin/profile"
                       onClick={() => setUserMenu(false)}
                       className="block rounded px-2 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
-                    >
-                      Profile
-                    </Link>
+                    >{tx("Profile")}</Link>
                     <button
                       onClick={logout}
                       className="w-full rounded px-2 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                    >
-                      Sign out
-                    </button>
+                    >{tx("Sign out")}</button>
                   </div>
                 </>
               )}

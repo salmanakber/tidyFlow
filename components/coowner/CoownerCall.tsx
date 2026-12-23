@@ -18,6 +18,7 @@ import { localizedCallHello } from "@/lib/coowner/languages"
 import AgentPortrait from "./AgentPortrait"
 import type { CoownerAgentView } from "./types"
 import type { LiveMinuteView } from "./LiveMinuteMeter"
+import { tx, useTx } from "@/i18n/useTx"
 
 export default function CoownerCall({
   agent,
@@ -26,6 +27,7 @@ export default function CoownerCall({
   agent: CoownerAgentView
   onClose: () => void
 }) {
+  const tx = useTx()
   const palette = agent.colorPalette
   const [status, setStatus] = useState("Connecting…")
   const [caption, setCaption] = useState("")
@@ -35,15 +37,7 @@ export default function CoownerCall({
   const [muted, setMuted] = useState(false)
   const [level, setLevel] = useState(0)
   const [seconds, setSeconds] = useState(0)
-  const conversationId = useRef<number | null>(null)
-  const sessionId = useRef<number | null>(null)
-  const busy = useRef(false)
-  const live = useRef(true)
-  const mutedRef = useRef(false)
-  const speakingRef = useRef(false)
-  const startedAt = useRef(Date.now())
-  const liveVoice = useRef<MeetingLiveController | null>(null)
-  const streamAbort = useRef<AbortController | null>(null)
+  const conversationId = useRef<number | null>(null); const sessionId = useRef<number | null>(null); const busy = useRef(false); const live = useRef(true); const mutedRef = useRef(false); const speakingRef = useRef(false); const startedAt = useRef(Date.now()); const liveVoice = useRef<MeetingLiveController | null>(null); const streamAbort = useRef<AbortController | null>(null)
   const voiceTimeoutMs = useRef(DEFAULT_VOICE_START_TIMEOUT_MS)
   const ended = useRef(false)
 
@@ -79,7 +73,7 @@ export default function CoownerCall({
   }
 
   const speakReply = async (text: string) => {
-    const spoken = text.trim() || "I am here."
+    const spoken = text.trim() || tx("I am here.")
     if (!live.current) return false
     speakingRef.current = true
     setSpeaking(true)
@@ -113,7 +107,7 @@ export default function CoownerCall({
     setSpeaking(false)
     speakingRef.current = false
     setHeard("")
-    setStatus("Listening")
+            setStatus(tx("Listening"))
     if (liveVoice.current) return
     try {
       const said = await listenForSpeech({
@@ -124,7 +118,7 @@ export default function CoownerCall({
         agentId: agent.id,
         language: agent.language,
         onLevel: (next) => setLevel(next),
-        onSpeechStart: () => setStatus("Hearing you…"),
+        onSpeechStart: () => setStatus(tx("Hearing you…")),
       })
       if (!live.current || mutedRef.current) return
       setListening(false)
@@ -135,7 +129,7 @@ export default function CoownerCall({
       setListening(false)
       setLevel(0)
       if (!live.current) return
-      setStatus(err.message || "I missed that. Keep talking.")
+      setStatus(err.message || tx("I missed that. Keep talking."))
       if (live.current && !busy.current && !mutedRef.current) {
         window.setTimeout(() => void startListening(), 500)
       }
@@ -150,7 +144,7 @@ export default function CoownerCall({
     stopVoiceCapture()
     setHeard(message)
     setCaption(message)
-    setStatus(`${agent.name} is thinking`)
+    setStatus(tx("{{name}} is thinking", { name: agent.name }))
     let reply = ""
     const abort = new AbortController()
     streamAbort.current = abort
@@ -166,9 +160,9 @@ export default function CoownerCall({
           }
           if (evt.type === "message_done" && typeof evt.text === "string") reply = String(evt.text)
           if (evt.type === "approval_required") {
-            reply = reply || "I need your approval before I continue. Open the chat to approve or decline."
+            reply = reply || tx("I need your approval before I continue. Open the chat to approve or decline.")
           }
-          if (evt.type === "error") reply = String(evt.message || "Something went wrong")
+          if (evt.type === "error") reply = String(evt.message || tx("Something went wrong"))
         },
         abort.signal,
         "voice"
@@ -178,15 +172,15 @@ export default function CoownerCall({
         busy.current = false
         return
       }
-      reply = err.message || "I could not answer that."
+      reply = err.message || tx("I could not answer that.")
     }
     if (!live.current) {
       busy.current = false
       return
     }
-    setCaption(reply || "I am here.")
-    setStatus(`${agent.name} is speaking`)
-    await speakReply(reply || "I am here.")
+    setCaption(reply || tx("I am here."))
+    setStatus(tx("{{name}} is speaking", { name: agent.name }))
+    await speakReply(reply || tx("I am here."))
     busy.current = false
     if (live.current && !mutedRef.current) void startListening()
   }
@@ -203,7 +197,7 @@ export default function CoownerCall({
         onReady: () => {
           if (!live.current) return
           setListening(true)
-          setStatus("Listening")
+          setStatus(tx("Listening"))
         },
         onFailed: (reason) => {
           console.error("[AI Workforce] Live call failed", reason)
@@ -225,7 +219,7 @@ export default function CoownerCall({
             setSpeaking(false)
           }
           setHeard("")
-          setStatus("Hearing you…")
+          setStatus(tx("Hearing you…"))
           setListening(true)
         },
         onInterrupted: () => {
@@ -289,8 +283,8 @@ export default function CoownerCall({
           if (!live.current) return
           if (next.quota.exceeded) {
             hangup(false)
-            setStatus("Live minutes used up")
-            setCaption("This month’s live minutes are used up. Buy extra minutes to keep calling.")
+            setStatus(tx("Live minutes used up"))
+            setCaption(tx("This month’s live minutes are used up. Buy extra minutes to keep calling."))
             onClose()
           }
         })
@@ -306,7 +300,7 @@ export default function CoownerCall({
     ended.current = false
     ;(async () => {
       if (!voiceInputSupported()) {
-        setStatus("Voice needs a microphone in this browser.")
+        setStatus(tx("Voice needs a microphone in this browser."))
         return
       }
       try {
@@ -328,20 +322,20 @@ export default function CoownerCall({
         }
         const hello = localizedCallHello(agent.language, agent.name)
         setCaption(hello)
-        setStatus(`${agent.name} is speaking`)
+        setStatus(tx("{{name}} is speaking", { name: agent.name }))
         busy.current = true
         await speakReply(hello)
         busy.current = false
         if (!cancelled && live.current) {
           if (liveReady) {
             setListening(true)
-            setStatus("Listening")
+            setStatus(tx("Listening"))
           } else {
             void startListening()
           }
         }
       } catch (err: any) {
-        if (!cancelled && live.current) setStatus(err.message || "Could not start the call")
+        if (!cancelled && live.current) setStatus(err.message || tx("Could not start the call"))
       }
     })()
     return () => {
@@ -353,21 +347,21 @@ export default function CoownerCall({
 
   return (
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${agent.name}`}>
-      <p className="tfw-calltag">LIVE CALL</p>
+      <p className="tfw-calltag">{tx("LIVE CALL")}</p>
       <div className="tfw-orbw">
         <AgentPortrait name={agent.name} avatarUrl={agent.avatarUrl} palette={agent.colorPalette} className="rounded-[28px] text-6xl" />
       </div>
       <div className="tfw-name">{agent.name}</div>
-      <p className="tfw-callclock">{clock} · {status}</p>
+      <p className="tfw-callclock">{clock} · {tx(status)}</p>
       <div className="tfw-callmeter" aria-hidden>
         <i style={{ width: `${Math.min(100, Math.round(level * 420))}%` }} />
       </div>
-      {heard ? <p className="tfw-callheard">You: {heard}</p> : null}
-      <p className="tfw-callcap">{caption || "The line is open. Speak when you are ready."}</p>
+      {heard ? <p className="tfw-callheard">{tx("You")}: {heard}</p> : null}
+      <p className="tfw-callcap">{caption || tx("The line is open. Speak when you are ready.")}</p>
       <div className="tfw-callctl">
         <button
           type="button"
-          aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+          aria-label={muted ? tx("Unmute microphone") : tx("Mute microphone")}
           className={muted ? "muted" : listening ? "live" : ""}
           onClick={() => {
             if (!live.current) return
@@ -379,10 +373,10 @@ export default function CoownerCall({
               stopVoiceCapture()
               setListening(false)
               setLevel(0)
-              setStatus("Microphone muted")
+              setStatus(tx("Microphone muted"))
             } else if (liveVoice.current) {
               setListening(true)
-              setStatus("Listening")
+              setStatus(tx("Listening"))
             } else {
               void startListening()
             }
@@ -390,10 +384,10 @@ export default function CoownerCall({
         >
           {muted ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
-        <button type="button" aria-label="Replay last reply" onClick={() => { if (live.current) void speakReply(caption) }}>
+        <button type="button" aria-label={tx("Replay last reply")} onClick={() => { if (live.current) void speakReply(caption) }}>
           <Volume2 size={18} />
         </button>
-        <button type="button" className="end" aria-label="End call" onClick={() => hangup(true)}>
+        <button type="button" className="end" aria-label={tx("End call")} onClick={() => hangup(true)}>
           <Phone size={18} style={{ transform: "rotate(135deg)" }} />
         </button>
       </div>

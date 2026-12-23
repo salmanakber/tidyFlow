@@ -19,27 +19,18 @@ import {
   UserRound,
 } from "lucide-react"
 import { getAccountAccessToken } from "@/lib/customer-account"
+import { SUPPORTED_LANGUAGES, changeLanguage, normalizeAppLanguage } from "@/i18n"
 import {
   ACCOUNT_CURRENCIES,
   ACCOUNT_TIMEZONES,
   clearSetupPromptSkip,
   SETUP_SESSION_SKIP_KEY,
 } from "@/components/account/accountUi"
+import { tx, useTx } from "@/i18n/useTx"
 
 type Country = { code: string; label: string }
 
 const UI_LANGUAGE_KEY = "tidyflow_ui_language"
-
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "ar", label: "Arabic" },
-  { value: "fr", label: "French" },
-  { value: "es", label: "Spanish" },
-  { value: "de", label: "German" },
-  { value: "pt", label: "Portuguese" },
-  { value: "nl", label: "Dutch" },
-  { value: "sv", label: "Swedish" },
-] as const
 
 const STEPS = [
   { id: "you", label: "You", icon: UserRound },
@@ -61,11 +52,8 @@ export default function AccountSetupModal({
   onClose: () => void
   onComplete: () => void
 }) {
-  const [step, setStep] = useState<StepId>("you")
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-  const [countries, setCountries] = useState<Country[]>([])
+  const tx = useTx()
+  const [step, setStep] = useState<StepId>("you"); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [countries, setCountries] = useState<Country[]>([])
   const [userEmail, setUserEmail] = useState("")
   const [uiLanguage, setUiLanguage] = useState("en")
   const [form, setForm] = useState({
@@ -102,7 +90,7 @@ export default function AccountSetupModal({
       setError("")
       try {
         const storedLang = localStorage.getItem(UI_LANGUAGE_KEY)
-        if (storedLang) setUiLanguage(storedLang)
+        if (storedLang) setUiLanguage(normalizeAppLanguage(storedLang))
         const [meRes, profileRes, configRes, invoiceRes] = await Promise.all([
           axios.get("/api/auth/me", { headers: authHeaders() }),
           axios.get("/api/company/profile", { headers: authHeaders() }).catch(() => null),
@@ -133,12 +121,12 @@ export default function AccountSetupModal({
           website: profile.website || invoice.website || "",
           taxRegistrationNumber: invoice.taxRegistrationNumber || "",
           addressCountry: profile.addressCountry || "GB",
-          currency: config.currency || "USD",
-          timezone: config.timezone || "UTC",
+          currency: config.currency || tx("USD"),
+          timezone: config.timezone || tx("UTC"),
         })
       } catch (err: any) {
         if (!cancelled) {
-          setError(err?.response?.data?.message || "Could not load account details")
+          setError(err?.response?.data?.message || tx("Could not load account details"))
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -166,27 +154,27 @@ export default function AccountSetupModal({
   const validateStep = (id: StepId) => {
     if (id === "you") {
       if (!form.firstName.trim() || !form.lastName.trim()) {
-        setError("Please enter your first and last name.")
+        setError(tx("Please enter your first and last name."))
         return false
       }
     }
     if (id === "company") {
       if (!form.companyName.trim()) {
-        setError("Please enter your company name.")
+        setError(tx("Please enter your company name."))
         return false
       }
       if (!form.companyDisplayName.trim()) {
-        setError("Please enter the name that should appear on invoices.")
+        setError(tx("Please enter the name that should appear on invoices."))
         return false
       }
       if (!form.address.trim() || !form.companyPhone.trim() || !form.companyEmail.trim()) {
-        setError("Please enter company address, phone, and email.")
+        setError(tx("Please enter company address, phone, and email."))
         return false
       }
     }
     if (id === "locale") {
       if (!form.addressCountry || !form.currency || !form.timezone) {
-        setError("Please choose country, currency, and timezone.")
+        setError(tx("Please choose country, currency, and timezone."))
         return false
       }
     }
@@ -260,14 +248,14 @@ export default function AccountSetupModal({
         .patch("/api/company/currency", { currency: form.currency }, { headers: authHeaders() })
         .catch(() => null)
       try {
-        localStorage.setItem(UI_LANGUAGE_KEY, uiLanguage)
+        void changeLanguage(normalizeAppLanguage(uiLanguage))
       } catch {
         /* ignore */
       }
       clearSetupPromptSkip()
       onComplete()
     } catch (err: any) {
-      setError(err?.response?.data?.message || "Could not save company details")
+      setError(err?.response?.data?.message || tx("Could not save company details"))
     } finally {
       setSaving(false)
     }
@@ -301,28 +289,27 @@ export default function AccountSetupModal({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/assets/logot-transparent.png"
-              alt="TidyFlow"
+              alt={tx("TidyFlow")}
               className="h-9 w-auto object-contain brightness-110"
             />
             <p className="mt-10 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">
-              Workspace setup
+              {tx("Workspace setup")}
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-tight">
-              Make TidyFlow
+              {tx("Make TidyFlow")}
               <br />
-              feel like home
+              {tx("feel like home")}
             </h2>
             <p className="mt-4 max-w-[16rem] text-sm leading-relaxed text-slate-400">
-              Set your company identity and locale once. Scheduling, invoices, and address
-              suggestions will follow.
+              {tx("Set your company identity and locale once. Scheduling, invoices, and address suggestions will follow.")}
             </p>
           </div>
 
           <ul className="relative space-y-3">
             {[
-              { icon: MapPin, text: "Country-aware address suggestions" },
-              { icon: Globe2, text: "Currency & timezone for the whole team" },
-              { icon: Building2, text: "Invoice-ready company profile" },
+              { icon: MapPin, text: tx("Country-aware address suggestions") },
+              { icon: Globe2, text: tx("Currency & timezone for the whole team") },
+              { icon: Building2, text: tx("Invoice-ready company profile") },
             ].map((item) => (
               <li key={item.text} className="flex items-center gap-3 text-sm text-slate-300">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5">
@@ -340,13 +327,13 @@ export default function AccountSetupModal({
             <div className="flex items-start justify-between gap-3 lg:hidden">
               <div>
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">
-                  Workspace setup
+                  {tx("Workspace setup")}
                 </p>
                 <h2
                   id="setup-title"
                   className="mt-1 text-lg font-semibold text-navy-900 dark:text-white"
                 >
-                  Set up your company
+                  {tx("Set up your company")}
                 </h2>
               </div>
             </div>
@@ -354,15 +341,15 @@ export default function AccountSetupModal({
               id="setup-title-desktop"
               className="hidden text-xl font-semibold tracking-tight text-navy-900 lg:block dark:text-white"
             >
-              {step === "you" && "About you"}
-              {step === "company" && "Company profile"}
-              {step === "locale" && "Region & preferences"}
+              {step === "you" && tx("About you")}
+              {step === "company" && tx("Company profile")}
+              {step === "locale" && tx("Region & preferences")}
             </h2>
             <p className="mt-1 hidden text-sm text-slate-500 lg:block">
-              {step === "you" && "How you appear as the account owner."}
-              {step === "company" && "Details used on invoices and client communications."}
+              {step === "you" && tx("How you appear as the account owner.")}
+              {step === "company" && tx("Details used on invoices and client communications.")}
               {step === "locale" &&
-                "Controls address suggestions, money, calendars, and language."}
+                tx("Controls address suggestions, money, calendars, and language.")}
             </p>
 
             <ol className="mt-5 flex items-center gap-2">
@@ -391,7 +378,7 @@ export default function AccountSetupModal({
                             : "text-slate-400"
                         }`}
                       >
-                        {s.label}
+                        {tx(s.label)}
                       </p>
                       <div className="mt-1 h-0.5 overflow-hidden rounded-full bg-slate-100 dark:bg-navy-800">
                         <div
@@ -422,7 +409,7 @@ export default function AccountSetupModal({
             {loading ? (
               <div className="flex h-48 flex-col items-center justify-center gap-3 text-slate-400">
                 <Loader2 className="animate-spin" size={22} />
-                <p className="text-sm">Loading your details…</p>
+                <p className="text-sm">{tx("Loading your details…")}</p>
               </div>
             ) : (
               <div className="mx-auto max-w-lg space-y-5">
@@ -436,30 +423,27 @@ export default function AccountSetupModal({
                   <div className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field
-                        label="First name"
+                        label={tx("First name")}
                         required
                         value={form.firstName}
                         onChange={(v) => set("firstName", v)}
                       />
                       <Field
-                        label="Last name"
+                        label={tx("Last name")}
                         required
                         value={form.lastName}
                         onChange={(v) => set("lastName", v)}
                       />
                     </div>
                     <Field
-                      label="Your phone"
+                      label={tx("Your phone")}
                       value={form.phone}
                       onChange={(v) => set("phone", v)}
-                      hint="Optional — used for account recovery and team contact."
+                      hint={tx("Optional — used for account recovery and team contact.")}
                     />
                     {userEmail ? (
                       <p className="rounded-xl border border-slate-100 bg-gradient-to-br from-slate-50 to-white px-3.5 py-2.5 text-xs text-slate-500 dark:border-navy-800 dark:from-navy-950 dark:to-navy-950">
-                        Signed in as{" "}
-                        <span className="font-medium text-navy-900 dark:text-slate-200">
-                          {userEmail}
-                        </span>
+                        {tx("Signed in as {{email}}", { email: userEmail })}
                       </p>
                     ) : null}
                   </div>
@@ -468,21 +452,21 @@ export default function AccountSetupModal({
                 {step === "company" && (
                   <div className="space-y-4">
                     <Field
-                      label="Company name"
+                      label={tx("Company name")}
                       required
                       value={form.companyName}
                       onChange={(v) => set("companyName", v)}
-                      hint="Your cleaning business name — not your personal name."
+                      hint={tx("Your cleaning business name — not your personal name.")}
                     />
                     <Field
-                      label="Invoice display name"
+                      label={tx("Invoice display name")}
                       required
                       value={form.companyDisplayName}
                       onChange={(v) => set("companyDisplayName", v)}
-                      hint="Shown at the top of customer invoices."
+                      hint={tx("Shown at the top of customer invoices.")}
                     />
                     <Field
-                      label="Business address"
+                      label={tx("Business address")}
                       required
                       multiline
                       value={form.address}
@@ -490,13 +474,13 @@ export default function AccountSetupModal({
                     />
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field
-                        label="Company phone"
+                        label={tx("Company phone")}
                         required
                         value={form.companyPhone}
                         onChange={(v) => set("companyPhone", v)}
                       />
                       <Field
-                        label="Company email"
+                        label={tx("Company email")}
                         required
                         value={form.companyEmail}
                         onChange={(v) => set("companyEmail", v)}
@@ -504,12 +488,12 @@ export default function AccountSetupModal({
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field
-                        label="Website"
+                        label={tx("Website")}
                         value={form.website}
                         onChange={(v) => set("website", v)}
                       />
                       <Field
-                        label="Tax / registration #"
+                        label={tx("Tax / registration #")}
                         value={form.taxRegistrationNumber}
                         onChange={(v) => set("taxRegistrationNumber", v)}
                       />
@@ -521,34 +505,33 @@ export default function AccountSetupModal({
                   <div className="space-y-4">
                     <div className="rounded-xl border border-slate-200/80 bg-gradient-to-br from-slate-50 via-white to-amber-50/40 p-4 dark:border-navy-800 dark:from-navy-950 dark:via-navy-950 dark:to-navy-900">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                        Operating region
+                        {tx("Operating region")}
                       </p>
                       <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                        Address autocomplete, money formatting, and schedules follow these
-                        settings for everyone on your team.
+                        {tx("Address autocomplete, money formatting, and schedules follow these settings for everyone on your team.")}
                       </p>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <PremiumSelect
-                        label="Country"
+                        label={tx("Country")}
                         required
                         value={form.addressCountry}
                         onChange={(v) => set("addressCountry", v)}
                         options={countryOptions.map((c) => ({
                           value: c.code,
-                          label: c.label,
+                          label: tx(c.label),
                         }))}
                         searchable
                       />
                       <PremiumSelect
-                        label="Currency"
+                        label={tx("Currency")}
                         required
                         value={form.currency}
                         onChange={(v) => set("currency", v)}
                         options={ACCOUNT_CURRENCIES.map((c) => ({ value: c, label: c }))}
                       />
                       <PremiumSelect
-                        label="Timezone"
+                        label={tx("Timezone")}
                         required
                         value={form.timezone}
                         onChange={(v) => set("timezone", v)}
@@ -556,19 +539,16 @@ export default function AccountSetupModal({
                         searchable
                       />
                       <PremiumSelect
-                        label="App language"
+                        label={tx("App language")}
                         value={uiLanguage}
                         onChange={(v) => {
-                          setUiLanguage(v)
-                          try {
-                            localStorage.setItem(UI_LANGUAGE_KEY, v)
-                          } catch {
-                            /* ignore */
-                          }
+                          const next = normalizeAppLanguage(v)
+                          setUiLanguage(next)
+                          void changeLanguage(next)
                         }}
-                        options={LANGUAGE_OPTIONS.map((o) => ({
-                          value: o.value,
-                          label: o.label,
+                        options={SUPPORTED_LANGUAGES.map((o) => ({
+                          value: o.code,
+                          label: `${o.flag} ${o.label}`,
                         }))}
                       />
                     </div>
@@ -587,7 +567,7 @@ export default function AccountSetupModal({
               }}
               className="text-xs font-medium text-slate-500 hover:text-navy-900 dark:hover:text-white"
             >
-              Remind me later
+              {tx("Remind me later")}
             </button>
             <div className="flex items-center gap-2">
               {stepIndex > 0 ? (
@@ -597,7 +577,7 @@ export default function AccountSetupModal({
                   disabled={saving || loading}
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
                 >
-                  <ChevronLeft size={16} /> Back
+                  <ChevronLeft size={16} /> {tx("Back")}
                 </button>
               ) : null}
               {stepIndex < STEPS.length - 1 ? (
@@ -607,7 +587,7 @@ export default function AccountSetupModal({
                   disabled={loading}
                   className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-amber-300 shadow-sm hover:bg-navy-900 disabled:opacity-50"
                 >
-                  Continue <ChevronRight size={16} />
+                  {tx("Continue")} <ChevronRight size={16} />
                 </button>
               ) : (
                 <button
@@ -617,7 +597,7 @@ export default function AccountSetupModal({
                   className="inline-flex h-11 items-center gap-2 rounded-xl bg-navy-950 px-5 text-sm font-semibold text-amber-300 shadow-sm hover:bg-navy-900 disabled:opacity-50"
                 >
                   {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                  {saving ? "Saving…" : "Finish setup"}
+                  {saving ? tx("Saving…") : tx("Finish setup")}
                 </button>
               )}
             </div>
@@ -643,10 +623,11 @@ function Field({
   multiline?: boolean
   hint?: string
 }) {
+  const tx = useTx()
   return (
     <label className="block space-y-1.5">
       <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-        {label}
+        {tx(label)}
         {required ? <span className="text-amber-700"> *</span> : null}
       </span>
       {multiline ? (
@@ -663,7 +644,7 @@ function Field({
           className={fieldShell}
         />
       )}
-      {hint ? <span className="block text-[11px] leading-snug text-slate-400">{hint}</span> : null}
+      {hint ? <span className="block text-[11px] leading-snug text-slate-400">{tx(hint)}</span> : null}
     </label>
   )
 }
@@ -683,6 +664,7 @@ function PremiumSelect({
   required?: boolean
   searchable?: boolean
 }) {
+  const tx = useTx()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const rootRef = useRef<HTMLDivElement>(null)
@@ -715,7 +697,7 @@ function PremiumSelect({
   return (
     <div ref={rootRef} className="relative block space-y-1.5">
       <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-        {label}
+        {tx(label)}
         {required ? <span className="text-amber-700"> *</span> : null}
       </span>
       <button
@@ -729,7 +711,7 @@ function PremiumSelect({
         aria-expanded={open}
       >
         <span className={selected ? "" : "text-slate-400"}>
-          {selected?.label || "Select…"}
+          {selected?.label || tx("Select…")}
         </span>
         <ChevronDown
           size={16}
@@ -746,14 +728,14 @@ function PremiumSelect({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search…"
+                placeholder={tx("Search…")}
                 className="w-full bg-transparent py-1 text-sm outline-none placeholder:text-slate-400"
               />
             </div>
           ) : null}
           <ul role="listbox" className="max-h-52 overflow-y-auto py-1">
             {filtered.length === 0 ? (
-              <li className="px-3 py-2 text-sm text-slate-400">No matches</li>
+              <li className="px-3 py-2 text-sm text-slate-400">{tx("No matches")}</li>
             ) : (
               filtered.map((o) => {
                 const active = o.value === value

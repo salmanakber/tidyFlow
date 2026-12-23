@@ -194,15 +194,25 @@ export function routeOwnerTurn(input: {
   const intent = intentAgents(agents, input.text);
   if (intent.length === 1) return { mode: 'intent', agentIds: [intent[0].id], modelCalls: 1 };
 
-  const names = agents.slice(0, 3).map((agent) => agent.name).join(' or ');
+  const coordinator = pickCoordinator(agents);
+  if (coordinator) {
+    return { mode: 'intent', agentIds: [coordinator.id], modelCalls: 1 };
+  }
   return {
     mode: 'clarify',
     agentIds: [],
-    clarifyQuestion: `Who should take this — ${names}?`,
+    clarifyQuestion: 'No active agent can take this yet.',
     modelCalls: 0,
   };
 }
 
 export function acceptSpeaker(selectedIds: number[], speakerAgentId: number): boolean {
   return selectedIds.includes(speakerAgentId);
+}
+
+export function followUpFromAgentSpeech(agents: RouteAgent[], speakerId: number, text: string): RouteAgent | null {
+  const spoken = String(text || '');
+  if (!/\?/.test(spoken) && !/\b(ask|check with)\b/i.test(spoken)) return null;
+  const named = namedAgents(agents, spoken).filter((agent) => agent.id !== speakerId);
+  return named.length === 1 ? named[0] : null;
 }

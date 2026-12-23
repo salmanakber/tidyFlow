@@ -193,7 +193,7 @@ export async function POST(request: NextRequest) {
       result = await probeOpenAI(apiKey, model)
     } else {
       const apiKey = draftKey || config.googleApiKey || ""
-      const model = String(body.model || config.googleModel || "gemini-2.0-flash")
+      const model = String(body.model || config.googleModel || "gemini-3.5-flash-lite")
       if (!apiKey) {
         return NextResponse.json(
           {

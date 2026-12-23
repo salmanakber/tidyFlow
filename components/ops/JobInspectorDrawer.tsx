@@ -34,6 +34,7 @@ import {
   type LocationLog,
 } from "@/lib/ops-tracking"
 import TaskReviewLinkPanel from "@/components/TaskReviewLinkPanel"
+import { tx, useTx } from "@/i18n/useTx"
 
 export interface JobTask {
   id: number
@@ -134,12 +135,13 @@ const fieldCls =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-600/15 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-100"
 
 export function JobStatusBadge({ status }: { status: string }) {
+  const tx = useTx()
   const config = JOB_STATUS_CONFIG[status] || JOB_STATUS_CONFIG.DRAFT
   return (
     <span
       className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${config.bg} ${config.color} ${config.border}`}
     >
-      {config.label}
+      {tx(config.label)}
     </span>
   )
 }
@@ -187,14 +189,8 @@ export default function JobInspectorDrawer({
   onSaved: () => void
   onError: (msg: string) => void
 }) {
-  const [tab, setTab] = useState<Tab>("details")
-  const [saving, setSaving] = useState(false)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [photos, setPhotos] = useState<any[]>([])
-  const [checklists, setChecklists] = useState<any[]>([])
-  const [timeLogs, setTimeLogs] = useState<any[]>([])
-  const [locationLogs, setLocationLogs] = useState<LocationLog[]>([])
-  const [liveForJob, setLiveForJob] = useState<LiveCleaner[]>([])
+  const tx = useTx()
+  const [tab, setTab] = useState<Tab>("details"); const [saving, setSaving] = useState(false); const [detailLoading, setDetailLoading] = useState(false); const [photos, setPhotos] = useState<any[]>([]); const [checklists, setChecklists] = useState<any[]>([]); const [timeLogs, setTimeLogs] = useState<any[]>([]); const [locationLogs, setLocationLogs] = useState<LocationLog[]>([]); const [liveForJob, setLiveForJob] = useState<LiveCleaner[]>([])
   const [gpsLoading, setGpsLoading] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [shareFlash, setShareFlash] = useState("")
@@ -210,9 +206,7 @@ export default function JobInspectorDrawer({
       fileSize?: number | null
       pdfType?: string | null
     }>
-  >([])
-  const [assigneeSalaryTypes, setAssigneeSalaryTypes] = useState<string[]>([])
-  const [detailCompanyId, setDetailCompanyId] = useState<number | null>(null)
+  >([]); const [assigneeSalaryTypes, setAssigneeSalaryTypes] = useState<string[]>([]); const [detailCompanyId, setDetailCompanyId] = useState<number | null>(null)
   const [clientFeedbackCount, setClientFeedbackCount] = useState(0)
   const [drawerWidth, setDrawerWidth] = useState(() => {
     if (typeof window === "undefined") return 520
@@ -424,15 +418,15 @@ export default function JobInspectorDrawer({
     e.preventDefault()
     setFormError("")
     if (!form.title.trim() && !form.propertyId) {
-      setFormError("Job title and property are required")
+      setFormError(tx("Job title and property are required"))
       return
     }
     if (!form.title.trim()) {
-      setFormError("Job title is required")
+      setFormError(tx("Job title is required"))
       return
     }
     if (!form.propertyId) {
-      setFormError("Please select a property")
+      setFormError(tx("Please select a property"))
       return
     }
     try {
@@ -462,7 +456,7 @@ export default function JobInspectorDrawer({
       onSaved()
       onClose()
     } catch (err: any) {
-      const msg = err.response?.data?.message || "Could not save job"
+      const msg = err.response?.data?.message || tx("Could not save job")
       setFormError(msg)
       onError(msg)
     } finally {
@@ -483,18 +477,18 @@ export default function JobInspectorDrawer({
       )
       const link = res.data?.data?.shareLink as string | undefined
       if (!link) {
-        onError(res.data?.message || "Could not create share link")
+        onError(res.data?.message || tx("Could not create share link"))
         return
       }
       try {
         await navigator.clipboard.writeText(link)
-        setShareFlash("Share link copied")
+        setShareFlash(tx("Share link copied"))
       } catch {
         setShareFlash(link)
-        onError("Link created — copy manually: " + link)
+        onError(tx("Link created — copy manually:") + " " + link)
       }
     } catch (err: any) {
-      onError(err.response?.data?.message || "Could not share with client")
+      onError(err.response?.data?.message || tx("Could not share with client"))
     } finally {
       setShareBusy(false)
       setTimeout(() => setShareFlash(""), 3500)
@@ -513,7 +507,7 @@ export default function JobInspectorDrawer({
   }))
   const headline = task
     ? `#JOB-${task.id} · ${task.property?.address || task.title}`
-    : "New job dispatch"
+    : tx("New job dispatch")
 
   const doneCount = checklists.filter((c) => c.isCompleted || c.completed).length
   const checklistPct = checklists.length
@@ -537,12 +531,12 @@ export default function JobInspectorDrawer({
   }, [tab, canShowHours])
 
   const tabs: { id: Tab; label: string; icon: any; show?: boolean }[] = [
-    { id: "details", label: "Details", icon: ClipboardList },
-    { id: "schedule", label: "Schedule", icon: Calendar },
-    { id: "checklist", label: `SOP (${doneCount}/${checklists.length || 0})`, icon: CheckSquare, show: !!task },
-    { id: "proofs", label: `Proofs (${photos.length})`, icon: Camera, show: !!task },
-    { id: "hours", label: "Hours", icon: Clock, show: canShowHours },
-    { id: "gps", label: "Live GPS", icon: Radio, show: !!task },
+    { id: "details", label: tx("Details"), icon: ClipboardList },
+    { id: "schedule", label: tx("Schedule"), icon: Calendar },
+    { id: "checklist", label: `${tx("SOP")} (${doneCount}/${checklists.length || 0})`, icon: CheckSquare, show: !!task },
+    { id: "proofs", label: `${tx("Proofs")} (${photos.length})`, icon: Camera, show: !!task },
+    { id: "hours", label: tx("Hours"), icon: Clock, show: canShowHours },
+    { id: "gps", label: tx("Live GPS"), icon: Radio, show: !!task },
   ]
 
   const gpsPoints = [
@@ -554,8 +548,8 @@ export default function JobInspectorDrawer({
         lng: Number(c.longitude),
         label: c.name || `Cleaner #${c.userId}`,
         sub: [
-          c.isLive ? "Live now" : "Last seen",
-          c.withinGeofence === false ? "Off-site" : c.withinGeofence ? "On-site" : null,
+          c.isLive ? tx("Live now") : tx("Last seen"),
+          c.withinGeofence === false ? tx("Off-site") : c.withinGeofence ? tx("On-site") : null,
           c.propertyAddress,
         ]
           .filter(Boolean)
@@ -570,7 +564,7 @@ export default function JobInspectorDrawer({
         id: `log-${l.id}`,
         lat: Number(l.latitude),
         lng: Number(l.longitude),
-        label: l.checkType || "GPS ping",
+        label: l.checkType || tx("GPS ping"),
         sub: l.createdAt || l.recordedAt || undefined,
         kind: "log" as const,
         warn: l.withinGeofence === false,
@@ -595,8 +589,8 @@ export default function JobInspectorDrawer({
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize job drawer"
-          title="Drag to resize"
+          aria-label={tx("Resize job drawer")}
+          title={tx("Drag to resize")}
           className="absolute inset-y-0 left-0 z-20 hidden w-3 cursor-col-resize touch-none sm:block"
           onMouseDown={(e) => {
             e.preventDefault()
@@ -623,14 +617,14 @@ export default function JobInspectorDrawer({
         <div className="flex items-start justify-between border-b border-navy-900 bg-navy-950 p-4 text-white sm:p-5">
           <div className="min-w-0 pr-3">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="font-bold uppercase text-amber-500">Job inspector</span>
+              <span className="font-bold uppercase text-amber-500">{tx("Job inspector")}</span>
               <span className="text-slate-500">|</span>
               {task ? (
                 <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-bold text-amber-300">
-                  {(JOB_STATUS_CONFIG[task.status] || JOB_STATUS_CONFIG.DRAFT).label}
+                  {tx((JOB_STATUS_CONFIG[task.status] || JOB_STATUS_CONFIG.DRAFT).label)}
                 </span>
               ) : (
-                <span className="font-bold text-emerald-400">CREATE</span>
+                <span className="font-bold text-emerald-400">{tx("CREATE")}</span>
               )}
             </div>
             <h2 className="mt-0.5 truncate text-base font-extrabold tracking-tight">{headline}</h2>
@@ -688,28 +682,28 @@ export default function JobInspectorDrawer({
             {(!task || tab === "details") && (
               <div className="grid grid-cols-1 gap-4 @[36rem]:grid-cols-2">
                 <div className="@[36rem]:col-span-2">
-                  <Field label="Job title" required>
+                  <Field label={tx("Job title")} required>
                     <input
                       required
                       value={form.title}
                       onChange={(e) => setForm({ ...form, title: e.target.value })}
-                      placeholder="e.g. End of tenancy clean"
+                      placeholder={tx("e.g. End of tenancy clean")}
                       className={fieldCls}
                     />
                   </Field>
                 </div>
-                <Field label="Property" required>
+                <Field label={tx("Property")} required>
                   <SearchableSelect
                     required
                     options={propertyOptions}
                     value={form.propertyId}
                     onChange={(v) => setForm({ ...form, propertyId: v })}
-                    placeholder="Search & select property…"
-                    searchPlaceholder="Search address or client…"
-                    emptyMessage="No properties match"
+                    placeholder={tx("Search & select property…")}
+                    searchPlaceholder={tx("Search address or client…")}
+                    emptyMessage={tx("No properties match")}
                   />
                 </Field>
-                <Field label="Status">
+                <Field label={tx("Status")}>
                   <div className="relative">
                     <select
                       value={form.status}
@@ -718,7 +712,7 @@ export default function JobInspectorDrawer({
                     >
                       {Object.entries(JOB_STATUS_CONFIG).map(([k, v]) => (
                         <option key={k} value={k}>
-                          {v.label}
+                          {tx(v.label)}
                         </option>
                       ))}
                     </select>
@@ -730,17 +724,13 @@ export default function JobInspectorDrawer({
                 </Field>
                 <div className="space-y-2 @[36rem]:col-span-2">
                   <div className="flex items-end justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Assign cleaner
-                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Assign cleaner")}</span>
                     <button
                       type="button"
                       onClick={() => setShowAssignSuggest(true)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
                     >
-                      <Sparkles size={11} />
-                      Suggest cleaner
-                    </button>
+                      <Sparkles size={11} />{tx("Suggest cleaner")}</button>
                   </div>
                   <SearchableSelect
                     allowClear
@@ -748,9 +738,9 @@ export default function JobInspectorDrawer({
                     options={cleanerOptions}
                     value={form.assignedUserId}
                     onChange={(v) => setForm({ ...form, assignedUserId: v })}
-                    placeholder="Search & select cleaner…"
-                    searchPlaceholder="Search cleaner name or email…"
-                    emptyMessage="No cleaners match"
+                    placeholder={tx("Search & select cleaner…")}
+                    searchPlaceholder={tx("Search cleaner name or email…")}
+                    emptyMessage={tx("No cleaners match")}
                   />
                   <SmartAssignPanel
                     open={showAssignSuggest}
@@ -775,24 +765,20 @@ export default function JobInspectorDrawer({
                 </div>
                 <div className="space-y-2 @[36rem]:col-span-2">
                   <div className="flex items-end justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Notes
-                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Notes")}</span>
                     <button
                       type="button"
                       onClick={() => setShowNotesSuggest(true)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-amber-700 dark:text-slate-400 dark:hover:text-amber-400"
                     >
-                      <Sparkles size={11} />
-                      Suggest from history
-                    </button>
+                      <Sparkles size={11} />{tx("Suggest from history")}</button>
                   </div>
                   <textarea
                     rows={4}
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                     className={`${fieldCls} resize-none`}
-                    placeholder="Access codes, special instructions…"
+                    placeholder={tx("Access codes, special instructions…")}
                   />
                   <TaskSuggestionsPanel
                     open={showNotesSuggest}
@@ -831,10 +817,7 @@ export default function JobInspectorDrawer({
                 )}
 
                 {allAssigneesFixedSalary && (
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 @[36rem]:col-span-2 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-400">
-                    Assigned cleaner(s) are on <strong>fixed salary</strong> — job time tracking is
-                    hidden (same as mobile). Payroll uses their monthly basic salary.
-                  </p>
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 @[36rem]:col-span-2 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-400">{tx("Assigned cleaner(s) are on")}<strong>{tx("fixed salary")}</strong>{tx("— job time tracking is hidden (same as mobile). Payroll uses their monthly basic salary.")}</p>
                 )}
               </div>
             )}
@@ -843,15 +826,11 @@ export default function JobInspectorDrawer({
               <div className={`grid grid-cols-1 gap-4 @[36rem]:grid-cols-2 ${!task ? "mt-2 border-t border-dashed border-control-border pt-4 dark:border-navy-800" : ""}`}>
                 {!task ? (
                   <div className="@[36rem]:col-span-2">
-                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                      Schedule
-                    </p>
-                    <p className="mb-3 text-xs text-slate-500">
-                      Pick when this job should run. Leave blank to schedule later.
-                    </p>
+                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Schedule")}</p>
+                    <p className="mb-3 text-xs text-slate-500">{tx("Pick when this job should run. Leave blank to schedule later.")}</p>
                   </div>
                 ) : null}
-                <Field label="Scheduled date & time">
+                <Field label={tx("Scheduled date & time")}>
                   <input
                     type="datetime-local"
                     value={form.scheduledDate}
@@ -867,26 +846,26 @@ export default function JobInspectorDrawer({
                       onChange={(e) => setForm({ ...form, isRecurring: e.target.checked })}
                       className="h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
                     />
-                    <span className="font-semibold text-navy-900 dark:text-white">Recurring job</span>
+                    <span className="font-semibold text-navy-900 dark:text-white">{tx("Recurring job")}</span>
                   </label>
                 </div>
                 {form.isRecurring && (
-                  <Field label="Pattern">
+                  <Field label={tx("Pattern")}>
                     <select
                       value={form.recurringPattern}
                       onChange={(e) => setForm({ ...form, recurringPattern: e.target.value })}
                       className={fieldCls}
                     >
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="biweekly">Bi-weekly</option>
-                      <option value="monthly">Monthly</option>
+                      <option value="daily">{tx("Daily")}</option>
+                      <option value="weekly">{tx("Weekly")}</option>
+                      <option value="biweekly">{tx("Bi-weekly")}</option>
+                      <option value="monthly">{tx("Monthly")}</option>
                     </select>
                   </Field>
                 )}
                 {task?.googleCalendarEventId ? (
                   <div className="@[36rem]:col-span-2">
-                    <GoogleCalendarBadge size="md" label="Synced to Google Calendar" />
+                    <GoogleCalendarBadge size="md" label={tx("Synced to Google Calendar")} />
                   </div>
                 ) : null}
               </div>
@@ -896,13 +875,13 @@ export default function JobInspectorDrawer({
               <div className="space-y-3">
                 {detailLoading ? (
                   <div className="flex justify-center py-10">
-                    <OpsLoader message="Loading…" size="sm" />
+                    <OpsLoader message={tx("Loading…")} size="sm" />
                   </div>
                 ) : (
                   <>
                     <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono dark:border-navy-800 dark:bg-navy-950">
                       <div>
-                        <p className="text-[10px] font-bold uppercase text-slate-400">SOP progress</p>
+                        <p className="text-[10px] font-bold uppercase text-slate-400">{tx("SOP progress")}</p>
                         <p className="text-sm font-bold text-navy-900 dark:text-white">
                           {doneCount} / {checklists.length} complete
                         </p>
@@ -912,7 +891,7 @@ export default function JobInspectorDrawer({
                       </span>
                     </div>
                     {checklists.length === 0 ? (
-                      <p className="py-8 text-center text-sm text-slate-400">No checklist items yet</p>
+                      <p className="py-8 text-center text-sm text-slate-400">{tx("No checklist items yet")}</p>
                     ) : (
                       checklists.map((c) => {
                         const done = !!(c.isCompleted || c.completed)
@@ -933,7 +912,7 @@ export default function JobInspectorDrawer({
                               {c.title || c.name || `Item #${c.id}`}
                             </span>
                             <span className="font-mono text-[10px] text-slate-400">
-                              {done ? "DONE" : "OPEN"}
+                              {done ? tx("DONE") : tx("OPEN")}
                             </span>
                           </div>
                         )
@@ -968,9 +947,7 @@ export default function JobInspectorDrawer({
                     }}
                   />
                 ) : (
-                  <p className="py-8 text-center text-sm text-slate-400">
-                    Save the job first to upload proofs and generate PDFs.
-                  </p>
+                  <p className="py-8 text-center text-sm text-slate-400">{tx("Save the job first to upload proofs and generate PDFs.")}</p>
                 )}
               </div>
             )}
@@ -979,10 +956,10 @@ export default function JobInspectorDrawer({
               <div className="space-y-2">
                 {detailLoading ? (
                   <div className="flex justify-center py-10">
-                    <OpsLoader message="Loading…" size="sm" />
+                    <OpsLoader message={tx("Loading…")} size="sm" />
                   </div>
                 ) : timeLogs.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-400">No time logs yet</p>
+                  <p className="py-8 text-center text-sm text-slate-400">{tx("No time logs yet")}</p>
                 ) : (
                   timeLogs.map((log) => (
                     <div
@@ -1020,9 +997,7 @@ export default function JobInspectorDrawer({
               <div className="space-y-4">
                 <div className="flex items-center justify-between rounded-lg border border-navy-800 bg-navy-950 px-3 py-2.5 text-white">
                   <div>
-                    <p className="font-mono text-[10px] font-bold uppercase text-amber-400">
-                      Live cleaner location
-                    </p>
+                    <p className="font-mono text-[10px] font-bold uppercase text-amber-400">{tx("Live cleaner location")}</p>
                     <p className="text-xs text-slate-400">
                       {liveForJob.filter((c) => c.isLive).length} live · refreshes every 30s
                     </p>
@@ -1032,21 +1007,19 @@ export default function JobInspectorDrawer({
 
                 {gpsLoading && gpsPoints.length === 0 ? (
                   <div className="flex justify-center py-10">
-                    <OpsLoader message="Loading…" size="sm" />
+                    <OpsLoader message={tx("Loading…")} size="sm" />
                   </div>
                 ) : (
                   <LiveMapPanel
                     points={gpsPoints}
-                    emptyMessage="No live GPS for this job yet — cleaner must have tracking on"
+                    emptyMessage={tx("No live GPS for this job yet — cleaner must have tracking on")}
                   />
                 )}
 
                 <div>
-                  <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Location history
-                  </p>
+                  <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Location history")}</p>
                   {locationLogs.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-slate-400">No location logs yet</p>
+                    <p className="py-6 text-center text-sm text-slate-400">{tx("No location logs yet")}</p>
                   ) : (
                     <ul className="space-y-2">
                       {locationLogs.slice(0, 20).map((l) => (
@@ -1056,11 +1029,11 @@ export default function JobInspectorDrawer({
                         >
                           <div>
                             <p className="text-xs font-bold text-navy-900 dark:text-white">
-                              {(l.checkType || "ping").toString().toUpperCase()}
+                              {(l.checkType || tx("ping")).toString().toUpperCase()}
                               {l.withinGeofence === false ? (
-                                <span className="ml-1.5 text-red-600">Off-site</span>
+                                <span className="ml-1.5 text-red-600">{tx("Off-site")}</span>
                               ) : l.withinGeofence ? (
-                                <span className="ml-1.5 text-emerald-600">On-site</span>
+                                <span className="ml-1.5 text-emerald-600">{tx("On-site")}</span>
                               ) : null}
                             </p>
                             <p className="font-mono text-[10px] text-slate-400">
@@ -1078,9 +1051,7 @@ export default function JobInspectorDrawer({
                               target="_blank"
                               rel="noreferrer"
                               className="text-[10px] font-bold uppercase text-amber-700"
-                            >
-                              Map
-                            </a>
+                            >{tx("Map")}</a>
                           )}
                         </li>
                       ))}
@@ -1098,9 +1069,7 @@ export default function JobInspectorDrawer({
                 type="button"
                 onClick={onClose}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 dark:border-navy-700 dark:text-slate-300"
-              >
-                Close
-              </button>
+              >{tx("Close")}</button>
               <div className="flex flex-wrap items-center gap-2">
                 {task?.id ? (
                   <button
@@ -1108,9 +1077,7 @@ export default function JobInspectorDrawer({
                     onClick={() => setAuditOpen(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
                   >
-                    <ScrollText size={14} />
-                    Audit
-                  </button>
+                    <ScrollText size={14} />{tx("Audit")}</button>
                 ) : null}
                 {task?.id ? (
                   <button
@@ -1124,7 +1091,7 @@ export default function JobInspectorDrawer({
                     ) : (
                       <Share2 size={14} />
                     )}
-                    Share with client
+                    {tx("Share with client")}
                   </button>
                 ) : null}
                 <button
@@ -1133,7 +1100,7 @@ export default function JobInspectorDrawer({
                   className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-1.5 font-mono text-xs font-bold text-white shadow-amber-glow hover:bg-amber-700 disabled:opacity-50"
                 >
                   {saving ? <OpsSpinner className="border-amber-100 border-t-white" /> : null}
-                  {task ? "Save changes" : "Create job"}
+                  {task ? tx("Save changes") : tx("Create job")}
                 </button>
               </div>
             </div>
@@ -1159,10 +1126,11 @@ function Field({
   required?: boolean
   children: React.ReactNode
 }) {
+  const tx = useTx()
   return (
     <label className="block space-y-1.5">
       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-        {label}
+        {tx(label)}
         {required && <span className="text-amber-600"> *</span>}
       </span>
       {children}

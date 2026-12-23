@@ -2,7 +2,7 @@ import { consultAgent, consultLogForTests, resetConsultLogForTests } from '@/lib
 import { detectFastPath } from '@/lib/coowner/fast-path';
 import { avatarAssetsNeeded, avatarLookFor, avatarProviderFor, canAutoplayAvatarAudio, shouldUseStillPortrait } from '@/lib/coowner/avatar';
 import { readAloudAllowed } from '@/lib/coowner/tts';
-import { routeOwnerTurn } from '@/lib/coowner/route-turn';
+import { followUpFromAgentSpeech, routeOwnerTurn } from '@/lib/coowner/route-turn';
 import { beginIdempotentTurn, finishIdempotentTurn, recordTurnEvent, resetTurnGuardForTests } from '@/lib/coowner/turn-guard';
 
 const agents = [
@@ -45,11 +45,16 @@ describe('AI Workforce routing', () => {
     expect(routeOwnerTurn({ agents, text: 'And the open ones?', lastAgentId: 2 }).agentIds).toEqual([2]);
   });
 
-  it('asks one clarifying question when the team message is ambiguous', () => {
+  it('lets a teammate take one named follow-up question', () => {
+    expect(followUpFromAgentSpeech(agents, 3, 'Max, can you confirm the overdue invoices?')?.id).toBe(2);
+    expect(followUpFromAgentSpeech(agents, 3, 'Max already covered the invoices.')).toBeNull();
+    expect(followUpFromAgentSpeech(agents, 3, 'Luna and Max, can you both check?')).toBeNull();
+  });
+
+  it('lets the coordinator take an unnamed team question', () => {
     const route = routeOwnerTurn({ agents, text: 'Can someone look at this?' });
-    expect(route.mode).toBe('clarify');
-    expect(route.agentIds).toEqual([]);
-    expect(route.clarifyQuestion).toMatch(/Who should take this/);
+    expect(route.mode).toBe('intent');
+    expect(route.agentIds).toEqual([3]);
   });
 
   it('never starts a turn from an agent message', () => {

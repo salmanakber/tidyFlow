@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { uiApiLocale } from '@/i18n/useTx'
 
 // Create axios instance with default config
 const apiClient = axios.create({
@@ -17,6 +18,7 @@ apiClient.interceptors.request.use(
       if (token) {
         config.headers.Authorization = `Bearer ${token}`
       }
+      config.headers['Accept-Language'] = uiApiLocale()
     }
     return config
   },

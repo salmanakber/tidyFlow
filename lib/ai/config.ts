@@ -64,11 +64,11 @@ const DEFAULT_CONFIG = {
   provider: 'groq',
   model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
   visionModel: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
-  googleModel: process.env.GOOGLE_AI_MODEL || process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+  googleModel: process.env.GOOGLE_AI_MODEL || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   googleVisionModel:
     process.env.GOOGLE_AI_VISION_MODEL ||
     process.env.GEMINI_VISION_MODEL ||
-    'gemini-2.0-flash',
+    'gemini-3.8-flash',
   openaiModel: process.env.OPENAI_MODEL || 'gpt-4o-mini',
   openaiVisionModel: process.env.OPENAI_VISION_MODEL || 'gpt-4o',
   photoVerification: true,
@@ -95,6 +95,24 @@ export function resolveGroqVisionModel(model: string | null | undefined): string
 
 export function isDecommissionedGroqVisionModel(model: string | null | undefined): boolean {
   return !!model && DECOMMISSIONED_GROQ_VISION_MODELS.has(model);
+}
+
+const DECOMMISSIONED_GOOGLE_MODELS = new Set(['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']);
+
+function liveGoogleModel(model: string | null | undefined, fallback: string): string {
+  const next = String(model || '').trim();
+  if (!next || DECOMMISSIONED_GOOGLE_MODELS.has(next)) return fallback;
+  return next;
+}
+
+export function resolveGoogleChatModel(model: string | null | undefined): string {
+  const fallback = liveGoogleModel(process.env.GOOGLE_AI_MODEL || process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite');
+  return liveGoogleModel(model, fallback);
+}
+
+export function resolveGoogleVisionModel(model: string | null | undefined): string {
+  const fallback = liveGoogleModel(process.env.GOOGLE_AI_VISION_MODEL || process.env.GEMINI_VISION_MODEL, 'gemini-3.8-flash');
+  return liveGoogleModel(model, fallback);
 }
 
 const VALID_PROVIDERS = new Set<AIProviderId>(['openai', 'groq', 'google']);
@@ -194,8 +212,8 @@ function buildConfig(row: AIConfigurationRow | null): AIConfig {
     minPhotoScore: row?.minPhotoScore ?? DEFAULT_CONFIG.minPhotoScore,
     apiKey: groq.key,
     googleApiKey: google.key,
-    googleModel: row?.googleModel || DEFAULT_CONFIG.googleModel,
-    googleVisionModel: row?.googleVisionModel || DEFAULT_CONFIG.googleVisionModel,
+    googleModel: resolveGoogleChatModel(row?.googleModel || DEFAULT_CONFIG.googleModel),
+    googleVisionModel: resolveGoogleVisionModel(row?.googleVisionModel || DEFAULT_CONFIG.googleVisionModel),
     openaiApiKey: openai.key,
     openaiModel: row?.openaiModel || DEFAULT_CONFIG.openaiModel,
     openaiVisionModel: row?.openaiVisionModel || DEFAULT_CONFIG.openaiVisionModel,
@@ -221,6 +239,20 @@ export async function getAIConfig(_companyId?: number): Promise<AIConfig> {
       })
       .catch((err) =>
         console.warn('[AI Config] Failed to persist Groq vision model fix:', err?.message || err)
+      );
+  }
+
+  if (row && (DECOMMISSIONED_GOOGLE_MODELS.has(String(row.googleModel || '')) || DECOMMISSIONED_GOOGLE_MODELS.has(String(row.googleVisionModel || '')))) {
+    prisma.aIConfiguration
+      .update({
+        where: { id: row.id },
+        data: {
+          googleModel: resolveGoogleChatModel(row.googleModel),
+          googleVisionModel: resolveGoogleVisionModel(row.googleVisionModel),
+        },
+      })
+      .catch((err) =>
+        console.warn('[AI Config] Failed to persist Google model fix:', err?.message || err)
       );
   }
 

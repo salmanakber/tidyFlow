@@ -32,6 +32,14 @@ describe('phase 2 platform gates and agent helpers', () => {
     });
     expect(tools.some((t) => t.name === 'get_todays_overview')).toBe(true);
     expect(tools.some((t) => t.name === 'assign_cleaner')).toBe(false);
+
+    const meetingTools = toolsAvailableNow({
+      role: 'operations',
+      readOnly: false,
+      includeOffWrites: true,
+      permissions: [{ capability: 'jobs.read', mode: 'auto' }],
+    });
+    expect(meetingTools.some((t) => t.name === 'assign_cleaner')).toBe(true);
   });
 
   it('trims history and keeps a short summary of older turns', () => {

@@ -339,6 +339,18 @@ export class MeetingLiveController {
     this.analyser = null;
   }
 
+  private isEchoOfSpokenLine(transcript: string) {
+    const heard = transcript.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const spoken = this.spokenLine.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!heard || !spoken) return false;
+    if (spoken.includes(heard) || heard.includes(spoken)) return true;
+    const heardWords = heard.split(' ').filter((word) => word.length > 2);
+    if (heardWords.length < 3) return false;
+    const spokenWords = new Set(spoken.split(' '));
+    const overlap = heardWords.filter((word) => spokenWords.has(word)).length;
+    return overlap / heardWords.length >= 0.7;
+  }
+
   close() {
     this.closed = true;
     this.ready = false;
@@ -393,12 +405,16 @@ export class MeetingLiveController {
     }
     const incoming = String(message.inputTranscript || '').trim();
     if (incoming) {
+      const preview = `${this.heard} ${incoming}`.trim();
+      if (this.expectingSpeech && this.isEchoOfSpokenLine(preview)) {
+        return;
+      }
       if (this.expectingSpeech && !message.interrupted) {
         this.handlers.onSpeechStart();
         this.stopPlayback();
         this.handlers.onInterrupted();
       }
-      this.heard = `${this.heard} ${incoming}`.trim();
+      this.heard = preview;
       this.handlers.onSpeechStart();
       this.handlers.onTranscript(this.heard, false);
       if (this.silenceTimer) window.clearTimeout(this.silenceTimer);

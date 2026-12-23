@@ -28,6 +28,7 @@ import {
   opsFieldCls,
 } from "@/components/ops/OpsForm"
 import { OpsSpinner } from "@/components/ops/OpsLoader"
+import { tx, useTx } from "@/i18n/useTx"
 
 const PAGE_SIZE = 10
 
@@ -39,6 +40,7 @@ const CATEGORIES = [
 ]
 
 export default function ExpensesPage() {
+  const tx = useTx()
   return (
     <AdminLayout>
       <ProtectedPage>
@@ -49,11 +51,8 @@ export default function ExpensesPage() {
 }
 
 function Content() {
-  const [items, setItems] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-  const [toast, setToast] = useState("")
-  const [busyId, setBusyId] = useState<number | null>(null)
+  const tx = useTx()
+  const [items, setItems] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ category: "supplies", amount: "", description: "" })
   const [saving, setSaving] = useState(false)
@@ -72,10 +71,10 @@ function Content() {
         setItems(Array.isArray(raw) ? raw : [])
       } else {
         setItems([])
-        setError(res.data.message || "Failed")
+        setError(res.data.message || tx("Failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load expenses")
+      setError(e.response?.data?.message || tx("Failed to load expenses"))
       setItems([])
     } finally {
       setLoading(false)
@@ -96,11 +95,11 @@ function Content() {
       setBusyId(id)
       const res = await adminPost(`/api/expenses/${id}/approve`, { status })
       if (res.data.success) {
-        setToast(`Expense ${status}`)
+        setToast(tx("Expense {{status}}", { status: tx(status) }))
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed")
+      setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
     }
@@ -116,11 +115,11 @@ function Content() {
       )
       const failed = results.filter((r) => r.status === "rejected").length
       setSelected(new Set())
-      if (failed) setError(`${failed} could not be approved`)
-      else setToast(`Approved ${ids.length} expense${ids.length === 1 ? "" : "s"}`)
+      if (failed) setError(tx("{{count}} could not be approved", { count: failed }))
+      else setToast(tx(ids.length === 1 ? "Approved {{count}} expense" : "Approved {{count}} expenses", { count: ids.length }))
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Bulk approve failed")
+      setError(e.response?.data?.message || tx("Bulk approve failed"))
     } finally {
       setBulkBusy(false)
     }
@@ -136,13 +135,13 @@ function Content() {
         description: form.description,
       })
       if (res.data.success) {
-        setToast("Expense submitted")
+        setToast(tx("Expense submitted"))
         setShowForm(false)
         setForm({ category: "supplies", amount: "", description: "" })
         await load()
-      } else setError(res.data.message || "Failed")
+      } else setError(res.data.message || tx("Failed"))
     } catch (err: any) {
-      setError(err.response?.data?.message || "Failed")
+      setError(err.response?.data?.message || tx("Failed"))
     } finally {
       setSaving(false)
     }
@@ -186,9 +185,9 @@ function Content() {
   return (
     <div className="space-y-5">
       <OpsPageHeader
-        eyebrow="Finance"
-        title="Expenses"
-        subtitle="Track claims, approve spend, and keep books clean"
+        eyebrow={tx("Finance")}
+        title={tx("Expenses")}
+        subtitle={tx("Track claims, approve spend, and keep books clean")}
         actions={
           <div className="flex gap-2">
             <OpsRefreshButton onClick={load} loading={loading} />
@@ -198,8 +197,7 @@ function Content() {
                 setShowForm(true)
               }}
             >
-              <Plus size={14} /> Add expense
-            </OpsPrimaryButton>
+              <Plus size={14} />{tx("Add expense")}</OpsPrimaryButton>
           </div>
         }
       />
@@ -208,10 +206,10 @@ function Content() {
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <OpsKpi label="Pending" value={pending} />
-        <OpsKpi label="Pending $" value={formatMoney(totalPending)} />
-        <OpsKpi label="Approved" value={approved} />
-        <OpsKpi label="Approved $" value={formatMoney(totalApproved)} />
+        <OpsKpi label={tx("Pending")} value={pending} />
+        <OpsKpi label={tx("Pending $")} value={formatMoney(totalPending)} />
+        <OpsKpi label={tx("Approved")} value={approved} />
+        <OpsKpi label={tx("Approved $")} value={formatMoney(totalApproved)} />
       </div>
 
       {selected.size > 0 && (
@@ -226,13 +224,13 @@ function Content() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm disabled:opacity-50"
           >
             {bulkBusy ? <OpsSpinner className="border-emerald-100 border-t-white" /> : <Check size={14} />}
-            Approve selected
+            {tx("Approve selected")}
           </button>
         </div>
       )}
 
       <OpsTableShell
-        title="Expense claims"
+        title={tx("Expense claims")}
         stickyHeader
         badge={
           <span className="rounded bg-navy-950 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300">
@@ -240,22 +238,22 @@ function Content() {
           </span>
         }
         tabs={[
-          { id: "all", label: "All" },
-          { id: "pending", label: "Pending" },
-          { id: "approved", label: "Approved" },
-          { id: "rejected", label: "Rejected" },
+          { id: "all", label: tx("All") },
+          { id: "pending", label: tx("Pending") },
+          { id: "approved", label: tx("Approved") },
+          { id: "rejected", label: tx("Rejected") },
         ]}
         activeTab={tab}
         onTabChange={setTab}
-        footer={<span>STAFF SPEND · BULK APPROVE</span>}
+        footer={<span>{tx("STAFF SPEND · BULK APPROVE")}</span>}
       >
         {loading ? (
           <OpsSkeleton rows={6} cols={7} />
         ) : filtered.length === 0 ? (
           <OpsEmpty
-            message="No expenses yet"
-            hint="Log supplies, travel, or equipment claims for approval"
-            ctaLabel="Add expense"
+            message={tx("No expenses yet")}
+            hint={tx("Log supplies, travel, or equipment claims for approval")}
+            ctaLabel={tx("Add expense")}
             onCta={() => setShowForm(true)}
           />
         ) : (
@@ -269,17 +267,17 @@ function Content() {
                       checked={allPendingSelected}
                       onChange={togglePagePending}
                       disabled={pendingIds.length === 0}
-                      aria-label="Select pending on page"
+                      aria-label={tx("Select pending on page")}
                       className="rounded border-slate-300 text-amber-600 focus:ring-amber-500 disabled:opacity-40"
                     />
                   </th>
-                  <th className={opsTh}>Staff</th>
-                  <th className={opsTh}>Category</th>
-                  <th className={opsTh}>Amount</th>
-                  <th className={opsTh}>Description</th>
-                  <th className={opsTh}>Date</th>
-                  <th className={opsTh}>Status</th>
-                  <th className={`${opsTh} text-right`}>Actions</th>
+                  <th className={opsTh}>{tx("Staff")}</th>
+                  <th className={opsTh}>{tx("Category")}</th>
+                  <th className={opsTh}>{tx("Amount")}</th>
+                  <th className={opsTh}>{tx("Description")}</th>
+                  <th className={opsTh}>{tx("Date")}</th>
+                  <th className={opsTh}>{tx("Status")}</th>
+                  <th className={`${opsTh} text-right`}>{tx("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
@@ -325,15 +323,13 @@ function Content() {
                             disabled={busyId === item.id}
                             onClick={() => approve(item.id, "approved")}
                           >
-                            <Check size={12} /> Approve
-                          </OpsRowAction>
+                            <Check size={12} />{tx("Approve")}</OpsRowAction>
                           <OpsRowAction
                             tone="danger"
                             disabled={busyId === item.id}
                             onClick={() => approve(item.id, "rejected")}
                           >
-                            <X size={12} /> Reject
-                          </OpsRowAction>
+                            <X size={12} />{tx("Reject")}</OpsRowAction>
                         </div>
                       )}
                     </td>
@@ -354,12 +350,12 @@ function Content() {
       <OpsDrawer
         open={showForm}
         onClose={() => setShowForm(false)}
-        eyebrow="New claim"
-        title="Add expense"
-        subtitle="Submit a staff spend claim for manager approval"
+        eyebrow={tx("New claim")}
+        title={tx("Add expense")}
+        subtitle={tx("Submit a staff spend claim for manager approval")}
         footer={
           <>
-            <OpsSecondaryButton onClick={() => setShowForm(false)}>Cancel</OpsSecondaryButton>
+            <OpsSecondaryButton onClick={() => setShowForm(false)}>{tx("Cancel")}</OpsSecondaryButton>
             <OpsPrimaryButton
               type="submit"
               disabled={saving || !form.amount || !form.description}
@@ -369,16 +365,14 @@ function Content() {
               }}
             >
               {saving ? <OpsSpinner className="border-amber-100 border-t-white" /> : <Receipt size={14} />}
-              Submit claim
+              {tx("Submit claim")}
             </OpsPrimaryButton>
           </>
         }
       >
         <form id="expense-create-form" onSubmit={create} className="space-y-4">
           <div className="rounded-xl border border-control-border bg-slate-50 p-4 dark:border-navy-800 dark:bg-navy-950">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Category
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{tx("Category")}</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {CATEGORIES.map((c) => (
                 <button
@@ -391,13 +385,13 @@ function Content() {
                       : "border-slate-200 bg-white text-slate-600 hover:border-amber-300 dark:border-navy-800 dark:bg-navy-900 dark:text-slate-300"
                   }`}
                 >
-                  {c.label}
+                  {tx(c.label)}
                 </button>
               ))}
             </div>
           </div>
 
-          <OpsField label="Amount" required hint="Enter the total claimed in your company currency">
+          <OpsField label={tx("Amount")} required hint={tx("Enter the total claimed in your company currency")}>
             <input
               required
               type="number"
@@ -410,14 +404,14 @@ function Content() {
             />
           </OpsField>
 
-          <OpsField label="Description" required>
+          <OpsField label={tx("Description")} required>
             <textarea
               required
               rows={4}
               className={`${opsFieldCls} resize-none`}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="What was purchased and why…"
+              placeholder={tx("What was purchased and why…")}
             />
           </OpsField>
         </form>

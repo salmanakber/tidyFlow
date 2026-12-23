@@ -24,6 +24,7 @@ import {
 import { companyNeedsPlan, resolvePostLoginPath } from "@/lib/post-login-path"
 import { buildCompanySlug } from "@/lib/company-slug"
 import { isDesktopApp } from "@/lib/desktop"
+import LanguageSwitcher from "@/components/i18n/LanguageSwitcher"
 
 function safeNextPath(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -386,8 +387,11 @@ function LoginPageInner() {
       highlights={["Smart assign", "Live GPS tracking", "Payroll & invoices"]}
       topLeft={<AuthLink href="/subscribe">← Compare plans</AuthLink>}
       topRight={
-        <span>
-          New here? <AuthLink href="/subscribe/startup">Start free trial</AuthLink>
+        <span className="inline-flex items-center gap-3">
+          <LanguageSwitcher compact />
+          <span>
+            New here? <AuthLink href="/subscribe/startup">Start free trial</AuthLink>
+          </span>
         </span>
       }
       formTitle={modeCopy.title}

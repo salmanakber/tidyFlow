@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import { getAIConfig, type AIConfig, type AIProviderId } from '@/lib/ai/config';
 import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender, type AgentGender } from './gender';
 import { getCoownerPlatformSettings } from './platform-settings';
@@ -81,7 +82,7 @@ async function currentVoiceModels() {
 
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const GROQ_TTS_CHUNK = 180;
-const GEMINI_TTS_CHUNK = 400;
+const GEMINI_TTS_CHUNK = 700;
 
 export function cleanSpokenText(text: string): string {
   return String(text || '')
@@ -173,10 +174,15 @@ async function voiceProviderOrder(): Promise<VoiceProviderId[]> {
   const [settings, config] = await Promise.all([getCoownerPlatformSettings(), getAIConfig()]);
   if (settings.provider === 'groq') return ['groq', 'google'];
   if (settings.provider === 'google') return ['google', 'groq'];
+  if (config.googleApiKey) return ['google', 'groq'];
   const ordered = (config.providerPriority || ['groq', 'google']).filter(
     (provider): provider is VoiceProviderId => provider === 'groq' || provider === 'google'
   );
   return ordered.length ? ordered : ['groq', 'google'];
+}
+
+function geminiAudioClient(apiKey: string) {
+  return new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
 }
 
 async function groqTranscribe(
@@ -214,6 +220,24 @@ async function googleTranscribe(
   vocabulary: string[] = []
 ): Promise<string> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
+  try {
+    const audioAi = geminiAudioClient(config.googleApiKey);
+    const interaction = await audioAi.interactions.create({
+      model: GEMINI_TRANSCRIBE_MODELS[0],
+      input: [
+        { type: 'audio', data: audio.toString('base64'), mime_type: mimeType || 'audio/webm' },
+        {
+          type: 'text',
+          text: `${language ? `Transcribe the spoken message accurately in ${languageName(language)}.` : 'Transcribe the speaker accurately. Output only the spoken words.'}${vocabulary.length ? ` Prefer these names when they match the audio: ${vocabulary.slice(0, 40).join(', ')}.` : ''}`,
+        },
+      ],
+      store: false,
+    } as never);
+    const text = String((interaction as { output_text?: string }).output_text || '').trim();
+    if (text) return text;
+  } catch {
+    // Fall through to the generateContent path if the Interactions API rejects this clip.
+  }
   const models = [...GEMINI_TRANSCRIBE_MODELS, config.googleModel].filter(
     (model, index, all): model is string => Boolean(model) && all.indexOf(model) === index
   );
@@ -284,10 +308,43 @@ function decodeGeminiAudio(json: any): { audio: Buffer; mimeType: string } {
   return { audio: pcm16ToWav(raw, rateMatch ? Number(rateMatch[1]) : 24000), mimeType: 'audio/wav' };
 }
 
-async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGender): Promise<Buffer> {
+async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGender, voiceName?: string): Promise<Buffer> {
   if (!config.googleApiKey) throw new Error('Gemini key missing');
+  const voice = voiceName || geminiVoiceForGender(gender);
+  const spoken = text.trim().slice(0, 700);
   let lastError = 'Gemini speech failed';
   const models = await currentVoiceModels();
+  try {
+    const audioAi = geminiAudioClient(config.googleApiKey);
+    const interaction = await audioAi.interactions.create({
+      model: models.geminiTtsModels[0],
+      input: [
+        {
+          type: 'text',
+          text: spoken,
+          annotations: [
+            {
+              type: 'speech_metadata',
+              style: 'Natural, warm, conversational colleague speaking on a live meeting',
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [{ language: 'en-US', voice }],
+      },
+      store: false,
+    } as never);
+    const audio = (interaction as { output_audio?: { data?: string; mime_type?: string } }).output_audio;
+    if (audio?.data) {
+      return decodeGeminiAudio({
+        candidates: [{ content: { parts: [{ inlineData: { data: audio.data, mimeType: audio.mime_type || 'audio/wav' } }] } }],
+      }).audio;
+    }
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : lastError;
+  }
   for (const model of models.geminiTtsModels) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.googleApiKey}`;
     const response = await fetch(url, {
@@ -299,7 +356,7 @@ async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGen
             role: 'user',
             parts: [
               {
-                text,
+                text: spoken,
                 speechMetadata: {
                   style: gender === 'male'
                     ? 'Warm, calm male operations lead speaking naturally and clearly'
@@ -312,7 +369,7 @@ async function googleSpeakChunk(config: AIConfig, text: string, gender: AgentGen
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoiceForGender(gender) } },
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
           },
         },
       }),
@@ -358,10 +415,16 @@ export async function transcribeCoownerAudio(
   throw new Error(errors.filter(Boolean).join(' · ') || 'Voice transcription is unavailable');
 }
 
-export async function speakCoownerText(text: string, genderInput?: unknown, language?: string | null): Promise<SpeakResult> {
+export async function speakCoownerText(
+  text: string,
+  genderInput?: unknown,
+  language?: string | null,
+  voiceName?: string | null
+): Promise<SpeakResult> {
   const spoken = cleanSpokenText(text);
   if (!spoken) throw new Error('Nothing to speak');
   const gender = normalizeAgentGender(genderInput);
+  const geminiVoice = String(voiceName || '').trim() || geminiVoiceForGender(gender);
   const config = await getAIConfig();
   const order = (await voiceProviderOrder())
     .filter((provider) => provider !== 'groq' || groqVoiceAvailable(config))
@@ -373,7 +436,7 @@ export async function speakCoownerText(text: string, genderInput?: unknown, lang
       const audioChunks: Buffer[] = [];
       for (const chunk of chunks) {
         audioChunks.push(
-          provider === 'groq' ? await groqSpeakChunk(config, chunk, gender) : await googleSpeakChunk(config, chunk, gender)
+          provider === 'groq' ? await groqSpeakChunk(config, chunk, gender) : await googleSpeakChunk(config, chunk, gender, geminiVoice)
         );
       }
       return { audio: concatWavs(audioChunks), mimeType: 'audio/wav', provider };

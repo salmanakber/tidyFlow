@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import { OpsLoader, OpsSpinner } from "@/components/ops/OpsLoader"
 import TaskPhotoAIPanel from "@/components/TaskPhotoAIPanel"
+import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
 export type ProofPhoto = {
   id: number | string
@@ -67,7 +68,7 @@ function fmtWhen(iso?: string) {
   if (!iso) return ""
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ""
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(uiDateLocale(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -84,10 +85,10 @@ function fmtSize(n?: number | null) {
 
 function pdfTypeLabel(t?: string | null) {
   const s = String(t || "").toLowerCase()
-  if (s === "before") return "Before"
-  if (s === "after") return "After"
-  if (s === "combined") return "Before & after"
-  return t || "Report"
+  if (s === "before") return tx("Before")
+  if (s === "after") return tx("After")
+  if (s === "combined") return tx("Before & after")
+  return t || tx("Report")
 }
 
 export default function TaskProofsPanel({
@@ -113,19 +114,11 @@ export default function TaskProofsPanel({
   onError: (msg: string) => void
   onFlash: (msg: string) => void
 }) {
-  const [staged, setStaged] = useState<Staged[]>([])
-  const [dragOver, setDragOver] = useState<"inbox" | "before" | "after" | null>(null)
-  const [uploadBusy, setUploadBusy] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState("")
-  const [pdfBusy, setPdfBusy] = useState<"before" | "after" | "combined" | null>(null)
-  const [deletingPhotoId, setDeletingPhotoId] = useState<string | number | null>(null)
-  const [deletingPdfId, setDeletingPdfId] = useState<number | null>(null)
-  const [lightbox, setLightbox] = useState<{
+  const tx = useTx()
+  const [staged, setStaged] = useState<Staged[]>([]); const [dragOver, setDragOver] = useState<"inbox" | "before" | "after" | null>(null); const [uploadBusy, setUploadBusy] = useState(false); const [uploadProgress, setUploadProgress] = useState(""); const [pdfBusy, setPdfBusy] = useState<"before" | "after" | "combined" | null>(null); const [deletingPhotoId, setDeletingPhotoId] = useState<string | number | null>(null); const [deletingPdfId, setDeletingPdfId] = useState<number | null>(null); const [lightbox, setLightbox] = useState<{
     pairIndex: number
     focus: "before" | "after"
-  } | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const dragItem = useRef<string | null>(null)
+  } | null>(null); const fileInputRef = useRef<HTMLInputElement>(null); const dragItem = useRef<string | null>(null)
 
   const byCaptureOrder = (a: ProofPhoto, b: ProofPhoto) => {
     const ta = new Date(a.takenAt || a.createdAt || 0).getTime()
@@ -195,7 +188,7 @@ export default function TaskProofsPanel({
   const addFiles = useCallback((files: FileList | File[], defaultSide?: "before" | "after") => {
     const images = Array.from(files).filter((f) => f.type.startsWith("image/"))
     if (!images.length) {
-      onError("Please drop image files only")
+      onError(tx("Please drop image files only"))
       return
     }
     setStaged((prev) => [
@@ -266,7 +259,7 @@ export default function TaskProofsPanel({
       )
       const signed = signRes.data?.data
       if (!signRes.data?.success || !signed?.signature || !signed?.cloudName) {
-        throw new Error(signRes.data?.message || "Could not sign Cloudinary upload")
+        throw new Error(signRes.data?.message || tx("Could not sign Cloudinary upload"))
       }
 
       const cloudForm = new FormData()
@@ -285,7 +278,7 @@ export default function TaskProofsPanel({
       )
       const secureUrl = cloudRes.data?.secure_url || cloudRes.data?.url
       if (!secureUrl) {
-        throw new Error(cloudRes.data?.error?.message || "Cloudinary returned no URL")
+        throw new Error(cloudRes.data?.error?.message || tx("Cloudinary returned no URL"))
       }
 
       const reg = await axios.post(
@@ -299,7 +292,7 @@ export default function TaskProofsPanel({
         { headers: { Authorization: `Bearer ${token}` }, timeout: 30_000 }
       )
       if (!reg.data?.success || !reg.data?.data?.photo) {
-        throw new Error(reg.data?.message || "Failed to register photo")
+        throw new Error(reg.data?.message || tx("Failed to register photo"))
       }
       return { ok: true }
     } catch (err: any) {
@@ -309,7 +302,7 @@ export default function TaskProofsPanel({
           err.response?.data?.error?.message ||
           err.response?.data?.message ||
           err.message ||
-          "Cloudinary upload failed",
+          tx("Cloudinary upload failed"),
       }
     }
   }
@@ -335,11 +328,11 @@ export default function TaskProofsPanel({
       if (res.data?.success && res.data?.data?.photo) {
         return { ok: true }
       }
-      return { ok: false, error: res.data?.message || "Server upload failed" }
+      return { ok: false, error: res.data?.message || tx("Server upload failed") }
     } catch (err: any) {
       return {
         ok: false,
-        error: err.response?.data?.message || err.message || "Server upload failed",
+        error: err.response?.data?.message || err.message || tx("Server upload failed"),
       }
     }
   }
@@ -355,10 +348,7 @@ export default function TaskProofsPanel({
       setUploadBusy(true)
       setUploadProgress(`0 / ${queue.length}`)
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
-      const succeededIds = new Set<string>()
-      const failures: string[] = []
-
-      for (let i = 0; i < queue.length; i++) {
+      const succeededIds = new Set<string>(); const failures: string[] = []; for (let i = 0; i < queue.length; i++) {
         const item = queue[i]
         setUploadProgress(`${succeededIds.size} / ${queue.length}`)
 
@@ -374,7 +364,7 @@ export default function TaskProofsPanel({
         if (result.ok) {
           succeededIds.add(item.id)
         } else {
-          failures.push(`${item.file.name}: ${result.error || "Upload failed"}`)
+          failures.push(`${item.file.name}: ${result.error || tx("Upload failed")}`)
         }
         setUploadProgress(`${succeededIds.size} / ${queue.length}`)
       }
@@ -391,9 +381,9 @@ export default function TaskProofsPanel({
 
       const ok = succeededIds.size
       if (ok > 0 && failures.length === 0) {
-        onFlash(ok === 1 ? "1 photo uploaded" : `${ok} photos uploaded`)
+        onFlash(ok === 1 ? tx("1 photo uploaded") : tx("{{count}} photos uploaded", { count: ok }))
       } else if (ok > 0) {
-        onFlash(`${ok} of ${queue.length} photos uploaded — retry remaining`)
+        onFlash(tx("{{ok}} of {{total}} photos uploaded — retry remaining", { ok, total: queue.length }))
       }
       if (failures.length) {
         onError(
@@ -412,7 +402,7 @@ export default function TaskProofsPanel({
     e?.preventDefault()
     e?.stopPropagation()
     if (!photo?.id) return
-    if (!window.confirm("Delete this photo? This cannot be undone.")) return
+    if (!window.confirm(tx("Delete this photo? This cannot be undone."))) return
     try {
       setDeletingPhotoId(photo.id)
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -420,16 +410,16 @@ export default function TaskProofsPanel({
         headers: { Authorization: `Bearer ${token}` },
       })
       onPhotosChange(photos.filter((p) => String(p.id) !== String(photo.id)))
-      onFlash("Photo deleted")
+      onFlash(tx("Photo deleted"))
     } catch (err: any) {
-      onError(err.response?.data?.message || "Could not delete photo")
+      onError(err.response?.data?.message || tx("Could not delete photo"))
     } finally {
       setDeletingPhotoId(null)
     }
   }
 
   const deletePdf = async (rec: ProofPdfRecord) => {
-    if (!window.confirm("Delete this PDF from history? This cannot be undone.")) return
+    if (!window.confirm(tx("Delete this PDF from history? This cannot be undone."))) return
     try {
       setDeletingPdfId(rec.id)
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -437,9 +427,9 @@ export default function TaskProofsPanel({
         headers: { Authorization: `Bearer ${token}` },
       })
       onPdfRecordsChange(pdfRecords.filter((p) => p.id !== rec.id))
-      onFlash("PDF deleted")
+      onFlash(tx("PDF deleted"))
     } catch (err: any) {
-      onError(err.response?.data?.message || "Could not delete PDF")
+      onError(err.response?.data?.message || tx("Could not delete PDF"))
     } finally {
       setDeletingPdfId(null)
     }
@@ -456,20 +446,19 @@ export default function TaskProofsPanel({
       )
       const pdfUrl = res.data?.data?.pdfUrl as string | undefined
       if (!pdfUrl) {
-        onError(res.data?.message || "PDF generation failed")
+        onError(res.data?.message || tx("PDF generation failed"))
         return
       }
       onFlash(
         pdfType === "combined"
-          ? "Before & after PDF ready"
+          ? tx("Before & after PDF ready")
           : pdfType === "before"
-            ? "Before PDF ready"
-            : "After PDF ready"
+            ? tx("Before PDF ready") : tx("After PDF ready")
       )
       window.open(pdfUrl, "_blank", "noopener,noreferrer")
       await reloadTaskMedia()
     } catch (err: any) {
-      onError(err.response?.data?.message || "Could not generate PDF")
+      onError(err.response?.data?.message || tx("Could not generate PDF"))
     } finally {
       setPdfBusy(null)
     }
@@ -494,7 +483,7 @@ export default function TaskProofsPanel({
   if (detailLoading) {
     return (
       <div className="flex justify-center py-10">
-        <OpsLoader message="Loading proofs…" size="sm" />
+        <OpsLoader message={tx("Loading proofs…")} size="sm" />
       </div>
     )
   }
@@ -506,19 +495,15 @@ export default function TaskProofsPanel({
         <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-3 dark:border-navy-800">
           <div>
             <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-400">
-              <ImagePlus size={12} /> Proof studio
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Drop images, sort into before / after, then upload in order.
-            </p>
+              <ImagePlus size={12} />{tx("Proof studio")}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{tx("Drop images, sort into before / after, then upload in order.")}</p>
           </div>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-navy-900/10 bg-white px-3 py-1.5 text-[11px] font-bold text-navy-900 shadow-sm hover:border-amber-400 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-100"
           >
-            <Upload size={12} /> Browse
-          </button>
+            <Upload size={12} />{tx("Browse")}</button>
           <input
             ref={fileInputRef}
             type="file"
@@ -546,12 +531,8 @@ export default function TaskProofsPanel({
               : "border-slate-200 bg-white/70 dark:border-navy-800 dark:bg-navy-950/50"
           }`}
         >
-          <p className="text-sm font-semibold text-navy-900 dark:text-white">
-            Drop photos here to stage
-          </p>
-          <p className="mt-1 text-[11px] text-slate-400">
-            Then drag each into Before or After below — order is preserved for the PDF pairs.
-          </p>
+          <p className="text-sm font-semibold text-navy-900 dark:text-white">{tx("Drop photos here to stage")}</p>
+          <p className="mt-1 text-[11px] text-slate-400">{tx("Then drag each into Before or After below — order is preserved for the PDF pairs.")}</p>
         </div>
 
         <div className="grid gap-3 p-4 sm:grid-cols-2">
@@ -588,9 +569,7 @@ export default function TaskProofsPanel({
                 </div>
                 <ul className="space-y-2 p-2.5">
                   {list.length === 0 ? (
-                    <li className="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400 dark:border-navy-800">
-                      Drop or move here
-                    </li>
+                    <li className="flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] text-slate-400 dark:border-navy-800">{tx("Drop or move here")}</li>
                   ) : (
                     list.map((item, idx) => (
                       <li
@@ -625,7 +604,7 @@ export default function TaskProofsPanel({
                             className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 hover:underline dark:text-amber-400"
                           >
                             <ArrowLeftRight size={10} />
-                            Move to {side === "before" ? "after" : "before"}
+                            {tx("Move to")} {side === "before" ? "after" : "before"}
                           </button>
                         </div>
                         <div className="flex flex-col gap-0.5 opacity-0 transition group-hover:opacity-100">
@@ -634,7 +613,7 @@ export default function TaskProofsPanel({
                             disabled={idx === 0}
                             onClick={() => reorderStaged(item.id, -1)}
                             className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-navy-900 disabled:opacity-20 dark:hover:bg-navy-800"
-                            aria-label="Move up"
+                            aria-label={tx("Move up")}
                           >
                             <ChevronUp size={12} />
                           </button>
@@ -643,7 +622,7 @@ export default function TaskProofsPanel({
                             disabled={idx === list.length - 1}
                             onClick={() => reorderStaged(item.id, 1)}
                             className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-navy-900 disabled:opacity-20 dark:hover:bg-navy-800"
-                            aria-label="Move down"
+                            aria-label={tx("Move down")}
                           >
                             <ChevronDown size={12} />
                           </button>
@@ -652,7 +631,7 @@ export default function TaskProofsPanel({
                           type="button"
                           onClick={() => removeStaged(item.id)}
                           className="rounded p-1 text-slate-400 opacity-0 hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
-                          aria-label="Remove"
+                          aria-label={tx("Remove")}
                         >
                           <Trash2 size={13} />
                         </button>
@@ -668,8 +647,8 @@ export default function TaskProofsPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-white/60 px-4 py-3 dark:border-navy-800 dark:bg-navy-950/40">
           <p className="text-[11px] text-slate-500">
             {staged.length
-              ? `${stagedBefore.length} before · ${stagedAfter.length} after ready`
-              : "No staged photos yet"}
+              ? tx("{{before}} before · {{after}} after ready", { before: stagedBefore.length, after: stagedAfter.length })
+              : tx("No staged photos yet")}
           </p>
           <div className="flex items-center gap-2">
             {staged.length > 0 && (
@@ -678,9 +657,7 @@ export default function TaskProofsPanel({
                 disabled={uploadBusy}
                 onClick={clearStaged}
                 className="rounded-lg px-3 py-1.5 text-[11px] font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-900"
-              >
-                Clear
-              </button>
+              >{tx("Clear")}</button>
             )}
             <button
               type="button"
@@ -689,7 +666,7 @@ export default function TaskProofsPanel({
               className="inline-flex items-center gap-1.5 rounded-lg bg-navy-950 px-3.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-navy-900 disabled:opacity-40"
             >
               {uploadBusy ? <OpsSpinner className="border-white/30 border-t-amber-300" /> : <Upload size={12} />}
-              {uploadBusy ? `Uploading ${uploadProgress}…` : "Upload staged"}
+              {uploadBusy ? tx("Uploading {{progress}}…", { progress: uploadProgress }) : tx("Upload staged")}
             </button>
           </div>
         </div>
@@ -699,9 +676,7 @@ export default function TaskProofsPanel({
       <section>
         <div className="mb-2 flex items-end justify-between gap-2">
           <div>
-            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
-              Comparison
-            </p>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{tx("Comparison")}</p>
             <p className="text-sm font-bold text-navy-900 dark:text-white">
               {beforePhotos.length} before · {afterPhotos.length} after
             </p>
@@ -709,9 +684,7 @@ export default function TaskProofsPanel({
         </div>
 
         {pairs.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-navy-800">
-            No photo proofs yet — stage uploads above.
-          </div>
+          <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-navy-800">{tx("No photo proofs yet — stage uploads above.")}</div>
         ) : (
           <div
             className="grid gap-3"
@@ -737,9 +710,7 @@ export default function TaskProofsPanel({
                       })
                     }
                     className="text-[10px] font-medium text-slate-500 hover:text-navy-900 dark:hover:text-white"
-                  >
-                    Compare
-                  </button>
+                  >{tx("Compare")}</button>
                 </div>
                 <div className="grid grid-cols-2 gap-0.5 bg-slate-100 p-0.5 dark:bg-navy-900">
                   {(["before", "after"] as const).map((side) => {
@@ -750,7 +721,7 @@ export default function TaskProofsPanel({
                         className="relative overflow-hidden rounded-sm bg-white dark:bg-control-darkCard"
                       >
                         <span className="absolute left-1 top-1 z-[1] rounded bg-black/55 px-1 py-px text-[8px] font-medium uppercase tracking-wide text-white">
-                          {side === "before" ? "Before" : "After"}
+                          {side === "before" ? tx("Before") : tx("After")}
                         </span>
                         {photo ? (
                           <>
@@ -777,7 +748,7 @@ export default function TaskProofsPanel({
                               onClick={(e) => void deletePhoto(photo, e)}
                               className="absolute right-1 top-1 z-[1] rounded bg-white/90 p-1 text-slate-600 opacity-0 shadow-sm transition hover:text-red-600 group-hover:opacity-100 disabled:opacity-50 dark:bg-navy-900/90"
                               aria-label={`Delete ${side} photo`}
-                              title="Delete photo"
+                              title={tx("Delete photo")}
                             >
                               {deletingPhotoId === photo.id ? (
                                 <OpsSpinner className="!h-3 !w-3" />
@@ -811,11 +782,8 @@ export default function TaskProofsPanel({
       <section className="overflow-hidden rounded-2xl border border-slate-200 dark:border-navy-800">
         <div className="border-b border-slate-200 bg-navy-950 px-4 py-3 text-white dark:border-navy-800">
           <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-amber-400">
-            <FileText size={12} /> Cleaning report PDF
-          </p>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Combined reports pair before &amp; after in the same row (1|1, 2|2…).
-          </p>
+            <FileText size={12} />{tx("Cleaning report PDF")}</p>
+          <p className="mt-0.5 text-xs text-slate-400">{tx("Combined reports pair before & after in the same row (1|1, 2|2…).")}</p>
         </div>
         <div className="space-y-3 bg-slate-50/80 p-4 dark:bg-navy-950/40">
           <div className="flex flex-wrap gap-2">
@@ -826,7 +794,7 @@ export default function TaskProofsPanel({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-amber-400 disabled:opacity-40 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
             >
               {pdfBusy === "before" ? <OpsSpinner /> : <Download size={12} />}
-              Before only
+              {tx("Before only")}
             </button>
             <button
               type="button"
@@ -835,7 +803,7 @@ export default function TaskProofsPanel({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-amber-400 disabled:opacity-40 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-200"
             >
               {pdfBusy === "after" ? <OpsSpinner /> : <Download size={12} />}
-              After only
+              {tx("After only")}
             </button>
             <button
               type="button"
@@ -854,12 +822,9 @@ export default function TaskProofsPanel({
 
           <div>
             <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              <History size={11} /> Generation history
-            </p>
+              <History size={11} />{tx("Generation history")}</p>
             {pdfRecords.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-[12px] text-slate-400 dark:border-navy-800">
-                No PDFs generated yet for this job.
-              </p>
+              <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-[12px] text-slate-400 dark:border-navy-800">{tx("No PDFs generated yet for this job.")}</p>
             ) : (
               <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-navy-900 dark:border-navy-800 dark:bg-navy-950">
                 {pdfRecords.map((rec) => (
@@ -883,15 +848,14 @@ export default function TaskProofsPanel({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 hover:border-amber-400 dark:border-navy-700 dark:text-amber-300"
                       >
-                        <ExternalLink size={11} /> Open
-                      </a>
+                        <ExternalLink size={11} />{tx("Open")}</a>
                       <button
                         type="button"
                         disabled={deletingPdfId === rec.id}
                         onClick={() => void deletePdf(rec)}
                         className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/40"
-                        aria-label="Delete PDF"
-                        title="Delete PDF"
+                        aria-label={tx("Delete PDF")}
+                        title={tx("Delete PDF")}
                       >
                         {deletingPdfId === rec.id ? (
                           <OpsSpinner className="!h-3 !w-3" />
@@ -914,19 +878,15 @@ export default function TaskProofsPanel({
           className="fixed inset-0 z-[90] flex flex-col bg-[radial-gradient(ellipse_at_top,_#1a2744_0%,_#0b1220_55%,_#05080f_100%)]"
           role="dialog"
           aria-modal
-          aria-label="Photo lightbox"
+          aria-label={tx("Photo lightbox")}
         >
           <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.4)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.4)_1px,transparent_1px)] [background-size:48px_48px]" />
           <div className="relative flex items-center justify-between border-b border-white/10 px-4 py-3 text-white">
             <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">
-                Proof compare
-              </p>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">{tx("Proof compare")}</p>
               <p className="text-sm font-semibold">
                 Pair {lightbox.pairIndex + 1} of {pairs.length}
-                <span className="ml-2 text-xs font-normal text-white/50">
-                  ← → navigate · S swap · Esc close
-                </span>
+                <span className="ml-2 text-xs font-normal text-white/50">{tx("← → navigate · S swap · Esc close")}</span>
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -944,8 +904,7 @@ export default function TaskProofsPanel({
                 }
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-400/20"
               >
-                <ArrowLeftRight size={12} /> Swap focus
-              </button>
+                <ArrowLeftRight size={12} />{tx("Swap focus")}</button>
               {(() => {
                 const pair = pairs[lightbox.pairIndex]
                 const focused =
@@ -971,7 +930,7 @@ export default function TaskProofsPanel({
                 type="button"
                 onClick={() => setLightbox(null)}
                 className="rounded-lg border border-white/10 p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
-                aria-label="Close"
+                aria-label={tx("Close")}
               >
                 <X size={18} />
               </button>
@@ -988,7 +947,7 @@ export default function TaskProofsPanel({
                 )
               }
               className="rounded-full border border-white/15 bg-white/5 p-2.5 text-white backdrop-blur disabled:opacity-30"
-              aria-label="Previous pair"
+              aria-label={tx("Previous pair")}
             >
               <ChevronLeft size={20} />
             </button>
@@ -1052,7 +1011,7 @@ export default function TaskProofsPanel({
                 )
               }
               className="rounded-full border border-white/15 bg-white/5 p-2.5 text-white backdrop-blur disabled:opacity-30"
-              aria-label="Next pair"
+              aria-label={tx("Next pair")}
             >
               <ChevronRight size={20} />
             </button>

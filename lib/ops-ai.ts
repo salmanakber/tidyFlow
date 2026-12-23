@@ -4,6 +4,7 @@
  * Do not change backend response shapes used by mobile.
  */
 import { adminGet, adminPost } from "@/lib/admin-session"
+import { uiApiLocale } from "@/i18n/useTx"
 
 export type CleanerRecommendation = {
   userId: number
@@ -65,7 +66,7 @@ export async function getCleanerRecommendations(opts: {
       ...(opts.taskId ? { taskId: opts.taskId } : {}),
       ...(opts.propertyId ? { propertyId: opts.propertyId } : {}),
       ...(opts.scheduledDate ? { scheduledDate: opts.scheduledDate } : {}),
-      locale: opts.locale || (typeof navigator !== "undefined" ? navigator.language : "en"),
+      locale: opts.locale || uiApiLocale(),
     })
     if (res.data?.success) return res.data.data as AssignmentRecommendations
     return null
@@ -90,7 +91,7 @@ export async function getTaskSuggestions(opts: {
       ...(opts.title ? { title: opts.title } : {}),
       ...(opts.description ? { description: opts.description } : {}),
       ...(opts.scheduledDate ? { scheduledDate: opts.scheduledDate } : {}),
-      locale: opts.locale || (typeof navigator !== "undefined" ? navigator.language : "en"),
+      locale: opts.locale || uiApiLocale(),
     })
     if (res.data?.success) return res.data.data as TaskSuggestions
     return null
@@ -108,7 +109,7 @@ export async function getAiOpsCommands(query: string): Promise<{
   try {
     const res = await adminPost("/api/ai/ops-command", {
       query,
-      locale: typeof navigator !== "undefined" ? navigator.language : "en",
+      locale: uiApiLocale(),
     })
     if (res.data?.success) {
       return {
@@ -128,7 +129,7 @@ export async function getAiBillPriority(
   try {
     const res = await adminPost("/api/ai/bill-priority", {
       groups,
-      locale: typeof navigator !== "undefined" ? navigator.language : "en",
+      locale: uiApiLocale(),
     })
     if (res.data?.success) {
       return {
@@ -171,7 +172,7 @@ export async function getAiLiveAlerts(snapshot: {
   try {
     const res = await adminPost("/api/ai/live-alerts", {
       ...snapshot,
-      locale: typeof navigator !== "undefined" ? navigator.language : "en",
+      locale: uiApiLocale(),
     })
     if (res.data?.success) {
       return {
@@ -225,7 +226,7 @@ export async function analyzeRevenueReport(input: {
     focus: input.focus || "overall",
     ...(input.propertyId != null ? { propertyId: input.propertyId } : {}),
     report: input.report,
-    locale: input.locale || (typeof navigator !== "undefined" ? navigator.language : "en"),
+    locale: input.locale || uiApiLocale(),
   })
   if (!res.data?.success || !res.data?.data) {
     throw new Error(res.data?.message || "Revenue analysis failed")

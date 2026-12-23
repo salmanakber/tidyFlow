@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import { formatDate } from "@/lib/admin-session"
 import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
+import { tx, useTx } from "@/i18n/useTx"
 
 function authHeaders() {
   const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -37,25 +38,20 @@ function companyId() {
 }
 
 export default function SheetsSyncPage() {
+  const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
   const [loading, setLoading] = useState(true)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [connected, setConnected] = useState(false)
-  const [connection, setConnection] = useState<any>(null)
-  const [serviceAccountEmail, setServiceAccountEmail] = useState("")
-  const [configured, setConfigured] = useState(true)
-  const [template, setTemplate] = useState<any>(null)
+  const [connection, setConnection] = useState<any>(null); const [serviceAccountEmail, setServiceAccountEmail] = useState(""); const [configured, setConfigured] = useState(true); const [template, setTemplate] = useState<any>(null)
   const [planBlocked, setPlanBlocked] = useState(false)
   const [showConnectPopup, setShowConnectPopup] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
 
   const [sheetUrl, setSheetUrl] = useState("")
-  const [verifyData, setVerifyData] = useState<any>(null)
-  const [propertiesTab, setPropertiesTab] = useState("")
-  const [tasksTab, setTasksTab] = useState("")
-  const [lastSyncResult, setLastSyncResult] = useState<any>(null)
+  const [verifyData, setVerifyData] = useState<any>(null); const [propertiesTab, setPropertiesTab] = useState(""); const [tasksTab, setTasksTab] = useState(""); const [lastSyncResult, setLastSyncResult] = useState<any>(null)
 
   const load = async () => {
     try {
@@ -82,10 +78,10 @@ export default function SheetsSyncPage() {
         setConfigured(d.configured !== false)
         setTemplate(d.template || null)
       } else {
-        setError(res.data?.message || "Failed to load sheet status")
+        setError(res.data?.message || tx("Failed to load sheet status"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Failed to load Google Sheets status")
+      setError(e.response?.data?.message || tx("Failed to load Google Sheets status"))
     } finally {
       setLoading(false)
     }
@@ -115,15 +111,15 @@ export default function SheetsSyncPage() {
     if (!serviceAccountEmail) return
     try {
       await navigator.clipboard.writeText(serviceAccountEmail)
-      setToast("Service account email copied")
+      setToast(tx("Service account email copied"))
     } catch {
-      setError("Could not copy to clipboard")
+      setError(tx("Could not copy to clipboard"))
     }
   }
 
   const verify = async () => {
     if (!sheetUrl.trim()) {
-      setError("Paste your Google Sheet URL first")
+      setError(tx("Paste your Google Sheet URL first"))
       return
     }
     try {
@@ -137,16 +133,16 @@ export default function SheetsSyncPage() {
       if (res.data?.success) {
         const d = res.data.data
         setVerifyData(d)
-        setPropertiesTab(d.propertiesTab || template?.propertiesTab || "Properties")
-        setTasksTab(d.tasksTab || template?.tasksTab || "Tasks")
-        setToast("Sheet verified — choose your tabs")
+        setPropertiesTab(d.propertiesTab || template?.propertiesTab || tx("Properties"))
+        setTasksTab(d.tasksTab || template?.tasksTab || tx("Tasks"))
+        setToast(tx("Sheet verified — choose your tabs"))
       } else {
-        setError(res.data?.message || "Verification failed")
+        setError(res.data?.message || tx("Verification failed"))
       }
     } catch (e: any) {
       setError(
         e.response?.data?.message ||
-          "Verification failed — share the sheet with the service account"
+          tx("Verification failed — share the sheet with the service account")
       )
     } finally {
       setWorking(false)
@@ -156,11 +152,11 @@ export default function SheetsSyncPage() {
   const connect = async () => {
     const cid = companyId()
     if (!cid) {
-      setError("No company selected")
+      setError(tx("No company selected"))
       return
     }
     if (!sheetUrl.trim() || !propertiesTab || !tasksTab) {
-      setError("Sheet URL, Properties tab, and Tasks tab are required")
+      setError(tx("Sheet URL, Properties tab, and Tasks tab are required"))
       return
     }
     try {
@@ -183,15 +179,15 @@ export default function SheetsSyncPage() {
         setLastSyncResult(res.data.data?.importResult || res.data.data)
         setShowConnectPopup(false)
         setCelebrate(true)
-        setToast(res.data.message || "Master sheet connected")
+        setToast(res.data.message || tx("Master sheet connected"))
         setVerifyData(null)
         await load()
         window.setTimeout(() => setCelebrate(false), 3200)
       } else {
-        setError(res.data?.message || "Connect failed")
+        setError(res.data?.message || tx("Connect failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Connect failed")
+      setError(e.response?.data?.message || tx("Connect failed"))
     } finally {
       setWorking(false)
     }
@@ -214,30 +210,30 @@ export default function SheetsSyncPage() {
       }
       if (res.data?.success) {
         setLastSyncResult(res.data.data?.importResult || res.data.data)
-        setToast("Sync completed")
+        setToast(tx("Sync completed"))
         await load()
       } else {
-        setError(res.data?.message || "Sync failed")
+        setError(res.data?.message || tx("Sync failed"))
       }
     } catch (e: any) {
-      setError(e.response?.data?.message || "Sync failed")
+      setError(e.response?.data?.message || tx("Sync failed"))
     } finally {
       setWorking(false)
     }
   }
 
   const disconnect = async () => {
-    if (!confirm("Disconnect this Google Sheet from your company?")) return
+    if (!confirm(tx("Disconnect this Google Sheet from your company?"))) return
     try {
       setWorking(true)
       await axios.delete("/api/company/google-sheet", { headers: authHeaders() })
-      setToast("Google Sheet disconnected")
+      setToast(tx("Google Sheet disconnected"))
       setLastSyncResult(null)
       setConnection(null)
       setConnected(false)
       await load()
     } catch (e: any) {
-      setError(e.response?.data?.message || "Disconnect failed")
+      setError(e.response?.data?.message || tx("Disconnect failed"))
     } finally {
       setWorking(false)
     }
@@ -253,7 +249,7 @@ export default function SheetsSyncPage() {
         ? `https://docs.google.com/spreadsheets/d/${connection.spreadsheetId}/edit`
         : "")
     if (url) window.open(url, "_blank", "noopener,noreferrer")
-    else setError("No spreadsheet URL on this connection — reconfigure the sheet link.")
+    else setError(tx("No spreadsheet URL on this connection — reconfigure the sheet link."))
   }
 
   const beginConnect = () => {
@@ -315,23 +311,15 @@ export default function SheetsSyncPage() {
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-xl">
               <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100 ring-1 ring-white/15">
-                <Sheet size={12} /> Spreadsheet sync
-              </p>
-              <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Google Sheets
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-emerald-50/80">
-                Keep properties and jobs in one shared workbook. Connect once, sync on demand,
-                and stay aligned with the field team.
-              </p>
+                <Sheet size={12} />{tx("Spreadsheet sync")}</p>
+              <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{tx("Google Sheets")}</h1>
+              <p className="mt-3 text-sm leading-relaxed text-emerald-50/80">{tx("Keep properties and jobs in one shared workbook. Connect once, sync on demand, and stay aligned with the field team.")}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/15">
-                  <ShieldCheck size={13} className="text-emerald-200" />
-                  Secure service account
-                </span>
+                  <ShieldCheck size={13} className="text-emerald-200" />{tx("Secure service account")}</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/15">
                   <Zap size={13} className="text-amber-200" />
-                  {connected ? "Live connection" : "Ready to connect"}
+                  {connected ? tx("Live connection") : tx("Ready to connect")}
                 </span>
               </div>
             </div>
@@ -343,7 +331,7 @@ export default function SheetsSyncPage() {
                 className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-bold text-white backdrop-blur hover:bg-white/15 disabled:opacity-50"
               >
                 {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                Refresh
+                {tx("Refresh")}
               </button>
               {connected ? (
                 <button
@@ -353,7 +341,7 @@ export default function SheetsSyncPage() {
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-xs font-bold text-emerald-900 shadow-lg shadow-emerald-950/20 hover:bg-emerald-50 disabled:opacity-50"
                 >
                   {working ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                  Sync now
+                  {tx("Sync now")}
                 </button>
               ) : planBlocked ? (
                 <PlanUpgradeLock featureName="Google Sheets" billingHref={wsHref("billing")} />
@@ -364,9 +352,7 @@ export default function SheetsSyncPage() {
                   disabled={!configured}
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-400 px-4 text-xs font-bold text-navy-950 shadow-lg shadow-amber-900/20 hover:bg-amber-300 disabled:opacity-50"
                 >
-                  <Link2 size={14} />
-                  Connect sheet
-                </button>
+                  <Link2 size={14} />{tx("Connect sheet")}</button>
               )}
             </div>
           </div>
@@ -395,8 +381,8 @@ export default function SheetsSyncPage() {
                 <Sparkles size={18} />
               </span>
               <div>
-                <p className="text-sm font-extrabold text-navy-900">Sheet connected</p>
-                <p className="text-xs text-slate-500">Properties & tasks are ready to sync</p>
+                <p className="text-sm font-extrabold text-navy-900">{tx("Sheet connected")}</p>
+                <p className="text-xs text-slate-500">{tx("Properties & tasks are ready to sync")}</p>
               </div>
             </div>
           </div>
@@ -406,27 +392,27 @@ export default function SheetsSyncPage() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             {
-              label: "Connection",
-              value: connected ? "Live" : "Off",
-              hint: connected ? "Master sheet linked" : "Not connected",
+              label: tx("Connection"),
+              value: connected ? tx("Live") : tx("Off"),
+              hint: connected ? tx("Master sheet linked") : tx("Not connected"),
               tone: connected ? "text-emerald-700" : "text-slate-500",
             },
             {
-              label: "Properties tab",
+              label: tx("Properties tab"),
               value: connection?.propertiesTab || "—",
-              hint: "Mapped tab",
+              hint: tx("Mapped tab"),
               tone: "text-navy-900 dark:text-white",
             },
             {
-              label: "Tasks tab",
+              label: tx("Tasks tab"),
               value: connection?.tasksTab || "—",
-              hint: "Mapped tab",
+              hint: tx("Mapped tab"),
               tone: "text-navy-900 dark:text-white",
             },
             {
-              label: "Last sync",
-              value: connection?.lastSyncedAt ? formatDate(connection.lastSyncedAt) : "Never",
-              hint: "Most recent run",
+              label: tx("Last sync"),
+              value: connection?.lastSyncedAt ? formatDate(connection.lastSyncedAt) : tx("Never"),
+              hint: tx("Most recent run"),
               tone: "text-navy-900 dark:text-white",
             },
           ].map((k, i) => (
@@ -461,23 +447,18 @@ export default function SheetsSyncPage() {
                 />
               </div>
               <div>
-                <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">
-                  Company master spreadsheet
-                </h2>
-                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-500">
-                  Share your workbook with the TidyFlow service account, then connect. Use the
-                  Properties + Tasks layout for the cleanest sync.
-                </p>
+                <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{tx("Company master spreadsheet")}</h2>
+                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-500">{tx("Share your workbook with the TidyFlow service account, then connect. Use the Properties + Tasks layout for the cleanest sync.")}</p>
                 <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-1 text-xs font-bold ring-1 ring-slate-200/80 dark:bg-navy-950 dark:ring-navy-800">
                   {connected ? (
                     <>
                       <CheckCircle2 size={14} className="text-emerald-600" />
-                      <span className="text-emerald-700">Connected</span>
+                      <span className="text-emerald-700">{tx("Connected")}</span>
                     </>
                   ) : (
                     <>
                       <XCircle size={14} className="text-slate-400" />
-                      <span className="text-slate-500">Not connected</span>
+                      <span className="text-slate-500">{tx("Not connected")}</span>
                     </>
                   )}
                 </div>
@@ -492,8 +473,7 @@ export default function SheetsSyncPage() {
                     onClick={openSheet}
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-navy-900 hover:border-emerald-500 dark:border-navy-700 dark:text-white"
                   >
-                    <ExternalLink size={14} /> Open sheet
-                  </button>
+                    <ExternalLink size={14} />{tx("Open sheet")}</button>
                   <button
                     type="button"
                     onClick={() => {
@@ -508,16 +488,14 @@ export default function SheetsSyncPage() {
                     }}
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-navy-900 hover:border-amber-500 dark:border-navy-700 dark:text-white"
                   >
-                    <Link2 size={14} /> Reconfigure
-                  </button>
+                    <Link2 size={14} />{tx("Reconfigure")}</button>
                   <button
                     type="button"
                     onClick={() => void disconnect()}
                     disabled={working}
                     className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
                   >
-                    <Unplug size={14} /> Disconnect
-                  </button>
+                    <Unplug size={14} />{tx("Disconnect")}</button>
                 </>
               ) : planBlocked ? (
                 <PlanUpgradeLock featureName="Google Sheets" billingHref={wsHref("billing")} />
@@ -528,17 +506,14 @@ export default function SheetsSyncPage() {
                   disabled={!configured}
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
                 >
-                  <Link2 size={14} /> Connect Google Sheet
-                </button>
+                  <Link2 size={14} />{tx("Connect Google Sheet")}</button>
               )}
             </div>
           </div>
 
           {serviceAccountEmail ? (
             <div className="border-t border-slate-100 px-6 py-4 dark:border-navy-800">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Share sheet with this service account (Editor)
-              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Share sheet with this service account (Editor)")}</p>
               <div className="mt-2 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/80 dark:bg-navy-950 dark:ring-navy-800">
                 <code className="flex-1 truncate font-mono text-xs text-navy-900 dark:text-emerald-300">
                   {serviceAccountEmail}
@@ -548,39 +523,28 @@ export default function SheetsSyncPage() {
                   onClick={() => void copyEmail()}
                   className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold dark:border-navy-700 dark:bg-navy-900"
                 >
-                  <Copy size={12} /> Copy
-                </button>
+                  <Copy size={12} />{tx("Copy")}</button>
               </div>
             </div>
           ) : null}
         </section>
 
         {!configured && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-            Google Sheets isn’t configured on the server yet. Contact TidyFlow support.
-          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{tx("Google Sheets isn’t configured on the server yet. Contact TidyFlow support.")}</div>
         )}
 
         {planBlocked && (
           <section className="overflow-hidden rounded-[24px] border border-amber-200/80 bg-gradient-to-br from-amber-50 to-white p-6 dark:border-amber-900/40 dark:from-amber-950/30 dark:to-control-darkCard">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                  Plan required
-                </p>
-                <h3 className="mt-1 text-lg font-extrabold text-navy-900 dark:text-white">
-                  Unlock spreadsheet sync
-                </h3>
-                <p className="mt-1 max-w-md text-sm text-slate-600 dark:text-slate-400">
-                  Google Sheets sync isn’t on your current plan. Upgrade to connect your workbook.
-                </p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Plan required")}</p>
+                <h3 className="mt-1 text-lg font-extrabold text-navy-900 dark:text-white">{tx("Unlock spreadsheet sync")}</h3>
+                <p className="mt-1 max-w-md text-sm text-slate-600 dark:text-slate-400">{tx("Google Sheets sync isn’t on your current plan. Upgrade to connect your workbook.")}</p>
               </div>
               <Link
                 href={wsHref("billing")}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-navy-900 px-5 text-xs font-bold text-amber-300 hover:bg-navy-800"
-              >
-                View plans
-                <ArrowRight size={14} />
+              >{tx("View plans")}<ArrowRight size={14} />
               </Link>
             </div>
           </section>
@@ -589,10 +553,8 @@ export default function SheetsSyncPage() {
         {syncMetrics.length > 0 && (
           <section className="overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.05)] dark:border-navy-800 dark:bg-control-darkCard">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-navy-800">
-              <h3 className="text-sm font-bold text-navy-900 dark:text-white">Last sync result</h3>
-              <span className="rounded-full bg-navy-950 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                LIVE
-              </span>
+              <h3 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Last sync result")}</h3>
+              <span className="rounded-full bg-navy-950 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">{tx("LIVE")}</span>
             </div>
             <div className="divide-y divide-slate-100 dark:divide-navy-900">
               {syncMetrics.map(([k, v]) => (
@@ -609,10 +571,9 @@ export default function SheetsSyncPage() {
 
         {template && (
           <section className="rounded-[24px] border border-dashed border-slate-200 bg-slate-50/60 p-5 dark:border-navy-800 dark:bg-navy-950/40">
-            <h3 className="text-sm font-bold text-navy-900 dark:text-white">Expected template</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Default tabs: <strong>{template.propertiesTab || "Properties"}</strong> ·{" "}
-              <strong>{template.tasksTab || "Tasks"}</strong>
+            <h3 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Expected template")}</h3>
+            <p className="mt-1 text-xs text-slate-500">{tx("Default tabs:")}<strong>{template.propertiesTab || tx("Properties")}</strong> ·{" "}
+              <strong>{template.tasksTab || tx("Tasks")}</strong>
             </p>
           </section>
         )}
@@ -622,7 +583,7 @@ export default function SheetsSyncPage() {
           <div className="fixed inset-0 z-[75] flex items-end justify-center p-4 sm:items-center">
             <button
               type="button"
-              aria-label="Close"
+              aria-label={tx("Close")}
               className="absolute inset-0 bg-navy-950/45 backdrop-blur-[3px]"
               onClick={() => setShowConnectPopup(false)}
             />
@@ -635,21 +596,15 @@ export default function SheetsSyncPage() {
                   className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-emerald-300/25 blur-2xl"
                   style={{ animation: "sheetsPulse 4s ease-in-out infinite" }}
                 />
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/90">
-                  Connect
-                </p>
-                <h3 className="mt-1 text-xl font-extrabold tracking-tight">Link your workbook</h3>
-                <p className="mt-1.5 text-sm text-emerald-50/75">
-                  Share → paste URL → verify → pick tabs. Takes about a minute.
-                </p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100/90">{tx("Connect")}</p>
+                <h3 className="mt-1 text-xl font-extrabold tracking-tight">{tx("Link your workbook")}</h3>
+                <p className="mt-1.5 text-sm text-emerald-50/75">{tx("Share → paste URL → verify → pick tabs. Takes about a minute.")}</p>
               </div>
 
               <div className="space-y-4 p-6">
                 {serviceAccountEmail ? (
                   <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/80 dark:bg-navy-950 dark:ring-navy-800">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Step 1 · Share as Editor
-                    </p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Step 1 · Share as Editor")}</p>
                     <div className="mt-1.5 flex items-center gap-2">
                       <code className="flex-1 truncate font-mono text-[11px] text-navy-900 dark:text-emerald-300">
                         {serviceAccountEmail}
@@ -666,9 +621,7 @@ export default function SheetsSyncPage() {
                 ) : null}
 
                 <label className="block space-y-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Step 2 · Sheet URL
-                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Step 2 · Sheet URL")}</span>
                   <input
                     value={sheetUrl}
                     onChange={(e) => setSheetUrl(e.target.value)}
@@ -685,45 +638,37 @@ export default function SheetsSyncPage() {
                     className="inline-flex h-10 items-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-50"
                   >
                     {working ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                    Verify sheet
+                    {tx("Verify sheet")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowConnectPopup(false)}
                     className="h-10 rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-600 dark:border-navy-700 dark:text-slate-300"
-                  >
-                    Cancel
-                  </button>
+                  >{tx("Cancel")}</button>
                 </div>
 
                 {verifyData ? (
                   <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/20">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                      Step 3 · Confirm tabs
-                    </p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">{tx("Step 3 · Confirm tabs")}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        Properties
-                        <select
+                      <label className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Properties")}<select
                           value={propertiesTab}
                           onChange={(e) => setPropertiesTab(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-navy-700 dark:bg-navy-950"
                         >
-                          {(tabs.length ? tabs : [propertiesTab || "Properties"]).map((t: string) => (
+                          {(tabs.length ? tabs : [propertiesTab || tx("Properties")]).map((t: string) => (
                             <option key={t} value={t}>
                               {t}
                             </option>
                           ))}
                         </select>
                       </label>
-                      <label className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        Tasks
-                        <select
+                      <label className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Tasks")}<select
                           value={tasksTab}
                           onChange={(e) => setTasksTab(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm dark:border-navy-700 dark:bg-navy-950"
                         >
-                          {(tabs.length ? tabs : [tasksTab || "Tasks"]).map((t: string) => (
+                          {(tabs.length ? tabs : [tasksTab || tx("Tasks")]).map((t: string) => (
                             <option key={t} value={t}>
                               {t}
                             </option>
@@ -738,7 +683,7 @@ export default function SheetsSyncPage() {
                       className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white shadow-[0_12px_30px_rgba(5,150,105,0.35)] hover:bg-emerald-500 disabled:opacity-50"
                     >
                       {working ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />}
-                      Save & sync now
+                      {tx("Save & sync now")}
                     </button>
                   </div>
                 ) : null}

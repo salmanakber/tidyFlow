@@ -1,12 +1,13 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeft, Captions, CircleHelp, Mic, MicOff, NotebookPen, Phone, Send, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Captions, CircleHelp, LayoutGrid, Mic, MicOff, Moon, Send, Sparkles, Sun, X } from "lucide-react"
 import { coownerGet, coownerSend, decideApproval, streamMeeting } from "@/lib/coowner/client"
 import {
   getMeetingMicStream,
   listenForSpeech,
   releaseCallAudio,
+  speakCloud,
   stopCloudSpeaking,
   stopVoiceCapture,
   voiceInputSupported,
@@ -17,8 +18,10 @@ import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { wantsEndMeeting } from "@/lib/coowner/meeting-phrases"
 import { DEFAULT_VOICE_START_TIMEOUT_MS, lateAudioBelongsToSkippedTurn, voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
 import type { LiveMinuteView } from "./LiveMinuteMeter"
+import { avatarLookFor } from "@/lib/coowner/avatar"
 import type { CoownerAgentView } from "./types"
 import "./meeting-room.css"
+import { tx, useTx } from "@/i18n/useTx"
 
 type MeetingMessage = {
   id: string
@@ -69,15 +72,16 @@ type LiveSessionMint = {
 }
 
 function formatClock(total: number) {
-  const minutes = Math.floor(total / 60)
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
   const seconds = total % 60
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
 }
 
 function greetingForHour(hour: number) {
-  if (hour < 12) return "Good morning"
-  if (hour < 17) return "Good afternoon"
-  return "Good evening"
+  if (hour < 12) return tx("Good morning")
+  if (hour < 17) return tx("Good afternoon")
+  return tx("Good evening")
 }
 
 function formatDuration(seconds?: number) {
@@ -89,32 +93,71 @@ function formatDuration(seconds?: number) {
   return minutes ? `${minutes}m ${rest}s` : `${rest}s`
 }
 
+const AVATAR_TONES = ["av-navy", "av-teal", "av-slate", "av-amber", "av-emerald"]
+
+function meetingPhotoUrl(agent?: { avatarUrl?: string | null; avatarType?: string | null } | null) {
+  if (!agent?.avatarUrl) return null
+  return avatarLookFor({ avatarType: agent.avatarType, avatarUrl: agent.avatarUrl }) === "photo" ? agent.avatarUrl : null
+}
+
+function validApprovalId(value: unknown) {
+  const id = Number(value)
+  return Number.isInteger(id) && id > 0 ? id : 0
+}
+
+async function resolvePendingApprovalId(preferred?: unknown) {
+  const known = validApprovalId(preferred)
+  if (known) return known
+  const pending = await coownerGet<Array<{ id: number }>>("/api/coowner/approvals").catch(() => [])
+  return validApprovalId(pending?.[0]?.id)
+}
+
 function MeetingAvatar({
   name,
   avatarUrl,
+  avatarType,
 }: {
   name: string
   avatarUrl?: string | null
+  avatarType?: string | null
   large?: boolean
 }) {
-  if (avatarUrl) return <img src={avatarUrl} alt="" />
-  return <div className="mr-initials">{(name || "?").slice(0, 1).toUpperCase()}</div>
+  const photo = meetingPhotoUrl({ avatarUrl, avatarType })
+  if (photo) return <img src={photo} alt="" />
+  return <>{(name || "?").slice(0, 1).toUpperCase()}</>
+}
+
+function TidyFlowLogo() {
+  const tx = useTx()
+  return (
+    <svg className="logo-svg" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="2" y="2" width="96" height="96" rx="26" fill="#243B67" />
+      <path d="M22 21H78V31C78 38.5 72.5 43 65 43H56V49H41V37H22V21Z" fill="#FFC107" />
+      <path d="M41 66H56V81C56 82.6 54.6 84 53 84H44C42.4 84 41 82.6 41 81V66Z" fill="#FFC107" />
+      <path d="M72 52C52 52 38 51.5 31 54.5C23.5 57.8 24 68 25.5 77.5C30.5 70.5 34.5 64 42 63C49.5 62 61 62.5 72 62.5V52Z" fill="#FFFFFF" />
+      <circle cx="80" cy="56" r="8.5" fill="#FFC107" />
+    </svg>
+  )
+}
+
+function avatarTone(index: number) {
+  return AVATAR_TONES[index % AVATAR_TONES.length]
 }
 
 function activityLabel(tool: string) {
-  if (tool.includes("supply")) return tool.startsWith("update") ? "Updating supplies" : "Checking supplies"
-  if (tool.includes("job") || tool.includes("overview") || tool.includes("snapshot")) return "Checking today’s jobs"
-  if (tool.includes("invoice") || tool.includes("revenue")) return "Checking the books"
-  if (tool.includes("booking") || tool.includes("client")) return "Checking customers"
-  if (tool.includes("cleaner") || tool.includes("assign")) return "Checking the crew"
-  if (tool.includes("issue")) return "Checking open issues"
-  return "Working on that now"
+  if (tool.includes("supply")) return tool.startsWith("update") ? tx("Updating supplies") : tx("Checking supplies")
+  if (tool.includes("job") || tool.includes("overview") || tool.includes("snapshot")) return tx("Checking today’s jobs")
+  if (tool.includes("invoice") || tool.includes("revenue")) return tx("Checking the books")
+  if (tool.includes("booking") || tool.includes("client")) return tx("Checking customers")
+  if (tool.includes("cleaner") || tool.includes("assign")) return tx("Checking the crew")
+  if (tool.includes("issue")) return tx("Checking open issues")
+  return tx("Working on that now")
 }
 
 function contextSummary(messages: MeetingMessage[]) {
   return messages
     .slice(-4)
-    .map((row) => `${row.speakerKind === "owner" ? "Owner" : row.agent?.name || "Room"}: ${row.content}`)
+    .map((row) => `${row.speakerKind === "owner" ? tx("Owner") : row.agent?.name || tx("Room")}: ${row.content}`)
     .join(" ")
     .slice(0, 400)
 }
@@ -122,6 +165,21 @@ function contextSummary(messages: MeetingMessage[]) {
 function voiceSimMode() {
   if (typeof window === "undefined") return ""
   return String((window as any).__tfwVoiceSim || "")
+}
+
+function normalizeSpeech(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim()
+}
+
+function looksLikeEcho(heard: string, spoken: string) {
+  const left = normalizeSpeech(heard)
+  const right = normalizeSpeech(spoken)
+  if (!left || !right) return false
+  if (right.includes(left) || left.includes(right)) return true
+  const heardWords = left.split(" ").filter((word) => word.length > 2)
+  if (heardWords.length < 3) return false
+  const spokenWords = new Set(right.split(" "))
+  return heardWords.filter((word) => spokenWords.has(word)).length / heardWords.length >= 0.7
 }
 
 export default function CoownerMeeting({
@@ -133,13 +191,12 @@ export default function CoownerMeeting({
   autoJoin?: boolean
   onExit?: () => void
 }) {
+  const tx = useTx()
   const activeAgents = agents.filter((agent) => agent.status === "active")
-  const [settings, setSettings] = useState<MeetingSettings | null>(null)
-  const [meetingId, setMeetingId] = useState<number | null>(null)
-  const [messages, setMessages] = useState<MeetingMessage[]>([])
+  const [settings, setSettings] = useState<MeetingSettings | null>(null); const [meetingId, setMeetingId] = useState<number | null>(null); const [messages, setMessages] = useState<MeetingMessage[]>([])
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState("Ready when you are")
+  const [status, setStatus] = useState(() => tx("Ready when you are"))
   const [error, setError] = useState("")
   const [listening, setListening] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -148,61 +205,37 @@ export default function CoownerMeeting({
   const [captionsOn, setCaptionsOn] = useState(true)
   const [caption, setCaption] = useState("")
   const [captionName, setCaptionName] = useState("")
-  const [showChat, setShowChat] = useState(false)
+  const [showChat, setShowChat] = useState(true)
+  const [sidebarTab, setSidebarTab] = useState<"copilot" | "chat" | "people">("copilot"); const [layoutMode, setLayoutMode] = useState<"grid" | "spotlight">("grid"); const [darkTheme, setDarkTheme] = useState(false); const [briefFirstId, setBriefFirstId] = useState<number | null>(null); const [flaggedIds, setFlaggedIds] = useState<number[]>([])
+  const [toast, setToast] = useState("")
   const [elapsed, setElapsed] = useState(0)
   const [guideOpen, setGuideOpen] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
-  const [quota, setQuota] = useState<LiveMinuteView | null>(null)
-  const [activity, setActivity] = useState<{ name: string; label: string } | null>(null)
-  const [approval, setApproval] = useState<{ approvalId: number; tool: string; reason: string; name: string } | null>(null)
-  const [roleSwitch, setRoleSwitch] = useState("")
-  const [deciding, setDeciding] = useState(false)
-  const [voiceMode, setVoiceMode] = useState<"live" | "fallback">("fallback")
-  const [pendingApprovals, setPendingApprovals] = useState<Array<{ id: number; agent?: { name: string }; action?: { toolName?: string; reason?: string } }>>([])
-  const [history, setHistory] = useState<HistoryRow[]>([])
-  const [hostName, setHostName] = useState("")
-  const [attention, setAttention] = useState<Array<{ id: number; title: string; severity?: string }>>([])
-  const [lobbyState, setLobbyState] = useState<"loading" | "ready" | "error">("loading")
-  const [openHistory, setOpenHistory] = useState<{
+  const [quota, setQuota] = useState<LiveMinuteView | null>(null); const [activity, setActivity] = useState<{ name: string; label: string } | null>(null); const [approval, setApproval] = useState<{ approvalId: number; tool: string; reason: string; name: string } | null>(null); const [permissionAsk, setPermissionAsk] = useState<{
+    agentId: number
+    name: string
+    tool: string
+    capability: string
+    reason: string
+    args?: Record<string, unknown>
+  } | null>(null); const [roleSwitch, setRoleSwitch] = useState(""); const [deciding, setDeciding] = useState(false); const [voiceMode, setVoiceMode] = useState<"live" | "fallback">("fallback"); const [pendingApprovals, setPendingApprovals] = useState<Array<{ id: number; agent?: { name: string }; action?: { toolName?: string; reason?: string } }>>([]); const [history, setHistory] = useState<HistoryRow[]>([]); const [hostName, setHostName] = useState(""); const [attention, setAttention] = useState<Array<{ id: number; title: string; severity?: string }>>([]); const [lobbyState, setLobbyState] = useState<"loading" | "ready" | "error">("loading"); const [openHistory, setOpenHistory] = useState<{
     id: number
     title?: string | null
     summary?: string | null
     startedAt?: string | null
     endedAt?: string | null
     decisions?: Array<{ text: string }> | null
-    actionItems?: Array<{ title: string }> | null
+  actionItems?: Array<{ title: string }> | null
     messages: MeetingMessage[]
-  } | null>(null)
-  const [historyDrawer, setHistoryDrawer] = useState(false)
-  const [historyPage, setHistoryPage] = useState(1)
-  const [historyTotal, setHistoryTotal] = useState(0)
-  const [historyRows, setHistoryRows] = useState<HistoryRow[]>([])
-  const [audioLevel, setAudioLevel] = useState(0)
-  const [roomActions, setRoomActions] = useState<Array<{ id: string; text: string; ok?: boolean }>>([])
-  const latencyLog = useRef<Array<{ textSentAt: number; firstAudioAt: number | null; playbackStartedAt: number | null }>>([])
-  const liveSessionId = useRef<number | null>(null)
-  const listeningRef = useRef(false)
-  const liveRef = useRef(false)
-  const mutedRef = useRef(false)
-  const busyRef = useRef(false)
-  const meetingIdRef = useRef<number | null>(null)
-  const feedRef = useRef<HTMLDivElement>(null)
-  const joined = useRef(false)
-  const startedAt = useRef<number | null>(null)
-  const liveVoice = useRef<MeetingLiveController | null>(null)
-  const interrupted = useRef(false)
-  const bargeText = useRef("")
-  const voiceSessionId = useRef<number | null>(null)
-  const voiceAgentId = useRef<number | null>(null)
-  const voiceOpening = useRef<Promise<boolean> | null>(null)
+  } | null>(null); const [historyDrawer, setHistoryDrawer] = useState(false); const [historyPage, setHistoryPage] = useState(1); const [historyTotal, setHistoryTotal] = useState(0); const [historyRows, setHistoryRows] = useState<HistoryRow[]>([]); const [audioLevel, setAudioLevel] = useState(0); const [roomActions, setRoomActions] = useState<Array<{ id: string; text: string; ok?: boolean }>>([]); const latencyLog = useRef<Array<{ textSentAt: number; firstAudioAt: number | null; playbackStartedAt: number | null }>>([]); const liveSessionId = useRef<number | null>(null); const listeningRef = useRef(false); const liveRef = useRef(false); const mutedRef = useRef(false); const busyRef = useRef(false); const meetingIdRef = useRef<number | null>(null); const feedRef = useRef<HTMLDivElement>(null); const joined = useRef(false); const startedAt = useRef<number | null>(null); const liveVoice = useRef<MeetingLiveController | null>(null); const interrupted = useRef(false); const bargeText = useRef(""); const voiceSessionId = useRef<number | null>(null); const voiceAgentId = useRef<number | null>(null); const voiceGender = useRef<string | null>(null); const voiceOpening = useRef<Promise<boolean> | null>(null)
   const clientKey = useRef(typeof crypto !== "undefined" ? crypto.randomUUID() : String(Date.now()))
   const voiceTurn = useRef(0)
   const activeVoiceTurn = useRef(0)
   const voiceTimeoutMs = useRef(DEFAULT_VOICE_START_TIMEOUT_MS)
   const lastVoiceActivity = useRef(Date.now())
-  const streamAbort = useRef<AbortController | null>(null)
-  const messagesRef = useRef<MeetingMessage[]>([])
-  const skippedTurns = useRef<number[]>([])
+  const lastAgentSpeechAt = useRef(0)
+  const lastAgentSpeech = useRef("")
+  const streamAbort = useRef<AbortController | null>(null); const messagesRef = useRef<MeetingMessage[]>([]); const skippedTurns = useRef<number[]>([])
 
   const publishVoiceDebug = async () => {
     if (typeof window === "undefined") return
@@ -256,7 +289,21 @@ export default function CoownerMeeting({
         }))
       )
       setOfferEmail(Boolean(detail.offerEmail))
-      setStatus(detail.messages?.length ? "Meeting in progress" : "Ready to join")
+      setStatus(detail.messages?.length ? tx("Meeting in progress") : tx("Ready to join"))
+      liveRef.current = true
+      startedAt.current = Date.now()
+      const coordinator = activeAgents.find((agent) => agent.role === "insights") || activeAgents[0]
+      const liveReady = await startLiveVoice(data.live.id, coordinator?.id)
+      if (!(detail.messages || []).length) {
+        await applyTurn(data.live.id, tx("Joined the meeting"), true, true)
+      }
+      if (!liveRef.current) return
+      if (!liveReady) startListening()
+      else if (!mutedRef.current) {
+        listeningRef.current = true
+        setListening(true)
+        setStatus(tx("Your turn"))
+      }
     }
   }
 
@@ -269,6 +316,7 @@ export default function CoownerMeeting({
     const id = meetingIdRef.current
     voiceSessionId.current = null
     voiceAgentId.current = null
+    voiceGender.current = null
     setVoiceMode("fallback")
     if (id) {
       await coownerSend(`/api/coowner/meetings/${id}/live-session`, "POST", {
@@ -289,6 +337,9 @@ export default function CoownerMeeting({
   useEffect(() => {
     const previous = document.body.style.overflow
     document.body.style.overflow = "hidden"
+    const preferDark = localStorage.getItem("tidyflow-theme") === "dark"
+    setDarkTheme(preferDark)
+    document.documentElement.classList.toggle("dark", preferDark)
     void loadLobby().catch((err) => {
       setError(err.message)
       setLobbyState("error")
@@ -326,7 +377,7 @@ export default function CoownerMeeting({
           .then((next) => {
             setQuota(next.quota)
             if (next.quota.exceeded) {
-              setError("This month’s live minutes are used up. Buy extra minutes to keep meeting.")
+              setError(tx("This month’s live minutes are used up. Buy extra minutes to keep meeting."))
               void leave()
             }
           })
@@ -434,12 +485,12 @@ export default function CoownerMeeting({
   const leave = async () => {
     const id = meetingIdRef.current
     if (!id) return
-    resetRoom("Meeting ended")
+    resetRoom(tx("Meeting ended"))
     try {
       await coownerSend(`/api/coowner/meetings/${id}`, "POST", { action: "end" })
       await loadLobby()
     } catch (err: any) {
-      setError(err.message || "Could not end the meeting")
+      setError(err.message || tx("Could not end the meeting"))
     }
   }
 
@@ -451,8 +502,7 @@ export default function CoownerMeeting({
   }
 
   const playLines = async (lines: SpokenLine[]) => {
-    if (!liveRef.current) return
-    interrupted.current = false
+    if (!liveRef.current || interrupted.current) return
     voiceTurn.current += 1
     const turnId = voiceTurn.current
     activeVoiceTurn.current = turnId
@@ -466,7 +516,9 @@ export default function CoownerMeeting({
       if (line.agentId) setSpeakingId(line.agentId)
       setCaptionName(line.name)
       setCaption(line.text)
-      setStatus(`${line.name} is speaking`)
+      lastAgentSpeech.current = line.text
+      lastAgentSpeechAt.current = Date.now()
+      setStatus(tx("{{name}} is speaking", { name: line.name }))
       lastVoiceActivity.current = Date.now()
       const sim = voiceSimMode()
       if (sim === "missing") {
@@ -475,14 +527,11 @@ export default function CoownerMeeting({
         markVoiceUnavailable(line.messageId, `Voice did not start within ${voiceTimeoutMs.current}ms`)
         continue
       }
-      if (line.agentId && meetingIdRef.current) {
-        await ensureSpeakerSession(line.agentId)
-      }
       if (lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current) || interrupted.current) break
       let spoken = false
       const language = agents.find((item) => item.id === line.agentId)?.language
       const speakFallback = async (reason: string) => {
-        console.error("[AI Workforce] Live voice failed, using browser voice", reason)
+        console.error("[AI Workforce] Gemini speech failed, using browser voice", reason)
         liveVoice.current?.skipTurn(turnId)
         liveVoice.current?.stopPlayback()
         stopCloudSpeaking()
@@ -495,13 +544,16 @@ export default function CoownerMeeting({
         return !interrupted.current && !lateAudioBelongsToSkippedTurn(turnId, activeVoiceTurn.current)
       }
       if (!liveRef.current || interrupted.current) break
-      if (liveVoice.current) {
-        spoken = await liveVoice.current.speak(line.text, { timeoutMs: voiceTimeoutMs.current, turnId })
-        if (!liveRef.current || interrupted.current) break
-        if (!spoken) spoken = await speakFallback("Live voice did not return audio")
-      } else {
-        spoken = await speakFallback("Gemini Live is not connected")
-      }
+      liveVoice.current?.stopPlayback()
+      spoken = await speakCloud(line.text, {
+        agentId: line.agentId,
+        gender: line.gender,
+        language,
+        startTimeoutMs: Math.max(voiceTimeoutMs.current, 12000),
+        onCaption: (visible) => setCaption(visible),
+      })
+      if (!liveRef.current || interrupted.current) break
+      if (!spoken) spoken = await speakFallback("Gemini meeting voice did not return audio")
       if (!liveRef.current || interrupted.current) break
       if (sim === "late") {
         skippedTurns.current = [...skippedTurns.current, turnId]
@@ -526,13 +578,14 @@ export default function CoownerMeeting({
       setSpeakingId(null)
       setCaption("")
       setCaptionName("")
-      if (liveRef.current) setStatus(mutedRef.current ? "Muted" : "Your turn")
+      if (liveRef.current) setStatus(mutedRef.current ? tx("Muted") : tx("Your turn"))
     }
     void publishVoiceDebug()
   }
 
   const applyTurn = async (id: number, message: string, voice: boolean, kickoff = false) => {
     if (busyRef.current) interruptAgent()
+    interrupted.current = false
     setBusy(true)
     busyRef.current = true
     setError("")
@@ -550,7 +603,7 @@ export default function CoownerMeeting({
           if (!liveRef.current) return
           if (evt.type === "role_switch") {
             setRoleSwitch(`${evt.name} · ${evt.roleLabel}`)
-            setStatus(`Switching to ${evt.name}`)
+            setStatus(tx("Switching to {{name}}", { name: evt.name }))
           }
           if (evt.type === "owner_message") {
             setSpeakingId("owner")
@@ -561,9 +614,9 @@ export default function CoownerMeeting({
           if (evt.type === "agent_started") {
             heard = ""
             setSpeakingId(Number(evt.agentId))
-            setCaptionName(String(evt.name || "Agent"))
+            setCaptionName(String(evt.name || tx("Agent")))
             setCaption("")
-            setStatus(`${evt.name} is speaking`)
+            setStatus(tx("{{name}} is speaking", { name: evt.name }))
           }
           if (evt.type === "token") {
             heard += String(evt.text || "")
@@ -571,20 +624,41 @@ export default function CoownerMeeting({
           }
           if (evt.type === "tool_started") {
             const agent = agents.find((item) => item.id === Number(evt.agentId))
-            setActivity({ name: agent?.name || "Agent", label: activityLabel(String(evt.tool || "")) })
+            setActivity({ name: agent?.name || tx("Agent"), label: activityLabel(String(evt.tool || "")) })
           }
           if (evt.type === "tool_finished") {
             setActivity(null)
-            setRoomActions((prev) => [{ id: `t-${Date.now()}`, text: String(evt.summary || evt.tool || "Action finished"), ok: evt.ok !== false }, ...prev].slice(0, 8))
+            setRoomActions((prev) => [{ id: `t-${Date.now()}`, text: String(evt.summary || evt.tool || tx("Action finished")), ok: evt.ok !== false }, ...prev].slice(0, 8))
           }
           if (evt.type === "approval_required") {
             const agent = agents.find((item) => item.id === Number(evt.agentId))
             setActivity(null)
-            setApproval({
-              approvalId: Number(evt.approvalId),
-              tool: String(evt.tool || "change"),
-              reason: String(evt.reason || "This change needs your confirmation."),
-              name: agent?.name || "Agent",
+            setPermissionAsk(null)
+            const incoming = validApprovalId(evt.approvalId)
+            void resolvePendingApprovalId(incoming).then((approvalId) => {
+              if (!approvalId) return
+              setApproval((prev) => {
+                if (prev && validApprovalId(prev.approvalId) && !incoming) return prev
+                return {
+                  approvalId,
+                  tool: String(evt.tool || tx("change")),
+                  reason: String(evt.reason || tx("This change needs your confirmation.")),
+                  name: agent?.name || tx("Agent"),
+                }
+              })
+            })
+          }
+          if (evt.type === "permission_required") {
+            const agent = agents.find((item) => item.id === Number(evt.agentId))
+            setActivity(null)
+            setApproval(null)
+            setPermissionAsk({
+              agentId: Number(evt.agentId),
+              name: agent?.name || tx("Agent"),
+              tool: String(evt.tool || ""),
+              capability: String(evt.capability || ""),
+              reason: String(evt.reason || tx("This permission is turned off.")),
+              args: evt.args && typeof evt.args === "object" ? (evt.args as Record<string, unknown>) : {},
             })
           }
           if (evt.type === "agent_done") {
@@ -594,8 +668,8 @@ export default function CoownerMeeting({
             const line = {
               text: reply,
               agentId: Number(evt.agentId),
-              name: String(evt.name || agent?.name || "Agent"),
-              gender: agent?.gender || "female" as const,
+              name: String(evt.name || agent?.name || tx("Agent")),
+              gender: agent?.gender || ("female" as const),
               messageId,
             }
             spoken.push(line)
@@ -622,15 +696,15 @@ export default function CoownerMeeting({
               {
                 id: `e-${Date.now()}`,
                 speakerKind: "system",
-                content: String(evt.text || (evt.alreadySent ? "The standup report was already emailed." : `Standup report sent to ${evt.email}.`)),
+                content: String(evt.text || (evt.alreadySent ? tx("The standup report was already emailed.") : tx("Standup report sent to {{email}}.", { email: evt.email }))),
               },
             ])
           }
           if (evt.type === "meeting_ended") {
             ended = true
-            setStatus(String(evt.text || "Meeting ended"))
+            setStatus(String(evt.text || tx("Meeting ended")))
           }
-          if (evt.type === "error") setError(String(evt.message || "Meeting failed"))
+          if (evt.type === "error") setError(String(evt.message || tx("Meeting failed")))
         },
         abort.signal,
         voice ? "voice" : "text",
@@ -638,11 +712,11 @@ export default function CoownerMeeting({
       )
       if (!liveRef.current) return
       if (ended) {
-        resetRoom("Meeting ended")
+        resetRoom(tx("Meeting ended"))
         return
       }
       if ((voice || kickoff) && spoken.length) {
-        void playLines(spoken)
+        await playLines(spoken)
       } else {
         setSpeakingId(null)
         setCaption("")
@@ -658,9 +732,9 @@ export default function CoownerMeeting({
           return
         }
       }
-      if (liveRef.current) setStatus(mutedRef.current ? "Muted" : "Your turn")
+      if (liveRef.current) setStatus(mutedRef.current ? tx("Muted") : tx("Your turn"))
     } catch (err: any) {
-      if (err?.name !== "AbortError") setError(err.message || "Could not run the meeting")
+      if (err?.name !== "AbortError") setError(err.message || tx("Could not run the meeting"))
     } finally {
       setBusy(false)
       busyRef.current = false
@@ -675,8 +749,13 @@ export default function CoownerMeeting({
         if (listen && liveRef.current && !mutedRef.current) startListening()
       }
       try {
+        const speakerGender = agents.find((item) => item.id === agentId)?.gender || "female"
+        if (liveVoice.current && voiceSessionId.current && voiceGender.current === speakerGender) {
+          voiceAgentId.current = agentId || voiceAgentId.current
+          return true
+        }
         if (liveVoice.current || voiceSessionId.current) {
-          await closeVoiceSession(agentId && voiceAgentId.current && voiceAgentId.current !== agentId ? "speaker_change" : "replaced")
+          await closeVoiceSession(voiceGender.current && voiceGender.current !== speakerGender ? "speaker_change" : "replaced")
         }
         const session = await coownerSend<LiveSessionMint>(`/api/coowner/meetings/${id}/live-session`, "POST", {
           agentId: agentId || undefined,
@@ -692,6 +771,7 @@ export default function CoownerMeeting({
         }
         voiceSessionId.current = session.sessionId
         voiceAgentId.current = agentId || null
+        voiceGender.current = speakerGender
         const vocabulary = session.vocabulary || agents.map((agent) => agent.name)
         const stream = await getMeetingMicStream()
         const controller = new MeetingLiveController({
@@ -710,15 +790,15 @@ export default function CoownerMeeting({
             lastVoiceActivity.current = Date.now()
             setSpeakingId("owner")
             setCaptionName("You")
-            setStatus("Hearing you…")
+            setStatus(tx("Hearing you…"))
             interruptAgent()
           },
           onInterrupted: () => {
             interruptAgent()
           },
           onRateLimit: (reason) => {
-            setError(reason || "Voice is busy right now. Please wait a moment and speak again.")
-            setStatus("Voice is busy")
+            setError(reason || tx("Voice is busy right now. Please wait a moment and speak again."))
+            setStatus(tx("Voice is busy"))
           },
           onLatency: (sample) => {
             latencyLog.current = [...latencyLog.current, sample].slice(-12)
@@ -735,6 +815,7 @@ export default function CoownerMeeting({
             setSpeakingId("owner")
             if (!final) return
             if (!liveRef.current) return
+            if (looksLikeEcho(spoken, lastAgentSpeech.current)) return
             if (busyRef.current) {
               bargeText.current = spoken
               interruptAgent()
@@ -788,7 +869,12 @@ export default function CoownerMeeting({
 
   const ensureSpeakerSession = async (agentId: number) => {
     if (!meetingIdRef.current) return false
-    if (liveVoice.current && voiceAgentId.current === agentId && voiceSessionId.current) return true
+    const speaker = agents.find((item) => item.id === agentId)
+    const gender = speaker?.gender || "female"
+    if (liveVoice.current && voiceSessionId.current && voiceGender.current === gender) {
+      voiceAgentId.current = agentId
+      return true
+    }
     return startLiveVoice(meetingIdRef.current, agentId)
   }
 
@@ -796,23 +882,27 @@ export default function CoownerMeeting({
     if (liveVoice.current) return
     if (!liveRef.current || mutedRef.current || !listeningRef.current) return
     setListening(true)
-    setStatus("Listening")
+    setStatus(tx("Listening"))
     try {
-      const said = await listenForSpeech({
+      let said = await listenForSpeech({
         keepMicOpen: true,
         maxMs: 28000,
         waitForSpeechMs: 20000,
         silenceMs: 1500,
         onSpeechStart: () => {
+          if (Date.now() - lastAgentSpeechAt.current < 1400) return
           lastVoiceActivity.current = Date.now()
           setSpeakingId("owner")
           setCaptionName("You")
-          setCaption("Listening…")
-          setStatus("Hearing you…")
+          setCaption(tx("Listening…"))
+          setStatus(tx("Hearing you…"))
           interruptAgent()
         },
       })
       if (!liveRef.current || mutedRef.current || !listeningRef.current) return
+      if (said && looksLikeEcho(said, lastAgentSpeech.current)) {
+        said = ""
+      }
       if (said && meetingIdRef.current) {
         setListening(false)
         setCaption(said)
@@ -825,14 +915,14 @@ export default function CoownerMeeting({
       }
       if (liveRef.current && listeningRef.current && !mutedRef.current) void listenLoop()
     } catch (err: any) {
-      setError(err.message || "Could not hear that. Try again.")
+      setError(err.message || tx("Could not hear that. Try again."))
       setListening(false)
     }
   }
 
   const startListening = () => {
     if (!voiceInputSupported()) {
-      setError("Voice needs a microphone in this browser.")
+      setError(tx("Voice needs a microphone in this browser."))
       return
     }
     listeningRef.current = true
@@ -869,17 +959,28 @@ export default function CoownerMeeting({
       )
       const coordinator = activeAgents.find((agent) => agent.role === "insights") || activeAgents[0]
       const liveReady = await startLiveVoice(meeting.id, coordinator?.id)
+      liveVoice.current?.setMuted(mutedRef.current)
       setBusy(false)
       busyRef.current = false
       if (kickoff && !(detail.messages || []).length) {
-        setStatus("The team is joining")
-        void applyTurn(meeting.id, "Joined the meeting", true, true)
+        setStatus(tx("The team is joining"))
+        await applyTurn(meeting.id, tx("Joined the meeting"), true, true)
+        const brief = activeAgents.find((agent) => agent.id === briefFirstId)
+        const agenda = attention.filter((item) => flaggedIds.includes(item.id)).map((item) => item.title)
+        if (liveRef.current && (brief || agenda.length)) {
+          const follow = [
+            brief ? `Hey ${brief.name}, brief us first.` : "",
+            agenda.length ? `Please cover: ${agenda.join("; ")}` : "",
+          ].filter(Boolean).join(" ")
+          await applyTurn(meeting.id, follow, true)
+        }
       }
+      if (!liveRef.current) return
       if (!liveReady) startListening()
-      else {
+      else if (!mutedRef.current) {
         listeningRef.current = true
         setListening(true)
-        setStatus("Your turn")
+        setStatus(tx("Your turn"))
       }
       void coownerGet<any[]>("/api/coowner/approvals").then((rows) => setPendingApprovals(rows || [])).catch(() => null)
     } catch (err: any) {
@@ -905,7 +1006,11 @@ export default function CoownerMeeting({
     interruptAgent()
     stopListening()
     await applyTurn(meetingId, message, voice || wantsEndMeeting(message))
-    if (liveRef.current && !muted && meetingIdRef.current) startListening()
+    if (liveRef.current && !muted && meetingIdRef.current) {
+      window.setTimeout(() => {
+        if (liveRef.current && !mutedRef.current) startListening()
+      }, 700)
+    }
   }
 
   const toggleMute = () => {
@@ -914,6 +1019,7 @@ export default function CoownerMeeting({
     mutedRef.current = next
     liveVoice.current?.setMuted(next)
     if (next) stopListening()
+    else if (!liveRef.current) return
     else if (!liveVoice.current) startListening()
     else {
       listeningRef.current = true
@@ -955,213 +1061,525 @@ export default function CoownerMeeting({
 
   const ownerSpeaking = speakingId === "owner"
   const latestHistory = history.slice(0, 3)
-  const tileCols = activeAgents.length > 6 ? 3 : activeAgents.length > 0 ? 2 : 1
+  const coordinator = activeAgents.find((agent) => agent.role === "insights") || activeAgents[0]
+  const briefFirst = activeAgents.find((agent) => agent.id === briefFirstId)
+  const tileCount = activeAgents.length + 1
+  const spotlightId = speakingId && speakingId !== "owner" ? speakingId : coordinator?.id
+  const pendingCount = pendingApprovals.length + (approval ? 1 : 0)
+
+  const toggleTheme = () => {
+    const next = !darkTheme
+    setDarkTheme(next)
+    localStorage.setItem("tidyflow-theme", next ? "dark" : "light")
+    document.documentElement.classList.toggle("dark", next)
+  }
+
+  const showToast = (message: string) => {
+    setToast(message)
+    window.setTimeout(() => setToast(""), 2500)
+  }
+
+  const askQuick = (message: string) => {
+    setSidebarTab("chat")
+    setShowChat(true)
+    void send(false, message)
+  }
 
   return (
     <div className={`mr-shell ${meetingId ? "live" : "lobby"}`}>
-      <div className="mr-top">
-        <button
-          type="button"
-          className="mr-icon"
-          aria-label={meetingId ? "Close meeting" : "Back"}
-          onClick={() => {
-            if (meetingId) setConfirmEnd(true)
-            else onExit?.()
-          }}
-        >
-          {meetingId ? <X size={18} /> : <ArrowLeft size={18} />}
-        </button>
-        <div className="mr-live">
-          <i />
-          <span>{meetingId ? `Live ${formatClock(elapsed)}` : "Lobby"}</span>
-        </div>
-        <div className="mr-title">
-          <p>Management meeting</p>
-          <span>{meetingId ? status : "The room is ready"}</span>
-        </div>
-        <button type="button" className="mr-help" onClick={() => setGuideOpen(true)}>
-          <CircleHelp size={15} />
-          Help
-        </button>
-      </div>
+      {meetingId ? (
+        <header className="topbar">
+          <div className="brand-group">
+            <div className="logo-wrap">
+              <TidyFlowLogo />
+              <div className="meeting-meta">
+                <div className="meeting-title-row">
+                  <span className="meeting-title">{tx("Management meeting")}</span>
+                  <span className="ai-badge"><Sparkles size={11} /> {tx("AI Agent Active")}</span>
+                </div>
+                <div className="meeting-sub">
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span className="live-dot" /> {tx(status)}</span>
+                  <span>•</span>
+                  <span>{activeAgents.length} specialists in the room</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="topbar-actions">
+            <div className="timer-pill">{formatClock(elapsed)}</div>
+            <div className="segmented-ctrl" role="group" aria-label={tx("Layout Switcher")}>
+              <button type="button" className={`seg-btn ${layoutMode === "grid" ? "active" : ""}`} onClick={() => setLayoutMode("grid")}>
+                <LayoutGrid size={14} /> {tx("Grid")}
+              </button>
+              <button type="button" className={`seg-btn ${layoutMode === "spotlight" ? "active" : ""}`} onClick={() => setLayoutMode("spotlight")}>
+                <Sparkles size={14} /> {tx("AI Focus")}
+              </button>
+            </div>
+            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")}>
+              {darkTheme ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{darkTheme ? tx("Light Mode") : tx("Dark Mode")}</span>
+            </button>
+            <button type="button" className="icon-pill-btn" onClick={() => setGuideOpen(true)}>
+              <CircleHelp size={14} />
+              {tx("Help")}
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header className="topbar">
+          <div className="topbar-left">
+            <button type="button" className="back-btn" aria-label={tx("Back")} onClick={() => onExit?.()}>
+              <ArrowLeft size={16} />
+            </button>
+            <TidyFlowLogo />
+            <div className="title-block">
+              <div className="title-row">
+                <h1 className="page-title">{tx("Management meeting")}</h1>
+                <span className="lobby-pill"><span className="lobby-dot" /> {tx("Lobby")}</span>
+              </div>
+              <div className="room-sub">{tx("The room is ready")}</div>
+            </div>
+          </div>
+          <div className="topbar-right">
+            <button type="button" className="icon-pill-btn" onClick={toggleTheme} title={tx("Switch Dark / Light Theme")}>
+              {darkTheme ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{darkTheme ? tx("Light Mode") : tx("Dark Mode")}</span>
+            </button>
+            <button type="button" className="icon-pill-btn" onClick={() => setGuideOpen(true)}>
+              <CircleHelp size={14} />
+              {tx("Help")}
+            </button>
+          </div>
+        </header>
+      )}
 
-      {error ? <p className="mr-banner mr-error">{error}</p> : null}
+      {error ? <p className="mr-error-banner">{error}</p> : null}
       {activity && meetingId ? (
         <div className="mr-banner" role="status">
           <b>{activity.name}</b> {activity.label}
         </div>
       ) : null}
+      {roleSwitch && meetingId ? <div className="mr-banner">{roleSwitch}</div> : null}
+      {permissionAsk && meetingId ? (
+        <div className="mr-pop-scrim" role="presentation">
+          <div className="mr-pop" role="dialog" aria-modal="true" aria-label={tx("Allow this permission")}>
+            <p className="section-label">{tx("Permission is off")}</p>
+            <h3>{tx("Allow {{name}} to do this?", { name: permissionAsk.name })}</h3>
+            <p>{permissionAsk.reason}</p>
+            <p>{tx("This turns the permission on as Ask first. You will confirm the change next.")}</p>
+            <div className="mr-pop-actions">
+              <button type="button" className="btn-dismiss" disabled={deciding} onClick={() => {
+                setPermissionAsk(null)
+                setMessages((prev) => [...prev, { id: `p-${Date.now()}`, speakerKind: "system", content: "Permission stayed off. No change was made." }])
+              }}>{tx("Keep off")}</button>
+              <button type="button" className="btn-approve" disabled={deciding} onClick={async () => {
+                setDeciding(true)
+                try {
+                  const data = await coownerSend<any>(`/api/coowner/meetings/${meetingId}/allow`, "POST", {
+                    agentId: permissionAsk.agentId,
+                    capability: permissionAsk.capability,
+                    tool: permissionAsk.tool,
+                    args: permissionAsk.args || {},
+                  })
+                  setPermissionAsk(null)
+                  const result = data?.result || {}
+                  if (result.status === "awaiting_approval" && result.approvalId) {
+                    setApproval({
+                      approvalId: Number(result.approvalId),
+                      tool: permissionAsk.tool,
+                      reason: String(result.reason || tx("This change needs your confirmation.")),
+                      name: permissionAsk.name,
+                    })
+                    setMessages((prev) => [...prev, { id: `pa-${Date.now()}`, speakerKind: "system", content: "Permission is on. Confirm the change to continue." }])
+                  } else if (result.ok === false) {
+                    setError(result.reason || tx("Could not run that action"))
+                  } else {
+                    const note = result.result?.summary || result.reason || tx("Permission allowed. The change is saved.")
+                    setMessages((prev) => [...prev, { id: `pa-${Date.now()}`, speakerKind: "system", content: String(note) }])
+                    setRoomActions((prev) => [{ id: `pa-${Date.now()}`, text: String(note), ok: true }, ...prev])
+                  }
+                } catch (err: any) {
+                  setError(err.message || tx("Could not allow that permission"))
+                } finally {
+                  setDeciding(false)
+                }
+              }}>{tx("Allow")}</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {approval && meetingId ? (
-        <div className="mr-approve" role="dialog" aria-label="Confirm this change">
-          <p className="mr-kicker">Needs your confirmation</p>
-          <b>{approval.name} recommends this change</b>
-          <p>{approval.reason}</p>
-          <div>
-            <button type="button" className="mr-ghost" disabled={deciding} onClick={async () => {
-              setDeciding(true)
-              try {
-                await decideApproval(approval.approvalId, "decline")
-                setApproval(null)
-                setMessages((prev) => [...prev, { id: `d-${Date.now()}`, speakerKind: "system", content: "Change cancelled." }])
-              } catch (err: any) {
-                setError(err.message || "Could not cancel that change")
-              } finally {
-                setDeciding(false)
-              }
-            }}>Cancel</button>
-            <button type="button" className="ok" disabled={deciding} onClick={async () => {
-              setDeciding(true)
-              try {
-                const result = await decideApproval(approval.approvalId, "approve")
-                setApproval(null)
-                const note = (result as any)?.text || "Confirmed. The change is saved."
-                setMessages((prev) => [...prev, { id: `c-${Date.now()}`, speakerKind: "system", content: String(note) }])
-                setRoomActions((prev) => [{ id: `a-${Date.now()}`, text: String(note), ok: true }, ...prev])
-              } catch (err: any) {
-                setError(err.message || "Could not confirm that change")
-              } finally {
-                setDeciding(false)
-              }
-            }}>Confirm</button>
+        <div className="mr-pop-scrim" role="presentation">
+          <div className="mr-pop" role="dialog" aria-modal="true" aria-label={tx("Confirm this change")}>
+            <p className="section-label">{tx("Ask first")}</p>
+            <h3>{approval.name} needs your confirmation</h3>
+            <p>{approval.reason}</p>
+            <div className="mr-pop-actions">
+              <button type="button" className="btn-dismiss" disabled={deciding} onClick={async () => {
+                setDeciding(true)
+                try {
+                  const approvalId = await resolvePendingApprovalId(approval.approvalId)
+                  if (!approvalId) throw new Error("Could not find the pending confirmation")
+                  await decideApproval(approvalId, "decline")
+                  setApproval(null)
+                  setMessages((prev) => [...prev, { id: `d-${Date.now()}`, speakerKind: "system", content: "Change cancelled." }])
+                } catch (err: any) {
+                  setError(err.message || tx("Could not cancel that change"))
+                } finally {
+                  setDeciding(false)
+                }
+              }}>{tx("Cancel")}</button>
+              <button type="button" className="btn-approve" disabled={deciding} onClick={async () => {
+                setDeciding(true)
+                try {
+                  const approvalId = await resolvePendingApprovalId(approval.approvalId)
+                  if (!approvalId) throw new Error("Could not find the pending confirmation")
+                  const result = await decideApproval(approvalId, "approve")
+                  setApproval(null)
+                  const note = (result as any)?.text || tx("Confirmed. The change is saved.")
+                  setMessages((prev) => [...prev, { id: `c-${Date.now()}`, speakerKind: "system", content: String(note) }])
+                  setRoomActions((prev) => [{ id: `a-${Date.now()}`, text: String(note), ok: true }, ...prev])
+                } catch (err: any) {
+                  setError(err.message || tx("Could not confirm that change"))
+                } finally {
+                  setDeciding(false)
+                }
+              }}>{tx("Confirm")}</button>
+            </div>
           </div>
         </div>
       ) : null}
 
-      <div className="mr-body">
-        {meetingId ? (
-          <div className="mr-live-grid">
-            <section className={`mr-stage ${ownerSpeaking ? "owner-speaking" : ""}`} data-agents={activeAgents.length} data-cols={tileCols}>
-              <div className="mr-grid">
-                <article className={`mr-tile mr-person ${ownerSpeaking ? "speaking" : listening ? "listening" : ""}`}>
-                  {ownerSpeaking ? <div className="mr-talk">{caption && captionName === "You" ? caption : "Speaking"}</div> : null}
-                  <div className="mr-ring"><div className="mr-face"><MeetingAvatar name="You" /></div></div>
-                  <b>You</b>
-                  <span>Host</span>
-                  <button
-                    type="button"
-                    className={`mr-mic ${muted ? "off" : ""}`}
-                    aria-label={muted ? "Unmute microphone" : "Mute microphone"}
-                    onClick={toggleMute}
+      meetingId ? (
+        <main className="workspace">
+          <section className="stage-container">
+            <div className={`video-grid ${layoutMode === "spotlight" ? "layout-spotlight" : ""} ${tileCount > 4 ? "cols-3" : ""}`}>
+              {activeAgents.map((agent, index) => {
+                const speaking = !ownerSpeaking && speakingId === agent.id
+                const thinking = busy && speakingId !== agent.id && !speaking
+                const aiTile = agent.id === coordinator?.id
+                return (
+                  <article
+                    key={agent.id}
+                    className={`tile ${aiTile ? "tile-ai" : ""} ${speaking ? "speaking" : ""} ${layoutMode === "spotlight" && agent.id === spotlightId ? "spotlight" : ""}`}
                   >
-                    {muted ? <MicOff size={14} /> : <Mic size={14} />}
-                    {muted ? "Muted" : ownerSpeaking ? "Speaking" : listening ? "Listening" : "In the room"}
-                  </button>
-                </article>
-                {activeAgents.map((agent) => {
-                  const speaking = !ownerSpeaking && speakingId === agent.id
-                  const thinking = busy && !speakingId && speakingId !== agent.id
-                  const state = agent.status !== "active" ? "offline" : speaking ? "speaking" : thinking ? "thinking" : listening ? "listening" : ""
-                  return (
-                    <article key={agent.id} className={`mr-tile mr-person ${state} ${speaking ? "active" : ""}`}>
-                      {speaking ? <div className="mr-talk">{captionName === agent.name && caption ? caption : `${agent.name} is speaking`}</div> : null}
-                      <div className="mr-ring"><div className="mr-face"><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} /></div></div>
-                      <b>{agent.name}</b>
-                      <span>{agent.roleLabel}</span>
-                      {speaking ? (
-                        <div className="mr-wave" aria-hidden="true">
-                          {[0.4, 0.7, 1, 0.6, 0.35].map((weight, index) => (
-                            <i key={index} style={{ height: `${Math.max(4, Math.round(audioLevel * 28 * weight) || 8)}px` }} />
-                          ))}
+                    <div className="tile-top-bar">
+                      <span className={`status-chip ${speaking || aiTile ? "amber" : ""}`}>
+                        {speaking ? tx("Speaking") : thinking ? tx("Thinking") : listening ? tx("Listening") : tx(agent.roleLabel)}
+                      </span>
+                    </div>
+                    {aiTile ? (
+                      <>
+                        <div className="ai-orb-wrap">
+                          <div className="ai-ring-2" />
+                          <div className="ai-ring" />
+                          <div className="ai-core">
+                            {meetingPhotoUrl(agent) ? <img src={meetingPhotoUrl(agent) || ""} alt="" /> : <Sparkles size={28} color="#111827" />}
+                          </div>
                         </div>
-                      ) : null}
-                      <button type="button" className={`mr-mic ${agent.status !== "active" ? "off" : ""}`} aria-label={`${agent.name} microphone`} disabled>
-                        {agent.status !== "active" ? <MicOff size={14} /> : <Mic size={14} />}
-                        {agent.status !== "active" ? "Offline" : activity && speaking ? "Acting" : speaking ? "Speaking" : thinking ? "Thinking" : listening ? "Listening" : "Available"}
-                      </button>
-                    </article>
-                  )
-                })}
-              </div>
-              {captionsOn && caption ? (
-                <div className="mr-caption" role="status">
-                  <em>{captionName || "Speaker"}</em>
-                  <p>{caption}</p>
+                        {speaking ? (
+                          <div className="ai-waveform" aria-hidden="true">
+                            {[0, 1, 2, 3, 4, 5, 6].map((bar) => <div key={bar} className="wave-bar" />)}
+                          </div>
+                        ) : null}
+                        <div className="ai-thought-pill">
+                          <strong>{speaking ? agent.name : "Ready"}:</strong> {speaking && captionName === agent.name && caption ? caption : `${agent.roleLabel} standing by`}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className={`avatar-circle ${avatarTone(index)}`}><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} avatarType={agent.avatarType} /></div>
+                        <div className="participant-role-sub">{agent.roleLabel}</div>
+                      </>
+                    )}
+                    <div className="tile-bottom-bar">
+                      <span className="name-tag">{agent.name} · {agent.roleLabel}</span>
+                      <span className="mic-badge" title={tx("AI voice")}>
+                        <Mic size={13} />
+                      </span>
+                    </div>
+                  </article>
+                )
+              })}
+              <article className={`tile ${ownerSpeaking ? "speaking" : ""} ${layoutMode === "spotlight" && speakingId === "owner" ? "spotlight" : ""}`}>
+                <div className="tile-top-bar">
+                  <span className="status-chip">{tx("Host · You")}</span>
                 </div>
-              ) : null}
-            </section>
-            <aside className={`mr-side ${showChat ? "open" : ""}`}>
-              <div className="mr-side-head">
-                <h2>Transcript</h2>
-                <button type="button" className="mr-icon mr-side-close" aria-label="Close transcript" onClick={() => setShowChat(false)}><X size={16} /></button>
+                <div className="avatar-circle av-host"><MeetingAvatar name={hostName || tx("You")} /></div>
+                <div className="participant-role-sub">{tx("Meeting host")}</div>
+                <div className="tile-bottom-bar">
+                  <span className="name-tag">{hostName ? `${hostName} (You)` : "You"}</span>
+                  <button type="button" className={`mic-badge ${muted ? "muted" : ""}`} aria-label={muted ? tx("Unmute microphone") : tx("Mute microphone")} onClick={toggleMute}>
+                    {muted ? <MicOff size={13} /> : <Mic size={13} />}
+                  </button>
+                </div>
+              </article>
+            </div>
+
+            {captionsOn && caption ? (
+              <div className="captions-bar" role="status">
+                <span className="captions-speaker">{captionName || tx("Speaker")}:</span>
+                <span>{caption}</span>
               </div>
-              <div className="mr-feed" ref={feedRef}>
-                {messages.length === 0 ? <p className="mr-empty">The meeting notes will appear here.</p> : messages.map((message) => (
-                  <div key={message.id} className={`mr-bubble ${message.speakerKind === "owner" ? "me" : ""}`}>
-                    <b>{message.speakerKind === "agent" ? message.agent?.name || "Agent" : message.speakerKind === "owner" ? "You" : "Room"}</b>
-                    <span>{message.content}</span>
-                    {message.voiceUnavailable ? <em className="mr-voice-miss">Voice unavailable</em> : null}
+            ) : null}
+
+            <div className="control-dock-wrap">
+              <div className="control-dock">
+                <button type="button" className={`dock-btn ${muted ? "off" : ""}`} aria-label={muted ? tx("Unmute") : tx("Mute")} onClick={toggleMute}>
+                  {muted ? <MicOff size={18} /> : <Mic size={18} />}
+                </button>
+                <button type="button" className={`dock-btn ${captionsOn ? "active-amber" : ""}`} aria-label={tx("Captions")} onClick={() => setCaptionsOn((value) => !value)}>
+                  <Captions size={18} />
+                </button>
+                <div className="dock-divider" />
+                <button type="button" className="dock-ai-btn" onClick={() => { setShowChat((value) => !value); setSidebarTab("copilot") }}>
+                  <Sparkles size={15} />
+                  <span>{tx("AI Copilot")}</span>
+                </button>
+                <button type="button" className="dock-leave-btn" onClick={() => setConfirmEnd(true)}>
+                  <span>{tx("Leave")}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <aside className={`sidebar ${showChat ? "" : "collapsed"}`}>
+            <div className="sidebar-tabs">
+              <button type="button" className={`tab-btn ${sidebarTab === "copilot" ? "active" : ""}`} onClick={() => setSidebarTab("copilot")}>
+                {tx("Copilot")} {pendingCount ? <span className="tab-badge">{pendingCount}</span> : null}
+              </button>
+              <button type="button" className={`tab-btn ${sidebarTab === "chat" ? "active" : ""}`} onClick={() => setSidebarTab("chat")}>{tx("Chat")}</button>
+              <button type="button" className={`tab-btn ${sidebarTab === "people" ? "active" : ""}`} onClick={() => setSidebarTab("people")}>
+                {tx("People")} <span className="tab-badge">{tileCount}</span>
+              </button>
+            </div>
+            <div className="sidebar-body" ref={feedRef}>
+              {sidebarTab === "copilot" ? (
+                <>
+                  <div className="quick-actions">
+                    <button type="button" className="qa-chip" onClick={() => askQuick("Summarize this meeting so far")}>{tx("Summarize")}</button>
+                    <button type="button" className="qa-chip" onClick={() => askQuick("Everyone, quick update")}>{tx("Team update")}</button>
+                    <button type="button" className="qa-chip" onClick={() => askQuick("What's the report today?")}>{tx("Today’s report")}</button>
                   </div>
-                ))}
-              </div>
-              <h2>Actions</h2>
-              <div className="mr-actions">
-                {pendingApprovals.slice(0, 3).map((row) => (
-                  <div key={row.id} className="mr-action">! {row.agent?.name || "Agent"} · {row.action?.reason || row.action?.toolName || "Needs approval"}</div>
-                ))}
-                {roomActions.map((row) => (
-                  <div key={row.id} className={`mr-action ${row.ok ? "ok" : ""}`}>{row.ok ? "✓" : "!"} {row.text}</div>
-                ))}
-                {!pendingApprovals.length && !roomActions.length ? <p className="mr-empty">Actions from this meeting will appear here.</p> : null}
-              </div>
-            </aside>
-          </div>
-        ) : (
-          <div className="mr-lobby">
-            <section className="mr-hero">
-              <div className="mr-hero-scroll">
-                <p className="mr-kicker">Management standup</p>
-                <h1>{greetingForHour(new Date().getHours())}{hostName ? `, ${hostName}` : ""}</h1>
-                <p>The coordinator will greet you, then wait. Ask someone by name when you are ready.</p>
-                {lobbyState === "loading" ? <p className="mr-loading">Loading the room…</p> : null}
-                {lobbyState === "error" ? <p className="mr-error">The lobby could not load. Try again in a moment.</p> : null}
-                <div className="mr-people">
-                  <div className="mr-seat">
-                    <div className="mr-ring"><div className="mr-face"><MeetingAvatar name="You" /></div></div>
-                    <b>You</b>
-                    <span>Host · Ready</span>
-                  </div>
-                  {activeAgents.map((agent) => (
-                    <div key={agent.id} className="mr-seat">
-                      <div className="mr-ring"><div className="mr-face"><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} /></div></div>
-                      <b>{agent.name}</b>
-                      <span>{agent.roleLabel} · Available</span>
+                  <div className="section-label">{tx("AI Detected Actions")}</div>
+                  {approval ? (
+                    <div className="ai-action-card">
+                      <div className="ai-card-head"><span>{approval.name}</span><span>{tx("Needs confirmation")}</span></div>
+                      <div className="ai-card-text">{approval.reason}</div>
+                    </div>
+                  ) : null}
+                  {pendingApprovals.slice(0, 4).map((row) => (
+                    <div key={row.id} className="ai-action-card">
+                      <div className="ai-card-head"><span>{row.agent?.name || tx("Agent")}</span><span>{tx("Waiting")}</span></div>
+                      <div className="ai-card-text">{row.action?.reason || row.action?.toolName || tx("Needs approval")}</div>
                     </div>
                   ))}
-                </div>
-                <div className="mr-attention">
-                  <p className="mr-kicker">Needs your attention ({attention.length})</p>
-                  {attention.length ? (
-                    <ul>{attention.slice(0, 3).map((item) => <li key={item.id}>{item.title}</li>)}</ul>
-                  ) : (
-                    <p className="mr-empty">Nothing is waiting for you right now.</p>
-                  )}
-                </div>
-              </div>
-              <button type="button" className="mr-join" disabled={busy || Boolean(quota?.exceeded) || lobbyState !== "ready"} onClick={() => void start(true)}>
-                {busy ? "Joining…" : quota?.exceeded ? "Live minutes used up" : "Join meeting"}
+                  {roomActions.map((row) => (
+                    <div key={row.id} className="ai-action-card">
+                      <div className="ai-card-head"><span>{row.ok ? tx("Done") : tx("Action")}</span></div>
+                      <div className="ai-card-text">{row.text}</div>
+                    </div>
+                  ))}
+                  {!approval && !pendingApprovals.length && !roomActions.length ? <p className="mr-empty">{tx("Actions from this meeting will appear here.")}</p> : null}
+                  <div className="section-label">{tx("Live Transcript Stream")}</div>
+                  {messages.length === 0 ? <p className="mr-empty">{tx("The meeting notes will appear here.")}</p> : messages.map((message) => (
+                    <div key={message.id} className={`transcript-item ${message.speakerKind === "agent" ? "from-ai" : ""}`}>
+                      <div className="tr-meta"><span>{message.speakerKind === "agent" ? message.agent?.name || tx("Agent") : message.speakerKind === "owner" ? tx("You") : tx("Room")}</span></div>
+                      <div className="tr-body">{message.content}</div>
+                      {message.voiceUnavailable ? <em className="mr-voice-miss">{tx("Voice unavailable")}</em> : null}
+                    </div>
+                  ))}
+                </>
+              ) : null}
+              {sidebarTab === "chat" ? (
+                messages.length === 0 ? <p className="mr-empty">{tx("Ask someone by name to start the conversation.")}</p> : messages.map((message) => (
+                  <div key={message.id} className={`chat-msg ${message.speakerKind === "owner" ? "me" : ""}`}>
+                    <div className="chat-author">{message.speakerKind === "agent" ? message.agent?.name || tx("Agent") : message.speakerKind === "owner" ? tx("You") : tx("Room")}</div>
+                    {message.content}
+                  </div>
+                ))
+              ) : null}
+              {sidebarTab === "people" ? (
+                <>
+                  <div className="person-row">
+                    <div className="person-info">
+                      <div className="person-mini-av av-host"><MeetingAvatar name={hostName || tx("You")} /></div>
+                      <div>
+                        <div className="person-name">{hostName ? `${hostName} (You)` : "You"}</div>
+                        <div className="person-role">{tx("Host")}</div>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: 11, color: muted ? "var(--text-muted)" : "var(--success)", fontWeight: 600 }}>{muted ? tx("Muted") : tx("Mic On")}</span>
+                  </div>
+                  {activeAgents.map((agent, index) => (
+                    <div key={agent.id} className="person-row">
+                      <div className="person-info">
+                        <div className={`person-mini-av ${avatarTone(index)}`}><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} avatarType={agent.avatarType} /></div>
+                        <div>
+                          <div className="person-name">{agent.name}</div>
+                          <div className="person-role">{agent.roleLabel}</div>
+                        </div>
+                      </div>
+                      <span className="ai-badge">{speakingId === agent.id ? tx("Speaking") : tx("Active")}</span>
+                    </div>
+                  ))}
+                </>
+              ) : null}
+            </div>
+            <form
+              className="sidebar-input-area"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void send(false)
+              }}
+            >
+              <input
+                className="prompt-input"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  if (e.target.value) interruptAgent()
+                }}
+                placeholder={tx("Ask someone by name")}
+                aria-label={tx("Ask someone by name")}
+              />
+              <button type="submit" className="send-btn" disabled={!text.trim()} aria-label={tx("Send")}>
+                <Send size={16} />
               </button>
-            </section>
-            <aside className="mr-history">
-              <div className="mr-history-head">
-                <h2>Previous meetings</h2>
-                <button type="button" className="mr-text-btn" onClick={() => { setHistoryDrawer(true); void loadHistoryPage(1).catch((err) => setError(err.message)) }}>View all</button>
+            </form>
+          </aside>
+        </main>
+      ) : (
+        <main className="lobby-shell">
+          <section className="panel standup-panel">
+            <div className="hero-block">
+              <div className="eyebrow-row">
+                <span className="eyebrow-tag"><Sparkles size={10} /> {tx("Management Standup")}</span>
+                <span className="coordinator-status">
+                  <span className="lobby-dot" />
+                  {tx(activeAgents.length === 1 ? "{{count}} AI Specialist standing by" : "{{count}} AI Specialists standing by", { count: activeAgents.length })}
+                </span>
               </div>
-              <div className="mr-history-scroll">
-                {lobbyState === "loading" ? <p className="mr-loading">Loading history…</p> : null}
-                {lobbyState === "ready" && latestHistory.length === 0 ? <p className="mr-empty">No meetings saved yet.</p> : null}
-                {latestHistory.map((row) => (
-                  <article key={row.id} className="mr-event">
-                    <time>{row.endedAt ? new Date(row.endedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Meeting"} · {formatDuration(row.durationSeconds)}</time>
-                    <b>{row.title || "Management meeting"}</b>
-                    <p>{row.summary || "Short check-in, no decisions"}</p>
-                    <button type="button" className="mr-text-btn" onClick={() => void openMeeting(row.id).catch((err) => setError(err.message))}>Read more</button>
-                  </article>
+              <div className="hero-split">
+                <div>
+                  <h2 className="greeting-title">
+                    {greetingForHour(new Date().getHours())}
+                    {hostName ? <span>, {hostName}</span> : null}
+                  </h2>
+                  <p className="greeting-sub">{tx("The coordinator will greet you, then wait. Ask someone by name when you are ready.")}</p>
+                  {lobbyState === "loading" ? <p className="mr-loading">{tx("Loading the room…")}</p> : null}
+                  {lobbyState === "error" ? <p className="mr-error">{tx("The lobby could not load. Try again in a moment.")}</p> : null}
+                </div>
+                <div className="hero-cta-cluster">
+                  <button type="button" className={`device-btn ${muted ? "muted" : ""}`} onClick={toggleMute} title={tx("Toggle Mic")}>
+                    {muted ? <MicOff size={14} /> : <Mic size={14} />}
+                    <span>{muted ? tx("Muted") : tx("Mic On")}</span>
+                  </button>
+                  <button type="button" className="join-cta-btn" disabled={busy || Boolean(quota?.exceeded) || lobbyState !== "ready"} onClick={() => void start(true)}>
+                    <span>{busy ? tx("Connecting...") : quota?.exceeded ? tx("Live minutes used up") : tx("Join meeting")}</span>
+                    {busy ? null : <ArrowRight size={16} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="section-header-row">
+                <span className="section-label">{tx("Standup Room Roster")} ({activeAgents.length + 1})</span>
+                <span className="roster-hint">{briefFirst ? `${tx("Brief first")}: ${briefFirst.name} · ${briefFirst.roleLabel}` : tx("Click an agent to brief first")}</span>
+              </div>
+              <div className="roster-grid">
+                <button type="button" className={`agent-pod ${briefFirstId === null ? "selected" : ""}`} onClick={() => { setBriefFirstId(null); showToast("Coordinator will greet you first") }}>
+                  <div className="pod-avatar-ring host-ring">
+                    <div className="pod-avatar av-host"><MeetingAvatar name={hostName || tx("You")} /></div>
+                    <span className="pod-status-dot" />
+                  </div>
+                  <div className="pod-meta">
+                    <div className="pod-name-row"><span className="pod-name">{tx("You")}</span></div>
+                    <div className="pod-role">{tx("Host · Ready")}</div>
+                  </div>
+                </button>
+                {activeAgents.map((agent, index) => (
+                  <button
+                    type="button"
+                    key={agent.id}
+                    className={`agent-pod ${briefFirstId === agent.id ? "selected" : ""}`}
+                    onClick={() => { setBriefFirstId(agent.id); showToast(`Selected ${agent.name} · ${agent.roleLabel}`) }}
+                  >
+                    <div className="pod-avatar-ring ai-ring">
+                      <div className={`pod-avatar ${avatarTone(index)}`}><MeetingAvatar name={agent.name} avatarUrl={agent.avatarUrl} avatarType={agent.avatarType} /></div>
+                      <span className="pod-status-dot" />
+                    </div>
+                    <div className="pod-meta">
+                      <div className="pod-name-row"><span className="pod-name">{agent.name}</span><span className="pod-tag">AI</span></div>
+                      <div className="pod-role">{agent.roleLabel}</div>
+                    </div>
+                  </button>
                 ))}
               </div>
-            </aside>
-          </div>
-        )}
-      </div>
+            </div>
+
+            <div className="attention-box">
+              <div className="attention-head">
+                <div className="attention-title-wrap" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="section-label">{tx("Needs Your Attention")}</span>
+                  <span className="count-pill">{attention.length}</span>
+                </div>
+                <span className="roster-hint">{attention.length ? tx("Scroll to review all {{count}}", { count: attention.length }) : tx("Nothing waiting")}</span>
+              </div>
+              <div className="attention-list">
+                {attention.length ? attention.map((item) => {
+                  const flagged = flaggedIds.includes(item.id)
+                  const overdue = /overdue|invoice/i.test(item.title) || item.severity === "high"
+                  return (
+                    <div key={item.id} className="attention-item">
+                      <div className="att-left">
+                        <div className={`att-icon ${overdue ? "overdue" : "high"}`}>{overdue ? "!" : "•"}</div>
+                        <div>
+                          <div className="att-text">{item.title}</div>
+                          <div className="att-meta">{item.severity || tx("Open")} · Needs review</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`att-flag-btn ${flagged ? "flagged" : ""}`}
+                        onClick={() => {
+                          setFlaggedIds((prev) => flagged ? prev.filter((id) => id !== item.id) : [...prev, item.id])
+                          showToast(flagged ? tx("Removed from standup agenda") : tx("Added to today’s standup agenda"))
+                        }}
+                      >
+                        {flagged ? tx("✓ In agenda") : tx("+ Add to agenda")}
+                      </button>
+                    </div>
+                  )
+                }) : <p className="mr-empty">{tx("Nothing is waiting for you right now.")}</p>}
+              </div>
+            </div>
+          </section>
+
+          <aside className="panel history-panel">
+            <div className="history-header">
+              <h3 className="history-title">{tx("Previous meetings")}</h3>
+              <button type="button" className="text-link-btn" onClick={() => { setHistoryDrawer(true); void loadHistoryPage(1).catch((err) => setError(err.message)) }}>{tx("View all →")}</button>
+            </div>
+            <div className="timeline-list">
+              {lobbyState === "loading" ? <p className="mr-loading">{tx("Loading history…")}</p> : null}
+              {lobbyState === "ready" && latestHistory.length === 0 ? <p className="mr-empty">{tx("No meetings saved yet.")}</p> : null}
+              {latestHistory.map((row) => (
+                <article key={row.id} className="meeting-log-card">
+                  <div className="log-meta-row">
+                    <span className="log-date">{row.endedAt ? new Date(row.endedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Meeting"}</span>
+                    <span className="log-duration">{formatDuration(row.durationSeconds)}</span>
+                  </div>
+                  <div className="log-title">{row.title || tx("AI Workforce standup")}</div>
+                  <p className="log-snippet">{row.summary || tx("Short check-in, no decisions")}</p>
+                  <button type="button" className="read-more-btn" onClick={() => void openMeeting(row.id).catch((err) => setError(err.message))}>{tx("Read more →")}</button>
+                </article>
+              ))}
+            </div>
+          </aside>
+        </main>
+      )
 
       {offerEmail && meetingId ? (
         <button
@@ -1173,129 +1591,67 @@ export default function CoownerMeeting({
               setOfferEmail(false)
               setMessages((prev) => [...prev, { id: `e-${Date.now()}`, speakerKind: "system", content: sent.alreadySent ? `The standup report was already sent to ${sent.email}.` : `Standup report sent to ${sent.email}.` }])
             } catch (err: any) {
-              setError(err.message || "Could not email the report")
+              setError(err.message || tx("Could not email the report"))
             }
           }}
         >
-          Confirm and email one copy to me
+          {tx("Confirm and email one copy to me")}
         </button>
       ) : null}
 
-      {meetingId ? (
-        <div className="mr-bar">
-          <button
-            type="button"
-            className={`mr-ctrl ${muted ? "" : listening ? "on" : ""}`}
-            aria-label={muted ? "Unmute" : "Mute"}
-            onClick={toggleMute}
-          >
-            {muted ? <MicOff size={18} /> : <Mic size={18} />}
-            <span>{muted ? "Unmute" : "Mute"}</span>
-          </button>
-          <button type="button" className={`mr-ctrl ${captionsOn ? "on" : ""}`} onClick={() => setCaptionsOn((value) => !value)}>
-            <Captions size={18} />
-            <span>Captions</span>
-          </button>
-          <button type="button" className={`mr-ctrl ${showChat ? "on" : ""}`} aria-label="Notes" onClick={() => setShowChat((value) => !value)}>
-            <NotebookPen size={18} />
-            <span>Notes</span>
-          </button>
-          <form
-            className="mr-ask"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void send(false)
-            }}
-          >
-            <input
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value)
-                if (e.target.value) interruptAgent()
-              }}
-              placeholder="Ask someone by name"
-              aria-label="Ask someone by name"
-            />
-            <button type="submit" className="mr-send" disabled={!text.trim()} aria-label="Send">
-              <Send size={16} />
-            </button>
-          </form>
-          <button type="button" className="mr-end" onClick={() => setConfirmEnd(true)}>
-            <Phone size={16} style={{ transform: "rotate(135deg)" }} />
-            <span>End</span>
-          </button>
-        </div>
-      ) : null}
-
       {guideOpen ? (
-        <div className="mr-modal" role="dialog" aria-modal="true" aria-label="How the meeting works" onClick={() => setGuideOpen(false)}>
-          <div className="mr-dialog mr-guide" onClick={(event) => event.stopPropagation()}>
-            <div className="mr-dialog-head">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={tx("How the meeting works")} onClick={() => setGuideOpen(false)}>
+          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
               <div>
-                <p className="mr-kicker">How this room works</p>
-                <h3>The coordinator greets you, then waits.</h3>
+                <div className="log-date">{tx("TIDYFLOW AI STANDUP GUIDE")}</div>
+                <h4 className="modal-title">{tx("How this lobby works")}</h4>
               </div>
-              <button type="button" className="mr-icon" aria-label="Close guide" onClick={() => setGuideOpen(false)}><X size={16} /></button>
+              <button type="button" className="modal-close" aria-label={tx("Close guide")} onClick={() => setGuideOpen(false)}>✕</button>
             </div>
-            <p>Join, hear one short greeting, then ask someone by name. A person speaks only when you address them, ask everyone, or follow up with the current speaker.</p>
-            <ol className="mr-guide-steps">
-              <li><b>Join</b><span>The coordinator says hello once, then the room waits for you.</span></li>
-              <li><b>Ask by name</b><span>Say who you want, or ask everyone. Follow up with the person already speaking.</span></li>
-              <li><b>Leave when done</b><span>End closes the standup. Notes stay in previous meetings.</span></li>
-            </ol>
-            <div className="mr-schedule">
-              <p className="mr-kicker">Daily schedule</p>
-              <label className="mr-schedule-row">
-                <span>
-                  <b>Daily invite</b>
-                  <small>Remind the room at the meeting time.</small>
-                </span>
-                <input type="checkbox" checked={Boolean(settings?.meetingEnabled)} onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })} />
-              </label>
-              <label className="mr-schedule-row">
-                <span>
-                  <b>Meeting time</b>
-                  <small>Used for the daily invite.</small>
-                </span>
-                <input type="time" value={settings?.meetingTime || "09:00"} onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })} />
-              </label>
-            </div>
-            <div className="mr-modal-actions">
-              <button type="button" className="ok" onClick={() => setGuideOpen(false)}>Got it</button>
+            <div className="modal-body">
+              <p style={{ marginBottom: 10 }}>{tx("Ask by name: once you join, the coordinator greets you and waits. Say an agent’s name for their role, or ask everyone for a round.")}</p>
+              <p>{tx("Flag attention items: add overdue invoices or alerts to the agenda so the room covers them after the greeting.")}</p>
+              <div className="mr-schedule">
+                <p className="section-label">{tx("Daily schedule")}</p>
+                <label className="mr-schedule-row">
+                  <span><b>{tx("Daily invite")}</b><small>{tx("Remind the room at the meeting time.")}</small></span>
+                  <input type="checkbox" checked={Boolean(settings?.meetingEnabled)} onChange={(e) => void saveSchedule({ meetingEnabled: e.target.checked })} />
+                </label>
+                <label className="mr-schedule-row">
+                  <span><b>{tx("Meeting time")}</b><small>{tx("Used for the daily invite.")}</small></span>
+                  <input type="time" value={settings?.meetingTime || "09:00"} onChange={(e) => void saveSchedule({ meetingTime: e.target.value, meetingEnabled: true })} />
+                </label>
+              </div>
             </div>
           </div>
         </div>
       ) : null}
 
       {openHistory ? (
-        <div className="mr-modal" role="dialog" aria-modal="true" aria-label="Meeting details" onClick={() => setOpenHistory(null)}>
-          <div className="mr-dialog mr-transcript" onClick={(event) => event.stopPropagation()}>
-            <div className="mr-dialog-head">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={tx("Meeting details")} onClick={() => setOpenHistory(null)}>
+          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
               <div>
-                <p className="mr-kicker">Previous meeting</p>
-                <h3>{openHistory.title || "Management meeting"}</h3>
-              </div>
-              <button type="button" className="mr-icon" aria-label="Close transcript" onClick={() => setOpenHistory(null)}><X size={16} /></button>
-            </div>
-            <p>{openHistory.summary || "Short check-in, no decisions"}</p>
-            <p className="mr-empty">
-              {openHistory.endedAt ? new Date(openHistory.endedAt).toLocaleString() : "Earlier"}
-              {openHistory.decisions?.length ? ` · ${openHistory.decisions.length} decision${openHistory.decisions.length === 1 ? "" : "s"}` : " · No decisions"}
-              {openHistory.actionItems?.length ? ` · ${openHistory.actionItems.length} follow-up${openHistory.actionItems.length === 1 ? "" : "s"}` : " · No follow-ups"}
-            </p>
-            {openHistory.decisions?.length ? (
-              <ul className="mr-detail-list">{openHistory.decisions.map((row, index) => <li key={`d-${index}`}>{row.text}</li>)}</ul>
-            ) : null}
-            {openHistory.actionItems?.length ? (
-              <ul className="mr-detail-list">{openHistory.actionItems.map((row, index) => <li key={`a-${index}`}>{row.title}</li>)}</ul>
-            ) : null}
-            <div className="mr-feed">
-              {openHistory.messages.length ? openHistory.messages.map((message) => (
-                <div key={message.id} className={`mr-bubble ${message.speakerKind === "owner" ? "me" : ""}`}>
-                  <b>{message.speakerKind === "agent" ? message.agent?.name || "Agent" : message.speakerKind === "owner" ? "You" : "Room"}</b>
-                  <span>{message.content}</span>
+                <div className="log-date">
+                  {openHistory.endedAt ? new Date(openHistory.endedAt).toLocaleString() : "Earlier"}
                 </div>
-              )) : <p className="mr-empty">No transcript was saved for this meeting.</p>}
+                <h4 className="modal-title">{openHistory.title || tx("Management meeting")}</h4>
+              </div>
+              <button type="button" className="modal-close" aria-label={tx("Close transcript")} onClick={() => setOpenHistory(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p>{openHistory.summary || tx("Short check-in, no decisions")}</p>
+              {openHistory.decisions?.length ? <ul>{openHistory.decisions.map((row, index) => <li key={`d-${index}`}>{row.text}</li>)}</ul> : null}
+              {openHistory.actionItems?.length ? <ul>{openHistory.actionItems.map((row, index) => <li key={`a-${index}`}>{row.title}</li>)}</ul> : null}
+              <div className="mr-feed" style={{ marginTop: 12, maxHeight: 280 }}>
+                {openHistory.messages.length ? openHistory.messages.map((message) => (
+                  <div key={message.id} className={`transcript-item ${message.speakerKind === "agent" ? "from-ai" : ""}`}>
+                    <div className="tr-meta"><span>{message.speakerKind === "agent" ? message.agent?.name || tx("Agent") : message.speakerKind === "owner" ? tx("You") : tx("Room")}</span></div>
+                    <div className="tr-body">{message.content}</div>
+                  </div>
+                )) : <p className="mr-empty">{tx("No transcript was saved for this meeting.")}</p>}
+              </div>
             </div>
           </div>
         </div>
@@ -1303,51 +1659,58 @@ export default function CoownerMeeting({
 
       {historyDrawer ? (
         <div className="mr-drawer-scrim" onClick={() => setHistoryDrawer(false)}>
-          <aside className="mr-drawer" role="dialog" aria-modal="true" aria-label="All meetings" onClick={(event) => event.stopPropagation()}>
-            <div className="mr-dialog-head">
+          <aside className="mr-drawer" role="dialog" aria-modal="true" aria-label={tx("All meetings")} onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
               <div>
-                <p className="mr-kicker">Meeting history</p>
-                <h3>All previous meetings</h3>
+                <div className="log-date">{tx("Meeting history")}</div>
+                <h4 className="modal-title">{tx("All previous meetings")}</h4>
               </div>
-              <button type="button" className="mr-icon" aria-label="Close history" onClick={() => setHistoryDrawer(false)}><X size={16} /></button>
+              <button type="button" className="modal-close" aria-label={tx("Close history")} onClick={() => setHistoryDrawer(false)}>✕</button>
             </div>
-            <div className="mr-history-scroll">
-              {historyRows.length === 0 ? <p className="mr-empty">No meetings saved yet.</p> : historyRows.map((row) => (
-                <article key={row.id} className="mr-event">
-                  <time>{row.endedAt ? new Date(row.endedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Meeting"}</time>
-                  <b>{row.title || "Management meeting"}</b>
-                  <p>{row.summary || "Short check-in, no decisions"}</p>
-                  <button type="button" className="mr-text-btn" onClick={() => void openMeeting(row.id).catch((err) => setError(err.message))}>Read more</button>
+            <div className="timeline-list" style={{ paddingLeft: 16 }}>
+              {historyRows.length === 0 ? <p className="mr-empty">{tx("No meetings saved yet.")}</p> : historyRows.map((row) => (
+                <article key={row.id} className="meeting-log-card">
+                  <div className="log-meta-row">
+                    <span className="log-date">{row.endedAt ? new Date(row.endedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Meeting"}</span>
+                    <span className="log-duration">{formatDuration(row.durationSeconds)}</span>
+                  </div>
+                  <div className="log-title">{row.title || tx("AI Workforce standup")}</div>
+                  <p className="log-snippet">{row.summary || tx("Short check-in, no decisions")}</p>
+                  <button type="button" className="read-more-btn" onClick={() => void openMeeting(row.id).catch((err) => setError(err.message))}>{tx("Read more →")}</button>
                 </article>
               ))}
             </div>
             <div className="mr-pager">
-              <button type="button" className="mr-ghost" disabled={historyPage <= 1} onClick={() => void loadHistoryPage(historyPage - 1)}>Previous</button>
+              <button type="button" className="mr-ghost" disabled={historyPage <= 1} onClick={() => void loadHistoryPage(historyPage - 1)}>{tx("Previous")}</button>
               <span>Page {historyPage} · {historyTotal}</span>
-              <button type="button" className="mr-ghost" disabled={historyPage * 8 >= historyTotal} onClick={() => void loadHistoryPage(historyPage + 1)}>Next</button>
+              <button type="button" className="mr-ghost" disabled={historyPage * 8 >= historyTotal} onClick={() => void loadHistoryPage(historyPage + 1)}>{tx("Next")}</button>
             </div>
           </aside>
         </div>
       ) : null}
 
       {confirmEnd ? (
-        <div className="mr-modal" role="dialog" aria-modal="true" aria-label="End meeting" onClick={() => setConfirmEnd(false)}>
-          <div className="mr-dialog mr-end-dialog" onClick={(event) => event.stopPropagation()}>
-            <div className="mr-dialog-head">
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={tx("End meeting")} onClick={() => setConfirmEnd(false)}>
+          <div className="modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
               <div>
-                <p className="mr-kicker">Leave the room</p>
-                <h3>End this meeting?</h3>
+                <div className="log-date">{tx("Leave the room")}</div>
+                <h4 className="modal-title">{tx("End this meeting?")}</h4>
               </div>
-              <button type="button" className="mr-icon" aria-label="Keep talking" onClick={() => setConfirmEnd(false)}><X size={16} /></button>
+              <button type="button" className="modal-close" aria-label={tx("Keep talking")} onClick={() => setConfirmEnd(false)}>✕</button>
             </div>
-            <p>The team will stop listening, and this standup will close.</p>
-            <div className="mr-modal-actions">
-              <button type="button" className="mr-ghost" onClick={() => setConfirmEnd(false)}>Keep talking</button>
-              <button type="button" className="mr-end" onClick={() => { setConfirmEnd(false); void leave() }}>End meeting</button>
+            <div className="modal-body">
+              <p>{tx("The team will stop listening, and this standup will close.")}</p>
+              <div className="mr-modal-actions">
+                <button type="button" className="mr-ghost" onClick={() => setConfirmEnd(false)}>{tx("Keep talking")}</button>
+                <button type="button" className="mr-end" onClick={() => { setConfirmEnd(false); void leave() }}>{tx("End meeting")}</button>
+              </div>
             </div>
           </div>
         </div>
       ) : null}
+
+      {toast ? <div className="toast">{toast}</div> : null}
     </div>
   )
 }

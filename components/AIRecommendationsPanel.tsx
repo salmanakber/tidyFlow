@@ -3,6 +3,7 @@
 import { useState } from "react"
 import axios from "axios"
 import { Sparkles, User, ChevronRight, Loader2 } from "lucide-react"
+import { tx, useTx } from "@/i18n/useTx"
 
 export interface CleanerRecommendation {
   userId: number
@@ -29,16 +30,14 @@ export default function AIRecommendationsPanel({
   onAssign,
   compact = false,
 }: AIRecommendationsPanelProps) {
+  const tx = useTx()
   const [loading, setLoading] = useState(false)
-  const [recommended, setRecommended] = useState<CleanerRecommendation | null>(null)
-  const [alternatives, setAlternatives] = useState<CleanerRecommendation[]>([])
-  const [aiGenerated, setAiGenerated] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [recommended, setRecommended] = useState<CleanerRecommendation | null>(null); const [alternatives, setAlternatives] = useState<CleanerRecommendation[]>([]); const [aiGenerated, setAiGenerated] = useState(false); const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
 
   const loadRecommendations = async () => {
     if (!taskId && !propertyId) {
-      setError("Select a property first")
+      setError(tx("Select a property first"))
       return
     }
     setLoading(true)
@@ -96,7 +95,7 @@ export default function AIRecommendationsPanel({
             onClick={() => onAssign(rec.userId)}
             className="flex-shrink-0 px-3 py-1.5 text-xs font-medium bg-teal-600 text-white rounded-lg hover:bg-teal-700"
           >
-            Assign
+            {tx("Assign")}
           </button>
         )}
       </div>
@@ -111,7 +110,7 @@ export default function AIRecommendationsPanel({
           className="flex items-center gap-2 w-full px-4 py-2.5 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition text-sm font-medium"
         >
           <Sparkles className="w-4 h-4" />
-          TidyFlow AI — Recommend Cleaners
+          {tx("TidyFlow AI — Recommend Cleaners")}
         </button>
       </div>
     )
@@ -123,11 +122,11 @@ export default function AIRecommendationsPanel({
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-teal-600" />
           <span className="font-semibold text-gray-900 text-sm">
-            TidyFlow AI Recommendations
+            {tx("TidyFlow AI Recommendations")}
           </span>
           {aiGenerated && (
             <span className="text-xs bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">
-              Groq
+              {tx("Groq")}
             </span>
           )}
         </div>
@@ -136,14 +135,14 @@ export default function AIRecommendationsPanel({
           disabled={loading}
           className="text-xs text-teal-600 hover:text-teal-800"
         >
-          Refresh
+          {tx("Refresh")}
         </button>
       </div>
 
       {loading && (
         <div className="flex items-center gap-2 text-sm text-gray-600 py-4">
           <Loader2 className="w-4 h-4 animate-spin" />
-          Analyzing cleaners...
+          {tx("Analyzing cleaners...")}
         </div>
       )}
 
@@ -152,7 +151,7 @@ export default function AIRecommendationsPanel({
       {!loading && recommended && (
         <>
           <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">
-            Recommended
+            {tx("Recommended")}
           </p>
           {renderRec(recommended, true)}
         </>
@@ -161,7 +160,7 @@ export default function AIRecommendationsPanel({
       {!loading && alternatives.length > 0 && (
         <>
           <p className="text-xs text-gray-500 uppercase tracking-wide font-medium flex items-center gap-1">
-            Alternatives <ChevronRight className="w-3 h-3" />
+            {tx("Alternatives")} <ChevronRight className="w-3 h-3" />
           </p>
           <div className="space-y-2">
             {alternatives.map((alt) => renderRec(alt, false))}
@@ -170,11 +169,11 @@ export default function AIRecommendationsPanel({
       )}
 
       {!loading && loaded && !recommended && !error && (
-        <p className="text-sm text-gray-500">No suitable cleaners found for this task.</p>
+        <p className="text-sm text-gray-500">{tx("No suitable cleaners found for this task.")}</p>
       )}
 
       <p className="text-xs text-gray-400 italic">
-        AI recommends — you decide. Assignments are never forced.
+        {tx("AI recommends — you decide. Assignments are never forced.")}
       </p>
     </div>
   )

@@ -25,6 +25,7 @@ import {
   UserRound,
   X,
 } from "lucide-react"
+import { uiDateLocale } from "@/i18n/useTx"
 
 type ProvisionResult = {
   company: {
@@ -107,7 +108,7 @@ export default function ProvisionAccountPage() {
     if (!form.isTrialActive) return null
     const days = Math.max(0, parseInt(form.trialDays, 10) || 0)
     const d = new Date(Date.now() + days * 86400000)
-    return d.toLocaleDateString(undefined, {
+    return d.toLocaleDateString(uiDateLocale(), {
       weekday: "short",
       month: "short",
       day: "numeric",
