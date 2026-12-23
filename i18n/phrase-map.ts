@@ -2442,4 +2442,6 @@ export const PHRASE_KEYS: Record<string, string> = {
   "↵ open": "web.shell.openHint",
   "● ENCRYPTED · AUDITED": "web.phrases.p_bef8175e8419",
   "✓ In agenda": "web.phrases.p_fa942c93e475",
+  "Open workspace": "web.phrases.p_8b23311bbdc0",
+  "Switch agent": "web.phrases.p_82be5af99ac3",
 }

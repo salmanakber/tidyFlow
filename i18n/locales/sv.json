@@ -4986,7 +4986,9 @@
       "p_2a3f8ac2bb08": "Inloggad som {{email}}",
       "p_1b73ba99d08a": "AI-team",
       "p_9fbe974c428d": "AI-agent",
-      "p_de364af9d10b": "{{count}} specialister i rummet"
+      "p_de364af9d10b": "{{count}} specialister i rummet",
+      "p_8b23311bbdc0": "Öppna arbetsytan",
+      "p_82be5af99ac3": "Byt agent"
     }
   }
 }

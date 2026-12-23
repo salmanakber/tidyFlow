@@ -222,7 +222,7 @@ export default function CoownerChat({
   const pendingApproval = items.find((item): item is Extract<ChatItem, { kind: "approval" }> => item.kind === "approval" && !item.decided)
 
   return (
-    <div className={`tfw-chat ${compact ? "!m-0 !rounded-none !border-0" : ""}`}>
+    <div className={`tfw-chat ${compact ? "tfw-chat-compact" : ""}`}>
       {pendingApproval ? (
         <div className="tfw-home-approve" role="dialog" aria-label={tx("Confirm this change")}>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-amber-700">{tx("Needs your confirmation")}</p>

@@ -222,6 +222,10 @@ export async function runAgentTurn(input: {
       finalText = turn.text || 'Done.';
       break;
     }
+    if (tokensIn + tokensOut >= limits.maxTokens * Math.max(1, limits.maxIterations)) {
+      finalText = turn.text || finalText || 'I stopped there to stay inside this turn’s token cap.';
+      break;
+    }
 
     messages.push({
       role: 'assistant',

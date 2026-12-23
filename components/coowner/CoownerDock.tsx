@@ -1,13 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { X } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { ArrowUpRight, X } from "lucide-react"
+import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { coownerGet } from "@/lib/coowner/client"
 import CoownerChat from "./CoownerChat"
-import AgentAvatar from "./AgentAvatar"
+import AgentPortrait from "./AgentPortrait"
 import "./coowner.css"
 import type { CoownerAgentView } from "./types"
-import { tx, useTx } from "@/i18n/useTx"
+import { useTx } from "@/i18n/useTx"
+
+const PRESENCE_LABEL: Record<string, string> = {
+  idle: "Watching your business",
+  thinking: "Thinking…",
+  acting: "Working on it…",
+  waiting: "Needs your decision",
+  paused: "Paused",
+}
 
 export default function CoownerDock({
   open,
@@ -19,49 +29,127 @@ export default function CoownerDock({
   onClose: () => void
 }) {
   const tx = useTx()
-  const [agent, setAgent] = useState<CoownerAgentView | null>(null)
+  const { href } = useCompanyWorkspace()
+  const [agents, setAgents] = useState<CoownerAgentView[]>([])
+  const [agentId, setAgentId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [presence, setPresence] = useState("idle")
+
   useEffect(() => {
     if (!open) return
     setLoading(true)
     void coownerGet<CoownerAgentView[]>("/api/coowner/agents")
-      .then((rows) => setAgent(rows[0] || null))
-      .catch(() => setAgent(null))
+      .then((rows) => {
+        const active = (rows || []).filter((row) => row.status !== "archived")
+        setAgents(active)
+        setAgentId((current) => (current && active.some((row) => row.id === current) ? current : active[0]?.id || null))
+      })
+      .catch(() => {
+        setAgents([])
+        setAgentId(null)
+      })
       .finally(() => setLoading(false))
   }, [open])
 
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose()
+    }
+    const previous = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    window.addEventListener("keydown", onKey)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [open, onClose])
+
+  const agent = useMemo(() => agents.find((row) => row.id === agentId) || null, [agents, agentId])
+
   if (!open) return null
   const palette = agent?.colorPalette || (["#0EA880", "#34D399", "#38BDF8"] as [string, string, string])
+  const status = agent?.status === "paused" ? "paused" : presence
 
   return (
-    <aside className="tfw tfw-dock" style={{ ["--tfw-c1" as any]: palette[0], ["--tfw-c2" as any]: palette[1], ["--tfw-c3" as any]: palette[2] }}>
-      <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
-        <div className="relative h-12 w-12 overflow-hidden rounded-2xl">
-          {agent ? <AgentAvatar agent={agent} size={48} /> : <div className="grid h-full w-full place-items-center bg-white/10 text-sm font-bold">A</div>}
+    <>
+      <button type="button" className="tfw-dock-scrim" aria-label={tx("Close AI Workforce panel")} onClick={onClose} />
+      <aside
+        className="tfw tfw-dock"
+        data-st={status}
+        style={{ ["--tfw-c1" as any]: palette[0], ["--tfw-c2" as any]: palette[1], ["--tfw-c3" as any]: palette[2] }}
+      >
+        <header className="tfw-dock-head">
+          <div className="tfw-dock-portrait">
+            {agent ? (
+              <AgentPortrait name={agent.name} avatarUrl={agent.avatarUrl} palette={agent.colorPalette} />
+            ) : (
+              <span>A</span>
+            )}
+          </div>
+          <div className="tfw-dock-who">
+            <p>{agent?.name || tx("Agent")}</p>
+            <span>{agent ? tx(agent.roleLabel) : tx("Loading your agent…")}</span>
+            <em className="tfw-dock-presence">{tx(PRESENCE_LABEL[status] || status)}</em>
+          </div>
+          <Link href={href("ai-workforce")} className="tfw-dock-icon" aria-label={tx("Open workspace")} title={tx("Open workspace")} onClick={onClose}>
+            <ArrowUpRight size={16} />
+          </Link>
+          <button type="button" onClick={onClose} className="tfw-dock-icon" aria-label={tx("Close AI Workforce panel")}>
+            <X size={16} />
+          </button>
+        </header>
+
+        {agents.length > 1 ? (
+          <div className="tfw-dock-agents" role="tablist" aria-label={tx("Switch agent")}>
+            {agents.map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                role="tab"
+                aria-selected={row.id === agent?.id}
+                className={row.id === agent?.id ? "on" : ""}
+                onClick={() => {
+                  setAgentId(row.id)
+                  setPresence(row.status === "paused" ? "paused" : "idle")
+                }}
+              >
+                <i style={{ background: `linear-gradient(135deg, ${row.colorPalette?.[2] || "#38BDF8"}, ${row.colorPalette?.[0] || "#0EA880"})` }}>
+                  {(row.name || "?").slice(0, 1)}
+                </i>
+                {row.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="tfw-dock-body">
+          {loading ? (
+            <div className="tfw-dock-empty">
+              <i />
+              <p>{tx("Loading your agent…")}</p>
+            </div>
+          ) : agent ? (
+            <CoownerChat
+              key={agent.id}
+              agent={agent}
+              compact
+              seedPrompt={seedPrompt}
+              onPresence={setPresence}
+              onSwitchAgent={(id) => {
+                if (agents.some((row) => row.id === id)) setAgentId(id)
+              }}
+            />
+          ) : (
+            <div className="tfw-dock-empty">
+              <p>{tx("Hire an agent from AI Workforce to start chatting.")}</p>
+              <Link href={href("ai-workforce")} onClick={onClose}>
+                {tx("Open workspace")}
+              </Link>
+            </div>
+          )}
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-bold">{agent?.name || tx("AI Workforce")}</p>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[#8FA5B5]">{presence}</p>
-        </div>
-        <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-white/10" aria-label={tx("Close AI Workforce panel")}>
-          <X size={16} />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1">
-        {loading ? (
-          <p className="p-4 text-sm text-[#8FA5B5]">{tx("Loading your agent…")}</p>
-        ) : agent ? (
-          <CoownerChat
-            agent={agent}
-            compact
-            seedPrompt={seedPrompt}
-            onPresence={setPresence}
-          />
-        ) : (
-          <p className="p-4 text-sm text-[#8FA5B5]">{tx("Hire an agent from AI Workforce to start chatting.")}</p>
-        )}
-      </div>
-    </aside>
+      </aside>
+    </>
   )
 }

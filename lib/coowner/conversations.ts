@@ -42,6 +42,25 @@ export async function getConversation(companyId: number, conversationId: number,
   });
 }
 
+export async function retargetConversation(input: {
+  companyId: number;
+  conversationId: number;
+  userId: number;
+  agentId: number;
+}) {
+  const conversation = await getConversation(input.companyId, input.conversationId, input.userId);
+  if (!conversation) throw new Error('Conversation not found');
+  const agent = await getAgentForCompany(input.companyId, input.agentId);
+  if (!agent || agent.status !== 'active') throw new Error('Agent not found in this company');
+  return prisma.coownerConversation.update({
+    where: { id: conversation.id },
+    data: {
+      agentId: agent.id,
+      title: `Chat with ${agent.name}`,
+    },
+  });
+}
+
 export async function listMessages(companyId: number, conversationId: number) {
   return prisma.coownerMessage.findMany({
     where: { companyId: requireCompanyId(companyId), conversationId },

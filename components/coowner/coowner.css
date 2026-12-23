@@ -263,7 +263,85 @@
 .tfw-switch-tip em { display: block; margin-top: 2px; font-style: normal; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: #fbbf24; }
 .tfw-switch button:hover .tfw-switch-tip,
 .tfw-switch button:focus-visible .tfw-switch-tip { opacity: 1; transform: translateX(-50%); }
-.tfw-dock { position: fixed; top: 0; right: 0; z-index: 70; height: 100vh; width: min(420px, 100vw); display: flex; flex-direction: column; background: #08151F; color: #EAF1F5; box-shadow: -20px 0 50px -20px #000; }
+.tfw-dock-scrim { position: fixed; inset: 0; z-index: 69; border: 0; background: rgba(6, 12, 20, .42); backdrop-filter: blur(6px); }
+.tfw-dock {
+  position: fixed; top: 0; right: 0; z-index: 70;
+  width: min(460px, 100vw); height: 100vh; height: 100dvh; max-height: 100dvh;
+  display: flex; flex-direction: column; overflow: hidden;
+  color: #EAF1F5;
+  background:
+    radial-gradient(420px 220px at 100% 0%, color-mix(in srgb, var(--tfw-c1) 22%, transparent), transparent 62%),
+    linear-gradient(180deg, #102433 0%, #0a1620 42%, #071018 100%);
+  border-left: 1px solid #ffffff14;
+  box-shadow: -28px 0 70px -28px #000, inset 1px 0 0 #ffffff10;
+}
+.tfw-dock-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 16px 14px; border-bottom: 1px solid #ffffff10;
+  background: linear-gradient(180deg, #ffffff0a, transparent);
+}
+.tfw-dock-portrait {
+  width: 46px; height: 46px; border-radius: 16px; overflow: hidden; flex: none;
+  box-shadow: 0 0 0 1px #ffffff22, 0 10px 22px -14px #000;
+}
+.tfw-dock-portrait span { display: grid; place-items: center; width: 100%; height: 100%; font-weight: 800; background: #ffffff12; }
+.tfw-dock-who { min-width: 0; flex: 1; }
+.tfw-dock-who p { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfw-dock-who span { display: block; margin-top: 2px; color: #9DB2C1; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tfw-dock-presence {
+  display: inline-flex; margin-top: 6px; max-width: 100%; padding: 3px 8px; border-radius: 999px;
+  background: #0EA8801c; color: #6EE7B7; border: 1px solid #34D39933;
+  font: 700 10px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tfw-dock[data-st="thinking"] .tfw-dock-presence { background: #60A5FA1c; color: #93C5FD; border-color: #60A5FA44; }
+.tfw-dock[data-st="acting"] .tfw-dock-presence { background: #F59E0B1c; color: #FCD34D; border-color: #F59E0B44; }
+.tfw-dock[data-st="waiting"] .tfw-dock-presence { background: #FB71851c; color: #FDA4AF; border-color: #FB718544; }
+.tfw-dock[data-st="paused"] .tfw-dock-presence { background: #94A3B81c; color: #CBD5E1; border-color: #94A3B844; }
+.tfw-dock-icon {
+  width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; flex: none;
+  color: #D5E2EA; background: #ffffff0a; border: 1px solid #ffffff12;
+}
+.tfw-dock-icon:hover { background: #ffffff16; color: #fff; }
+.tfw-dock-head, .tfw-dock-agents { position: relative; z-index: 2; background: #0d1c28; }
+.tfw-dock-agents { display: flex; gap: 8px; overflow: auto; padding: 10px 16px 12px; border-bottom: 1px solid #ffffff0d; }
+.tfw-dock-agents button {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  height: 32px; padding: 0 10px 0 4px; border-radius: 999px;
+  border: 1px solid #ffffff14; background: #ffffff08; color: #D5E2EA; font-size: 12px; font-weight: 700;
+}
+.tfw-dock-agents button i {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  font-style: normal; font-size: 11px; font-weight: 800; color: #06121a;
+}
+.tfw-dock-agents button.on { border-color: #F59E0B88; background: #DB7A0A22; color: #fff; }
+.tfw-dock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.tfw-dock-empty { margin: auto; padding: 28px 24px; text-align: center; color: #9DB2C1; }
+.tfw-dock-empty i { display: block; width: 28px; height: 28px; margin: 0 auto 12px; border-radius: 50%; border: 2px solid #F59E0B; border-top-color: transparent; animation: tfw-sp .7s linear infinite; }
+.tfw-dock-empty p { margin: 0; font-size: 14px; line-height: 1.5; }
+.tfw-dock-empty a { display: inline-flex; margin-top: 14px; height: 36px; align-items: center; padding: 0 14px; border-radius: 12px; background: #DB7A0A; color: #fff; font-size: 13px; font-weight: 800; }
+.tfw-chat-compact, .tfw-dock .tfw-chat {
+  margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  flex: 1; height: 100%; min-height: 0; overflow: hidden;
+}
+.tfw-dock .tfw-chat-h { display: none; }
+.tfw-dock .tfw-feed { flex: 1; min-height: 0; max-height: none; overflow: auto; padding: 16px 16px 8px; }
+.tfw-dock .tfw-msg { max-width: 92%; }
+.tfw-dock .tfw-bubble { font-size: 13.5px; line-height: 1.45; box-shadow: 0 10px 24px -20px #000; }
+.tfw-dock .tfw-foot {
+  flex: none; padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #ffffff12; background: linear-gradient(180deg, transparent, #061018cc);
+}
+.tfw-dock .tfw-foot label { margin-bottom: 8px; }
+.tfw-dock .tfw-chips { flex-wrap: nowrap; overflow: auto; padding-bottom: 2px; margin-bottom: 10px; scrollbar-width: none; }
+.tfw-dock .tfw-chips::-webkit-scrollbar { display: none; }
+.tfw-dock .tfw-chip { flex: none; }
+.tfw-dock .tfw-cmp { border-radius: 18px; background: #061018; border-color: #ffffff1c; box-shadow: inset 0 1px 0 #ffffff0d; }
+.tfw-dock .tfw-cmp input { font-size: 13px; }
+@media (max-width: 720px) {
+  .tfw-dock { width: 100vw; }
+  .tfw-dock-presence { max-width: 100%; }
+}
 .tfw-modal { position: fixed; inset: 0; z-index: 110; background: #030a10cc; backdrop-filter: blur(8px); display: grid; place-items: center; padding: 20px; }
 .tfw-toast { position: fixed; right: 22px; bottom: 22px; z-index: 95; background: #0D1F2D; color: #fff; padding: 12px 18px; border-radius: 14px; border-left: 4px solid #DB7A0A; font-weight: 600; }
 

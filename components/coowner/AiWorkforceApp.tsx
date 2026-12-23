@@ -922,7 +922,7 @@ export default function AiWorkforceApp() {
           }}
         />
       ) : null}
-      {calling && agent ? <CoownerCall agent={agent} onClose={() => { setCalling(false); void load() }} /> : null}
+      {calling && agent ? <CoownerCall agent={agent} agents={agents} onAgentChange={setAgentId} onClose={() => { setCalling(false); void load() }} /> : null}
       {needsHistoryOpen ? (
         <div className="tfw-needs-scrim" onClick={() => setNeedsHistoryOpen(false)}>
           <aside className="tfw-needs-drawer" role="dialog" aria-modal="true" aria-label={tx("Needs you history")} onClick={(event) => event.stopPropagation()}>
