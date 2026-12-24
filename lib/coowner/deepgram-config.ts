@@ -106,7 +106,12 @@ export async function saveDeepgramSettings(
   return getDeepgramRuntime();
 }
 
-export async function testDeepgramConnection(apiKey?: string): Promise<{ ok: boolean; message: string }> {
+export async function testDeepgramConnection(apiKey?: string): Promise<{
+  ok: boolean;
+  message: string;
+  audioBase64?: string;
+  mimeType?: string;
+}> {
   const key = normalizeDeepgramApiKey(apiKey) || (await getDeepgramApiKey()).key;
   if (!key) return { ok: false, message: 'Deepgram API key is not configured' };
   if (!isPlausibleDeepgramApiKey(key)) return { ok: false, message: 'Deepgram API key format is invalid' };
@@ -119,7 +124,16 @@ export async function testDeepgramConnection(apiKey?: string): Promise<{ ok: boo
     },
     body: JSON.stringify({ text: 'Deepgram connection test.' }),
   });
-  if (response.ok) return { ok: true, message: 'Deepgram speech is reachable' };
+  if (response.ok) {
+    const audio = Buffer.from(await response.arrayBuffer());
+    if (audio.length < 32) return { ok: false, message: 'Deepgram returned empty audio' };
+    return {
+      ok: true,
+      message: 'Deepgram speech is working',
+      audioBase64: audio.toString('base64'),
+      mimeType: 'audio/mpeg',
+    };
+  }
   if (response.status === 401 || response.status === 403) {
     return { ok: false, message: 'Deepgram rejected the API key' };
   }

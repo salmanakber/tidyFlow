@@ -76,6 +76,7 @@ export default function AdminAiWorkforcePage() {
   const [deepgramKey, setDeepgramKey] = useState("")
   const [deepgramModel, setDeepgramModel] = useState("")
   const [testingDeepgram, setTestingDeepgram] = useState(false)
+  const [deepgramTest, setDeepgramTest] = useState<{ ok: boolean; message: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState("")
@@ -447,15 +448,54 @@ export default function AdminAiWorkforcePage() {
                 </div>
                 <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
                   Deepgram API key
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
-                    value={deepgramKey}
-                    placeholder={deepgram?.keyConfigured ? "Leave blank to keep the saved key" : "Paste the Deepgram API key"}
-                    onChange={(e) => setDeepgramKey(e.target.value)}
-                  />
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                      value={deepgramKey}
+                      placeholder={deepgram?.keyConfigured ? "Leave blank to keep the saved key" : "Paste the Deepgram API key"}
+                      onChange={(e) => setDeepgramKey(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white"
+                      disabled={testingDeepgram}
+                      onClick={() => {
+                        setTestingDeepgram(true)
+                        setDeepgramTest(null)
+                        setError("")
+                        void axios.post("/api/admin/ai-workforce/deepgram-test", { apiKey: deepgramKey.trim() || undefined }, { headers: authHeaders() })
+                          .then((res) => {
+                            const message = res.data?.message || "Deepgram speech is working"
+                            setDeepgramTest({ ok: true, message })
+                            setToast(message)
+                            const audioBase64 = res.data?.data?.audioBase64
+                            const mimeType = res.data?.data?.mimeType || "audio/mpeg"
+                            if (audioBase64) {
+                              const audio = new Audio(`data:${mimeType};base64,${audioBase64}`)
+                              void audio.play().catch(() => undefined)
+                            }
+                          })
+                          .catch((e: any) => {
+                            const message = e.response?.data?.message || e.message || "Deepgram test failed"
+                            setDeepgramTest({ ok: false, message })
+                            setError(message)
+                          })
+                          .finally(() => setTestingDeepgram(false))
+                      }}
+                    >
+                      {testingDeepgram ? "Testing…" : "Test"}
+                    </button>
+                  </div>
                 </label>
+                {deepgramTest ? (
+                  <p className={`mt-2 text-xs font-semibold ${deepgramTest.ok ? "text-emerald-200" : "text-amber-200"}`}>
+                    {deepgramTest.message}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs text-[#9DB2C1]">Test the pasted or saved key before using meetings and calls.</p>
+                )}
                 <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
                   Deepgram speech model
                   <input
@@ -467,21 +507,6 @@ export default function AdminAiWorkforcePage() {
                 </label>
                 <p className="mt-2 text-xs text-[#9DB2C1]">Flux is used for speech. Male and female voices are chosen from each agent’s language and voice setting.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold text-white"
-                  disabled={testingDeepgram}
-                  onClick={() => {
-                    setTestingDeepgram(true)
-                    setError("")
-                    void axios.post("/api/admin/ai-workforce/deepgram-test", { apiKey: deepgramKey.trim() || undefined }, { headers: authHeaders() })
-                      .then((res) => setToast(res.data?.message || "Deepgram speech is reachable"))
-                      .catch((e: any) => setError(e.response?.data?.message || e.message || "Deepgram test failed"))
-                      .finally(() => setTestingDeepgram(false))
-                  }}
-                >
-                  {testingDeepgram ? "Testing Deepgram…" : "Test Deepgram connection"}
-                </button>
                 {deepgram?.keySource === "database" ? (
                   <button
                     type="button"

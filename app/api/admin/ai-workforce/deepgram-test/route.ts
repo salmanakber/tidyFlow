@@ -13,5 +13,12 @@ export async function POST(request: NextRequest) {
   }
   const body = (await request.json().catch(() => ({}))) as { apiKey?: string };
   const result = await testDeepgramConnection(body.apiKey);
-  return NextResponse.json({ success: result.ok, message: result.message, data: { ok: result.ok } }, { status: result.ok ? 200 : 400 });
+  return NextResponse.json(
+    {
+      success: result.ok,
+      message: result.message,
+      data: { ok: result.ok, audioBase64: result.audioBase64, mimeType: result.mimeType },
+    },
+    { status: result.ok ? 200 : 400 }
+  );
 }
