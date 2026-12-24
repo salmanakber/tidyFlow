@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/rbac';
 import { isPlatformAiAdmin, envKillSwitchOn } from '@/lib/coowner/actor';
 import { getGeminiLiveRuntime } from '@/lib/coowner/gemini-live';
+import { getDeepgramRuntime, saveDeepgramSettings } from '@/lib/coowner/deepgram-config';
 import {
   getCoownerPlatformSettings,
   saveCoownerPlatformSettings,
@@ -20,13 +21,14 @@ export async function GET(request: NextRequest) {
   if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   if (!isPlatformAiAdmin(auth.tokenUser.role)) return forbid();
 
-  const [settings, companies, live] = await Promise.all([
+  const [settings, companies, live, deepgram] = await Promise.all([
     getCoownerPlatformSettings(),
     prisma.company.findMany({
       select: { id: true, name: true, planTier: true, aiCoownerEnabled: true },
       orderBy: { name: 'asc' },
     }),
     getGeminiLiveRuntime(),
+    getDeepgramRuntime(),
   ]);
 
   return NextResponse.json({
@@ -36,6 +38,7 @@ export async function GET(request: NextRequest) {
       settings,
       companies,
       live,
+      deepgram,
     },
   });
 }
@@ -45,7 +48,11 @@ export async function PATCH(request: NextRequest) {
   if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   if (!isPlatformAiAdmin(auth.tokenUser.role)) return forbid();
 
-  const body = (await request.json().catch(() => ({}))) as Partial<CoownerPlatformSettings>;
+  const body = (await request.json().catch(() => ({}))) as Partial<CoownerPlatformSettings> & {
+    deepgramApiKey?: string;
+    clearDeepgramApiKey?: boolean;
+    deepgramTtsModel?: string;
+  };
   const patch: Partial<CoownerPlatformSettings> = {};
   if (body.platformEnabled !== undefined) patch.platformEnabled = body.platformEnabled === true;
   if (body.provider !== undefined) patch.provider = body.provider;
@@ -75,9 +82,25 @@ export async function PATCH(request: NextRequest) {
   if (body.geminiTtsModel !== undefined) patch.geminiTtsModel = String(body.geminiTtsModel || '');
   if (body.collaborationEnabled !== undefined) patch.collaborationEnabled = body.collaborationEnabled === true;
   const settings = await saveCoownerPlatformSettings(patch, Number(auth.tokenUser.userId));
+  let deepgram;
+  try {
+    deepgram = await saveDeepgramSettings(
+      {
+        apiKey: body.deepgramApiKey,
+        clearApiKey: body.clearDeepgramApiKey === true,
+        model: body.deepgramTtsModel,
+      },
+      Number(auth.tokenUser.userId)
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { success: false, message: error instanceof Error ? error.message : 'Could not save Deepgram settings' },
+      { status: 400 }
+    );
+  }
   const live = await getGeminiLiveRuntime();
   return NextResponse.json({
     success: true,
-    data: { envKillSwitch: envKillSwitchOn(), settings, live },
+    data: { envKillSwitch: envKillSwitchOn(), settings, live, deepgram },
   });
 }

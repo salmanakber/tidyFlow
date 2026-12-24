@@ -19,12 +19,12 @@ export function wantsDetail(text: string) {
   return /\b(details?|in depth|break ?down|explain|elaborate|expand|full list|tell me more|step by step)\b/i.test(text);
 }
 
-export function meetingReply(text: string, detail: boolean) {
-  const clean = collapseRepeatedSpeech(text);
-  if (detail) return clean.slice(0, 1100);
-  const brief = clean.split(/(?<=[.!?؟。！？])\s+|\n+/u).slice(0, 3).join(' ');
-  if (brief.length <= 420) return brief;
-  return brief.slice(0, 417).replace(/\s+\S*$/, '') + '…';
+export function meetingReply(text: string, _detail = false) {
+  const spoken = collapseRepeatedSpeech(text).trim();
+  if (spoken.length <= 1800) return spoken;
+  const clipped = spoken.slice(0, 1800);
+  const breakAt = Math.max(clipped.lastIndexOf('. '), clipped.lastIndexOf('? '), clipped.lastIndexOf('! '));
+  return (breakAt > 200 ? clipped.slice(0, breakAt + 1) : clipped).trim();
 }
 
 // Bound traversal before serialization, including a single huge note or record list.

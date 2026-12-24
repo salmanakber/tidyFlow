@@ -6,6 +6,7 @@ import {
   stopSpeaking as stopBrowserSpeaking,
 } from '@/lib/coowner/browser-voice';
 import { speechLanguage } from '@/lib/coowner/languages';
+import { CLOUD_SPEAK_FETCH_TIMEOUT_MS } from '@/lib/coowner/voice-timeout';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUtteranceStop: ((discard?: boolean) => void) | null = null;
@@ -402,6 +403,7 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
   speakAbort = new AbortController();
   const generation = speakGeneration;
   const timeoutMs = options?.startTimeoutMs;
+  const fetchTimeoutMs = Math.max(timeoutMs || 0, CLOUD_SPEAK_FETCH_TIMEOUT_MS);
   if (options?.signal) {
     if (options.signal.aborted) return false;
     options.signal.addEventListener('abort', () => speakAbort?.abort(), { once: true });
@@ -410,14 +412,12 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
     prefetchSpeak(spoken, options);
     const blob = await Promise.race([
       speakCache.get(speakKey(spoken, options))!,
-      timeoutMs
-        ? new Promise<never>((_, reject) => {
-            window.setTimeout(() => reject(new Error(`Voice did not start within ${timeoutMs}ms`)), timeoutMs);
-          })
-        : Promise.resolve(null),
+      new Promise<never>((_, reject) => {
+        window.setTimeout(() => reject(new Error(`Voice did not start within ${fetchTimeoutMs}ms`)), fetchTimeoutMs);
+      }),
     ]);
     if (generation !== speakGeneration || options?.signal?.aborted) return false;
-    if (!blob) throw new Error(`Voice did not start within ${timeoutMs}ms`);
+    if (!blob) throw new Error(`Voice did not start within ${fetchTimeoutMs}ms`);
     speakCache.delete(speakKey(spoken, options));
     const url = URL.createObjectURL(blob);
     const started = await new Promise<boolean>((resolve, reject) => {

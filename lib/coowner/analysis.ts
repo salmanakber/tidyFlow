@@ -131,6 +131,7 @@ export async function runCompanyAnalysis(input: {
       adapter.complete({
         modelTier: 'lite',
         maxTokens: 700,
+        purpose: 'background',
         tools: [],
         messages: [
           {

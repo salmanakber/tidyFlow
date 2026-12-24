@@ -37,6 +37,7 @@ export type LlmAdapter = {
     maxTokens: number;
     onToken?: (token: string) => void;
     signal?: AbortSignal;
+    purpose?: 'chat' | 'voice' | 'meeting' | 'background';
   }): Promise<LlmTurnResult>;
 };
 
@@ -91,14 +92,30 @@ function resolveModel(
   return provider === 'google' ? currentGoogleModel(chosen) : chosen;
 }
 
-function providerOrder(
-  settings: CoownerPlatformSettings,
-  priority: AIProviderId[],
-  googleReady: boolean
-): AIProviderId[] {
-  if (settings.provider !== 'auto') return [settings.provider];
-  if (googleReady) return ['google', ...priority.filter((provider) => provider !== 'google')];
-  return priority;
+export function workforceProviderOrder(input: {
+  selected: CoownerPlatformSettings['provider'];
+  groqReady: boolean;
+  googleReady: boolean;
+  openaiReady?: boolean;
+  purpose?: 'chat' | 'voice' | 'meeting' | 'background';
+  modelTier?: 'lite' | 'pro';
+  needsTools?: boolean;
+}): AIProviderId[] {
+  const ready = (provider: AIProviderId) =>
+    provider === 'groq' ? input.groqReady : provider === 'google' ? input.googleReady : Boolean(input.openaiReady);
+  const fallback = (first: AIProviderId, rest: AIProviderId[]) =>
+    [first, ...rest.filter((provider) => provider !== first)].filter(ready);
+
+  if (input.selected === 'google') return fallback('google', ['groq']);
+  if (input.selected === 'groq') return fallback('groq', ['google']);
+  if (input.selected === 'openai') return fallback('openai', ['google', 'groq']);
+
+  const conversational = input.purpose === 'voice' || input.purpose === 'meeting' || input.purpose === 'chat';
+  const preferGoogle = input.modelTier === 'pro' || input.needsTools || input.purpose === 'background' || !conversational;
+  if (preferGoogle && input.googleReady) return fallback('google', ['groq']);
+  if (input.groqReady) return fallback('groq', ['google']);
+  if (input.googleReady) return ['google'];
+  return [];
 }
 
 function toOpenAiMessages(messages: LlmMessage[]) {
@@ -358,7 +375,15 @@ export function createCoownerLlmAdapter(settings: CoownerPlatformSettings): LlmA
     async complete(input) {
       const config = await getAIConfig();
       const errors: string[] = [];
-      for (const provider of providerOrder(settings, config.providerPriority, Boolean(config.googleApiKey))) {
+      for (const provider of workforceProviderOrder({
+        selected: settings.provider,
+        groqReady: Boolean(config.apiKey),
+        googleReady: Boolean(config.googleApiKey),
+        openaiReady: Boolean(config.openaiApiKey),
+        purpose: input.purpose || 'chat',
+        modelTier: input.modelTier,
+        needsTools: input.tools.length > 0,
+      })) {
         try {
           const model = resolveModel(settings, config, provider, input.modelTier);
           if (provider === 'groq' && config.apiKey) {

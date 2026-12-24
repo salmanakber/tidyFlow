@@ -1,10 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
-import { getAIConfig, type AIConfig, type AIProviderId } from '@/lib/ai/config';
+import { getAIConfig, type AIConfig } from '@/lib/ai/config';
 import { geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender, type AgentGender } from './gender';
+import { getDeepgramApiKey } from './deepgram-config';
+import { speakDeepgramText } from './deepgram-voice';
 import { getCoownerPlatformSettings } from './platform-settings';
-import { languageName, usesEnglishVoice, whisperLanguage } from './languages';
+import { languageName, whisperLanguage } from './languages';
 
-export type VoiceProviderId = 'groq' | 'google';
+export type VoiceProviderId = 'deepgram' | 'groq' | 'google';
 
 export type TranscribeResult = {
   text: string;
@@ -83,6 +85,7 @@ async function currentVoiceModels() {
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const GROQ_TTS_CHUNK = 180;
 const GEMINI_TTS_CHUNK = 700;
+const DEEPGRAM_TTS_CHUNK = 1800;
 
 export function cleanSpokenText(text: string): string {
   return String(text || '')
@@ -170,13 +173,13 @@ function noteGroqVoiceFailure(error: unknown) {
   }
 }
 
-async function voiceProviderOrder(): Promise<VoiceProviderId[]> {
+async function voiceProviderOrder(): Promise<Array<'groq' | 'google'>> {
   const [settings, config] = await Promise.all([getCoownerPlatformSettings(), getAIConfig()]);
   if (settings.provider === 'groq') return ['groq', 'google'];
   if (settings.provider === 'google') return ['google', 'groq'];
   if (config.googleApiKey) return ['google', 'groq'];
   const ordered = (config.providerPriority || ['groq', 'google']).filter(
-    (provider): provider is VoiceProviderId => provider === 'groq' || provider === 'google'
+    (provider): provider is 'groq' | 'google' => provider === 'groq' || provider === 'google'
   );
   return ordered.length ? ordered : ['groq', 'google'];
 }
@@ -415,6 +418,23 @@ export async function transcribeCoownerAudio(
   throw new Error(errors.filter(Boolean).join(' · ') || 'Voice transcription is unavailable');
 }
 
+let deepgramSpeechBlockedUntil = 0;
+
+function noteDeepgramSpeechFailure(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/invalid|unauthorized|rejected|401|403/i.test(message)) {
+    deepgramSpeechBlockedUntil = Date.now() + 10 * 60 * 1000;
+  } else if (/429|rate limit|too many requests/i.test(message)) {
+    deepgramSpeechBlockedUntil = Date.now() + 30 * 1000;
+  }
+}
+
+async function speakProviderOrder(): Promise<Array<'deepgram' | 'google'>> {
+  const deepgram = await getDeepgramApiKey();
+  if (deepgram.key && Date.now() >= deepgramSpeechBlockedUntil) return ['deepgram', 'google'];
+  return ['google'];
+}
+
 export async function speakCoownerText(
   text: string,
   genderInput?: unknown,
@@ -424,24 +444,25 @@ export async function speakCoownerText(
   const spoken = cleanSpokenText(text);
   if (!spoken) throw new Error('Nothing to speak');
   const gender = normalizeAgentGender(genderInput);
-  const geminiVoice = String(voiceName || '').trim() || geminiVoiceForGender(gender);
-  const config = await getAIConfig();
-  const order = (await voiceProviderOrder())
-    .filter((provider) => provider !== 'groq' || groqVoiceAvailable(config))
-    .filter((provider) => provider !== 'groq' || usesEnglishVoice(language));
+  const geminiVoice = geminiVoiceForGender(gender);
+  void voiceName;
+  const [config, deepgram] = await Promise.all([getAIConfig(), getDeepgramApiKey()]);
   const errors: string[] = [];
-  for (const provider of order) {
+  for (const provider of await speakProviderOrder()) {
     try {
-      const chunks = splitSpeechChunks(spoken, provider === 'groq' ? GROQ_TTS_CHUNK : GEMINI_TTS_CHUNK);
+      const chunks = splitSpeechChunks(spoken, provider === 'deepgram' ? DEEPGRAM_TTS_CHUNK : GEMINI_TTS_CHUNK);
       const audioChunks: Buffer[] = [];
       for (const chunk of chunks) {
-        audioChunks.push(
-          provider === 'groq' ? await groqSpeakChunk(config, chunk, gender) : await googleSpeakChunk(config, chunk, gender, geminiVoice)
-        );
+        if (provider === 'deepgram') {
+          if (!deepgram.key) throw new Error('Deepgram key missing');
+          audioChunks.push(await speakDeepgramText({ apiKey: deepgram.key, text: chunk, gender, language }));
+        } else {
+          audioChunks.push(await googleSpeakChunk(config, chunk, gender, geminiVoice));
+        }
       }
       return { audio: concatWavs(audioChunks), mimeType: 'audio/wav', provider };
     } catch (error) {
-      if (provider === 'groq') noteGroqVoiceFailure(error);
+      if (provider === 'deepgram') noteDeepgramSpeechFailure(error);
       errors.push(error instanceof Error ? error.message : `${provider} speech failed`);
     }
   }
@@ -449,6 +470,6 @@ export async function speakCoownerText(
 }
 
 export async function coownerVoiceAvailable(): Promise<boolean> {
-  const config = await getAIConfig();
-  return Boolean(config.apiKey || config.googleApiKey);
+  const [config, deepgram] = await Promise.all([getAIConfig(), getDeepgramApiKey()]);
+  return Boolean(deepgram.key || config.googleApiKey || config.apiKey);
 }

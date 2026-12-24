@@ -66,8 +66,8 @@ export function buildSystemPrompt(input: {
     input.rolePrompt ? `Owner instructions for this agent: ${input.rolePrompt}` : '',
     input.memoryNote || '',
     input.inputMode === 'voice'
-      ? 'This turn is spoken. Reply in one to three short sentences that sound natural when read aloud.'
-      : 'Keep the reply short and specific.',
+      ? 'This turn is spoken. If the owner asked you to update, assign, or check something, call the tool first. Then reply in two to four natural sentences a colleague would say. Do not read a long summary, and do not stop after a partial sentence.'
+      : 'Keep the reply short and specific. If a change was requested and the tool is available, use the tool before explaining.',
     input.readOnly
       ? 'The monthly AI credit allowance is used up. You may only use read tools and must say you are in read-only mode.'
       : 'If a tool needs approval, say what you need approved and wait. Do not add anything else.',

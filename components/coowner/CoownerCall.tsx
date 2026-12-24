@@ -56,11 +56,16 @@ export default function CoownerCall({
   const [offerId, setOfferId] = useState(0)
   const [previous, setPrevious] = useState<CoownerAgentView | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const captionBox = useRef<HTMLParagraphElement>(null)
   const actions = useRef<CallActions | null>(null)
   const latest = useRef({ agent, agents, onClose, onAgentChange, tx })
   useEffect(() => {
     latest.current = { agent, agents, onClose, onAgentChange, tx }
   })
+  useEffect(() => {
+    const node = captionBox.current
+    if (node) node.scrollTop = node.scrollHeight
+  }, [caption, notice])
 
   useEffect(() => {
     const modal = dialog.current
@@ -202,12 +207,13 @@ export default function CoownerCall({
       lastReply = text
       setCaption(text)
       setPhase("speaking")
-      const played = await voice?.speak(text, { timeoutMs, agentId: current.id }).catch(() => false)
-      if (played || ended) return
-      const fallback = await speakCloud(text, {
+      const spoken = await speakCloud(text, {
         agentId: current.id, gender: current.gender, language: current.language, startTimeoutMs: timeoutMs,
+        onCaption: (visible) => { if (!ended) setCaption(visible) },
       }).catch(() => false)
-      if (!ended && !fallback) setNotice(tx("Voice unavailable"))
+      if (spoken || ended) return
+      const played = await voice?.speak(text, { timeoutMs, agentId: current.id }).catch(() => false)
+      if (!ended && !played) setNotice(tx("Voice unavailable"))
     }
 
     // Greeting, owner turns and replay all acquire the same exclusive mic hold.
@@ -369,17 +375,20 @@ export default function CoownerCall({
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${activeAgent.name}`}>
       <p className="tfw-calltag">{tx("LIVE CALL")}</p>
       {previous ? <p className="tfw-callswitch-note">{tx("Switching to {{name}}", { name: activeAgent.name })}</p> : null}
-      <div className="tfw-orbw">
+      <div className={`tfw-orbw ${phase}`}>
         <AgentPortrait name={activeAgent.name} avatarUrl={activeAgent.avatarUrl} palette={activeAgent.colorPalette} className="rounded-[28px] text-6xl" />
       </div>
       <div className="tfw-name">{activeAgent.name}</div>
       <p className="tfw-callrole">{tx(activeAgent.roleLabel)}</p>
-      <p className="tfw-callclock">{clock} · {tx(status)}</p>
+      <p className="tfw-callclock">{clock}</p>
+      <p className={`tfw-callstatus ${phase}`}>{tx(status)}</p>
       <div className="tfw-callmeter" aria-hidden>
         <i style={{ width: `${Math.min(100, Math.round(level * 420))}%` }} />
       </div>
       {heard ? <p className="tfw-callheard">{tx("You")}: {heard}</p> : null}
-      <p className="tfw-callcap">{caption || notice || tx("The line is open. Speak when you are ready.")}</p>
+      <p className="tfw-callcap" role="status" ref={captionBox}>
+        {caption ? <><strong>{activeAgent.name}:</strong> {caption}</> : notice || tx("The line is open. Speak when you are ready.")}
+      </p>
       {phase === "thinking" ? (
         <div className="tfw-thinking" role="status"><i /><i /><i /><span>{tx("{{name}} is thinking…", { name: activeAgent.name })}</span></div>
       ) : null}

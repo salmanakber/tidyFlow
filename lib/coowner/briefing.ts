@@ -132,6 +132,7 @@ async function writeNarrative(input: {
       ],
       tools: [],
       modelTier: 'lite',
+      purpose: 'background',
       maxTokens: 220,
     });
     return {

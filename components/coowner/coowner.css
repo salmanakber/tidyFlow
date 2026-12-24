@@ -59,13 +59,35 @@
 }
 .tfw-call:disabled { opacity: .55; cursor: not-allowed; }
 .tfw-callscreen {
-  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: linear-gradient(180deg, #08151F, #03090e); color: #EAF1F5; padding: 28px; text-align: center;
+  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  overflow-y: auto; background: linear-gradient(180deg, #08151F, #03090e); color: #EAF1F5; padding: 28px 20px 36px; text-align: center;
 }
 .tfw-calltag { font: 700 10px var(--font-jetbrains-mono), ui-monospace, monospace; letter-spacing: .14em; color: #8FA5B5; margin-bottom: 18px; }
 .tfw-callclock { margin-top: 10px; font: 700 12px var(--font-jetbrains-mono), ui-monospace, monospace; color: #9DB2C1; text-transform: uppercase; }
-.tfw-callcap { max-width: 520px; min-height: 64px; margin: 18px 0 28px; font-size: 18px; line-height: 1.45; color: #EAF1F5; }
-.tfw-callctl { display: flex; gap: 16px; }
+.tfw-callcap {
+  width: min(680px, 100%); max-width: 680px; min-height: 84px; max-height: min(34vh, 240px); overflow-y: auto;
+  margin: 18px 0 20px; padding: 14px 16px; border-radius: 18px; border: 1px solid #ffffff18; background: #061018d9;
+  font-size: 18px; line-height: 1.55; color: #F4F8FB; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.tfw-callcap strong { color: #FCD34D; margin-right: 6px; }
+.tfw-callstatus {
+  margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid #ffffff22; background: #ffffff10; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+}
+.tfw-callstatus.listening, .tfw-callstatus.hearing { border-color: #0EA880; color: #6EE7B7; }
+.tfw-callstatus.thinking { border-color: #F59E0B; color: #FCD34D; }
+.tfw-callstatus.speaking { border-color: #38BDF8; color: #7DD3FC; }
+.tfw-orbw.speaking { box-shadow: 0 0 0 4px #38BDF855, 0 18px 40px -20px #38BDF8; }
+.tfw-orbw.listening, .tfw-orbw.hearing { box-shadow: 0 0 0 4px #0EA88055; }
+.tfw-orbw.thinking { box-shadow: 0 0 0 4px #F59E0B55; }
+.tfw-callctl { display: flex; gap: 16px; margin-top: 8px; }
+@media (max-width: 640px) {
+  .tfw-callscreen { padding: 18px 14px 28px; justify-content: flex-start; }
+  .tfw-callscreen .tfw-orbw { width: min(220px, 70vw); height: 180px; }
+  .tfw-callcap { font-size: 16px; max-height: 30vh; padding: 12px 14px; }
+  .tfw-callctl button { width: 54px; height: 54px; }
+}
 .tfw-callctl button { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: #ffffff14; color: #fff; border: 1px solid #ffffff22; }
 .tfw-callctl button.live { background: #0EA88033; border-color: #0EA880; }
 .tfw-callctl button.muted { background: #DC262633; border-color: #DC2626; }

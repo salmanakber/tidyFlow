@@ -66,7 +66,7 @@ test('SSE and voice share one floor, one reply, bounded prompt and cut-off note'
   ]);
   expect(events.every(e => e.turnId === room.turnId && (e.source === 'agent' ? e.agentId === 1 : e.agentId === null))).toBe(true);
   expect(complete).toHaveBeenCalledTimes(1);
-  expect(complete.mock.calls[0][0].maxTokens).toBe(192);
+  expect(complete.mock.calls[0][0].maxTokens).toBe(900);
   expect(complete.mock.calls[0][0].messages[0].content).toContain('Jobs today: 2/5 done');
   expect(executeTool).not.toHaveBeenCalled();
   expect(room.claimSpeech(room.turnId, 1)?.text).toBe('Two jobs. Nia, check?');
@@ -86,7 +86,7 @@ test('an explicit detail request can use a fresh targeted lookup with capped res
   await parse(await request({ message: 'Nia, show details for each job' }));
   expect(executeTool).toHaveBeenCalledTimes(1);
   const second = complete.mock.calls[1][0];
-  expect(second.maxTokens).toBe(420);
+  expect(second.maxTokens).toBe(900);
   const tool = second.messages.find((message: any) => message.role === 'tool');
   expect(tool.content).toContain('3 completed');
   expect(tool.content).not.toContain('beyond top three');

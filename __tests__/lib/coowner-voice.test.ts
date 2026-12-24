@@ -1,4 +1,6 @@
 import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
+import { deepgramModelForAgent } from '@/lib/coowner/deepgram-voice';
+import { isPlausibleDeepgramApiKey } from '@/lib/coowner/deepgram-config';
 import { geminiVoiceForAgent, geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
 import { cleanSpokenText, GEMINI_TRANSCRIBE_MODELS, pcm16ToWav, resolveVoiceModels, splitSpeechChunks } from '@/lib/coowner/voice';
 import { normalizeAgentLanguage, speechLanguage, usesEnglishVoice, whisperLanguage } from '@/lib/coowner/languages';
@@ -43,6 +45,16 @@ describe('AI Workforce voice helpers', () => {
     expect(geminiVoiceForGender('male')).toBe('Charon');
     expect(geminiVoiceForGender('female')).toBe('Kore');
     expect(geminiVoiceForAgent(2)).not.toBe(geminiVoiceForAgent(3));
+    expect(geminiVoiceForAgent(2, 'male')).toBe('Charon');
+    expect(deepgramModelForAgent('female', 'en')).toBe('flux-sienna-en');
+    expect(deepgramModelForAgent('male', 'en')).toBe('flux-jordan-en');
+    expect(deepgramModelForAgent('female', 'es')).toBe('flux-carmen-es');
+    expect(deepgramModelForAgent('male', 'pt')).toBe('flux-hugo-pt');
+    expect(deepgramModelForAgent('female', 'cn')).toBe('flux-lijuan-zh');
+    expect(deepgramModelForAgent('male', 'ar')).toBe('flux-jordan-en');
+    expect(deepgramModelForAgent('female', 'ar')).toBe('flux-sienna-en');
+    expect(isPlausibleDeepgramApiKey('short')).toBe(false);
+    expect(isPlausibleDeepgramApiKey('dg_live_abcdefghijklmnopqrstuvwxyz')).toBe(true);
   });
 
   it('prefers the Gemini Live transcribe and TTS models used by the working voice stack', () => {

@@ -73,7 +73,7 @@ test('silent join; warm voice streams before completion, abort closes it and dro
 
 test('bounded tool input, concise default, explicit detail, and a deadline for stalled reads', async () => {
   expect(meetingToolData({ rows: Array(1000).fill('a'.repeat(5000)) }).length).toBeLessThanOrEqual(1200);
-  expect(meetingReply('One. One. Two. Three. Four.', false)).toBe('One. Two. Three.');
-  expect(meetingReply('One. Two. Three. Four.', true)).toContain('Four.');
+  expect(meetingReply('One. One. Two. Three. Four. Five.', false)).toBe('One. Two. Three. Four. Five.');
+  expect(meetingReply('One. Two. Three. Four. Five. Six.', true)).toContain('Six.');
   await expect(meetingRead(new Promise(() => {}), 10)).rejects.toThrow(/too long/);
 });

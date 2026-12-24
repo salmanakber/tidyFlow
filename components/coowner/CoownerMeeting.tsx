@@ -219,6 +219,7 @@ export default function CoownerMeeting({
   const listeningEpoch = useRef(0)
   const lobbyEpoch = useRef(0)
   const voiceTimeoutMs = useRef(DEFAULT_VOICE_START_TIMEOUT_MS)
+  const captionBar = useRef<HTMLDivElement>(null)
   const lastVoiceActivity = useRef(Date.now())
   const lastAgentSpeechAt = useRef(0)
   const lastAgentSpeech = useRef("")
@@ -400,6 +401,11 @@ export default function CoownerMeeting({
   }, [messages, showChat])
 
   useEffect(() => {
+    const node = captionBar.current
+    if (node) node.scrollTop = node.scrollHeight
+  }, [caption, captionsOn])
+
+  useEffect(() => {
     mutedRef.current = muted
   }, [muted])
 
@@ -503,8 +509,8 @@ export default function CoownerMeeting({
       ? watchForBargeIn(() => { if (!signal.aborted && !mutedRef.current) interruptAgent() })
       : () => undefined
     try {
-      const played = await controller?.speak(line.text, { turnId, agentId: line.agentId, timeoutMs: voiceTimeoutMs.current })
-      if (played || signal.aborted || !liveRef.current) return
+      setCaption(line.text)
+      setCaptionName(line.name)
       const spoken = await speakCloud(line.text, {
         turnId,
         agentId: line.agentId, gender: line.gender,
@@ -513,7 +519,9 @@ export default function CoownerMeeting({
         onStart: started,
         onCaption: visible => { if (!signal.aborted) setCaption(visible) },
       })
-      if (!spoken && !signal.aborted) {
+      if (spoken || signal.aborted || !liveRef.current) return
+      const played = await controller?.speak(line.text, { turnId, agentId: line.agentId, timeoutMs: voiceTimeoutMs.current })
+      if (!played && !signal.aborted) {
         skippedTurns.current = [...skippedTurns.current.slice(-15), turnId]
         markVoiceUnavailable(line.messageId, "Voice unavailable")
       }
@@ -585,7 +593,7 @@ export default function CoownerMeeting({
           }
           if (evt.type === "token") {
             heard += String(evt.text || "")
-            setCaption(heard.slice(-280))
+            setCaption(heard)
           }
           if (evt.type === "tool_started") {
             const agent = agents.find((item) => item.id === Number(evt.agentId))
@@ -1222,7 +1230,7 @@ export default function CoownerMeeting({
                           </div>
                         ) : null}
                         <div className="ai-thought-pill">
-                          <strong>{speaking ? agent.name : "Ready"}:</strong> {speaking && captionName === agent.name && caption ? caption : `${agent.roleLabel} standing by`}
+                          <strong>{speaking ? agent.name : "Ready"}:</strong> {speaking ? (captionsOn ? tx("Speaking") : caption || tx("Speaking")) : `${agent.roleLabel} standing by`}
                         </div>
                       </>
                     ) : (
@@ -1256,9 +1264,9 @@ export default function CoownerMeeting({
             </div>
 
             {captionsOn && caption ? (
-              <div className="captions-bar" role="status">
+              <div className="captions-bar" role="status" ref={captionBar}>
                 <span className="captions-speaker">{captionName || tx("Speaker")}:</span>
-                <span>{caption}</span>
+                <span className="captions-text">{caption}</span>
               </div>
             ) : null}
 

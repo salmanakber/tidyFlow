@@ -5,7 +5,7 @@ import { executeTool } from './execute-tool';
 import { createCoownerLlmAdapter, type LlmAdapter, type LlmMessage } from './llm-adapter';
 import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './platform-settings';
 import { buildSystemPrompt, toolsAvailableNow, trimHistory } from './prompt';
-import { friendlyTurnLimits, toolCallKey } from './credit-guard';
+import { friendlyTurnLimits, toolCallKey, turnOutputBudgetReached } from './credit-guard';
 import { compactToolResult, toolsForIntent } from './turn-guard';
 import { conversationSwitchForBoundAgent } from './route-turn';
 import {
@@ -263,6 +263,7 @@ export async function runAgentTurn(input: {
       maxTokens: limits.maxTokens,
       onToken: (token) => emit({ type: 'token', text: token }),
       signal: input.signal,
+      purpose: input.inputMode === 'voice' || input.surface === 'call' ? 'voice' : 'chat',
     });
     throwIfAborted(input.signal);
     tokensIn += turn.tokensIn;
@@ -270,10 +271,6 @@ export async function runAgentTurn(input: {
 
     if (!turn.toolCalls.length) {
       finalText = turn.text || 'Done.';
-      break;
-    }
-    if (tokensIn + tokensOut >= limits.maxTokens * Math.max(1, limits.maxIterations)) {
-      finalText = turn.text || finalText || 'I stopped there to stay inside this turn’s token cap.';
       break;
     }
 
@@ -350,9 +347,30 @@ export async function runAgentTurn(input: {
       finalText = turn.text || 'I need your approval before I continue. Use Approve or Decline on the card.';
       break;
     }
+    if (turnOutputBudgetReached(tokensOut, limits.maxTokens, i + 1) && i + 1 >= limits.maxIterations) {
+      break;
+    }
   }
 
-  if (!finalText) finalText = 'I reached my step limit for this turn. Ask me to continue if you want more.';
+  if (!finalText) {
+    const close = await adapter.complete({
+      messages: [
+        ...messages,
+        {
+          role: 'user',
+          content: 'Finish this turn now. Say what you already did or found, in two to four short sentences. Do not call another tool.',
+        },
+      ],
+      tools: [],
+      modelTier: 'lite',
+      maxTokens: Math.min(limits.maxTokens, 280),
+      signal: input.signal,
+      purpose: input.inputMode === 'voice' || input.surface === 'call' ? 'voice' : 'chat',
+    });
+    tokensIn += close.tokensIn;
+    tokensOut += close.tokensOut;
+    finalText = close.text || 'I finished the requested check. Ask me if you want the next step.';
+  }
 
   throwIfAborted(input.signal);
   await appendMessage({

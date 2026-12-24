@@ -48,6 +48,12 @@ type LiveStatus = {
   keySource: "database" | "environment" | null
 }
 
+type DeepgramStatus = {
+  keyConfigured: boolean
+  keySource: "database" | "environment" | null
+  model: string
+}
+
 type CompanyRow = {
   id: number
   name: string
@@ -66,6 +72,10 @@ export default function AdminAiWorkforcePage() {
   const [companies, setCompanies] = useState<CompanyRow[]>([])
   const [envKillSwitch, setEnvKillSwitch] = useState(false)
   const [live, setLive] = useState<LiveStatus | null>(null)
+  const [deepgram, setDeepgram] = useState<DeepgramStatus | null>(null)
+  const [deepgramKey, setDeepgramKey] = useState("")
+  const [deepgramModel, setDeepgramModel] = useState("")
+  const [testingDeepgram, setTestingDeepgram] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState("")
@@ -84,6 +94,8 @@ export default function AdminAiWorkforcePage() {
       setCompanies(res.data.data.companies || [])
       setEnvKillSwitch(!!res.data.data.envKillSwitch)
       setLive(res.data.data.live || null)
+      setDeepgram(res.data.data.deepgram || null)
+      setDeepgramModel(res.data.data.deepgram?.model || "")
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Could not load settings")
     } finally {
@@ -100,11 +112,17 @@ export default function AdminAiWorkforcePage() {
     setSaving(true)
     setError("")
     try {
-      const res = await axios.patch("/api/admin/ai-workforce", settings, { headers: authHeaders() })
+      const res = await axios.patch("/api/admin/ai-workforce", {
+        ...settings,
+        deepgramApiKey: deepgramKey.trim() || undefined,
+        deepgramTtsModel: deepgramModel,
+      }, { headers: authHeaders() })
       if (!res.data?.success) throw new Error(res.data?.message || "Save failed")
       setSettings(res.data.data.settings)
       setEnvKillSwitch(!!res.data.data.envKillSwitch)
       setLive(res.data.data.live || null)
+      setDeepgram(res.data.data.deepgram || null)
+      setDeepgramKey("")
       setToast("AI Workforce settings saved")
     } catch (e: any) {
       setError(e.response?.data?.message || e.message || "Save failed")
@@ -184,8 +202,8 @@ export default function AdminAiWorkforcePage() {
             </div>
             <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
               Standard and Premium companies see AI Workforce when the platform toggle and the
-              company toggle are on. Set AI_COOWNER_ENABLED=false to hide it everywhere. Voice uses
-              the Groq or Gemini keys from TidyFlow AI settings.
+              company toggle are on. Set AI_COOWNER_ENABLED=false to hide it everywhere. Speech uses
+              Deepgram first, then Gemini. Text uses the provider selected below.
             </p>
             <label className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <input
@@ -351,7 +369,7 @@ export default function AdminAiWorkforcePage() {
                   <p className="font-mono text-[10px] font-bold uppercase tracking-[.16em] text-[#F59E0B]">Gemini Live</p>
                   <h2 className="mt-1 text-lg font-extrabold tracking-tight">Meeting voice</h2>
                   <p className="mt-1 max-w-xl text-sm leading-6 text-[#9DB2C1]">
-                    Meeting speech uses the Gemini key from TidyFlow AI settings, with gemini-3.8-flash-lite-tts and a distinct voice per agent. If that key is empty, the app falls back to the server environment. Live remains available as an optional meeting path.
+                    Meetings and single-agent calls speak with Deepgram Flux first. Gemini speech is used only if Deepgram is unavailable. Gemini Live can still listen, and it speaks only if cloud speech fails.
                   </p>
                 </div>
                 <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${live?.keyConfigured && settings.geminiLiveEnabled ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/15 text-amber-200"}`}>
@@ -414,6 +432,77 @@ export default function AdminAiWorkforcePage() {
                   onChange={(e) => setSettings({ ...settings, groqTtsModel: e.target.value })}
                 />
               </label>
+              <div className="mt-4 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#8FA5B5]">Deepgram speech</p>
+                    <p className="mt-1 text-sm font-bold">{deepgram?.keyConfigured ? "Configured" : "Not set"}</p>
+                    <p className="mt-1 text-xs text-[#9DB2C1]">
+                      {deepgram?.keySource === "database" ? "Saved in admin settings" : deepgram?.keySource === "environment" ? "From DEEPGRAM_API_KEY" : "Add a Deepgram key to make it the primary voice"}
+                    </p>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${deepgram?.keyConfigured ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/15 text-amber-200"}`}>
+                    {deepgram?.keyConfigured ? "Primary voice ready" : "Using Gemini fallback"}
+                  </span>
+                </div>
+                <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                  Deepgram API key
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                    value={deepgramKey}
+                    placeholder={deepgram?.keyConfigured ? "Leave blank to keep the saved key" : "Paste the Deepgram API key"}
+                    onChange={(e) => setDeepgramKey(e.target.value)}
+                  />
+                </label>
+                <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
+                  Deepgram speech model
+                  <input
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#061018] px-3 py-2 text-sm text-white"
+                    value={deepgramModel}
+                    placeholder="flux"
+                    onChange={(e) => setDeepgramModel(e.target.value)}
+                  />
+                </label>
+                <p className="mt-2 text-xs text-[#9DB2C1]">Flux is used for speech. Male and female voices are chosen from each agent’s language and voice setting.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold text-white"
+                  disabled={testingDeepgram}
+                  onClick={() => {
+                    setTestingDeepgram(true)
+                    setError("")
+                    void axios.post("/api/admin/ai-workforce/deepgram-test", { apiKey: deepgramKey.trim() || undefined }, { headers: authHeaders() })
+                      .then((res) => setToast(res.data?.message || "Deepgram speech is reachable"))
+                      .catch((e: any) => setError(e.response?.data?.message || e.message || "Deepgram test failed"))
+                      .finally(() => setTestingDeepgram(false))
+                  }}
+                >
+                  {testingDeepgram ? "Testing Deepgram…" : "Test Deepgram connection"}
+                </button>
+                {deepgram?.keySource === "database" ? (
+                  <button
+                    type="button"
+                    className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold text-white"
+                    onClick={() => {
+                      setSaving(true)
+                      setError("")
+                      void axios.patch("/api/admin/ai-workforce", { ...settings, clearDeepgramApiKey: true }, { headers: authHeaders() })
+                        .then((res) => {
+                          setDeepgram(res.data.data.deepgram || null)
+                          setDeepgramKey("")
+                          setToast("Saved Deepgram key removed")
+                        })
+                        .catch((e: any) => setError(e.response?.data?.message || e.message || "Could not remove the Deepgram key"))
+                        .finally(() => setSaving(false))
+                    }}
+                  >
+                    Remove saved key
+                  </button>
+                ) : null}
+              </div>
               <label className="mt-3 block text-xs font-bold uppercase tracking-wider text-[#8FA5B5]">
                 Gemini speech model
                 <input
@@ -423,6 +512,7 @@ export default function AdminAiWorkforcePage() {
                   onChange={(e) => setSettings({ ...settings, geminiTtsModel: e.target.value })}
                 />
               </label>
+            </div>
             </div>
             <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
               <input

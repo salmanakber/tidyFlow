@@ -19,6 +19,7 @@ export function geminiVoiceForGender(gender: AgentGender): string {
 }
 
 export function geminiVoiceForAgent(agentId: number, gender?: AgentGender): string {
-  if (!Number.isFinite(agentId) || agentId <= 0) return geminiVoiceForGender(gender || 'female');
+  if (gender) return geminiVoiceForGender(gender);
+  if (!Number.isFinite(agentId) || agentId <= 0) return geminiVoiceForGender('female');
   return GEMINI_MEETING_VOICES[Math.abs(Math.trunc(agentId)) % GEMINI_MEETING_VOICES.length];
 }
