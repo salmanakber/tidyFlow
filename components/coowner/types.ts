@@ -45,7 +45,7 @@ export type CoownerStatus = {
 }
 
 export type ChatItem =
-  | { kind: "user" | "assistant"; id: string; text: string; streaming?: boolean; switchAgentId?: number }
+  | { kind: "user" | "assistant"; id: string; text: string; streaming?: boolean; switchAgentId?: number; speakerAgentId?: number; switchOfferId?: number }
   | { kind: "tool"; id: string; tool: string; summary?: string; running: boolean; reason?: string }
   | {
       kind: "approval"

@@ -5,6 +5,7 @@ export type RouteAgent = {
   name: string;
   role: string;
   status: string;
+  permissions?: { capability: string; mode: string }[];
 };
 
 export function pickCoordinator(agents: RouteAgent[]): RouteAgent | null {
@@ -56,6 +57,50 @@ const COMMON_WORDS = new Set([
 
 function activeAgents(agents: RouteAgent[]) {
   return agents.filter((agent) => agent.status === 'active');
+}
+
+/** Resolve one owner utterance. The meeting caller handles kickoff and filters other speakers. */
+export function resolveMeetingSpeaker(agents: RouteAgent[], text: string, floorLock: number | null): RouteAgent | null {
+  const active = activeAgents(agents);
+  if (!active.length) return null;
+
+  // Compare actual positions across names and roles, without the conversational router's fuzzy aliases.
+  const exactPosition = (label: string) => {
+    const literal = label.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!literal) return Infinity;
+    const index = text.search(new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, 'iu'));
+    return index < 0 ? Infinity : index;
+  };
+  let addressed: RouteAgent | null = null;
+  let first = Infinity;
+  for (const agent of active) {
+    const alias = ROLE_ALIASES[agent.role]?.exec(text);
+    const position = Math.min(
+      exactPosition(agent.name),
+      exactPosition(agent.role),
+      alias?.index ?? Infinity,
+      agent.role === 'operations' ? exactPosition('ops') : Infinity
+    );
+    if (position < first) {
+      first = position;
+      addressed = agent;
+    }
+  }
+  if (addressed) return addressed;
+
+  const floor = active.find((agent) => agent.id === floorLock);
+  // "And today?" and "What's their status?" qualify a follow-up, not an operations handoff.
+  const topic = floor ? text.replace(/\b(today|status)\b/gi, '') : text;
+  const meetingHints: Record<string, RegExp> = {
+    finance: /\b(billing|payments?|expenses?|refunds?)\b/i,
+    dispatcher: /\b(dispatch|assignments?|reassign)\b/i,
+    operations: /\b(schedule|issues?|stock|inventory|what happened today)\b/i,
+    insights: /\breports?\b/i,
+  };
+  // Specific domains precede broad operations terms, e.g. "Which jobs are unassigned?"
+  const intent = INTENT_ROLE.find(({ role, test }) => test.test(topic) || meetingHints[role]?.test(text));
+  if (!intent || intent.role === floor?.role) return floor ?? pickCoordinator(active);
+  return active.find((agent) => agent.role === intent.role) ?? pickCoordinator(active);
 }
 
 function tokenMatchesName(token: string, name: string): boolean {
@@ -122,6 +167,59 @@ export function consultRoleFor(agent: RouteAgent, text: string): string | null {
   const unique = [...new Set(hits)];
   if (unique.length === 1 && unique[0] !== agent.role) return unique[0];
   return null;
+}
+
+type ConversationTarget =
+  | { kind: 'stay' }
+  | { kind: 'unavailable'; role: string }
+  | { kind: 'offer'; agent: RouteAgent }
+  | { kind: 'switch'; agent: RouteAgent; switchOnly: boolean };
+
+/** Calls require consent for inferred changes. An explicit address is already consent. */
+export function conversationSwitchForBoundAgent(
+  agents: RouteAgent[], currentId: number, text: string, targetAgentId?: number
+): ConversationTarget {
+  const active = activeAgents(agents);
+  const current = active.find(row => row.id === currentId);
+  if (targetAgentId != null) {
+    const agent = active.find(row => row.id === targetAgentId);
+    return agent ? { kind: 'switch', agent, switchOnly: true } : { kind: 'unavailable', role: '' };
+  }
+  if (!current || /\b(?:don['’]?t|do not|never|no need to)\s+(?:switch|transfer|connect)|^stay\b/i.test(text)) {
+    return { kind: 'stay' };
+  }
+  const request = text.match(/\b(?:(?:switch|transfer|connect|pass|put|move|hand)(?: me| us)?(?: over| through)? (?:to|with)|(?:talk|speak) (?:to|with)|(?:bytt|skift) til|snakke med)\s+(?:(?:my|the|agent)\s+)?(.+)/i);
+  const address = (request?.[1] ?? text).trim().replace(/^@/, '');
+  const matches = active.flatMap(agent => {
+    const name = agent.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const intro = request ? '^' : '^(?:(?:hi|hello|hey|ok|okay|ask|hei)[, ]+)?@?';
+    const named = name && address.match(new RegExp(`${intro}${name}(?![\\p{L}\\p{N}_])`, 'iu'));
+    const roleName = agent.role.replace(/_/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const role = address.match(new RegExp(`${intro}(?:${ROLE_ALIASES[agent.role]?.source || '(?!)'}|${roleName}\\b)`, 'i'));
+    const match = named || role;
+    return match ? [{ agent, length: match[0].length }] : [];
+  }).sort((a, b) => b.length - a.length);
+  const hit = matches[0];
+  if (hit && (request || hit.agent.id !== currentId)) {
+    if (matches[1]?.length === hit.length) return { kind: 'unavailable', role: '' };
+    const remainder = address.slice(hit.length).replace(/^[\s,.:;!?-]+|[\s,.:;!?-]+$/g, '');
+    return { kind: 'switch', agent: hit.agent, switchOnly: /^(?:(?:agent|please|now|thanks|takk)\s*)*$/i.test(remainder) };
+  }
+  if (request) return { kind: 'unavailable', role: '' };
+  const topic = text.replace(/\b(today|status)\b/gi, '');
+  const role = /\b(faktura\w*|betaling\w*|payments?|billing|expenses?|refunds?)\b/i.test(topic) ? 'finance'
+    : /\b(lager|inventory|stock|supplies|issues?|jobber)\b/i.test(topic) ? 'operations'
+    : INTENT_ROLE.find(row => row.test.test(topic))?.role;
+  if (!role) return { kind: 'stay' };
+  const capability = {
+    finance: 'reports.read', insights: 'reports.read', dispatcher: 'jobs.read', hr: 'cleaners.read',
+    customer_care: /bookings?/i.test(topic) ? 'bookings.read' : 'clients.read',
+    operations: /supplies|inventory|stock|lager/i.test(topic) ? 'supplies.read' : /issues?/i.test(topic) ? 'issues.read' : 'jobs.read',
+  }[role];
+  const canRead = (row: RouteAgent) => !row.permissions || row.permissions.some(p => p.capability === capability && p.mode !== 'off');
+  if (current.role === role && canRead(current)) return { kind: 'stay' };
+  const agent = active.find(row => row.role === role && canRead(row)) || (!canRead(current) && active.find(canRead));
+  return agent ? { kind: 'offer', agent } : { kind: 'unavailable', role };
 }
 
 function switchIfOutOfRole(agents: RouteAgent[], current: RouteAgent, text: string, mode: RouteDecision['mode']): RouteDecision {

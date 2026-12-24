@@ -103,6 +103,27 @@ export async function getMeetingForHost(companyId: number, meetingId: number, us
   });
 }
 
+// Voice heartbeats and relay authentication never need the transcript.
+export function getMeetingHeader(companyId: number, meetingId: number, userId: number) {
+  return prisma.coownerMeeting.findFirst({
+    where: { ...scopedIdWhere(companyId, meetingId), hostUserId: userId },
+    select: { id: true, status: true },
+  });
+}
+
+export function getMeetingTurnContext(companyId: number, meetingId: number, userId: number) {
+  return prisma.coownerMeeting.findFirst({
+    where: { ...scopedIdWhere(companyId, meetingId), hostUserId: userId, status: 'live' },
+    select: {
+      id: true, offerEmail: true, reportEmailSentAt: true,
+      messages: {
+        orderBy: { id: 'desc' }, take: 4,
+        select: { speakerKind: true, agentId: true, content: true },
+      },
+    },
+  });
+}
+
 export async function startMeeting(input: {
   companyId: number;
   userId: number;

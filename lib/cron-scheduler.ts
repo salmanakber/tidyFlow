@@ -36,6 +36,7 @@ export function initCronScheduler() {
     try {
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${CRON_SECRET}` },
+        signal: AbortSignal.timeout(15_000),
       });
 
       const contentType = res.headers.get('content-type') || '';

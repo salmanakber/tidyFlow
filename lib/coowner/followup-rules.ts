@@ -59,6 +59,11 @@ export function verifyOutcome(input: VerifyInput): { resolved: boolean; detail: 
   return { resolved: false, detail: 'No verification rule matched.' };
 }
 
+export function nextVerifyKindAfterApproval(kind: string, current: string | null | undefined): string | null {
+  if (current && current !== 'approval') return current;
+  return verifyKindForWork(kind) || current || null;
+}
+
 export function verifyKindForWork(kind: string): string | null {
   if (kind === 'unassigned_soon') return 'assignment';
   if (kind === 'missing_photos' || kind === 'followup_photos') return 'missing_photos';

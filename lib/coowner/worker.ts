@@ -41,10 +41,16 @@ export async function runWorkforceWorker(now = new Date()) {
     const jobs = await claimFairJobs(workerId, now);
     let completed = 0;
     let failed = 0;
+    let partial = 0;
     for (const job of jobs) {
+      let leaseLost = false;
       const beat = setInterval(() => {
-        void renewLease('workforce-worker', workerId, WORKER_LEASE_MS).catch(() => undefined);
-        void renewJobLease(job.id, workerId).catch(() => undefined);
+        void renewLease('workforce-worker', workerId, WORKER_LEASE_MS).catch(() => {
+          leaseLost = true;
+        });
+        void renewJobLease(job.id, workerId).catch(() => {
+          leaseLost = true;
+        });
       }, LEASE_RENEW_MS);
       try {
         await renewLease('workforce-worker', workerId, WORKER_LEASE_MS);
@@ -53,9 +59,11 @@ export async function runWorkforceWorker(now = new Date()) {
           await finishJob(job.id, workerId);
           continue;
         }
-        await runCompanyCycle(job.companyId, job.id, now);
+        const cycle = await runCompanyCycle(job.companyId, job.id, now);
+        if (leaseLost) throw new Error('Worker lease was lost during the company cycle');
         await finishJob(job.id, workerId);
-        completed += 1;
+        if (cycle.budgetExceeded || cycle.work.failed > 0 || cycle.work.unverified > 0) partial += 1;
+        else completed += 1;
       } catch (error) {
         failed += 1;
         await failJob(job, workerId, error);
@@ -76,6 +84,7 @@ export async function runWorkforceWorker(now = new Date()) {
       queued: queued.queued,
       claimed: jobs.length,
       completed,
+      partial,
       failed,
     };
   } finally {

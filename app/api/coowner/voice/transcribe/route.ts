@@ -12,6 +12,10 @@ export async function POST(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
     const formData = await request.formData();
+    if (formData.has('source') && formData.get('source') !== 'owner') {
+      return NextResponse.json({ success: false, message: 'Owner audio required' }, { status: 400 });
+    }
+    const turnId = Number(formData.get('turnId') || 0);
     const file = (formData.get('audio') || formData.get('file')) as File | null;
     if (!file) {
       return NextResponse.json({ success: false, message: 'Audio is required' }, { status: 400 });
@@ -30,7 +34,7 @@ export async function POST(request: NextRequest) {
       language || null,
       vocabularyForAgents(agents.map((agent) => agent.name))
     );
-    return NextResponse.json({ success: true, data: result });
+    return NextResponse.json({ success: true, data: { ...result, source: 'owner', agentId: null, turnId } });
   } catch (error) {
     return coownerErrorResponse(error);
   }

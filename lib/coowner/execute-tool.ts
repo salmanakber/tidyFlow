@@ -6,6 +6,7 @@ import { isSensitiveCommunication, missingCommunicationInfo, normalizeOutboundMe
 import { isAiCoownerEnabled, isAiCoownerGloballyEnabled } from './flags';
 import { actionIdempotencyKey, isInterruptedFailure } from './idempotency';
 import { isBackgroundReason } from './assignment-plan';
+import { invalidateMeetingDigests } from './meeting-digest';
 import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
@@ -367,6 +368,7 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
       idempotencyKey,
     });
     const result = await tool.execute({ runtime: input.runtime, actor: input.actor }, args);
+    if (!isReadRisk(tool.risk)) invalidateMeetingDigests(companyId);
     if (tool.name === 'send_message_to_cleaner' && (result.data as { delivered?: boolean } | undefined)?.delivered === false) {
       throw new Error(result.summary || 'Message could not be delivered');
     }

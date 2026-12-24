@@ -1,5 +1,7 @@
 "use client"
 
+import { useEffect, useState } from "react"
+
 export default function AgentPortrait({
   name,
   avatarUrl,
@@ -12,8 +14,10 @@ export default function AgentPortrait({
   className?: string
 }) {
   const colors = palette && palette.length >= 3 ? palette : ["#0EA880", "#34D399", "#38BDF8"]
-  if (avatarUrl) {
-    return <img src={avatarUrl} alt="" className={`h-full w-full object-cover ${className}`} />
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [avatarUrl])
+  if (avatarUrl && !failed) {
+    return <img src={avatarUrl} alt="" className={`h-full w-full object-cover ${className}`} onError={() => setFailed(true)} />
   }
   return (
     <div

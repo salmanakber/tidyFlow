@@ -8,7 +8,7 @@ import {
 import { speechLanguage } from '@/lib/coowner/languages';
 
 let currentAudio: HTMLAudioElement | null = null;
-let currentUtteranceStop: (() => void) | null = null;
+let currentUtteranceStop: ((discard?: boolean) => void) | null = null;
 let speakGeneration = 0;
 let speakAbort: AbortController | null = null;
 
@@ -26,8 +26,10 @@ function pickMimeType(): string {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || '';
 }
 
-async function transcribeBlob(blob: Blob, options?: { agentId?: number | null; language?: string | null }): Promise<string> {
+async function transcribeBlob(blob: Blob, options?: { agentId?: number | null; language?: string | null; turnId?: number }): Promise<string> {
   const body = new FormData();
+  body.append('source', 'owner');
+  if (options?.turnId != null) body.append('turnId', String(options.turnId));
   body.append('audio', blob, blob.type.includes('mp4') ? 'speech.mp4' : 'speech.webm');
   if (options?.agentId) body.append('agentId', String(options.agentId));
   if (options?.language) body.append('language', options.language);
@@ -40,6 +42,8 @@ async function transcribeBlob(blob: Blob, options?: { agentId?: number | null; l
   if (!res.ok || json.success === false) {
     throw new Error(json.message || 'Could not transcribe that recording');
   }
+  if (options?.turnId != null && (json.data?.turnId !== options.turnId ||
+      json.data?.source !== 'owner' || json.data?.agentId != null)) return '';
   return String(json.data?.text || '').trim();
 }
 
@@ -83,7 +87,7 @@ function getCallContext(): AudioContext {
 }
 
 export function releaseCallAudio() {
-  stopVoiceCapture();
+  stopVoiceCapture(true);
   sharedStream?.getTracks().forEach((track) => track.stop());
   sharedStream = null;
   if (sharedContext && sharedContext.state !== 'closed') {
@@ -93,6 +97,7 @@ export function releaseCallAudio() {
 }
 
 export async function captureSpeech(options?: {
+  turnId?: number;
   maxMs?: number;
   silenceMs?: number;
   waitForSpeechMs?: number;
@@ -101,6 +106,7 @@ export async function captureSpeech(options?: {
   onSpeechStart?: () => void;
   agentId?: number | null;
   language?: string | null;
+  onCaptureEnd?: () => void;
 }): Promise<string> {
   if (!microphoneSupported()) {
     throw new Error('This browser cannot record from the microphone.');
@@ -191,16 +197,23 @@ export async function captureSpeech(options?: {
     }
   }, 80);
 
-  currentUtteranceStop = stop;
+  let discarded = false;
+  const finishCapture = (discard = false) => {
+    discarded = discard;
+    stop();
+  };
+  currentUtteranceStop = finishCapture;
 
   try {
     const blob = await finished;
-    currentUtteranceStop = null;
-    if (!heardSpeech || blob.size < 800) return '';
-    return await transcribeBlob(blob, { agentId: options?.agentId, language: options?.language });
+    if (currentUtteranceStop === finishCapture) currentUtteranceStop = null;
+    if (discarded || !heardSpeech || blob.size < 800) return '';
+    options?.onCaptureEnd?.();
+    return await transcribeBlob(blob, options);
   } catch (error) {
     cleanup();
-    currentUtteranceStop = null;
+    if (currentUtteranceStop === finishCapture) currentUtteranceStop = null;
+    if (discarded) return '';
     throw error;
   }
 }
@@ -228,6 +241,7 @@ function listenWithBrowser(language?: string | null): Promise<string> {
 }
 
 export async function listenForSpeech(options?: {
+  turnId?: number;
   maxMs?: number;
   silenceMs?: number;
   waitForSpeechMs?: number;
@@ -236,6 +250,7 @@ export async function listenForSpeech(options?: {
   onSpeechStart?: () => void;
   agentId?: number | null;
   language?: string | null;
+  onCaptureEnd?: () => void;
 }): Promise<string> {
   if (microphoneSupported()) {
     try {
@@ -246,12 +261,15 @@ export async function listenForSpeech(options?: {
       if (!speechSupported()) throw error;
     }
   }
-  if (speechSupported()) return listenWithBrowser(options?.language);
+  if (speechSupported()) {
+    options?.onCaptureEnd?.();
+    return listenWithBrowser(options?.language);
+  }
   throw new Error('Voice needs a microphone in this browser.');
 }
 
-export function stopVoiceCapture() {
-  currentUtteranceStop?.();
+export function stopVoiceCapture(discard = false) {
+  currentUtteranceStop?.(discard);
   currentUtteranceStop = null;
 }
 
@@ -262,14 +280,18 @@ export async function getMeetingMicStream(): Promise<MediaStream> {
 export function watchForBargeIn(onBargeIn: () => void): () => void {
   let stopped = false;
   let timer = 0;
+  let disconnect: (() => void) | undefined;
   let voicedFor = 0;
   let lastTick = Date.now();
   void (async () => {
     if (!microphoneSupported()) return;
     const stream = await getCallStream();
+    if (stopped) return;
     const audioContext = getCallContext();
     if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined);
+    if (stopped) return;
     const source = audioContext.createMediaStreamSource(stream);
+    disconnect = () => source.disconnect();
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = 2048;
     source.connect(analyser);
@@ -282,31 +304,21 @@ export function watchForBargeIn(onBargeIn: () => void): () => void {
       const level = rmsLevel(analyser, samples);
       if (speechAboveFloor(level, 0.02)) voicedFor += delta;
       else voicedFor = Math.max(0, voicedFor - delta);
-      if (voicedFor >= 420) {
+      if (voicedFor >= 220) {
         stopped = true;
         window.clearInterval(timer);
-        try {
-          source.disconnect();
-        } catch {
-          /* already disconnected */
-        }
+        disconnect?.();
+        disconnect = undefined;
         onBargeIn();
       }
     }, 80);
-    const cleanup = () => {
-      window.clearInterval(timer);
-      try {
-        source.disconnect();
-      } catch {
-        /* already disconnected */
-      }
-    };
-    if (stopped) cleanup();
   })().catch(() => undefined);
 
   return () => {
     stopped = true;
     if (timer) window.clearInterval(timer);
+    disconnect?.();
+    disconnect = undefined;
   };
 }
 
@@ -318,6 +330,7 @@ function captionThrough(text: string, ratio: number): string {
 }
 
 type SpeakOptions = {
+  turnId?: number;
   agentId?: number | null;
   gender?: string | null;
   language?: string | null;
@@ -331,7 +344,7 @@ type SpeakOptions = {
 const speakCache = new Map<string, Promise<Blob>>();
 
 function speakKey(text: string, options?: SpeakOptions) {
-  return `${options?.agentId || 0}|${options?.gender || ''}|${options?.language || ''}|${text}`;
+  return `${options?.turnId ?? ''}|${options?.agentId || 0}|${options?.gender || ''}|${options?.language || ''}|${text}`;
 }
 
 async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<Blob> {
@@ -340,6 +353,8 @@ async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<B
     headers: { ...getCoownerAuthHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       text,
+      source: 'agent',
+      turnId: options?.turnId,
       agentId: options?.agentId || undefined,
       gender: options?.gender || undefined,
       language: options?.language || undefined,
@@ -349,6 +364,11 @@ async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<B
   if (!res.ok) {
     const json = await res.json().catch(() => ({}));
     throw new Error(json.message || 'Could not play the spoken reply');
+  }
+  if (options?.turnId != null && (res.headers.get('X-Voice-Source') !== 'agent' ||
+      res.headers.get('X-Voice-Turn') !== String(options.turnId) ||
+      res.headers.get('X-Voice-Agent') !== String(options.agentId))) {
+    throw new Error('Unexpected voice turn');
   }
   return res.blob();
 }

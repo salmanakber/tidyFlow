@@ -1,4 +1,5 @@
 import { automationQueue } from '@/lib/automation-queue';
+import { withDeadline } from './deadline';
 
 const HEARTBEAT_KEY = 'ai-workforce:redis-worker';
 const HEARTBEAT_TTL_SECONDS = 90;
@@ -26,10 +27,18 @@ export async function markAiWorkforceRedisWorkerAlive() {
   }
 }
 
+const REDIS_LOOKUP_MS = 1500;
+
 export async function isAiWorkforceRedisWorkerAlive() {
   try {
-    const client = await automationQueue.client;
-    return Boolean(await client.get(HEARTBEAT_KEY));
+    return await withDeadline(
+      (async () => {
+        const client = await automationQueue.client;
+        return Boolean(await client.get(HEARTBEAT_KEY));
+      })(),
+      REDIS_LOOKUP_MS,
+      false
+    );
   } catch {
     return false;
   }

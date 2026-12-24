@@ -7,6 +7,7 @@ import {
   channelAlreadyDelivered,
   mergeChannelResults,
   summarizeDelivery,
+  noticeRetryDue,
   shouldRetryNotice,
   type ChannelResult,
 } from './notice-delivery';
@@ -150,13 +151,17 @@ export async function flushCompanyNotices(companyId: number, now = new Date()) {
     where: {
       companyId: scoped,
       status: { in: ['pending', 'failed', 'partial'] },
-      OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+      OR: [
+        { status: 'pending', OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }] },
+        { status: { in: ['failed', 'partial'] }, attempts: { lt: 4 }, nextRetryAt: { lte: now } },
+      ],
     },
     orderBy: { id: 'asc' },
     take: 20,
   });
   let delivered = 0;
   for (const row of rows) {
+    if (!noticeRetryDue(row, now)) continue;
     if (await deliverNotice(scoped, row.id)) delivered += 1;
   }
   return delivered;

@@ -1,16 +1,11 @@
 import { NextRequest } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
-import { getCoownerPlatformSettings } from '@/lib/coowner/platform-settings';
 import { checkCoownerRateLimit } from '@/lib/coowner/rate-limit';
 import { createPrismaRuntime } from '@/lib/coowner/prisma-runtime';
 import { runMeetingTurn } from '@/lib/coowner/run-meeting-turn';
-import {
-  acquireTurnLock,
-  beginIdempotentTurn,
-  finishIdempotentTurn,
-  recordTurnEvent,
-  releaseTurnLock,
-} from '@/lib/coowner/turn-guard';
+import { meetingFloor } from '@/lib/coowner/meeting-floor';
+import { meetingRead } from '@/lib/coowner/meeting-limits';
+import { getMeetingTurnContext } from '@/lib/coowner/meetings';
 import { coownerErrorResponse, sseEncode } from '@/lib/coowner/http';
 import { assertLiveMinutesAvailable } from '@/lib/coowner/live-minutes';
 
@@ -22,8 +17,7 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { actor } = await requireCoownerActor(request);
-    const settings = await getCoownerPlatformSettings();
+    const { actor, settings } = await meetingRead(requireCoownerActor(request), 5000);
     const rate = checkCoownerRateLimit({
       userId: actor.userId,
       companyId: actor.companyId,
@@ -37,10 +31,12 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}));
-    await assertLiveMinutesAvailable(actor.companyId);
-    const kickoff = Boolean(body.kickoff);
+    if ((body.source && body.source !== 'owner') || body.agentId != null) {
+      return Response.json({ success: false, message: 'Owner input required' }, { status: 400 });
+    }
+    if (body.kickoff) return new Response(null, { status: 204 });
     const text = String(body.message || body.text || '').trim();
-    if (!text && !kickoff) {
+    if (!text) {
       return new Response(JSON.stringify({ success: false, message: 'Message required' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
@@ -48,54 +44,58 @@ export async function POST(
     }
 
     const meetingId = Number(params.id);
-    const clientMessageId = String(body.clientMessageId || body.client_message_id || '').trim();
-    const scope = `meeting:${meetingId}`;
-    const replay = beginIdempotentTurn(actor.companyId, clientMessageId, scope);
-    const lockKey = `meeting:${actor.companyId}:${meetingId}`;
+    const [meeting] = await meetingRead(Promise.all([
+      getMeetingTurnContext(actor.companyId, meetingId, actor.userId),
+      assertLiveMinutesAvailable(actor.companyId),
+    ]));
+    if (!meeting) return Response.json({ message: 'Meeting not found' }, { status: 404 });
+    if (request.signal.aborted) return new Response(null, { status: 204 });
+    const roomState = meetingFloor(actor, meetingId);
+    const turn = roomState.begin(String(body.clientMessageId || body.client_message_id || '').slice(0, 128), body.interrupted === true);
+    if (!turn) return new Response(null, { status: 204 });
+    const { turnId, signal } = turn;
+    const cancel = () => roomState.interrupt(turnId);
+    request.signal.addEventListener('abort', cancel, { once: true });
     const encoder = new TextEncoder();
+    let cancelled = false;
     const stream = new ReadableStream({
       async start(controller) {
-        const send = (event: string, data: unknown) => {
-          controller.enqueue(encoder.encode(sseEncode(event, data)));
+        const send = (event: { type: string; agentId?: number; text?: string; message?: string }) => {
+          if (!roomState.current(turnId, event.agentId)) return;
+          const source = event.agentId ? 'agent' : event.type === 'owner_message' ? 'owner' : 'system';
+          const payload = { ...event, source, agentId: event.agentId ?? null, speaker_agent_id: event.agentId, turnId };
+          controller.enqueue(encoder.encode(sseEncode(event.type, payload)));
         };
-        let locked = false;
+        let awaitingPlayback = false;
         try {
-          if (replay.duplicate && replay.replay) {
-            for (const event of replay.replay) send(String(event.type), event);
-            return;
-          }
-          locked = acquireTurnLock(lockKey);
-          if (!locked) {
-            send('error', { type: 'error', message: 'This meeting is already answering. Wait for that reply.' });
-            return;
-          }
+          send({ type: 'turn_started' });
           await runMeetingTurn({
             runtime: createPrismaRuntime(),
             actor,
-            meetingId,
+            meeting, roomState, turnId, cutOff: turn.cutOff,
             userText: text,
-            kickoff,
             settings,
             inputMode: body.inputMode === 'voice' ? 'voice' : 'text',
-            signal: request.signal,
+            signal,
             onEvent: (evt) => {
-              if (request.signal.aborted) return;
-              const payload = {
-                ...evt,
-                speaker_agent_id: (evt as { agentId?: number }).agentId,
-              };
-              recordTurnEvent(actor.companyId, clientMessageId, payload as { type: string }, scope);
-              send(evt.type, payload);
+              if (evt.type === 'agent_done' && body.livePlayback === true && body.inputMode === 'voice' && roomState.current(turnId, evt.agentId)) {
+                roomState.authorizeSpeech(turnId, evt.agentId, evt.text);
+                awaitingPlayback = true;
+              }
+              send(evt);
             },
           });
-          finishIdempotentTurn(actor.companyId, clientMessageId, undefined, scope);
         } catch (error: any) {
-          if (request.signal.aborted || error?.name === 'AbortError') return;
-          send('error', { type: 'error', message: error?.message || 'Meeting turn failed' });
+          if (!signal.aborted) send({ type: 'error', message: error?.message || 'Meeting turn failed' });
         } finally {
-          if (locked) releaseTurnLock(lockKey);
-          controller.close();
+          request.signal.removeEventListener('abort', cancel);
+          if (!awaitingPlayback) roomState.finish(turnId);
+          if (!cancelled) controller.close();
         }
+      },
+      cancel() {
+        cancelled = true;
+        cancel();
       },
     });
 
@@ -103,6 +103,7 @@ export async function POST(
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
         Connection: 'keep-alive',
       },
     });

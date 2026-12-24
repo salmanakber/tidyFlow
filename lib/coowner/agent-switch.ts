@@ -21,15 +21,13 @@ export function agreesToAgentSwitch(text: string): boolean {
   const spoken = spokenKey(text);
   if (!spoken) return false;
   if (/^(no|nope|nah|stay|don't|do not|keep)\b/.test(spoken)) return false;
-  return /^(yes|yeah|yep|sure|ok|okay|please|go ahead|switch|switch me|switch over|yes please|yes switch|please switch|do it|please do)(\b|$)/.test(
-    spoken
-  );
+  return /^(?:(?:yes|yeah|yep|sure|ok|okay|ja|go ahead|do it|please do|please)[, ]*)?(?:please|go ahead|switch(?: me)?(?: over)?(?: to .+)?|bytt(?: til .+)?)?$/.test(spoken);
 }
 
 export function declinesAgentSwitch(text: string): boolean {
   const spoken = spokenKey(text);
   if (!spoken) return false;
-  return /^(no|nope|nah|stay|don't switch|do not switch|keep (this|the same) agent|stay with you)\b/.test(spoken);
+  return /^(no|nope|nah|nei|stay|don't switch|do not switch|keep (this|the same) agent|stay with you)\b/.test(spoken);
 }
 
 export function pendingSwitchFrom(messages: SwitchMessage[]): PendingAgentSwitch | null {
@@ -49,7 +47,7 @@ export function pendingSwitchFrom(messages: SwitchMessage[]): PendingAgentSwitch
 }
 
 export function switchOfferText(fromName: string, toName: string, roleLabel: string) {
-  return `${fromName} here. I can't take that from this role. ${toName} handles ${roleLabel}. Should I switch you over?`;
+  return `${toName} handles ${roleLabel}. Should I switch you over?`;
 }
 
 export function switchStayText(name: string) {

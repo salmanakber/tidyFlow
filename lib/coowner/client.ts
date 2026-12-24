@@ -65,12 +65,13 @@ export async function readSse(
         if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
       }
       if (!dataLines.length) continue;
+      let parsed: CoownerSseEvent;
       try {
-        const parsed = JSON.parse(dataLines.join('\n'));
-        onEvent({ type: parsed.type || event, ...parsed });
+        parsed = JSON.parse(dataLines.join('\n'));
       } catch {
-        onEvent({ type: event, text: dataLines.join('\n') });
+        parsed = { type: event, text: dataLines.join('\n') };
       }
+      onEvent({ ...parsed, type: parsed.type || event });
     }
   }
 }
@@ -100,10 +101,14 @@ async function streamWithReplay(
   onEvent: (event: CoownerSseEvent) => void,
   signal?: AbortSignal
 ) {
+  let received = false;
   try {
-    await streamOnce(url, body, onEvent, signal);
+    await streamOnce(url, body, event => {
+      received = true;
+      onEvent(event);
+    }, signal);
   } catch (error: any) {
-    if (signal?.aborted || error?.name === 'AbortError') throw error;
+    if (received || signal?.aborted || error?.name === 'AbortError' || !(error instanceof TypeError)) throw error;
     await streamOnce(url, body, onEvent, signal);
   }
 }
@@ -114,11 +119,12 @@ export async function streamConversation(
   onEvent: (event: CoownerSseEvent) => void,
   signal?: AbortSignal,
   inputMode: 'text' | 'voice' = 'text',
-  clientMessageId = crypto.randomUUID()
+  clientMessageId = crypto.randomUUID(),
+  options?: { surface?: 'call' | 'chat'; targetAgentId?: number }
 ) {
   await streamWithReplay(
     `/api/coowner/conversations/${conversationId}/stream`,
-    { message, inputMode, clientMessageId },
+    { message, inputMode, clientMessageId, ...options },
     onEvent,
     signal
   );
@@ -173,11 +179,13 @@ export async function streamMeeting(
   onEvent: (event: CoownerSseEvent) => void,
   signal?: AbortSignal,
   inputMode: 'text' | 'voice' = 'text',
-  kickoff = false
+  interrupted = false,
+  livePlayback = false
 ) {
-  await streamWithReplay(
+  // A partially delivered voice turn must never be replayed after disconnect.
+  await streamOnce(
     `/api/coowner/meetings/${meetingId}/stream`,
-    { message, inputMode, kickoff, clientMessageId: crypto.randomUUID() },
+    { message, inputMode, interrupted, livePlayback, source: 'owner', agentId: null, clientMessageId: crypto.randomUUID() },
     onEvent,
     signal
   )

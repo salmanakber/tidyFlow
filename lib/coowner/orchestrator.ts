@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { jobEligibleForAutoAssign } from './assignment-plan';
+import { combinePermissionModes, jobEligibleForAutoAssign } from './assignment-plan';
 import { scanCompanyAlerts } from './alerts';
 import { runCompanyAnalysis } from './analysis';
 import { answerOpenCollaborations, requestCollaboration } from './collab-runtime';
@@ -25,6 +25,10 @@ import { transitionWorkItem, upsertWorkItem } from './work-items';
 const CYCLE_BUDGET_MS = 45_000;
 const MAX_WORK_PER_CYCLE = 8;
 
+function overBudget(started: number) {
+  return Date.now() - started > CYCLE_BUDGET_MS;
+}
+
 async function companyActor(companyId: number): Promise<CoownerActor | null> {
   const user = await prisma.user.findFirst({
     where: { companyId, isActive: true, role: { in: ['OWNER', 'COMPANY_ADMIN'] } },
@@ -40,6 +44,13 @@ function permissionMode(
   capability: string
 ) {
   return agent?.permissions.find((row) => row.capability === capability)?.mode || 'off';
+}
+
+function backgroundActionMode(
+  agent: { permissions: Array<{ capability: string; mode: string }> } | null,
+  capability: string
+) {
+  return combinePermissionModes(permissionMode(agent, 'background.execute'), permissionMode(agent, capability));
 }
 
 async function promoteAttention(companyId: number, agents: Array<{ id: number; role: string; status: string }>) {
@@ -211,6 +222,9 @@ async function executeWorkItem(input: {
     }
     const guardrails = await getOrCreateCompanyGuardrails(input.companyId);
     if (!jobEligibleForAutoAssign(current?.scheduledDate, guardrails.timezone)) {
+      await transitionWorkItem(input.companyId, input.item.id, 'in_progress', {
+        decisionNote: 'Past-dated or undated jobs are not auto-assigned',
+      });
       await transitionWorkItem(input.companyId, input.item.id, 'completed', {
         decisionNote: 'Past-dated or undated jobs are not auto-assigned',
         outcome: 'No assignment was made',
@@ -265,7 +279,7 @@ async function executeWorkItem(input: {
       await flushCompanyNotices(input.companyId);
       return;
     }
-    const mode = permissionMode(agent, 'scheduling.assign');
+    const mode = backgroundActionMode(agent, 'scheduling.assign');
     const outcome = await requestPermittedAction({
       companyId: input.companyId,
       agentId: agent.id,
@@ -311,7 +325,7 @@ async function executeWorkItem(input: {
       toolName: 'send_message_to_cleaner',
       args: { cleanerId: task.assignedUserId, taskId: task.id, message },
       reason: `Background work: ${input.item.kind}`,
-      permissionMode: permissionMode(agent, 'messaging.cleaners'),
+      permissionMode: backgroundActionMode(agent, 'messaging.cleaners'),
       quiet: input.quiet,
       entityId: task.id,
     });
@@ -425,7 +439,7 @@ async function finishActionOutcome(
     item: { id: number; kind: string; title: string; entityType: string | null; entityId: number | null };
   },
   agentId: number,
-  outcome: { status: 'executed' | 'waiting' | 'skipped'; actionId?: number; approvalId?: number },
+    outcome: { status: 'executed' | 'waiting' | 'skipped' | 'failed' | 'denied'; actionId?: number; approvalId?: number },
   plan: Record<string, unknown>
 ) {
   if (outcome.status === 'waiting') {
@@ -436,6 +450,15 @@ async function finishActionOutcome(
       plan,
       verifyKind: 'approval',
       verifyAfter: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    return;
+  }
+  if (outcome.status === 'failed' || outcome.status === 'denied') {
+    await transitionWorkItem(input.companyId, input.item.id, 'failed', {
+      lastError: outcome.status === 'denied' ? 'The action was denied' : 'The action failed',
+      decisionNote: 'The permitted action did not complete',
+      outcome: 'The action did not run successfully',
+      plan,
     });
     return;
   }
@@ -522,17 +545,23 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
     }
   }
 
-  if (!pause.emergencyPaused) {
+  if (!pause.emergencyPaused && !overBudget(started)) {
     await answerOpenCollaborations(scoped);
   }
-  await resumePausedWork(scoped, pause.autonomousEnabled, agents);
+  if (!overBudget(started)) {
+    await resumePausedWork(scoped, pause.autonomousEnabled, agents);
+  }
   const { sweepUnassignedJobs } = await import('./react-to-task');
-  await sweepUnassignedJobs(scoped);
-  const failedUnassigned = await prisma.coownerWorkItem.findMany({
-    where: { companyId: scoped, kind: 'unassigned_soon', status: 'failed' },
-    select: { id: true, entityId: true },
-    take: 20,
-  });
+  if (!overBudget(started)) {
+    await sweepUnassignedJobs(scoped);
+  }
+  const failedUnassigned = overBudget(started)
+    ? []
+    : await prisma.coownerWorkItem.findMany({
+        where: { companyId: scoped, kind: 'unassigned_soon', status: 'failed' },
+        select: { id: true, entityId: true },
+        take: 20,
+      });
   for (const item of failedUnassigned) {
     if (!item.entityId) continue;
     const task = await prisma.task.findFirst({
@@ -546,8 +575,9 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
     }
   }
 
+  const work = { attempted: 0, failed: 0, waiting: 0, executed: 0, skipped: 0, unverified: 0 };
   const actor = await companyActor(scoped);
-  if (actor) {
+  if (actor && !overBudget(started)) {
     const pending = await prisma.coownerWorkItem.findMany({
       where: { companyId: scoped, status: { in: ['pending', 'planning'] } },
       orderBy: { id: 'asc' },
@@ -556,7 +586,8 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
     const rank: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 };
     pending.sort((a, b) => (rank[b.priority] || 0) - (rank[a.priority] || 0) || a.id - b.id);
     for (const item of pending.slice(0, MAX_WORK_PER_CYCLE)) {
-      if (Date.now() - started > CYCLE_BUDGET_MS) break;
+      if (overBudget(started)) break;
+      work.attempted += 1;
       try {
         await executeWorkItem({
           companyId: scoped,
@@ -573,15 +604,25 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
           decisionNote: 'The work item failed and was left for review',
         }).catch(() => undefined);
       }
+      const after = await prisma.coownerWorkItem.findFirst({
+        where: { id: item.id, companyId: scoped },
+        select: { status: true, evidence: true },
+      });
+      const evidence = (after?.evidence || {}) as { executed?: boolean; verified?: boolean };
+      if (after?.status === 'failed') work.failed += 1;
+      else if (after?.status === 'waiting_approval') work.waiting += 1;
+      else if (evidence.executed === true && evidence.verified !== true) work.unverified += 1;
+      else if (evidence.executed === true) work.executed += 1;
+      else work.skipped += 1;
     }
   }
 
-  if (!pause.emergencyPaused) {
+  if (!pause.emergencyPaused && !overBudget(started)) {
     await resumeApprovedWork(scoped);
   }
-  const verification = await processDueVerifications(scoped, now);
-  await remindPendingApprovals(scoped, now);
-  const notices = await flushCompanyNotices(scoped, now);
+  const verification = overBudget(started) ? { resolved: 0, retried: 0, checked: 0 } : await processDueVerifications(scoped, now);
+  if (!overBudget(started)) await remindPendingApprovals(scoped, now);
+  const notices = overBudget(started) ? 0 : await flushCompanyNotices(scoped, now);
 
   const result = {
     created: scan.created + promoted + analysisCreated,
@@ -589,6 +630,8 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
     notices,
     skipped: scan.skipped,
     paused: pause.emergencyPaused,
+    budgetExceeded: overBudget(started),
+    work,
   };
   await logExecution({ companyId: scoped, jobId, event: 'cycle_finished', detail: result });
   return result;

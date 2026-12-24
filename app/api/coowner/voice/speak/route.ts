@@ -10,7 +10,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const body = (await request.json().catch(() => ({}))) as { text?: string; agentId?: number; gender?: string; language?: string };
+    const body = (await request.json().catch(() => ({}))) as {
+      text?: string; agentId?: number; gender?: string; language?: string; turnId?: number;
+    };
     let gender = normalizeAgentGender(body.gender);
     let language = body.language || 'en';
     let voiceName = geminiVoiceForAgent(Number(body.agentId) || 0, gender);
@@ -28,6 +30,9 @@ export async function POST(request: NextRequest) {
       headers: {
         'Content-Type': result.mimeType,
         'X-Voice-Provider': result.provider,
+        'X-Voice-Source': 'agent',
+        'X-Voice-Turn': String(Number(body.turnId) || 0),
+        'X-Voice-Agent': String(Number(body.agentId) || 0),
         'Cache-Control': 'no-store',
       },
     });

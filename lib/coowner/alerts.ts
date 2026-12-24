@@ -10,6 +10,7 @@ import { getCoownerPlatformSettings } from './platform-settings';
 import { createPrismaRuntime } from './prisma-runtime';
 import { requireCompanyId } from './scope';
 import { flushApprovalNotices } from './approval-notify';
+import { combinePermissionModes } from './assignment-plan';
 import { pickRoleAgent, requestPermittedAction, roleForAlertKind, scanRoleWatch } from './shift';
 import { companyLocalClock, isInQuietHours } from './time';
 import type { CoownerActor } from './types';
@@ -522,10 +523,12 @@ export async function scanCompanyAlerts(
         : draft.suggestedAction?.tool === 'send_message_to_cleaner'
           ? 'messaging.cleaners'
           : draft.capability;
-    const permissionMode =
+    const actionMode =
       actionCapability && handler
         ? handler.permissions.find((row) => row.capability === actionCapability)?.mode || 'off'
         : null;
+    const backgroundMode = handler?.permissions.find((row) => row.capability === 'background.execute')?.mode || 'off';
+    const permissionMode = actionMode == null ? null : combinePermissionModes(backgroundMode, actionMode);
     const existing = await prisma.coownerAttentionItem.findUnique({
       where: { companyId_dedupeKey: { companyId: scoped, dedupeKey: draft.dedupeKey } },
     });

@@ -61,11 +61,13 @@ export async function retargetConversation(input: {
   });
 }
 
-export async function listMessages(companyId: number, conversationId: number) {
-  return prisma.coownerMessage.findMany({
+export async function listMessages(companyId: number, conversationId: number, recent?: number) {
+  const rows = await prisma.coownerMessage.findMany({
     where: { companyId: requireCompanyId(companyId), conversationId },
-    orderBy: { id: 'asc' },
+    orderBy: { id: recent ? 'desc' : 'asc' },
+    take: recent,
   });
+  return recent ? rows.reverse() : rows;
 }
 
 export async function appendMessage(input: {

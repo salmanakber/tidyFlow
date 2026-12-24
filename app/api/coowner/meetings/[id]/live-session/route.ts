@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
 import { vocabularyForAgents } from '@/lib/coowner/name-aliases';
-import { listActiveMeetingAgents } from '@/lib/coowner/meetings';
-import { getMeetingForHost } from '@/lib/coowner/meetings';
+import { getMeetingHeader, listActiveMeetingAgents } from '@/lib/coowner/meetings';
+import { warmMeetingDigests } from '@/lib/coowner/meeting-digest';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { assertLiveMinutesAvailable } from '@/lib/coowner/live-minutes';
 import { companyPauseState } from '@/lib/coowner/pause';
 import { checkCoownerRateLimit } from '@/lib/coowner/rate-limit';
-import { getCoownerPlatformSettings } from '@/lib/coowner/platform-settings';
 import {
   closeMeetingVoiceSession,
   closeMeetingVoiceSessions,
@@ -24,7 +23,7 @@ export async function GET(
 ) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const meeting = await getMeetingForHost(actor.companyId, Number(params.id), actor.userId);
+    const meeting = await getMeetingHeader(actor.companyId, Number(params.id), actor.userId);
     if (!meeting) {
       return NextResponse.json({ success: false, message: 'Meeting not found' }, { status: 404 });
     }
@@ -40,21 +39,23 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { actor } = await requireCoownerActor(request);
-    const settings = await getCoownerPlatformSettings();
+    const { actor, settings } = await requireCoownerActor(request);
+    const body = await request.json().catch(() => ({}));
+    // The 15s heartbeat and close must not consume the owner's model-turn quota.
+    const maintenance = body.action === 'heartbeat' || body.action === 'close';
     const limit = checkCoownerRateLimit({
       userId: actor.userId,
       companyId: actor.companyId,
-      limitPerHour: settings.rateLimitPerHour,
+      bucket: maintenance ? 'voice-maintenance' : undefined,
+      limitPerHour: maintenance ? 300 : settings.rateLimitPerHour,
     });
     if (!limit.allowed) {
       return NextResponse.json({ success: false, message: 'Too many live session requests' }, { status: 429 });
     }
-    const meeting = await getMeetingForHost(actor.companyId, Number(params.id), actor.userId);
+    const meeting = await getMeetingHeader(actor.companyId, Number(params.id), actor.userId);
     if (!meeting || meeting.status !== 'live') {
       return NextResponse.json({ success: false, message: 'Meeting not found' }, { status: 404 });
     }
-    const body = await request.json().catch(() => ({}));
     if (body.action === 'close') {
       if (body.sessionId) {
         const closed = await closeMeetingVoiceSession({
@@ -82,6 +83,7 @@ export async function POST(
         inputTokens: Number(body.inputTokens || 0),
         outputTokens: Number(body.outputTokens || 0),
       });
+      if (beat) warmMeetingDigests(actor, meeting.id);
       return NextResponse.json({ success: true, data: beat || { openCount: 0 } });
     }
 

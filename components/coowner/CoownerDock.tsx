@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowUpRight, X } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
@@ -17,6 +17,9 @@ const PRESENCE_LABEL: Record<string, string> = {
   acting: "Working on it…",
   waiting: "Needs your decision",
   paused: "Paused",
+  listening: "Listening…",
+  transcribing: "Working on it…",
+  speaking: "Speaking",
 }
 
 export default function CoownerDock({
@@ -34,6 +37,7 @@ export default function CoownerDock({
   const [agentId, setAgentId] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [presence, setPresence] = useState("idle")
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -53,6 +57,7 @@ export default function CoownerDock({
 
   useEffect(() => {
     if (!open) return
+    closeRef.current?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose()
     }
@@ -76,6 +81,9 @@ export default function CoownerDock({
       <button type="button" className="tfw-dock-scrim" aria-label={tx("Close AI Workforce panel")} onClick={onClose} />
       <aside
         className="tfw tfw-dock"
+        role="dialog"
+        aria-modal="true"
+        aria-label={tx("Agent")}
         data-st={status}
         style={{ ["--tfw-c1" as any]: palette[0], ["--tfw-c2" as any]: palette[1], ["--tfw-c3" as any]: palette[2] }}
       >
@@ -95,7 +103,7 @@ export default function CoownerDock({
           <Link href={href("ai-workforce")} className="tfw-dock-icon" aria-label={tx("Open workspace")} title={tx("Open workspace")} onClick={onClose}>
             <ArrowUpRight size={16} />
           </Link>
-          <button type="button" onClick={onClose} className="tfw-dock-icon" aria-label={tx("Close AI Workforce panel")}>
+          <button ref={closeRef} type="button" onClick={onClose} className="tfw-dock-icon" aria-label={tx("Close AI Workforce panel")}>
             <X size={16} />
           </button>
         </header>
@@ -114,10 +122,13 @@ export default function CoownerDock({
                   setPresence(row.status === "paused" ? "paused" : "idle")
                 }}
               >
-                <i style={{ background: `linear-gradient(135deg, ${row.colorPalette?.[2] || "#38BDF8"}, ${row.colorPalette?.[0] || "#0EA880"})` }}>
-                  {(row.name || "?").slice(0, 1)}
+                <i>
+                  <AgentPortrait name={row.name} avatarUrl={row.avatarUrl} palette={row.colorPalette} />
                 </i>
-                {row.name}
+                <span>
+                  <b>{row.name}</b>
+                  <em>{tx(row.roleLabel)}</em>
+                </span>
               </button>
             ))}
           </div>
@@ -131,8 +142,8 @@ export default function CoownerDock({
             </div>
           ) : agent ? (
             <CoownerChat
-              key={agent.id}
               agent={agent}
+              agents={agents}
               compact
               seedPrompt={seedPrompt}
               onPresence={setPresence}

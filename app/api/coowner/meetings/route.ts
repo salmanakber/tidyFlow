@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireCoownerActor } from '@/lib/coowner/actor';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { getOrCreateCompanyGuardrails } from '@/lib/coowner/company-settings';
+import { warmMeetingDigests } from '@/lib/coowner/meeting-digest';
 import { extractMeetingOutcomes } from '@/lib/coowner/meeting-outcomes';
 import { listActiveMeetingAgents, startMeeting } from '@/lib/coowner/meetings';
 import { serializeAgent } from '@/lib/coowner/owner';
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
         select: { id: true, title: true, severity: true },
       }),
     ]);
+    if (live) warmMeetingDigests(actor, live.id);
     return NextResponse.json({
       success: true,
       data: {
@@ -92,6 +94,7 @@ export async function POST(request: NextRequest) {
       userId: actor.userId,
       kind: body.kind === 'scheduled' ? 'scheduled' : 'instant',
     });
+    warmMeetingDigests(actor, meeting.id);
     return NextResponse.json({ success: true, data: meeting }, { status: 201 });
   } catch (error) {
     return coownerErrorResponse(error);

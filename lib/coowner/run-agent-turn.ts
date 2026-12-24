@@ -7,8 +7,16 @@ import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './plat
 import { buildSystemPrompt, toolsAvailableNow, trimHistory } from './prompt';
 import { friendlyTurnLimits, toolCallKey } from './credit-guard';
 import { compactToolResult, toolsForIntent } from './turn-guard';
-import { consultAgent } from './consult';
-import { routeOwnerTurn } from './route-turn';
+import { conversationSwitchForBoundAgent } from './route-turn';
+import {
+  agreesToAgentSwitch,
+  declinesAgentSwitch,
+  pendingSwitchFrom,
+  switchOfferText,
+  switchStayText,
+  switchUnavailableText,
+} from './agent-switch';
+import { getRoleTemplate } from './roles';
 import { detectFastPath, fastPathReply } from './fast-path';
 import { getCachedBriefing, type BriefingStats } from './briefing';
 import { getOrCreateCompanyGuardrails } from './company-settings';
@@ -17,7 +25,7 @@ import { companyLocalClock } from './time';
 import { wrapUntrustedData } from './untrusted';
 import type { CoownerRuntime } from './runtime';
 import type { CoownerActor } from './types';
-import { appendMessage, getAgentForCompany, getConversation, listMessages } from './conversations';
+import { appendMessage, getAgentForCompany, getConversation, listMessages, retargetConversation } from './conversations';
 import { usesEnglishVoice } from './languages';
 import { throwIfAborted } from './abort';
 
@@ -27,8 +35,18 @@ export type AgentStreamEvent =
   | { type: 'tool_finished'; tool: string; summary?: string; actionId?: number }
   | { type: 'approval_required'; approvalId?: number; actionId?: number; tool: string; reason?: string }
   | { type: 'presence'; state: 'idle' | 'thinking' | 'acting' | 'waiting' }
-  | { type: 'message_done'; text: string; speaker_agent_id?: number; switch_agent_id?: number }
+  | { type: 'agent_switched'; agentId: number; name: string; roleLabel: string }
+  | {
+      type: 'message_done';
+      text: string;
+      speaker_agent_id: number;
+      switched_agent_id?: number;
+      switch_offer_agent_id?: number;
+    }
   | { type: 'error'; message: string };
+
+const WRITE_REQUEST =
+  /\b(create|send|assign|update|change|set|add|delete|remove|cancel|mark|approve|edit|draft|pay|refund|book|schedule|message)\b/i;
 
 export async function runAgentTurn(input: {
   runtime: CoownerRuntime;
@@ -39,6 +57,8 @@ export async function runAgentTurn(input: {
   settings?: CoownerPlatformSettings;
   onEvent?: (event: AgentStreamEvent) => void;
   skipUserPersist?: boolean;
+  surface?: 'call' | 'chat';
+  targetAgentId?: number;
   inputMode?: string;
   signal?: AbortSignal;
 }): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
@@ -48,38 +68,74 @@ export async function runAgentTurn(input: {
   };
   throwIfAborted(input.signal);
   const settings = input.settings || (await getCoownerPlatformSettings());
-  const conversation = await getConversation(
-    input.actor.companyId,
-    input.conversationId,
-    input.actor.userId
-  );
+  const conversation = await getConversation(input.actor.companyId, input.conversationId, input.actor.userId);
   if (!conversation) {
     emit({ type: 'error', message: 'Conversation not found' });
     throw new Error('Conversation not found');
   }
 
-  const agentRow = await getAgentForCompany(input.actor.companyId, conversation.agentId);
-  if (!agentRow) throw new Error('Agent not found in this company');
-
-  const agent = await input.runtime.getAgent(input.actor.companyId, agentRow.id);
-  if (!agent) throw new Error('Agent not found in this company');
-
-  const [permissions, budget, company, adminConfig] = await Promise.all([
-    input.runtime.getPermissions(input.actor.companyId, agent.id),
-    input.runtime.getBudget(input.actor.companyId, agent),
-    prisma.company.findUnique({
-      where: { id: input.actor.companyId },
-      select: { name: true },
+  const { companyId, userId } = input.actor;
+  const [teammates, history] = await Promise.all([
+    prisma.coownerAgent.findMany({
+      where: { companyId, status: 'active' },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        status: true,
+        permissions: { where: { companyId }, select: { capability: true, mode: true } },
+      },
     }),
-    prisma.adminConfiguration.findUnique({
-      where: { companyId: input.actor.companyId },
-      select: { timezone: true },
-    }),
+    listMessages(companyId, conversation.id, 14),
   ]);
+  const current = teammates.find((row) => row.id === conversation.agentId);
+  if (!current) throw new Error('This agent is no longer active.');
+
+  const route = conversationSwitchForBoundAgent(teammates, current.id, input.userText, input.targetAgentId);
+  const pending = history.at(-1)?.role === 'assistant' ? pendingSwitchFrom(history) : null;
+  const accepted = Boolean(
+    pending &&
+      ((route.kind === 'switch' && route.agent.id === pending.agentId) ||
+        (route.kind === 'stay' && agreesToAgentSwitch(input.userText)))
+  );
+  const question = accepted && pending ? pending.question || input.userText : input.userText;
+  const automatic = route.kind === 'offer' && input.surface !== 'call' && !WRITE_REQUEST.test(question);
+  const target =
+    accepted && pending
+      ? teammates.find((row) => row.id === pending.agentId)
+      : route.kind === 'switch' || (route.kind === 'offer' && automatic)
+        ? route.agent
+        : current;
+  const switched = target && target.id !== current.id ? target.id : undefined;
+  const speaker = target || current;
+
+  const finish = async (text: string, offerId?: number) => {
+    throwIfAborted(input.signal);
+    await appendMessage({
+      companyId,
+      conversationId: conversation.id,
+      role: 'assistant',
+      content: text,
+      inputMode: input.inputMode,
+      metadata: {
+        speakerAgentId: speaker.id,
+        ...(offerId ? { pendingSwitchAgentId: offerId, pendingQuestion: question } : {}),
+      },
+    });
+    emit({
+      type: 'message_done',
+      text,
+      speaker_agent_id: speaker.id,
+      switched_agent_id: switched,
+      switch_offer_agent_id: offerId,
+    });
+    return { text, tokensIn: 0, tokensOut: 0 };
+  };
 
   if (!input.skipUserPersist) {
     await appendMessage({
-      companyId: input.actor.companyId,
+      companyId,
       conversationId: conversation.id,
       role: 'user',
       content: input.userText,
@@ -87,78 +143,75 @@ export async function runAgentTurn(input: {
     });
   }
 
-  const teammates = await prisma.coownerAgent.findMany({
-    where: { companyId: input.actor.companyId, status: 'active' },
-    select: { id: true, name: true, role: true, status: true },
-  });
-  const route = routeOwnerTurn({
-    agents: teammates,
-    text: input.userText,
-    speakerKind: 'owner',
-    boundAgentId: agent.id,
-  });
-  if (route.agentIds.length === 1 && route.agentIds[0] !== agent.id) {
-    const other = teammates.find((row) => row.id === route.agentIds[0]);
-    const roleLabel = other ? other.name : 'another teammate';
-    const text = `${agent.name} here. That belongs with ${roleLabel}. Switching you over now.`;
-    await appendMessage({
-      companyId: input.actor.companyId,
-      conversationId: conversation.id,
-      role: 'assistant',
-      content: text,
-      tokensIn: 0,
-      tokensOut: 0,
-    });
-    emit({ type: 'message_done', text, speaker_agent_id: agent.id, switch_agent_id: other?.id });
-    return { text, tokensIn: 0, tokensOut: 0 };
+  if (!target || (route.kind === 'unavailable' && !route.role)) {
+    return finish('I couldn’t identify one active teammate. Please select the agent you want.');
   }
-  const fast = usesEnglishVoice(agentRow.voiceLanguage) ? detectFastPath(input.userText) : null;
+  if (pending && route.kind === 'stay' && declinesAgentSwitch(input.userText)) {
+    return finish(switchStayText(current.name));
+  }
+  if (route.kind === 'unavailable' && route.role) {
+    return finish(switchUnavailableText(current.name, getRoleTemplate(route.role).label));
+  }
+  if (route.kind === 'offer' && !automatic && !accepted) {
+    return finish(switchOfferText(current.name, route.agent.name, getRoleTemplate(route.agent.role).label), route.agent.id);
+  }
+
+  if (switched) {
+    throwIfAborted(input.signal);
+    await retargetConversation({ companyId, userId, conversationId: conversation.id, agentId: switched });
+    emit({
+      type: 'agent_switched',
+      agentId: switched,
+      name: speaker.name,
+      roleLabel: getRoleTemplate(speaker.role).label,
+    });
+  }
+  if (route.kind === 'switch' && route.switchOnly && !accepted) {
+    return finish(`${speaker.name} here. How can I help?`);
+  }
+
+  emit({ type: 'presence', state: 'thinking' });
+  const [agentRow, agent] = await Promise.all([
+    getAgentForCompany(companyId, speaker.id),
+    input.runtime.getAgent(companyId, speaker.id),
+  ]);
+  if (!agent || agentRow?.status !== 'active') throw new Error('Agent not found in this company');
+
+  const [permissions, budget, company, adminConfig, memoryNote] = await Promise.all([
+    input.runtime.getPermissions(companyId, agent.id),
+    input.runtime.getBudget(companyId, agent),
+    prisma.company.findUnique({ where: { id: companyId }, select: { name: true } }),
+    prisma.adminConfiguration.findUnique({ where: { companyId }, select: { timezone: true } }),
+    memoryPrompt(companyId, String(agent.role)).catch(() => ''),
+  ]);
+
+  const fast = usesEnglishVoice(agentRow.voiceLanguage) ? detectFastPath(question) : null;
   if (fast) {
-    const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
+    const guardrails = await getOrCreateCompanyGuardrails(companyId);
     const clock = companyLocalClock(guardrails.timezone);
-    const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
+    const cached = await getCachedBriefing(companyId, clock.dateKey);
     const text = fastPathReply(fast, (cached?.summary || null) as BriefingStats | null, agent.name);
     await appendMessage({
-      companyId: input.actor.companyId,
+      companyId,
       conversationId: conversation.id,
       role: 'assistant',
       content: text,
+      inputMode: input.inputMode,
       tokensIn: 0,
       tokensOut: 0,
+      metadata: { speakerAgentId: agent.id },
     });
-    emit({ type: 'message_done', text, speaker_agent_id: agent.id });
+    emit({ type: 'message_done', text, speaker_agent_id: agent.id, switched_agent_id: switched });
     return { text, tokensIn: 0, tokensOut: 0 };
   }
 
-  let consultNote = '';
-  let switchAgentId: number | undefined;
-  if (route.consultRole) {
-    const guardrails = await getOrCreateCompanyGuardrails(input.actor.companyId);
-    const clock = companyLocalClock(guardrails.timezone);
-    const cached = await getCachedBriefing(input.actor.companyId, clock.dateKey);
-    const consulted = consultAgent({
-      from: { id: agent.id, name: agent.name, role: String(agent.role), status: 'active' },
-      agents: teammates,
-      role: route.consultRole,
-      question: input.userText,
-      facts: cached?.summary ? fastPathReply('status', cached.summary as BriefingStats, agent.name) : null,
-    });
-    if (consulted) {
-      switchAgentId = consulted.toAgentId;
-      consultNote = `Consulted facts only: ${consulted.facts} Offer a one-tap switch to agent ${consulted.toAgentId}. Do not post as that agent.`;
-    }
-  }
-
-  const history = await listMessages(input.actor.companyId, conversation.id);
-  const trimmed = trimHistory(
-    history.map((m) => ({ role: m.role, content: m.content })),
-    6
-  );
-
-  const memoryNote = await memoryPrompt(input.actor.companyId, String(agent.role)).catch(() => '');
+  const prior = history.map((message) => ({ role: message.role, content: message.content }));
+  if (accepted) prior.push({ role: 'user', content: question });
+  else if (!input.skipUserPersist) prior.push({ role: 'user', content: input.userText });
+  const trimmed = trimHistory(prior, 6);
 
   const tools = toolsForIntent(
-    input.userText,
+    question,
     toolsAvailableNow({
       role: String(agent.role),
       permissions,
@@ -169,26 +222,24 @@ export async function runAgentTurn(input: {
   const messages: LlmMessage[] = [
     {
       role: 'system',
-      content: buildSystemPrompt({
-        companyName: company?.name || 'your company',
-        agentName: agent.name,
-        role: String(agent.role),
-        tone: agentRow.tone || 'friendly',
-        timezone: adminConfig?.timezone || 'UTC',
-        toolNames: tools.map((t) => t.name),
-        readOnly: budget.exceeded,
-        rolePrompt: agentRow.rolePrompt,
-        inputMode: input.inputMode,
-        language: agentRow.voiceLanguage,
-        memoryNote,
-      }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}${consultNote ? `\n${consultNote}` : ''}`,
+      content:
+        buildSystemPrompt({
+          companyName: company?.name || 'your company',
+          agentName: agent.name,
+          role: String(agent.role),
+          tone: agentRow.tone || 'friendly',
+          timezone: adminConfig?.timezone || 'UTC',
+          toolNames: tools.map((tool) => tool.name),
+          readOnly: budget.exceeded,
+          rolePrompt: agentRow.rolePrompt,
+          inputMode: input.inputMode,
+          language: agentRow.voiceLanguage,
+          memoryNote,
+        }) + `\n${friendlyTurnLimits({ settings, budget, voice: input.inputMode === 'voice' }).note}`,
     },
   ];
   if (trimmed.summary) {
-    messages.push({
-      role: 'system',
-      content: `Earlier conversation summary:\n${trimmed.summary}`,
-    });
+    messages.push({ role: 'system', content: `Earlier conversation summary:\n${trimmed.summary}` });
   }
   for (const message of trimmed.recent) {
     if (message.role === 'user' || message.role === 'assistant') {
@@ -202,7 +253,6 @@ export async function runAgentTurn(input: {
   let tokensOut = 0;
   let finalText = '';
   const seenTools = new Set<string>();
-  emit({ type: 'presence', state: 'thinking' });
 
   for (let i = 0; i < limits.maxIterations; i++) {
     throwIfAborted(input.signal);
@@ -227,23 +277,23 @@ export async function runAgentTurn(input: {
       break;
     }
 
-    messages.push({
-      role: 'assistant',
-      content: turn.text || '',
-      toolCalls: turn.toolCalls,
-    });
+    messages.push({ role: 'assistant', content: turn.text || '', toolCalls: turn.toolCalls });
     emit({ type: 'presence', state: 'acting' });
 
     let waiting = false;
     for (const call of turn.toolCalls) {
       const key = toolCallKey(call.name, call.args);
       if (seenTools.has(key)) {
-        const payload = wrapUntrustedData(
-          'tool_result',
-          call.name,
-          JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })
-        );
-        messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
+        messages.push({
+          role: 'tool',
+          toolCallId: call.id,
+          name: call.name,
+          content: wrapUntrustedData(
+            'tool_result',
+            call.name,
+            JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })
+          ),
+        });
         continue;
       }
       seenTools.add(key);
@@ -271,7 +321,7 @@ export async function runAgentTurn(input: {
         emit({
           type: 'tool_finished',
           tool: call.name,
-          summary: result.reason || (result.result as any)?.summary,
+          summary: result.reason || (result.result as { summary?: string } | null)?.summary,
           actionId: result.actionId,
         });
       }
@@ -285,63 +335,44 @@ export async function runAgentTurn(input: {
           result: compactToolResult(result.result || null),
         })
       );
-      messages.push({
-        role: 'tool',
-        toolCallId: call.id,
-        name: call.name,
-        content: payload,
-      });
+      messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
       await appendMessage({
-        companyId: input.actor.companyId,
+        companyId,
         conversationId: conversation.id,
         role: 'tool',
         content: payload,
-        metadata: { tool: call.name, actionId: result.actionId, approvalId: result.approvalId },
+        metadata: { tool: call.name, actionId: result.actionId, approvalId: result.approvalId, speakerAgentId: agent.id },
       });
     }
 
     if (waiting) {
       emit({ type: 'presence', state: 'waiting' });
-      finalText =
-        turn.text ||
-        'I need your approval before I continue. Use Approve or Decline on the card.';
+      finalText = turn.text || 'I need your approval before I continue. Use Approve or Decline on the card.';
       break;
     }
   }
 
-  if (!finalText) {
-    finalText = 'I reached my step limit for this turn. Ask me to continue if you want more.';
-  }
+  if (!finalText) finalText = 'I reached my step limit for this turn. Ask me to continue if you want more.';
 
   throwIfAborted(input.signal);
   await appendMessage({
-    companyId: input.actor.companyId,
+    companyId,
     conversationId: conversation.id,
     role: 'assistant',
     content: finalText,
+    inputMode: input.inputMode,
     tokensIn,
     tokensOut,
+    metadata: { speakerAgentId: agent.id },
   });
 
   const creditsUsed = creditsFromTokens(tokensIn, tokensOut);
   const costCents = estimateCostCents(tokensIn, tokensOut);
-  await input.runtime.recordUsage(input.actor.companyId, agent.id, {
-    tokensIn,
-    tokensOut,
-    creditsUsed,
-    costCents,
-  });
-  await logAIUsage(input.actor.companyId, 'ai_coowner');
+  await input.runtime.recordUsage(companyId, agent.id, { tokensIn, tokensOut, creditsUsed, costCents });
+  await logAIUsage(companyId, 'ai_coowner');
 
   emit({ type: 'presence', state: 'idle' });
-  console.info('[AI Workforce] turn', {
-    companyId: input.actor.companyId,
-    agentId: agent.id,
-    tokensIn,
-    tokensOut,
-    creditsUsed,
-    costCents,
-  });
-  emit({ type: 'message_done', text: finalText, speaker_agent_id: agent.id, switch_agent_id: switchAgentId });
+  console.info('[AI Workforce] turn', { companyId, agentId: agent.id, tokensIn, tokensOut, creditsUsed, costCents });
+  emit({ type: 'message_done', text: finalText, speaker_agent_id: agent.id, switched_agent_id: switched });
   return { text: finalText, tokensIn, tokensOut };
 }

@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { requireCoownerActor } from '@/lib/coowner/actor';
-import { getCoownerPlatformSettings } from '@/lib/coowner/platform-settings';
 import { checkCoownerRateLimit } from '@/lib/coowner/rate-limit';
 import { createPrismaRuntime } from '@/lib/coowner/prisma-runtime';
 import { runAgentTurn } from '@/lib/coowner/run-agent-turn';
@@ -20,8 +19,7 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { actor } = await requireCoownerActor(request);
-    const settings = await getCoownerPlatformSettings();
+    const { actor, settings } = await requireCoownerActor(request);
     const rate = checkCoownerRateLimit({
       userId: actor.userId,
       companyId: actor.companyId,
@@ -45,7 +43,7 @@ export async function POST(
 
     const conversationId = Number(params.id);
     const clientMessageId = String(body.clientMessageId || body.client_message_id || '').trim();
-    const scope = `conversation:${conversationId}`;
+    const scope = `conversation:${actor.userId}:${conversationId}`;
     const replay = beginIdempotentTurn(actor.companyId, clientMessageId, scope);
     const lockKey = `conversation:${actor.companyId}:${conversationId}`;
     const encoder = new TextEncoder();
@@ -71,6 +69,8 @@ export async function POST(
             conversationId,
             userText: text,
             settings,
+            surface: body.surface === 'call' ? 'call' : 'chat',
+            targetAgentId: body.targetAgentId == null ? undefined : Number(body.targetAgentId),
             inputMode: body.inputMode === 'voice' ? 'voice' : 'text',
             signal: request.signal,
             onEvent: (evt) => {
@@ -95,6 +95,7 @@ export async function POST(
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
         Connection: 'keep-alive',
       },
     });

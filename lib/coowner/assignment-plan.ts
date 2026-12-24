@@ -20,6 +20,13 @@ export function jobEligibleForAutoAssign(
   return jobDay >= today;
 }
 
+export function combinePermissionModes(...modes: Array<string | null | undefined>): 'off' | 'ask' | 'auto' {
+  const values = modes.map((mode) => String(mode || 'off'));
+  if (values.some((mode) => mode !== 'auto' && mode !== 'ask')) return 'off';
+  if (values.some((mode) => mode === 'ask')) return 'ask';
+  return 'auto';
+}
+
 export function planUnassignedAction(input: {
   paused: boolean;
   mode: string | null | undefined;

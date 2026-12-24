@@ -70,6 +70,7 @@ import DesktopAppNav from "@/components/desktop/DesktopAppNav"
 import DesktopBridge from "@/components/desktop/DesktopBridge"
 import OpenInDesktopBanner from "@/components/desktop/OpenInDesktopBanner"
 import CoownerDock from "@/components/coowner/CoownerDock"
+import ProductFeedbackPrompt from "@/components/ProductFeedbackPrompt"
 import { coownerGet } from "@/lib/coowner/client"
 import type { CoownerStatus } from "@/components/coowner/types"
 import { parseCompanyIdFromSlug } from "@/lib/company-slug"
@@ -1205,6 +1206,8 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       </div>
 
       {/* ⌘K / Ctrl+K command palette */}
+      <ProductFeedbackPrompt />
+
       {coownerStatus.enabled ? (
         <CoownerDock
           open={coownerDockOpen}

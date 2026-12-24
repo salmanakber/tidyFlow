@@ -70,6 +70,7 @@ model User {
   workingHoursSubmissions WorkingHoursSubmission[] @relation("WorkingHoursSubmissions")
   workingHoursApprovals   WorkingHoursSubmission[] @relation("WorkingHoursApprovals")
   accountDeletionRequests AccountDeletionRequest[]
+  productFeedback         ProductFeedback[]
   adminPermissions        AdminPermission[]
   grantedPermissions      AdminPermission[] @relation("PermissionGrants")
   sosAlerts               SOSAlert[]
@@ -110,6 +111,7 @@ model Company {
 
   // Relations
   users                   User[]
+  productFeedback         ProductFeedback[]
   properties              Property[]
   tasks                   Task[]
   billingRecords          BillingRecord[]
@@ -392,6 +394,25 @@ model SupportTicketMessage {
 
   @@index([ticketId, createdAt])
   @@map("support_ticket_messages")
+}
+
+// Private workspace survey responses, separate from service reviews and public support.
+model ProductFeedback {
+  id          Int      @id @default(autoincrement())
+  companyId   Int      @map("company_id")
+  userId      Int      @map("user_id")
+  topic       String
+  rating      Int      @db.SmallInt
+  comment     String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+  submittedOn DateTime @default(now()) @map("submitted_on") @db.Date
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId, submittedOn])
+  @@index([userId])
+  @@map("product_feedback")
 }
 
 // Photo evidence model

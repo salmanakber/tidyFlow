@@ -8,7 +8,9 @@ import { resolveAuthenticatedUser } from '@/lib/rbac';
 import { canAccessAiWorkforce, isAiCoownerEnabled } from './flags';
 import { GEMINI_LIVE_MODELS, getGeminiLiveRuntime } from './gemini-live';
 import { getAgentForCompany } from './conversations';
-import { getMeetingForHost } from './meetings';
+import { getMeetingHeader } from './meetings';
+import { meetingFloor, type MeetingFloor } from './meeting-floor';
+import { MeetingSpeaker } from './meeting-speaker';
 import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getCoownerPlatformSettings } from './platform-settings';
@@ -33,6 +35,8 @@ type LiveStartMessage = {
 type LiveClientMessage = {
   audio?: string;
   text?: string;
+  turnId?: number;
+  source?: 'owner' | 'agent' | 'system';
 };
 
 function sendJson(ws: WebSocket, payload: Record<string, unknown>) {
@@ -107,7 +111,7 @@ async function assertLiveSession(input: {
   if (kind === 'meeting') {
     const meetingId = Number(input.start.meetingId || 0);
     const sessionId = Number(input.start.sessionId || 0);
-    const meeting = await getMeetingForHost(input.actor.companyId, meetingId, input.actor.userId);
+    const meeting = await getMeetingHeader(input.actor.companyId, meetingId, input.actor.userId);
     if (!meeting || meeting.status !== 'live') throw new Error('Meeting not found');
     const session = await prisma.coownerMeetingVoiceSession.findFirst({
       where: {
@@ -139,6 +143,7 @@ async function connectGeminiLive(input: {
   preferredModel: string;
   gender?: string | null;
   voiceHint: string;
+  channel?: 'mic' | 'speaker';
   onMessage: (message: any) => void;
   onError: (reason: string) => void;
   onClose: () => void;
@@ -157,9 +162,14 @@ async function connectGeminiLive(input: {
           speechConfig: {
             voiceConfig: { prebuiltVoiceConfig: { voiceName: liveVoiceName(input.gender) } },
           },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          systemInstruction: `You are the meeting voice channel for TidyFlow. Do not answer business questions and do not invent company facts. Stay silent unless a message begins with SAY:. When a message begins with SAY:, speak only the text after SAY:, clearly and briefly. If the owner starts talking, stop immediately. ${input.voiceHint}`.trim(),
+          ...(input.channel === 'speaker' ? {} : { inputAudioTranscription: {} }),
+          ...(input.channel === 'mic' ? {
+            realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 500, prefixPaddingMs: 120 } },
+            maxOutputTokens: 32,
+          } : { outputAudioTranscription: {}, maxOutputTokens: 1536 }),
+          systemInstruction: input.channel === 'mic'
+            ? 'Listen only. Never speak, answer, greet, summarize or repeat the audio.'
+            : `Stay silent until SAY:. Read only its text verbatim once. No greetings, answers, additions or repetition. ${input.voiceHint}`.trim(),
         },
         callbacks: {
           onmessage: input.onMessage,
@@ -178,7 +188,7 @@ async function connectGeminiLive(input: {
   throw new Error(lastError);
 }
 
-type UpgradeSocket = import('net').Socket;
+type UpgradeSocket = import('stream').Duplex;
 type UpgradeListener = (req: IncomingMessage, socket: UpgradeSocket, head: Buffer) => void;
 
 let handleLiveUpgrade: ((req: IncomingMessage, socket: UpgradeSocket, head: Buffer) => boolean) | null = null;
@@ -220,7 +230,7 @@ export function attachCoownerLiveRelay(httpServer: HttpServer) {
     try {
       const reqUrl = new URL(req.url || '/', 'http://localhost');
       if (reqUrl.pathname !== COOWNER_LIVE_WS_PATH) return false;
-      liveWss.handleUpgrade(req, socket as any, head, (ws) => {
+      liveWss.handleUpgrade(req, socket, head, (ws) => {
         liveWss.emit('connection', ws, req);
       });
       return true;
@@ -237,8 +247,33 @@ export function attachCoownerLiveRelay(httpServer: HttpServer) {
   liveWss.on('connection', (clientWs: WebSocket, _req: IncomingMessage) => {
     let session: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
     let started = false;
+    let room: MeetingFloor | undefined;
+    let keepRoom: ReturnType<typeof setInterval> | undefined;
+    let speaker: MeetingSpeaker | undefined;
+    let micTurn = 0;
+    let callTurn = 0;
+    let callAgent: number | null = null;
+    let micOpen = false;
+    const totals = { inputTokens: 0, outputTokens: 0 };
+    const usageForChannel = () => {
+      let previousIn = 0;
+      let previousOut = 0;
+      return (message: any) => {
+        const usage = message?.usageMetadata || message?.usage;
+        if (!usage) return;
+        const nextIn = Number(usage.promptTokenCount || usage.inputTokenCount || usage.inputTokens || 0);
+        const nextOut = Number(usage.candidatesTokenCount || usage.responseTokenCount || usage.outputTokenCount || usage.outputTokens || 0);
+        totals.inputTokens += Math.max(0, nextIn - previousIn);
+        totals.outputTokens += Math.max(0, nextOut - previousOut);
+        previousIn = nextIn;
+        previousOut = nextOut;
+        sendJson(clientWs, { usage: totals });
+      };
+    };
 
     const closeSession = () => {
+      clearInterval(keepRoom);
+      speaker?.close();
       try {
         session?.close();
       } catch {
@@ -271,35 +306,67 @@ export function attachCoownerLiveRelay(httpServer: HttpServer) {
             return;
           }
 
+          const credentials = { apiKey: config.googleApiKey, preferredModel: runtime.model };
+          if (clientWs.readyState !== 1) return;
+          if (live.kind === 'meeting') {
+            const meetingId = Number(msg.meetingId);
+            room = meetingFloor(actor, meetingId);
+            keepRoom = setInterval(() => meetingFloor(actor, meetingId), 15 * 60_000);
+            speaker = new MeetingSpeaker(room, async (gender, push) => {
+              const trackUsage = usageForChannel();
+              const failed = () => push({ voiceFailed: true });
+              const output = await connectGeminiLive({
+                ...credentials, gender, channel: 'speaker', voiceHint: '',
+                onError: failed, onClose: failed,
+                onMessage: message => {
+                  trackUsage(message);
+                  const content = message?.serverContent;
+                  if (content?.interrupted) return failed();
+                  for (const part of content?.modelTurn?.parts ?? []) {
+                    if (part.inlineData?.data) push({ audio: part.inlineData.data });
+                  }
+                  if (content?.outputTranscription?.text) push({ outputTranscript: content.outputTranscription.text });
+                  if (content?.turnComplete) push({ turnComplete: true });
+                },
+              });
+              return {
+                close: () => output.session.close(),
+                say: text => output.session.sendClientContent({
+                  turns: [{ role: 'user', parts: [{ text: `SAY: ${text}` }] }], turnComplete: true,
+                }),
+              };
+            }, frame => sendJson(clientWs, frame));
+          } else {
+            callAgent = msg.agentId ?? null;
+          }
+          const trackUsage = usageForChannel();
           const connected = await connectGeminiLive({
-            apiKey: config.googleApiKey,
-            preferredModel: runtime.model,
+            ...credentials,
+            channel: room ? 'mic' : undefined,
             gender: live.gender,
             voiceHint: live.voiceHint,
             onMessage: (message) => {
+              trackUsage(message);
               const content = message?.serverContent;
-              if (content?.inputTranscription?.text) {
-                sendJson(clientWs, { inputTranscript: content.inputTranscription.text });
+              const owner = { source: 'owner', agentId: null, turnId: micTurn };
+              if (micOpen && content?.inputTranscription?.text) {
+                sendJson(clientWs, { ...owner, inputTranscript: content.inputTranscription.text });
               }
-              if (content?.interimInputTranscription?.text) {
-                sendJson(clientWs, { inputTranscript: content.interimInputTranscription.text, interim: true });
+              if (micOpen && content?.interimInputTranscription?.text) {
+                sendJson(clientWs, { ...owner, inputTranscript: content.interimInputTranscription.text, interim: true });
               }
+              // Never forward model audio from the meeting transcription channel.
+              if (room || !callTurn) return;
+              const agent = { source: 'agent', agentId: callAgent, turnId: callTurn };
               if (content?.outputTranscription?.text) {
-                sendJson(clientWs, { outputTranscript: content.outputTranscription.text });
+                sendJson(clientWs, { ...agent, outputTranscript: content.outputTranscription.text });
               }
               for (const part of content?.modelTurn?.parts ?? []) {
-                if (part?.inlineData?.data) sendJson(clientWs, { audio: part.inlineData.data });
+                if (part?.inlineData?.data) sendJson(clientWs, { ...agent, audio: part.inlineData.data });
               }
-              if (content?.interrupted) sendJson(clientWs, { interrupted: true });
-              if (content?.turnComplete) sendJson(clientWs, { turnComplete: true });
-              const usage = message?.usageMetadata || message?.usage;
-              if (usage) {
-                sendJson(clientWs, {
-                  usage: {
-                    inputTokens: Number(usage.promptTokenCount || usage.inputTokenCount || usage.inputTokens || 0),
-                    outputTokens: Number(usage.candidatesTokenCount || usage.responseTokenCount || usage.outputTokenCount || usage.outputTokens || 0),
-                  },
-                });
+              if (content?.turnComplete || content?.interrupted) {
+                sendJson(clientWs, { ...agent, turnComplete: true });
+                callTurn = 0;
               }
             },
             onError: (reason) => sendJson(clientWs, { error: reason }),
@@ -308,15 +375,41 @@ export function attachCoownerLiveRelay(httpServer: HttpServer) {
             },
           });
           session = connected.session;
-          sendJson(clientWs, { ready: true, model: connected.model });
+          if (clientWs.readyState !== 1) return closeSession();
+          sendJson(clientWs, { ready: true, model: connected.model, turnId: room?.turnId ?? 0 });
           return;
         }
 
-        if (msg.audio && session) {
+        if (!session || !Number.isSafeInteger(msg.turnId)) return;
+        const turnId = msg.turnId!;
+        if (msg.type === 'hold') {
+          micOpen = false;
+          return;
+        }
+        if (!room && msg.type === 'skip_voice' && callTurn === turnId) {
+          callTurn = 0;
+          return;
+        }
+        if (room && speaker && msg.source === 'system') {
+          const agentId = Number(msg.agentId);
+          if (msg.type === 'interrupt') room.interrupt(turnId);
+          if (!room.current(turnId, agentId)) return;
+          if (msg.type === 'prepare') void speaker.prepare(turnId, agentId);
+          if (msg.type === 'speak') void speaker.speak(turnId, agentId);
+          if (msg.type === 'skip_voice') speaker.close();
+          if (msg.type === 'played') room.finish(turnId);
+          return;
+        }
+        if (msg.audio && msg.source === 'owner' && msg.agentId == null && turnId >= micTurn) {
+          if (room?.activeSpeakerId != null || callTurn) return;
+          micTurn = turnId;
+          micOpen = true;
           session.sendRealtimeInput({
             audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
           });
-        } else if (msg.text && session) {
+        } else if (!room && msg.text && msg.source === 'agent' && msg.agentId === callAgent) {
+          micOpen = false;
+          callTurn = turnId;
           session.sendClientContent({
             turns: [{ role: 'user', parts: [{ text: msg.text }] }],
             turnComplete: true,

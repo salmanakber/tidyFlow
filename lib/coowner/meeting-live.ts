@@ -1,7 +1,8 @@
 'use client';
 
 import { getAdminAuthHeaders, getSelectedCompanyId } from '@/lib/admin-session';
-import { DEFAULT_VOICE_START_TIMEOUT_MS, lateAudioBelongsToSkippedTurn } from './voice-timeout';
+import { DEFAULT_VOICE_START_TIMEOUT_MS } from './voice-timeout';
+import { applyLiveTranscript, emptyLiveTranscript, visibleLiveTranscript } from './live-transcript';
 
 export type LiveLatencySample = {
   textSentAt: number;
@@ -114,7 +115,14 @@ export class MeetingLiveController {
   private scheduledSources: AudioBufferSourceNode[] = [];
   private muted = false;
   private closed = false;
-  private heard = '';
+  private heard = emptyLiveTranscript();
+  private micTurn = 0;
+  private speakerId: number | null = null;
+  private held = false;
+  private echoUntil = 0;
+  private noiseFloor = 0.008;
+  private playbackLevel = 0;
+  private preRoll: Float32Array[] = [];
   private silenceTimer = 0;
   private expectingSpeech = false;
   private ready = false;
@@ -206,7 +214,7 @@ export class MeetingLiveController {
         reject(new Error('Gemini Live connection failed'));
       };
       socket.onclose = () => {
-        if (this.closed || this.reconnecting) return;
+        if (this.closed || this.reconnecting || this.socket !== socket) return;
         if (!this.ready) {
           window.clearTimeout(timer);
           reject(new Error('Gemini Live closed before it was ready'));
@@ -216,7 +224,7 @@ export class MeetingLiveController {
         this.handlers.onDisconnected?.('Gemini Live disconnected');
       };
       socket.onmessage = (event) => {
-        if (this.closed) return;
+        if (this.closed || this.socket !== socket) return;
         const message = JSON.parse(String(event.data || '{}'));
         if (message.usage) {
           this.usage = {
@@ -225,11 +233,17 @@ export class MeetingLiveController {
           };
         }
         if (isRateLimit(message)) {
-          this.handlers.onRateLimit?.('The voice service is busy. Please wait a moment and try again.');
+          const reason = 'The voice service is busy. Please wait a moment and try again.';
+          this.handlers.onRateLimit?.(reason);
+          if (!this.ready) {
+            window.clearTimeout(timer);
+            reject(new Error(reason));
+          }
           return;
         }
         if (message.ready) {
           window.clearTimeout(timer);
+          this.micTurn = Number(message.turnId || 0);
           this.ready = true;
           if (message.model) this.model = String(message.model);
           this.handlers.onReady();
@@ -238,16 +252,13 @@ export class MeetingLiveController {
         }
         if (message.error) {
           const reason = String(message.error || 'Gemini Live failed');
-          if (isRateLimit(message)) this.handlers.onRateLimit?.(reason);
-          else {
-            this.handlers.onVoiceError?.(reason);
-            if (!this.ready) {
-              window.clearTimeout(timer);
-              reject(new Error(reason));
-              return;
-            }
-            this.handlers.onFailed(reason);
+          this.handlers.onVoiceError?.(reason);
+          if (!this.ready) {
+            window.clearTimeout(timer);
+            reject(new Error(reason));
+            return;
           }
+          this.handlers.onFailed(reason);
           return;
         }
         this.onRelayMessage(message);
@@ -256,23 +267,66 @@ export class MeetingLiveController {
   }
 
   setMuted(muted: boolean) {
+    if (muted && !this.muted) this.micTurn++;
     this.muted = muted;
+    if (muted) this.clearInput();
+  }
+
+  private control(type: string) {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type, source: 'system', turnId: this.activeTurnId, agentId: this.speakerId }));
+    }
+  }
+
+  private clearInput() {
+    window.clearTimeout(this.silenceTimer);
+    this.heard = emptyLiveTranscript();
+    this.preRoll = [];
+    this.control('hold');
+  }
+
+  hold(turnId = 0) {
+    this.held = true;
+    this.activeTurnId = turnId;
+    this.speakerId = null;
+    this.clearInput();
+  }
+
+  prepareSpeaker(turnId: number, agentId: number) {
+    if (this.activeTurnId !== turnId) return;
+    this.speakerId = agentId;
+    this.control('prepare');
+  }
+
+  release() {
+    this.control('played');
+    this.held = false;
+    this.preRoll = [];
+    this.micTurn = Math.max(this.micTurn + 1, this.activeTurnId + 1);
+    this.echoUntil = Date.now() + 1200;
+    this.activeTurnId = 0;
+    this.speakerId = null;
   }
 
   skipTurn(turnId?: number) {
     if (turnId && turnId !== this.activeTurnId) return;
-    this.activeTurnId = this.speakTurnId + 1;
-    this.expectingSpeech = false;
-    this.speakDone?.(false);
+    if (this.held) this.control('interrupt');
     this.stopPlayback();
+    this.held = false;
+    this.preRoll = [];
+    this.micTurn = Math.max(this.micTurn + 1, this.activeTurnId + 1);
+    this.echoUntil = Date.now() + 1400;
+    this.activeTurnId = 0;
+    this.speakerId = null;
   }
 
-  speak(text: string, options?: { timeoutMs?: number; turnId?: number }): Promise<boolean> {
+  speak(text: string, options?: { timeoutMs?: number; turnId?: number; agentId?: number }): Promise<boolean> {
     const line = text.trim();
-    if (!line || !this.socket || this.socket.readyState !== WebSocket.OPEN) return Promise.resolve(false);
-    this.speakDone?.(this.heardAudio);
+    if (!line || !this.ready || this.socket?.readyState !== WebSocket.OPEN) return Promise.resolve(false);
+    if (this.speakDone) this.stopPlayback();
     this.speakTurnId += 1;
     this.activeTurnId = options?.turnId || this.speakTurnId;
+    this.speakerId = options?.agentId ?? this.startInput?.agentId ?? null;
     const turnId = this.activeTurnId;
     this.expectingSpeech = true;
     this.heardAudio = false;
@@ -282,45 +336,49 @@ export class MeetingLiveController {
     this.lastAudioAt = 0;
     this.latency = { textSentAt: Date.now(), firstAudioAt: null, playbackStartedAt: null };
     const timeoutMs = options?.timeoutMs || this.startTimeoutMs;
-    this.socket.send(JSON.stringify({ text: `SAY: ${line}` }));
+    if (this.startInput?.kind === 'call') {
+      this.socket.send(JSON.stringify({ source: 'agent', agentId: this.speakerId, turnId, text: `SAY: ${line}` }));
+    } else {
+      this.control('speak');
+    }
     return new Promise((resolve) => {
+      let drainTimer = 0;
       const finish = (played: boolean) => {
+        window.clearTimeout(startTimer);
+        window.clearTimeout(drainTimer);
         this.speakDone = null;
         this.expectingSpeech = false;
+        this.echoUntil = Date.now() + 1200;
         this.stopCaptionClock();
         this.clearStallTimer();
         if (this.latency) this.handlers.onLatency?.(this.latency);
-        resolve(played && !lateAudioBelongsToSkippedTurn(turnId, this.activeTurnId));
+        // Playback that already started must never be replayed through fallback.
+        resolve(played || this.heardAudio);
       };
       const startTimer = window.setTimeout(() => {
-        if (lateAudioBelongsToSkippedTurn(turnId, this.activeTurnId)) {
-          finish(false);
-          return;
-        }
         if (!this.heardAudio) {
           this.handlers.onVoiceError?.(`Voice did not start within ${timeoutMs}ms`);
-          this.activeTurnId = turnId + 1;
+          this.control('skip_voice');
           this.stopPlayback();
-          finish(false);
         }
       }, timeoutMs);
       this.speakDone = (played) => {
         window.clearTimeout(startTimer);
-        if (this.closed) {
+        if (!played || this.closed) {
           finish(false);
           return;
         }
         const waitMs = this.playContext
           ? Math.max(0, (this.playTime - this.playContext.currentTime) * 1000)
           : 0;
-        window.setTimeout(() => finish(played), waitMs + 40);
+        drainTimer = window.setTimeout(() => finish(played), waitMs + 40);
       };
     });
   }
 
   stopPlayback() {
     this.expectingSpeech = false;
-    this.speakDone?.(this.closed ? false : this.heardAudio);
+    this.speakDone?.(false);
     this.playTime = 0;
     this.stopCaptionClock();
     this.clearStallTimer();
@@ -332,6 +390,9 @@ export class MeetingLiveController {
       }
     }
     this.scheduledSources = [];
+    this.playbackLevel = 0;
+    if (this.levelTimer) window.clearInterval(this.levelTimer);
+    this.handlers.onLevel?.(0);
     if (this.playContext && this.playContext.state !== 'closed') {
       void this.playContext.close().catch(() => undefined);
     }
@@ -340,10 +401,11 @@ export class MeetingLiveController {
   }
 
   private isEchoOfSpokenLine(transcript: string) {
-    const heard = transcript.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
-    const spoken = this.spokenLine.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const heard = normalize(transcript);
+    const spoken = normalize(this.spokenLine);
     if (!heard || !spoken) return false;
-    if (spoken.includes(heard) || heard.includes(spoken)) return true;
+    if (spoken === heard || (heard.length >= 6 && spoken.includes(heard))) return true;
     const heardWords = heard.split(' ').filter((word) => word.length > 2);
     if (heardWords.length < 3) return false;
     const spokenWords = new Set(spoken.split(' '));
@@ -352,10 +414,10 @@ export class MeetingLiveController {
   }
 
   close() {
+    if (this.held) this.control('interrupt');
     this.closed = true;
     this.ready = false;
     this.activeTurnId += 1;
-    this.speakDone?.(false);
     this.stopPlayback();
     if (this.silenceTimer) window.clearTimeout(this.silenceTimer);
     if (this.levelTimer) window.clearInterval(this.levelTimer);
@@ -382,13 +444,34 @@ export class MeetingLiveController {
     this.audioContext = context;
     if (context.state === 'suspended') await context.resume().catch(() => undefined);
     const source = context.createMediaStreamSource(stream);
-    const processor = context.createScriptProcessor(4096, 1, 1);
+    const processor = context.createScriptProcessor(512, 1, 1);
     processor.onaudioprocess = (event) => {
-      if (this.closed || this.muted) return;
+      if (this.closed || this.muted || !this.ready) return;
       if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
       const input = event.inputBuffer.getChannelData(0);
       const pcm = downsample(input, context.sampleRate, 16000);
-      this.socket.send(JSON.stringify({ audio: floatTo16BitBase64(pcm) }));
+      let energy = 0;
+      for (const sample of pcm) energy += sample * sample;
+      const rms = Math.sqrt(energy / pcm.length);
+      if (this.held) {
+        // Only local, echo-cancelled mic samples reach this detector. Keep a
+        // short onset buffer so a real interruption doesn't lose the first word.
+        const threshold = Math.max(this.speakDone ? 0.055 : 0.032, this.noiseFloor * 4, this.playbackLevel * 0.55);
+        if (rms < threshold) {
+          this.preRoll = [];
+          return;
+        }
+        this.preRoll.push(pcm.slice());
+        if (this.preRoll.length < 4) return;
+        const onset = this.preRoll;
+        this.preRoll = [];
+        this.handlers.onInterrupted();
+        if (!this.held && !this.muted) for (const frame of onset) this.sendMic(frame);
+        return;
+      }
+      if (this.speakDone) return;
+      if (rms < 0.04) this.noiseFloor = this.noiseFloor * 0.96 + rms * 0.04;
+      this.sendMic(pcm);
     };
     source.connect(processor);
     processor.connect(context.destination);
@@ -396,39 +479,43 @@ export class MeetingLiveController {
     this.processor = processor;
   }
 
+  private sendMic(pcm: Float32Array) {
+    if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 32000) return;
+    this.socket.send(JSON.stringify({
+      source: 'owner', agentId: null, turnId: this.micTurn, audio: floatTo16BitBase64(pcm),
+    }));
+  }
+
   private onRelayMessage(message: any) {
     if (this.closed) return;
-    if (message.interrupted) {
-      this.heard = '';
-      this.stopPlayback();
+    if (message.source === 'system' && message.interrupted && this.held && message.turnId === this.activeTurnId) {
       this.handlers.onInterrupted();
+      return;
     }
     const incoming = String(message.inputTranscript || '').trim();
     if (incoming) {
-      const preview = `${this.heard} ${incoming}`.trim();
-      if (this.expectingSpeech && this.isEchoOfSpokenLine(preview)) {
-        return;
-      }
-      if (this.expectingSpeech && !message.interrupted) {
-        this.handlers.onSpeechStart();
-        this.stopPlayback();
-        this.handlers.onInterrupted();
-      }
-      this.heard = preview;
-      this.handlers.onSpeechStart();
-      this.handlers.onTranscript(this.heard, false);
+      if (this.muted || this.held || this.speakDone || message.source !== 'owner' ||
+          message.agentId !== null || message.turnId !== this.micTurn) return;
+      const first = !visibleLiveTranscript(this.heard);
+      this.heard = applyLiveTranscript(this.heard, incoming, !!message.interim);
+      const preview = visibleLiveTranscript(this.heard);
+      const echo = Date.now() < this.echoUntil && this.isEchoOfSpokenLine(preview);
+      if (!echo && first) this.handlers.onSpeechStart();
+      if (!echo) this.handlers.onTranscript(preview, false);
       if (this.silenceTimer) window.clearTimeout(this.silenceTimer);
       this.silenceTimer = window.setTimeout(() => {
-        const text = this.heard.trim();
-        this.heard = '';
-        if (text) this.handlers.onTranscript(text, true);
-      }, 900);
+        this.heard = emptyLiveTranscript();
+        if (!echo && !this.held && !this.muted && !this.closed) this.handlers.onTranscript(preview, true);
+      }, /[.!?。！？؟]$/.test(preview) ? 380 : 640);
+      return;
     }
-    if (!this.expectingSpeech) return;
+    if (!this.expectingSpeech || message.source !== 'agent' ||
+        message.turnId !== this.activeTurnId || message.agentId !== this.speakerId) return;
+    if (message.voiceFailed) {
+      this.stopPlayback();
+      return;
+    }
     if (message.audio) {
-      if (lateAudioBelongsToSkippedTurn(this.speakTurnId, this.activeTurnId) || !this.expectingSpeech) {
-        return;
-      }
       const first = !this.heardAudio;
       this.heardAudio = true;
       this.lastAudioAt = Date.now();
@@ -449,9 +536,8 @@ export class MeetingLiveController {
       if (!this.expectingSpeech || !this.heardAudio) return;
       if (Date.now() - this.lastAudioAt < 2400) return;
       this.handlers.onVoiceError?.('Voice playback stalled');
-      this.activeTurnId = this.speakTurnId + 1;
+      this.control('skip_voice');
       this.stopPlayback();
-      this.speakDone?.(false);
     }, 2500);
   }
 
@@ -525,7 +611,8 @@ export class MeetingLiveController {
         const value = (data[i] - 128) / 128;
         sum += value * value;
       }
-      this.handlers.onLevel?.(Math.sqrt(sum / data.length));
+      this.playbackLevel = Math.sqrt(sum / data.length);
+      this.handlers.onLevel?.(this.playbackLevel);
     }, 80);
   }
 }

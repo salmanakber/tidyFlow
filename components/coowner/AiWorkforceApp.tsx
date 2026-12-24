@@ -321,16 +321,13 @@ export default function AiWorkforceApp() {
               <div className="tfw-ticker"><span>{ticker} · {ticker}</span></div>
             </div>
             <CoownerChat
-              key={agent.id}
               agent={agent}
+              agents={agents}
               seedPrompt={handoff || undefined}
               onHandoffConsumed={() => setHandoff("")}
               onPresence={setPresence}
               onPulse={() => setPulse((n) => n + 1)}
-              onSwitchAgent={(id, prompt) => {
-                setHandoff(prompt || "")
-                setAgentId(id)
-              }}
+              onSwitchAgent={(id) => setAgentId(id)}
             />
           </section>
 

@@ -21,6 +21,18 @@ export function shouldRetryNotice(status: string, attempts: number): boolean {
   return (status === 'failed' || status === 'partial') && attempts < 4;
 }
 
+export function noticeRetryDue(
+  notice: { status: string; attempts: number; nextRetryAt: Date | null },
+  now = new Date()
+): boolean {
+  if (notice.status === 'pending') {
+    return !notice.nextRetryAt || notice.nextRetryAt.getTime() <= now.getTime();
+  }
+  if (notice.status !== 'failed' && notice.status !== 'partial') return false;
+  if (!shouldRetryNotice(notice.status, notice.attempts)) return false;
+  return Boolean(notice.nextRetryAt && notice.nextRetryAt.getTime() <= now.getTime());
+}
+
 function channelKey(row: ChannelResult): string {
   return `${row.channel}:${row.userId || 0}`;
 }

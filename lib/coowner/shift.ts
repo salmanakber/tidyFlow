@@ -86,7 +86,7 @@ export async function requestPermittedAction(input: {
   permissionMode: string | null;
   quiet: boolean;
   entityId?: number | null;
-}): Promise<{ status: 'executed' | 'waiting' | 'skipped'; actionId?: number; approvalId?: number }> {
+}): Promise<{ status: 'executed' | 'waiting' | 'skipped' | 'failed' | 'denied'; actionId?: number; approvalId?: number }> {
   if (input.permissionMode !== 'auto' && input.permissionMode !== 'ask') return { status: 'skipped' };
   if (input.quiet && input.toolName.includes('message')) return { status: 'skipped' };
 
@@ -114,6 +114,8 @@ export async function requestPermittedAction(input: {
   if (result.status === 'awaiting_approval') {
     return { status: 'waiting', actionId: result.actionId, approvalId: result.approvalId };
   }
+  if (result.status === 'denied') return { status: 'denied', actionId: result.actionId };
+  if (result.status === 'failed' || result.status === 'executing') return { status: 'failed', actionId: result.actionId };
   return { status: 'skipped', actionId: result.actionId };
 }
 

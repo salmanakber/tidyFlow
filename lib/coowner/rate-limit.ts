@@ -6,10 +6,11 @@ export function checkCoownerRateLimit(input: {
   userId: number;
   companyId: number;
   limitPerHour: number;
+  bucket?: 'voice-maintenance';
   now?: number;
 }): { allowed: boolean; remaining: number; retryAfterSec: number } {
   const now = input.now ?? Date.now();
-  const key = `${input.companyId}:${input.userId}`;
+  const key = `${input.companyId}:${input.userId}:${input.bucket ?? 'turn'}`;
   const windowMs = 60 * 60 * 1000;
   const current = buckets.get(key);
   if (!current || current.resetAt <= now) {

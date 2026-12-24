@@ -3,7 +3,7 @@ import prisma from '@/lib/prisma';
 import { recommendCleanersForTask } from '@/lib/ai/assignment-recommendations';
 import { getCompanyCleanerLocations } from '@/lib/cleaner-tracking';
 import { createNotification, sendTaskAssignmentNotifications } from '@/lib/notifications';
-import { validateAssignment } from '@/lib/rota-conflicts';
+import { agentAssignmentBlock, validateAssignment } from '@/lib/rota-conflicts';
 import { getCompanySupplyForecast } from '@/lib/supply-forecast';
 import { checkPlanLimit } from '@/lib/subscription';
 import { companyHasAiWorkforcePlan, effectiveCreditLimit } from './plan-access';
@@ -662,13 +662,15 @@ export function createPrismaRuntime(): CoownerRuntime {
         if (!cleaner) throw new Error('Cleaner not found in this company');
 
         const scheduledDate = task.scheduledDate || new Date();
-        await validateAssignment(
+        const validation = await validateAssignment(
           cleaner.id,
           task.id,
           scheduledDate,
           task.propertyId,
           task.estimatedDurationMinutes
         );
+        const blocked = agentAssignmentBlock(validation.warnings);
+        if (blocked) throw new Error(blocked.message);
 
         const previousCleanerId = task.assignedUserId;
         if (previousCleanerId === cleaner.id) {

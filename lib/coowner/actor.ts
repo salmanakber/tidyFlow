@@ -5,7 +5,7 @@ import {
   isAiCoownerEnabled,
   isAiCoownerGloballyEnabled,
 } from './flags';
-import { getCoownerPlatformSettings } from './platform-settings';
+import { getCoownerPlatformSettings, type CoownerPlatformSettings } from './platform-settings';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { CoownerScopeError, resolveCoownerWorkspaceCompany } from './scope';
 import type { CoownerActor } from './types';
@@ -19,6 +19,7 @@ export function isPlatformAiAdmin(role: unknown): boolean {
 
 export async function resolveCoownerSession(request: NextRequest): Promise<{
   actor: CoownerActor;
+  settings?: CoownerPlatformSettings;
   user: { id: number; role: string; companyId: number | null; firstName?: string | null };
   enabled: boolean;
   allowed: boolean;
@@ -83,6 +84,7 @@ export async function resolveCoownerSession(request: NextRequest): Promise<{
 
   return {
     actor: { userId: user.id, role, companyId },
+    settings,
     user: {
       id: user.id,
       role,
@@ -99,19 +101,20 @@ export async function resolveCoownerSession(request: NextRequest): Promise<{
 
 export async function requireCoownerActor(request: NextRequest): Promise<{
   actor: CoownerActor;
+  settings: CoownerPlatformSettings;
   user: { id: number; role: string; companyId: number | null; firstName?: string | null };
 }> {
   const session = await resolveCoownerSession(request);
   if (!session.allowed) {
     throw new CoownerScopeError('AI Workforce is limited to owners and company admins');
   }
-  if (!session.flagsEnabled) {
+  if (!session.flagsEnabled || !session.settings) {
     throw new CoownerScopeError('AI Workforce is turned off', 403);
   }
   if (!session.planAllowed) {
     throw new CoownerScopeError('AI Workforce is available on Standard and Premium plans', 403);
   }
-  return { actor: session.actor, user: session.user };
+  return { actor: session.actor, user: session.user, settings: session.settings };
 }
 
 export function envKillSwitchOn(): boolean {

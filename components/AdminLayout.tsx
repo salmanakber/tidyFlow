@@ -89,6 +89,7 @@ const ADMIN_NAV: NavItem[] = [
   { name: "Partners & Investors", href: "/admin/partners", icon: Handshake, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Admin Management", href: "/admin/admin-management", icon: Shield, permission: "users.manage_admins", roles: null, group: "platform" },
   { name: "Support Tickets", href: "/admin/support-tickets", icon: Ticket, permission: "support_tickets.view", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
+  { name: "Product feedback", href: "/admin/product-feedback", icon: Ticket, permission: "support_tickets.view", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Account Deletion", href: "/admin/account-deletion", icon: UserMinus, permission: "users.delete_account_request", roles: null, group: "platform" },
   { name: "Subscription Plans", href: "/admin/subscription", icon: Shield, permission: null, roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },
   { name: "Platform billing", href: "/admin/control-center/billing", icon: CreditCard, permission: "system.admin", roles: ["SUPER_ADMIN", "DEVELOPER", "ADMIN_UNIQUE"], group: "platform" },

@@ -26,6 +26,12 @@ export interface AssignmentValidationResult {
   canAssign: boolean; // true if assignment is allowed despite warnings
 }
 
+const AGENT_BLOCKING_CONFLICTS = new Set(['overlap', 'on_leave']);
+
+export function agentAssignmentBlock(warnings: ConflictWarning[]): ConflictWarning | null {
+  return warnings.find((warning) => warning.severity === 'error' || AGENT_BLOCKING_CONFLICTS.has(warning.type)) || null;
+}
+
 /**
  * Check if cleaner has required skills for a property
  * Returns warnings if skills are missing (non-blocking - allows assignment)

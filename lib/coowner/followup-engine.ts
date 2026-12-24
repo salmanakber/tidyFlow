@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { canRetryFollowup, verifyOutcome } from './followup-rules';
+import { canRetryFollowup, nextVerifyKindAfterApproval, verifyOutcome } from './followup-rules';
 import { enqueueNotice } from './notices';
 import { requireCompanyId } from './scope';
 import { transitionWorkItem } from './work-items';
@@ -71,7 +71,7 @@ export async function resumeApprovedWork(companyId: number) {
         outcome: 'The approved action ran. The agent will verify the result.',
         decisionNote: 'Owner approved the action',
         evidence: { executed: true, actionId: recent.id, approvalId: plan.approvalId || null },
-        verifyKind: item.verifyKind === 'approval' ? (item.kind === 'unassigned_soon' ? 'assignment' : item.verifyKind) : item.verifyKind,
+        verifyKind: nextVerifyKindAfterApproval(item.kind, item.verifyKind),
         verifyAfter: new Date(Date.now() + 45 * 60 * 1000),
       });
       resumed += 1;

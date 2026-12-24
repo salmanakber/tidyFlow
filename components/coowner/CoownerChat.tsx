@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Mic, Send, Square } from "lucide-react"
+import { Mic, Send, Square, X } from "lucide-react"
 import {
   coownerGet,
   coownerSend,
@@ -11,6 +11,8 @@ import {
 } from "@/lib/coowner/client"
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
 import { readAloudAllowed } from "@/lib/coowner/tts"
+import AgentMarkdown, { plainSpeech } from "./AgentMarkdown"
+import AgentPortrait from "./AgentPortrait"
 import type { ChatItem, CoownerAgentView } from "./types"
 import { tx, useTx } from "@/i18n/useTx"
 
@@ -20,10 +22,14 @@ const PRESENCE_LABEL: Record<string, string> = {
   acting: "Working on it…",
   waiting: "Needs your decision",
   paused: "Paused",
+  listening: "Listening…",
+  transcribing: "Working on it…",
+  speaking: "Speaking",
 }
 
 export default function CoownerChat({
   agent,
+  agents,
   compact,
   seedPrompt,
   onPresence,
@@ -32,6 +38,7 @@ export default function CoownerChat({
   onHandoffConsumed,
 }: {
   agent: CoownerAgentView
+  agents?: CoownerAgentView[]
   compact?: boolean
   seedPrompt?: string
   onPresence?: (presence: string) => void
@@ -40,12 +47,24 @@ export default function CoownerChat({
   onHandoffConsumed?: () => void
 }) {
   const tx = useTx()
-  const [items, setItems] = useState<ChatItem[]>([]); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [conversationId, setConversationId] = useState<number | null>(null)
+  const roster = agents?.length ? agents : [agent]
+  const [items, setItems] = useState<ChatItem[]>([])
+  const [text, setText] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [conversationId, setConversationId] = useState<number | null>(null)
   const [presence, setPresence] = useState(agent.status === "paused" ? "paused" : "idle")
-  const abortRef = useRef<AbortController | null>(null); const feedRef = useRef<HTMLDivElement>(null)
+  const [speaker, setSpeaker] = useState(agent)
+  const abortRef = useRef<AbortController | null>(null)
+  const feedRef = useRef<HTMLDivElement>(null)
   const seeded = useRef(false)
-  const lastAsk = useRef("")
-  const [listening, setListening] = useState(false)
+  const adoptedId = useRef<number | null>(null)
+  const speakerRef = useRef(agent)
+  const spokeRef = useRef(false)
+  const [voice, setVoice] = useState<"idle" | "listening" | "transcribing">("idle")
+  const [level, setLevel] = useState(0)
+  const [elapsed, setElapsed] = useState(0)
   const [readAloud, setReadAloud] = useState(Boolean(agent.readAloudDefault))
 
   const setLive = (next: string) => {
@@ -53,23 +72,38 @@ export default function CoownerChat({
     onPresence?.(next)
   }
 
-  useEffect(() => {
-    feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight })
-  }, [items])
+  const person = (id?: number) => roster.find((row) => row.id === id) || speakerRef.current
 
   useEffect(() => {
+    feedRef.current?.scrollTo({ top: feedRef.current.scrollHeight })
+  }, [items, busy, voice])
+
+  useEffect(() => {
+    speakerRef.current = speaker
+  }, [speaker])
+
+  useEffect(() => {
+    if (adoptedId.current === agent.id) {
+      setSpeaker(agent)
+      return
+    }
+    adoptedId.current = null
     let cancelled = false
+    setLoading(true)
+    setItems([])
+    setConversationId(null)
+    setSpeaker(agent)
+    speakerRef.current = agent
+    setError("")
     ;(async () => {
       try {
         const conversations = await coownerGet<any[]>(`/api/coowner/conversations?agentId=${agent.id}`)
         const current = conversations[0]
-        if (!current) {
-          const created = await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id })
-          if (!cancelled) setConversationId(created.id)
-          return
-        }
-        if (!cancelled) setConversationId(current.id)
-        const detail = await coownerGet<any>(`/api/coowner/conversations/${current.id}`)
+        const conversation = current || await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id })
+        if (cancelled) return
+        setConversationId(conversation.id)
+        if (!current) return
+        const detail = await coownerGet<any>(`/api/coowner/conversations/${conversation.id}`)
         if (cancelled) return
         setItems(
           (detail.messages || [])
@@ -78,10 +112,14 @@ export default function CoownerChat({
               kind: msg.role,
               id: String(msg.id),
               text: msg.content,
+              speakerAgentId: Number(msg.metadata?.speakerAgentId) || undefined,
+              switchOfferId: Number(msg.metadata?.pendingSwitchAgentId) || undefined,
             }))
         )
       } catch (err: any) {
         if (!cancelled) setError(err.message || tx("Could not load conversation"))
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     })()
     return () => {
@@ -89,16 +127,43 @@ export default function CoownerChat({
     }
   }, [agent.id])
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      voiceCancelled.current = true
+      stopVoiceCapture(true)
+      if (spokeRef.current) stopCloudSpeaking()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (voice !== "listening") return
+    const started = Date.now()
+    const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 250)
+    return () => window.clearInterval(timer)
+  }, [voice])
+
   const applyEvent = (evt: CoownerSseEvent) => {
     onPulse?.()
     if (evt.type === "presence" && typeof evt.state === "string") setLive(evt.state)
+    if (evt.type === "agent_switched" && Number(evt.agentId)) {
+      const id = Number(evt.agentId)
+      adoptedId.current = id
+      const next = roster.find((row) => row.id === id)
+      if (next) {
+        speakerRef.current = next
+        setSpeaker(next)
+      }
+      setLive("thinking")
+      onSwitchAgent?.(id)
+    }
     if (evt.type === "token" && typeof evt.text === "string") {
       setItems((prev) => {
         const last = prev[prev.length - 1]
         if (last?.kind === "assistant" && last.streaming) {
           return [...prev.slice(0, -1), { ...last, text: last.text + evt.text }]
         }
-        return [...prev, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text), streaming: true }]
+        return [...prev, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text), streaming: true, speakerAgentId: speakerRef.current.id }]
       })
     }
     if (evt.type === "tool_started") {
@@ -131,22 +196,21 @@ export default function CoownerChat({
         },
       ])
     }
-    if (evt.type === "message_done" && Number(evt.switch_agent_id)) {
-      onSwitchAgent?.(Number(evt.switch_agent_id), lastAsk.current)
-    }
     if (evt.type === "message_done") {
+      const speakerId = Number(evt.speaker_agent_id) || speakerRef.current.id
+      const offerId = Number(evt.switch_offer_agent_id) || undefined
       setItems((prev) => {
-        const last = prev[prev.length - 1]
         const done = prev.map((item) => (item.kind === "assistant" ? { ...item, streaming: false } : item))
-        if (last?.kind === "assistant") {
+        const last = done[done.length - 1]
+        if (last?.kind === "assistant" && typeof evt.text === "string") {
           return done.map((item, index) =>
             index === done.length - 1 && item.kind === "assistant"
-              ? { ...item, switchAgentId: Number(evt.switch_agent_id) || undefined }
+              ? { ...item, text: String(evt.text), speakerAgentId: speakerId, switchOfferId: offerId }
               : item
           )
         }
         if (typeof evt.text === "string" && evt.text) {
-          return [...done, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text), switchAgentId: Number(evt.switch_agent_id) || undefined }]
+          return [...done, { kind: "assistant", id: `a-${Date.now()}`, text: String(evt.text), speakerAgentId: speakerId, switchOfferId: offerId }]
         }
         return done
       })
@@ -155,10 +219,9 @@ export default function CoownerChat({
     if (evt.type === "error") setError(String(evt.message || tx("Something went wrong")))
   }
 
-  const send = async (value: string, inputMode: "text" | "voice" = "text") => {
+  const send = async (value: string, inputMode: "text" | "voice" = "text", targetAgentId?: number) => {
     const message = value.trim()
     if (!message || busy || !conversationId || agent.status === "paused") return
-    lastAsk.current = message
     setBusy(true)
     setError("")
     setText("")
@@ -177,11 +240,24 @@ export default function CoownerChat({
           if (evt.type === "message_done" && typeof evt.text === "string") reply = String(evt.text)
         },
         controller.signal,
-        inputMode
+        inputMode,
+        crypto.randomUUID(),
+        { surface: "chat", targetAgentId }
       )
       const shouldSpeak = inputMode === "voice" || readAloudAllowed({ readAloud, userGesture: true })
-      if (shouldSpeak && reply.trim()) {
-        await speakCloud(reply, { agentId: agent.id, gender: agent.gender, language: agent.language })
+      const spoken = plainSpeech(reply)
+      if (shouldSpeak && spoken) {
+        spokeRef.current = true
+        setLive("speaking")
+        await speakCloud(spoken, {
+          agentId: speakerRef.current.id,
+          gender: speakerRef.current.gender,
+          language: speakerRef.current.language,
+          startTimeoutMs: 6000,
+          signal: controller.signal,
+        })
+        spokeRef.current = false
+        setLive("idle")
       }
     } catch (err: any) {
       if (err.name !== "AbortError") setError(err.message || tx("Could not send"))
@@ -193,12 +269,12 @@ export default function CoownerChat({
   }
 
   useEffect(() => {
-    if (!seedPrompt || !conversationId || seeded.current) return
+    if (!seedPrompt || !conversationId || seeded.current || loading) return
     seeded.current = true
     onHandoffConsumed?.()
     void send(seedPrompt)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seedPrompt, conversationId])
+  }, [seedPrompt, conversationId, loading])
 
   const decide = async (item: Extract<ChatItem, { kind: "approval" }>, decision: "approve" | "decline") => {
     setBusy(true)
@@ -219,14 +295,58 @@ export default function CoownerChat({
     }
   }
 
+  const voiceCancelled = useRef(false)
+  const startVoice = () => {
+    if (document.querySelector(".tfw-callscreen")) {
+      setError(tx("End the call before using chat voice."))
+      return
+    }
+    if (!voiceInputSupported()) {
+      setError(tx("Voice needs a microphone in this browser."))
+      return
+    }
+    voiceCancelled.current = false
+    setVoice("listening")
+    setElapsed(0)
+    setLevel(0)
+    setError("")
+    setLive("listening")
+    void listenForSpeech({
+      maxMs: 12000,
+      silenceMs: 1100,
+      agentId: speakerRef.current.id,
+      language: speakerRef.current.language,
+      onLevel: setLevel,
+      onSpeechStart: () => setLive("listening"),
+      onCaptureEnd: () => {
+        setVoice("transcribing")
+        setLive("transcribing")
+      },
+    })
+      .then((spoken) => {
+        if (voiceCancelled.current) return
+        if (spoken.trim()) void send(spoken, "voice")
+        else setError(tx("I missed that. Try speaking again."))
+      })
+      .catch((err: any) => setError(err.message || tx("Could not start the microphone.")))
+      .finally(() => {
+        setVoice("idle")
+        setLevel(0)
+        if (!busy) setLive(agent.status === "paused" ? "paused" : "idle")
+      })
+  }
+
   const pendingApproval = items.find((item): item is Extract<ChatItem, { kind: "approval" }> => item.kind === "approval" && !item.decided)
+  const last = items[items.length - 1]
+  const showThinking = busy && last?.kind !== "assistant"
+  const liveLabel = voice === "listening" ? "listening" : voice === "transcribing" ? "transcribing" : presence
 
   return (
     <div className={`tfw-chat ${compact ? "tfw-chat-compact" : ""}`}>
       {pendingApproval ? (
         <div className="tfw-home-approve" role="dialog" aria-label={tx("Confirm this change")}>
           <p className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-amber-700">{tx("Needs your confirmation")}</p>
-          <b>{tx("{{name}} wants to {{action}}", { name: agent.name, action: pendingApproval.tool.replace(/_/g, " ") })}</b>
+          <b>{tx("{{name}} wants to {{action}}", { name: speaker.name, action: pendingApproval.tool.replace(/_/g, " ") })}</b>
           <span>{pendingApproval.reason || tx("This change is set to ask first.")}</span>
           <div>
             <button type="button" onClick={() => void decide(pendingApproval, "decline")}>{tx("Cancel")}</button>
@@ -238,32 +358,45 @@ export default function CoownerChat({
         <div className="font-mono text-[10px] font-bold uppercase tracking-[.14em] text-[#6F8798]">
           {tx("Live conversation")}
         </div>
-        <em>{tx("● ENCRYPTED · AUDITED")}</em>
+        <em>{tx(PRESENCE_LABEL[liveLabel] || "Watching your business")}</em>
       </div>
       <div ref={feedRef} className="tfw-feed" aria-live="polite">
-        {items.length === 0 && !error ? (
+        {loading ? (
+          <div className="tfw-thinking" role="status">
+            <i /><i /><i />
+            <span>{tx("Loading your agent…")}</span>
+          </div>
+        ) : null}
+        {!loading && items.length === 0 && !error ? (
           <p className="text-sm text-[#8FA5B5]">
             {agent.status === "paused"
               ? tx("{{name}} is paused. Resume to keep working.", { name: agent.name })
-              : tx("Ask {{name}} what happened today, or pick a prompt below.", { name: agent.name })}
+              : tx("Ask {{name}} what happened today, or pick a prompt below.", { name: speaker.name })}
           </p>
         ) : null}
         {items.map((item) => {
           if (item.kind === "user" || item.kind === "assistant") {
+            const who = item.kind === "assistant" ? person(item.speakerAgentId) : null
             return (
               <div key={item.id} className={`tfw-msg ${item.kind === "user" ? "me" : ""}`}>
-                {item.kind === "assistant" ? <div className="tfw-av">{agent.name[0]}</div> : null}
+                {who ? (
+                  <div className="tfw-av" title={who.name}>
+                    <AgentPortrait name={who.name} avatarUrl={who.avatarUrl} palette={who.colorPalette} />
+                  </div>
+                ) : null}
                 <div className="tfw-bubble">
-                  {item.text}
+                  {who ? <small className="tfw-who">{who.name}</small> : null}
+                  {item.kind === "assistant" ? <AgentMarkdown text={item.text} /> : item.text}
                   {item.kind === "assistant" && item.streaming ? <i className="tfw-caret" /> : null}
-                  {item.kind === "assistant" && item.switchAgentId ? (
-                    <button
-                      type="button"
-                      className="mt-2 rounded-lg bg-white/10 px-2 py-1 text-xs font-bold"
-                      onClick={() => onSwitchAgent?.(item.switchAgentId!)}
-                    >
-                      {tx("Switch teammate")}
-                    </button>
+                  {item.kind === "assistant" && item.switchOfferId ? (
+                    <div className="tfw-offer">
+                      <button type="button" disabled={busy} onClick={() => void send(`Yes, switch me to ${person(item.switchOfferId).name}`, "text", item.switchOfferId)}>
+                        {tx("Switch to {{name}}", { name: person(item.switchOfferId).name })}
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => void send("No, stay with you")}>
+                        {tx("Stay")}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -301,16 +434,44 @@ export default function CoownerChat({
             </div>
           )
         })}
+        {showThinking ? (
+          <div className="tfw-msg">
+            <div className="tfw-av">
+              <AgentPortrait name={speaker.name} avatarUrl={speaker.avatarUrl} palette={speaker.colorPalette} />
+            </div>
+            <div className="tfw-thinking" role="status">
+              <i /><i /><i />
+              <span>{tx("{{name}} is thinking…", { name: speaker.name })}</span>
+            </div>
+          </div>
+        ) : null}
         {error ? <p className="text-sm text-amber-300">{error}</p> : null}
       </div>
       <div className="tfw-foot">
+        {voice !== "idle" ? (
+          <div className={`tfw-voice ${voice}`} role="status">
+            <span className="tfw-wave" aria-hidden>
+              {[0, 1, 2, 3, 4].map((bar) => (
+                <i key={bar} style={{ height: `${8 + Math.round(level * 28) + (bar % 2) * 4}px` }} />
+              ))}
+            </span>
+            <b>{voice === "listening" ? tx("Listening…") : tx("Working on it…")}</b>
+            <em>{voice === "listening" ? `${elapsed}s` : ""}</em>
+            {voice === "listening" ? (
+              <>
+                <button type="button" onClick={() => stopVoiceCapture(false)}>{tx("Send")}</button>
+                <button type="button" aria-label={tx("Cancel")} onClick={() => { voiceCancelled.current = true; stopVoiceCapture(true) }}><X size={14} /></button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         <label className="mb-2 flex items-center gap-2 text-xs text-[#8FA5B5]">
           <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
           {tx("Read aloud")}
         </label>
         <div className="tfw-chips">
-          {(agent.starterChips || []).map((chip) => (
-            <button key={chip} type="button" className="tfw-chip" disabled={busy} onClick={() => send(chip)}>
+          {(speaker.starterChips || agent.starterChips || []).map((chip) => (
+            <button key={chip} type="button" className="tfw-chip" disabled={busy || loading || voice !== "idle"} onClick={() => send(chip)}>
               {tx(chip)}
             </button>
           ))}
@@ -327,52 +488,42 @@ export default function CoownerChat({
             onChange={(e) => setText(e.target.value)}
             placeholder={agent.status === "paused" ? tx("{{name}} is paused", { name: agent.name }) : tx("Ask anything. Delegate anything.")}
             aria-label={tx("Message agent")}
-            disabled={busy || agent.status === "paused"}
+            disabled={busy || loading || voice !== "idle" || agent.status === "paused"}
           />
           {busy ? (
             <button
               type="button"
               className="tfw-ib"
               title={tx("Stop generating")}
-              onClick={() => abortRef.current?.abort()}
+              onClick={() => {
+                abortRef.current?.abort()
+                if (spokeRef.current) stopCloudSpeaking()
+              }}
             >
               <Square size={14} />
             </button>
           ) : null}
           <button
             type="button"
-            className={`tfw-ib voice ${listening ? "on" : ""}`}
-            title={listening ? tx("Listening…") : tx("Speak")}
-            aria-label={listening ? tx("Listening") : tx("Speak to agent")}
-            disabled={busy || agent.status === "paused"}
+            className={`tfw-ib voice ${voice === "listening" ? "on" : ""}`}
+            title={voice === "listening" ? tx("Listening…") : tx("Speak")}
+            aria-label={voice === "listening" ? tx("Listening") : tx("Speak to agent")}
+            disabled={busy || loading || agent.status === "paused"}
             onClick={() => {
-              if (listening) {
-                stopVoiceCapture()
-                stopCloudSpeaking()
-                setListening(false)
+              if (voice === "listening") {
+                stopVoiceCapture(false)
                 return
               }
-              if (!voiceInputSupported()) {
-                setError(tx("Voice needs a microphone in this browser."))
-                return
-              }
-              setListening(true)
-              setError("")
-              void listenForSpeech({ maxMs: 12000, silenceMs: 1100, agentId: agent.id, language: agent.language })
-                .then((spoken) => {
-                  if (spoken.trim()) void send(spoken, "voice")
-                })
-                .catch((err: any) => setError(err.message || tx("Could not start the microphone.")))
-                .finally(() => setListening(false))
+              if (voice === "idle") startVoice()
             }}
           >
             <Mic size={16} />
           </button>
-          <button type="submit" className="tfw-ib send" disabled={busy || !text.trim()} aria-label={tx("Send")}>
-            <Send size={16} />
+          <button type="submit" className="tfw-ib send" disabled={busy || loading || voice !== "idle" || !text.trim()} aria-label={tx("Send")}>
+            {busy ? <i className="tfw-spin" /> : <Send size={16} />}
           </button>
         </form>
-        <p className="sr-only">{tx(PRESENCE_LABEL[presence] || "")}</p>
+        <p className="sr-only">{tx(PRESENCE_LABEL[liveLabel] || "")}</p>
       </div>
     </div>
   )

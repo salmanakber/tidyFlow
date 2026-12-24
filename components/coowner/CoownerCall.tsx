@@ -14,12 +14,24 @@ import {
 } from "@/lib/coowner/cloud-voice"
 import { collapseRepeatedSpeech } from "@/lib/coowner/agent-switch"
 import { MeetingLiveController } from "@/lib/coowner/meeting-live"
-import { DEFAULT_VOICE_START_TIMEOUT_MS, voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
+import { voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
 import { localizedCallHello } from "@/lib/coowner/languages"
 import AgentPortrait from "./AgentPortrait"
 import type { CoownerAgentView } from "./types"
 import type { LiveMinuteView } from "./LiveMinuteMeter"
-import { tx, useTx } from "@/i18n/useTx"
+import { useTx } from "@/i18n/useTx"
+
+type Phase = "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "muted" | "failed"
+type CallActions = {
+  mute: () => void
+  replay: () => void
+  send: (message: string, targetAgentId?: number) => void
+  hangup: () => void
+}
+
+function endSession(id: number) {
+  void coownerSend(`/api/coowner/live-sessions/${id}`, "POST", { action: "end" }).catch(() => null)
+}
 
 export default function CoownerCall({
   agent,
@@ -34,469 +46,376 @@ export default function CoownerCall({
 }) {
   const tx = useTx()
   const [activeAgent, setActiveAgent] = useState(agent)
-  const [status, setStatus] = useState("Connecting…")
+  const [phase, setPhase] = useState<Phase>("connecting")
+  const [notice, setNotice] = useState("")
   const [caption, setCaption] = useState("")
   const [heard, setHeard] = useState("")
-  const [listening, setListening] = useState(false)
-  const [speaking, setSpeaking] = useState(false)
   const [muted, setMuted] = useState(false)
-  const [floorHeld, setFloorHeld] = useState(false)
   const [level, setLevel] = useState(0)
   const [seconds, setSeconds] = useState(0)
-  const [switchOffer, setSwitchOffer] = useState<{ id: number; name: string } | null>(null)
-  const conversationId = useRef<number | null>(null); const sessionId = useRef<number | null>(null); const busy = useRef(false); const live = useRef(true); const mutedRef = useRef(false); const floorHeldRef = useRef(false); const speakingRef = useRef(false); const startedAt = useRef(Date.now()); const liveVoice = useRef<MeetingLiveController | null>(null); const streamAbort = useRef<AbortController | null>(null)
-  const voiceTimeoutMs = useRef(DEFAULT_VOICE_START_TIMEOUT_MS)
-  const ended = useRef(false)
-  const agentRef = useRef(agent)
-  const agentsRef = useRef(agents || [agent])
-  const lastSpoken = useRef("")
-  const switchOfferRef = useRef<{ id: number; name: string } | null>(null)
+  const [offerId, setOfferId] = useState(0)
+  const [previous, setPrevious] = useState<CoownerAgentView | null>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const actions = useRef<CallActions | null>(null)
+  const latest = useRef({ agent, agents, onClose, onAgentChange, tx })
+  useEffect(() => {
+    latest.current = { agent, agents, onClose, onAgentChange, tx }
+  })
 
-  const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`
-  const micHeld = muted || floorHeld
+  useEffect(() => {
+    const modal = dialog.current
+    modal?.showModal?.()
+    const { agent, tx } = latest.current
+    const timeoutMs = voiceStartTimeoutMs(process.env.NEXT_PUBLIC_COOWNER_VOICE_START_TIMEOUT_MS)
+    const startedAt = Date.now()
+    let current = agent
+    let sessionId = 0
+    let conversationId = 0
+    let ended = false
+    let held = true // Hold immediately, including while connecting and greeting.
+    let userMuted = false
+    let lastReply = ""
+    let voice: MeetingLiveController | null = null
+    let warming: Promise<void> | undefined
+    let request: AbortController | null = null
+    let capture = 0
+    let recording = false
+    let retry = 0
+    let changeTimer = 0
+    const canListen = () => !ended && !held && !userMuted
 
-  const holdHostFloor = () => {
-    floorHeldRef.current = true
-    setFloorHeld(true)
-    liveVoice.current?.setMuted(true)
-    stopVoiceCapture()
-    setListening(false)
-    setLevel(0)
-    setStatus(tx("Microphone on hold"))
-  }
-
-  const releaseHostFloor = () => {
-    floorHeldRef.current = false
-    setFloorHeld(false)
-    if (!live.current) return
-    if (mutedRef.current) {
-      liveVoice.current?.setMuted(true)
-      setListening(false)
-      setStatus(tx("Microphone muted"))
-      return
-    }
-    liveVoice.current?.setMuted(false)
-    if (liveVoice.current) {
-      setListening(true)
-      setStatus(tx("Listening"))
-    } else {
-      void startListening()
-    }
-  }
-
-  const stopCallAudio = () => {
-    streamAbort.current?.abort()
-    streamAbort.current = null
-    liveVoice.current?.skipTurn()
-    liveVoice.current?.stopPlayback()
-    liveVoice.current?.close()
-    liveVoice.current = null
-    stopVoiceCapture()
-    stopCloudSpeaking()
-    releaseCallAudio()
-    speakingRef.current = false
-  }
-
-  const hangup = (notifyParent = true) => {
-    if (ended.current) {
-      if (notifyParent) onClose()
-      return
-    }
-    ended.current = true
-    live.current = false
-    busy.current = false
-    floorHeldRef.current = false
-    stopCallAudio()
-    if (sessionId.current) {
-      void coownerSend(`/api/coowner/live-sessions/${sessionId.current}`, "POST", { action: "end" }).catch(() => null)
-      sessionId.current = null
-    }
-    if (notifyParent) onClose()
-  }
-
-  const speakReply = async (text: string) => {
-    const spoken = collapseRepeatedSpeech(text.trim() || tx("I am here."))
-    if (!live.current) return false
-    if (spoken && spoken === lastSpoken.current && speakingRef.current) return true
-    lastSpoken.current = spoken
-    speakingRef.current = true
-    setSpeaking(true)
-    const current = agentRef.current
-    if (liveVoice.current) {
-      const played = await liveVoice.current.speak(spoken, { timeoutMs: voiceTimeoutMs.current })
-      if (!live.current) return false
-      if (played) {
-        speakingRef.current = false
-        setSpeaking(false)
-        return true
-      }
-    }
-    if (!live.current) return false
-    await speakCloud(spoken, {
-      agentId: current.id,
-      gender: current.gender,
-      language: current.language,
-      startTimeoutMs: voiceTimeoutMs.current,
-      onCaption: (visible) => {
-        if (live.current) setCaption(visible)
-      },
-    })
-    speakingRef.current = false
-    if (live.current) setSpeaking(false)
-    return live.current
-  }
-
-  const startListening = async () => {
-    if (!live.current || busy.current || mutedRef.current || floorHeldRef.current) return
-    setListening(true)
-    setSpeaking(false)
-    speakingRef.current = false
-    setHeard("")
-    setStatus(tx("Listening"))
-    if (liveVoice.current) return
-    try {
-      const current = agentRef.current
-      const said = await listenForSpeech({
-        keepMicOpen: true,
-        maxMs: 28000,
-        waitForSpeechMs: 20000,
-        silenceMs: 1500,
-        agentId: current.id,
-        language: current.language,
-        onLevel: (next) => setLevel(next),
-        onSpeechStart: () => {
-          if (floorHeldRef.current || busy.current) return
-          setStatus(tx("Hearing you…"))
-        },
-      })
-      if (!live.current || mutedRef.current || floorHeldRef.current) return
-      setListening(false)
+    function pauseMic() {
+      ++capture
+      recording = false
+      window.clearTimeout(retry)
+      voice?.setMuted(true)
+      stopVoiceCapture(true)
       setLevel(0)
-      if (said) await handleUtterance(said)
-      else if (live.current && !busy.current && !mutedRef.current && !floorHeldRef.current) void startListening()
-    } catch (err: any) {
-      setListening(false)
-      setLevel(0)
-      if (!live.current) return
-      setStatus(err.message || tx("I missed that. Keep talking."))
-      if (live.current && !busy.current && !mutedRef.current && !floorHeldRef.current) {
-        window.setTimeout(() => void startListening(), 500)
-      }
     }
-  }
 
-  const showAgent = (agentId: number) => {
-    const next = agentsRef.current.find((item) => item.id === agentId)
-    if (!next) return null
-    const changed = next.id !== agentRef.current.id
-    agentRef.current = next
-    setActiveAgent(next)
-    if (changed) onAgentChange?.(next.id)
-    return next
-  }
-
-  const adoptAgent = async (agentId: number) => {
-    const next = showAgent(agentId)
-    if (!next) return
-    liveVoice.current?.skipTurn()
-    liveVoice.current?.stopPlayback()
-    liveVoice.current?.close()
-    liveVoice.current = null
-    stopCloudSpeaking()
-    if (live.current) await startLiveVoice()
-  }
-
-  const handleUtterance = async (text: string) => {
-    const message = text.trim()
-    if (!message || busy.current || !conversationId.current || !live.current) return
-    busy.current = true
-    holdHostFloor()
-    setHeard(message)
-    setCaption(message)
-    setStatus(tx("{{name}} is thinking", { name: agentRef.current.name }))
-    let reply = ""
-    let switchedId = 0
-    let offerId = 0
-    const abort = new AbortController()
-    streamAbort.current = abort
-    try {
-      await streamConversation(
-        conversationId.current,
-        message,
-        (evt) => {
-          if (!live.current) return
-          if (evt.type === "agent_switched" && Number(evt.agentId)) {
-            switchedId = Number(evt.agentId)
-            showAgent(switchedId)
-            setStatus(tx("Switching to {{name}}", { name: String(evt.name || tx("Agent")) }))
-          }
-          if (evt.type === "token" && typeof evt.text === "string") {
-            reply += evt.text
-            setCaption(reply)
-          }
-          if (evt.type === "message_done" && typeof evt.text === "string") {
-            reply = String(evt.text)
-            offerId = Number(evt.switch_offer_agent_id || 0)
-            if (Number(evt.switched_agent_id)) switchedId = Number(evt.switched_agent_id)
-          }
-          if (evt.type === "approval_required") {
-            reply = reply || tx("I need your approval before I continue. Open the chat to approve or decline.")
-          }
-          if (evt.type === "error") reply = String(evt.message || tx("Something went wrong"))
-        },
-        abort.signal,
-        "voice"
-      )
-    } catch (err: any) {
-      if (err?.name === "AbortError" || !live.current) {
-        busy.current = false
-        releaseHostFloor()
+    async function listen() {
+      if (!canListen() || recording) return
+      setLevel(0)
+      setPhase("listening")
+      if (voice) {
+        voice.setMuted(false)
         return
       }
-      reply = err.message || tx("I could not answer that.")
-    }
-    if (!live.current) {
-      busy.current = false
-      return
-    }
-    reply = collapseRepeatedSpeech(reply)
-    if (switchedId) {
-      await adoptAgent(switchedId)
-      switchOfferRef.current = null
-      setSwitchOffer(null)
-    } else if (offerId) {
-      const offered = agentsRef.current.find((item) => item.id === offerId)
-      const offer = offered ? { id: offered.id, name: offered.name } : { id: offerId, name: tx("teammate") }
-      switchOfferRef.current = offer
-      setSwitchOffer(offer)
-    } else {
-      switchOfferRef.current = null
-      setSwitchOffer(null)
-    }
-    setCaption(reply || tx("I am here."))
-    setStatus(tx("{{name}} is speaking", { name: agentRef.current.name }))
-    await speakReply(reply || tx("I am here."))
-    busy.current = false
-    if (live.current) releaseHostFloor()
-  }
-
-  const startLiveVoice = async () => {
-    try {
-      voiceTimeoutMs.current = voiceStartTimeoutMs(process.env.NEXT_PUBLIC_COOWNER_VOICE_START_TIMEOUT_MS)
-      const stream = await getMeetingMicStream()
-      if (!live.current) {
-        stream.getTracks().forEach((track) => track.stop())
-        return false
-      }
-      const current = agentRef.current
-      const controller = new MeetingLiveController({
-        onReady: () => {
-          if (!live.current || floorHeldRef.current || mutedRef.current) return
-          setListening(true)
-          setStatus(tx("Listening"))
-        },
-        onFailed: (reason) => {
-          console.error("[AI Workforce] Live call failed", reason)
-          liveVoice.current?.close()
-          liveVoice.current = null
-          if (live.current && !mutedRef.current && !floorHeldRef.current) void startListening()
-        },
-        onDisconnected: () => {
-          liveVoice.current = null
-          if (live.current && !mutedRef.current && !busy.current && !floorHeldRef.current) void startListening()
-        },
-        onSpeechStart: () => {
-          if (!live.current || floorHeldRef.current || busy.current || speakingRef.current) return
-          setHeard("")
-          setStatus(tx("Hearing you…"))
-          setListening(true)
-        },
-        onInterrupted: () => {
-          if (!live.current || floorHeldRef.current || busy.current) return
-        },
-        onCaptionProgress: (visible) => {
-          if (live.current) setCaption(visible)
-        },
-        onLevel: (next) => setLevel(next),
-        onTranscript: (spoken, final) => {
-          if (!live.current) return
-          if (floorHeldRef.current || busy.current || mutedRef.current || speakingRef.current) return
-          setHeard(spoken)
-          setCaption(spoken)
-          if (!final) return
-          void handleUtterance(spoken)
-        },
-      })
-      liveVoice.current = controller
-      controller.setMuted(mutedRef.current || floorHeldRef.current)
-      await controller.start({
-        stream,
-        kind: "call",
-        sessionId: sessionId.current,
-        agentId: current.id,
-        gender: current.gender,
-        vocabulary: [current.name],
-        voiceHint: `Speak as ${current.name}.`,
-        startTimeoutMs: voiceTimeoutMs.current,
-      })
-      if (!live.current) {
-        controller.close()
-        if (liveVoice.current === controller) liveVoice.current = null
-        return false
-      }
-      return true
-    } catch (err) {
-      console.error("[AI Workforce] Live call start failed", err)
-      liveVoice.current?.close()
-      liveVoice.current = null
-      return false
-    }
-  }
-
-  useEffect(() => {
-    mutedRef.current = muted
-  }, [muted])
-
-  useEffect(() => {
-    agentsRef.current = agents && agents.length ? agents : [agent]
-  }, [agents, agent])
-
-  useEffect(() => {
-    const tick = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt.current) / 1000)), 1000)
-    return () => window.clearInterval(tick)
-  }, [])
-
-  useEffect(() => {
-    const beat = window.setInterval(() => {
-      if (!sessionId.current || !live.current) return
-      void coownerSend<{ quota: LiveMinuteView }>(`/api/coowner/live-sessions/${sessionId.current}`, "POST", { action: "heartbeat" })
-        .then((next) => {
-          if (!live.current) return
-          if (next.quota.exceeded) {
-            hangup(false)
-            setStatus(tx("Live minutes used up"))
-            setCaption(tx("This month’s live minutes are used up. Buy extra minutes to keep calling."))
-            onClose()
-          }
+      // A discarded recording can finish transcribing after unmute or handoff.
+      const id = ++capture
+      const valid = () => id === capture && canListen() && !voice
+      recording = true
+      try {
+        const text = await listenForSpeech({
+          keepMicOpen: true,
+          agentId: current.id,
+          language: current.language,
+          onLevel: value => { if (valid()) setLevel(value) },
+          onSpeechStart: () => { if (valid()) setPhase("hearing") },
         })
+        if (!valid()) return
+        recording = false
+        if (text.trim()) void send(text)
+        else retry = window.setTimeout(listen, 100)
+      } catch (error) {
+        if (!valid()) return
+        recording = false
+        setLevel(0)
+        if (error instanceof Error && /notallowed|permission|denied/i.test(`${error.name} ${error.message}`)) {
+          userMuted = true
+          setMuted(true)
+          setPhase("muted")
+          setNotice(tx("Could not start the microphone."))
+          return
+        }
+        setNotice(tx("I missed that. Keep talking."))
+        retry = window.setTimeout(listen, 1000)
+      }
+    }
+
+    function closeVoice() {
+      const old = voice
+      voice = null
+      old?.close()
+    }
+
+    async function startVoice(speaker: CoownerAgentView) {
+      closeVoice()
+      const ownsVoice = () => !ended && voice === controller
+      const disconnected = () => {
+        if (!ownsVoice()) return
+        closeVoice()
+        void listen()
+      }
+      const controller = new MeetingLiveController({
+        onReady: () => {}, // Only the turn's finally block reopens the mic.
+        onInterrupted: () => {},
+        onDisconnected: disconnected,
+        onFailed: disconnected,
+        onRateLimit: disconnected,
+        onSpeechStart: () => {
+          if (ownsVoice() && canListen()) setPhase("hearing")
+        },
+        onLevel: value => { if (ownsVoice() && held) setLevel(value) },
+        onTranscript: (text, final) => {
+          if (!ownsVoice() || !canListen()) return
+          setHeard(text)
+          if (final) void send(text)
+        },
+      })
+      voice = controller
+      controller.setMuted(true)
+      try {
+        const stream = await getMeetingMicStream()
+        if (!ownsVoice()) {
+          if (ended) stream.getTracks().forEach(track => track.stop())
+          return
+        }
+        await controller.start({
+          stream, kind: "call", sessionId, agentId: speaker.id, gender: speaker.gender,
+          vocabulary: (latest.current.agents || [speaker]).filter(item => item.status === "active").map(item => item.name),
+          voiceHint: `Speak as ${speaker.name}.`,
+          startTimeoutMs: timeoutMs,
+        })
+      } catch {
+        disconnected()
+      }
+    }
+
+    function switchSpeaker(id: number, name?: unknown, roleLabel?: unknown) {
+      if (!id || id === current.id) return
+      const next = latest.current.agents?.find(item => item.id === id)
+      setPrevious(current)
+      window.clearTimeout(changeTimer)
+      changeTimer = window.setTimeout(() => setPrevious(null), 5000)
+      current = next || {
+        ...agent, id, name: String(name || tx("Agent")), roleLabel: String(roleLabel || ""),
+        avatarUrl: null, gender: undefined, language: undefined,
+      }
+      setActiveAgent(current)
+      lastReply = ""
+      warming = startVoice(current)
+      latest.current.onAgentChange?.(id)
+    }
+
+    async function play(text: string) {
+      lastReply = text
+      setCaption(text)
+      setPhase("speaking")
+      const played = await voice?.speak(text, { timeoutMs, agentId: current.id }).catch(() => false)
+      if (played || ended) return
+      const fallback = await speakCloud(text, {
+        agentId: current.id, gender: current.gender, language: current.language, startTimeoutMs: timeoutMs,
+      }).catch(() => false)
+      if (!ended && !fallback) setNotice(tx("Voice unavailable"))
+    }
+
+    // Greeting, owner turns and replay all acquire the same exclusive mic hold.
+    async function withFloor(turn: () => Promise<void>) {
+      if (ended || held) return
+      held = true
+      pauseMic()
+      setNotice("")
+      try {
+        await turn()
+      } catch (error) {
+        if (!ended) setNotice(error instanceof Error ? error.message : tx("I could not answer that."))
+      } finally {
+        await warming
+        if (!ended) {
+          held = false
+          setLevel(0)
+          if (userMuted) setPhase("muted")
+          else void listen()
+        }
+      }
+    }
+
+    async function send(text: string, targetAgentId?: number) {
+      const message = text.trim()
+      if (!message || !conversationId) return
+      await withFloor(async () => {
+        setOfferId(0)
+        setHeard(message)
+        setCaption("")
+        setPhase("thinking")
+        let reply = ""
+        let failure = ""
+        const abort = new AbortController()
+        request = abort
+        try {
+          await streamConversation(conversationId, message, evt => {
+            if (ended || request !== abort || abort.signal.aborted) return
+            if (evt.type === "agent_switched") {
+              switchSpeaker(Number(evt.agentId), evt.name, evt.roleLabel)
+            } else if (evt.type === "token" && typeof evt.text === "string") {
+              reply += evt.text
+              setCaption(reply)
+            } else if (evt.type === "message_done") {
+              switchSpeaker(Number(evt.speaker_agent_id || evt.switched_agent_id))
+              setOfferId(Number(evt.switch_offer_agent_id || 0))
+              if (typeof evt.text === "string") reply = evt.text
+            } else if (evt.type === "approval_required") {
+              reply ||= tx("I need your approval before I continue. Open the chat to approve or decline.")
+            } else if (evt.type === "error") {
+              failure = String(evt.message || tx("I could not answer that."))
+            }
+          }, abort.signal, "voice", undefined, { surface: "call", targetAgentId })
+        } finally {
+          request = null
+        }
+        if (ended) return
+        if (failure) throw new Error(failure)
+        const spoken = collapseRepeatedSpeech(reply) || tx("I am here.")
+        setCaption(spoken)
+        await warming
+        if (!ended) await play(spoken)
+      })
+    }
+
+    const tick = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    const beat = window.setInterval(() => {
+      if (!sessionId || ended) return
+      void coownerSend<{ quota: LiveMinuteView }>(`/api/coowner/live-sessions/${sessionId}`, "POST", { action: "heartbeat" })
+        .then(({ quota }) => { if (!ended && quota.exceeded) hangup() })
         .catch(() => null)
     }, 15000)
-    return () => window.clearInterval(beat)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    function stop() {
+      if (ended) return
+      ended = true
+      window.clearInterval(tick)
+      window.clearInterval(beat)
+      window.clearTimeout(retry)
+      window.clearTimeout(changeTimer)
+      request?.abort()
+      closeVoice()
+      stopCloudSpeaking()
+      releaseCallAudio()
+      if (sessionId) endSession(sessionId)
+    }
+
+    function hangup() {
+      if (!actions.current) return
+      actions.current = null
+      stop()
+      latest.current.onClose()
+    }
+
+    actions.current = {
+      hangup, send,
+      replay: () => { if (lastReply) void withFloor(() => play(lastReply)) },
+      mute: () => {
+        if (ended) return
+        userMuted = !userMuted
+        setMuted(userMuted)
+        if (held) return
+        if (userMuted) {
+          pauseMic()
+          setPhase("muted")
+        } else {
+          setNotice("")
+          void listen()
+        }
+      },
+    }
+
+    async function connect() {
+      if (ended) return
+      try {
+        if (!voiceInputSupported()) throw new Error(tx("Voice needs a microphone in this browser."))
+        const started = await coownerSend<{ session: { id: number } }>("/api/coowner/live-sessions", "POST", { kind: "call", refId: agent.id })
+        if (ended) return endSession(started.session.id)
+        sessionId = started.session.id
+        const conversations = await coownerGet<{ id: number }[]>(`/api/coowner/conversations?agentId=${agent.id}`)
+        if (ended) return
+        const conversation = conversations[0] || await coownerSend<{ id: number }>("/api/coowner/conversations", "POST", { agentId: agent.id })
+        if (ended) return
+        conversationId = conversation.id
+        await startVoice(agent)
+        if (ended) return
+        held = false
+        await withFloor(() => play(localizedCallHello(agent.language, agent.name)))
+      } catch (error) {
+        if (ended) return
+        stop()
+        setPhase("failed")
+        setNotice(error instanceof Error ? error.message : tx("Could not start the call"))
+      }
+    }
+    // Strict Mode may clean up this effect before the first microtask.
+    void Promise.resolve().then(connect)
+    return () => {
+      actions.current = null
+      stop()
+      modal?.close?.()
+    }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    live.current = true
-    ended.current = false
-    agentRef.current = agent
-    setActiveAgent(agent)
-    ;(async () => {
-      if (!voiceInputSupported()) {
-        setStatus(tx("Voice needs a microphone in this browser."))
-        return
-      }
-      try {
-        const started = await coownerSend<{ session: { id: number }; quota: LiveMinuteView }>("/api/coowner/live-sessions", "POST", { kind: "call", refId: agent.id })
-        if (cancelled || !live.current) {
-          void coownerSend(`/api/coowner/live-sessions/${started.session.id}`, "POST", { action: "end" }).catch(() => null)
-          return
-        }
-        sessionId.current = started.session.id
-        const conversations = await coownerGet<any[]>(`/api/coowner/conversations?agentId=${agent.id}`)
-        const current = conversations[0] || (await coownerSend<any>("/api/coowner/conversations", "POST", { agentId: agent.id }))
-        if (cancelled || !live.current) return
-        conversationId.current = current.id
-        const liveReady = await startLiveVoice()
-        if (cancelled || !live.current) {
-          liveVoice.current?.close()
-          liveVoice.current = null
-          return
-        }
-        const hello = localizedCallHello(agent.language, agent.name)
-        setCaption(hello)
-        setStatus(tx("{{name}} is speaking", { name: agent.name }))
-        busy.current = true
-        holdHostFloor()
-        await speakReply(hello)
-        busy.current = false
-        if (!cancelled && live.current) {
-          releaseHostFloor()
-          if (!liveReady && !liveVoice.current && !mutedRef.current) void startListening()
-        }
-      } catch (err: any) {
-        if (!cancelled && live.current) setStatus(err.message || tx("Could not start the call"))
-      }
-    })()
-    return () => {
-      cancelled = true
-      hangup(false)
-    }
-    // Start once for this call. Later agent changes are handled inside the call.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+  const status = {
+    connecting: "Connecting…",
+    listening: "Listening",
+    hearing: "Listening…",
+    thinking: "Thinking…",
+    speaking: "Speaking",
+    muted: "Microphone muted",
+    failed: "Could not start the call",
+  }[phase]
+  const busy = phase === "connecting" || phase === "thinking" || phase === "speaking"
+  const switchOffer = (agents || []).find((row) => row.id === offerId) || null
 
   return (
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${activeAgent.name}`}>
       <p className="tfw-calltag">{tx("LIVE CALL")}</p>
+      {previous ? <p className="tfw-callswitch-note">{tx("Switching to {{name}}", { name: activeAgent.name })}</p> : null}
       <div className="tfw-orbw">
         <AgentPortrait name={activeAgent.name} avatarUrl={activeAgent.avatarUrl} palette={activeAgent.colorPalette} className="rounded-[28px] text-6xl" />
       </div>
       <div className="tfw-name">{activeAgent.name}</div>
+      <p className="tfw-callrole">{tx(activeAgent.roleLabel)}</p>
       <p className="tfw-callclock">{clock} · {tx(status)}</p>
       <div className="tfw-callmeter" aria-hidden>
         <i style={{ width: `${Math.min(100, Math.round(level * 420))}%` }} />
       </div>
       {heard ? <p className="tfw-callheard">{tx("You")}: {heard}</p> : null}
-      <p className="tfw-callcap">{caption || tx("The line is open. Speak when you are ready.")}</p>
+      <p className="tfw-callcap">{caption || notice || tx("The line is open. Speak when you are ready.")}</p>
+      {phase === "thinking" ? (
+        <div className="tfw-thinking" role="status"><i /><i /><i /><span>{tx("{{name}} is thinking…", { name: activeAgent.name })}</span></div>
+      ) : null}
       {switchOffer ? (
         <div className="tfw-callswitch">
-          <button type="button" disabled={floorHeld || speaking} onClick={() => void handleUtterance(`Yes, switch me to ${switchOffer.name}`)}>
+          <button type="button" disabled={busy} onClick={() => actions.current?.send(`Yes, switch me to ${switchOffer.name}`, switchOffer.id)}>
             {tx("Switch to {{name}}", { name: switchOffer.name })}
           </button>
-          <button type="button" disabled={floorHeld || speaking} onClick={() => void handleUtterance("No, stay with you")}>
+          <button type="button" disabled={busy} onClick={() => actions.current?.send("No, stay with you")}>
             {tx("Stay")}
           </button>
+        </div>
+      ) : null}
+      {(agents || []).filter((row) => row.status === "active" && row.id !== activeAgent.id).length ? (
+        <div className="tfw-callpick" aria-label={tx("Switch agent")}>
+          {(agents || []).filter((row) => row.status === "active" && row.id !== activeAgent.id).map((row) => (
+            <button key={row.id} type="button" disabled={busy || phase === "failed"} onClick={() => actions.current?.send(`Switch me to ${row.name}`, row.id)}>
+              <AgentPortrait name={row.name} avatarUrl={row.avatarUrl} palette={row.colorPalette} />
+              <span>{row.name}</span>
+            </button>
+          ))}
         </div>
       ) : null}
       <div className="tfw-callctl">
         <button
           type="button"
-          aria-label={micHeld ? tx("Unmute microphone") : tx("Mute microphone")}
-          className={micHeld ? "muted" : listening ? "live" : ""}
-          onClick={() => {
-            if (!live.current) return
-            const next = !muted
-            setMuted(next)
-            mutedRef.current = next
-            if (floorHeldRef.current) {
-              liveVoice.current?.setMuted(true)
-              return
-            }
-            liveVoice.current?.setMuted(next)
-            if (next) {
-              stopVoiceCapture()
-              setListening(false)
-              setLevel(0)
-              setStatus(tx("Microphone muted"))
-            } else if (liveVoice.current) {
-              setListening(true)
-              setStatus(tx("Listening"))
-            } else {
-              void startListening()
-            }
-          }}
+          aria-label={muted ? tx("Unmute microphone") : tx("Mute microphone")}
+          className={muted ? "muted" : phase === "listening" || phase === "hearing" ? "live" : ""}
+          onClick={() => actions.current?.mute()}
         >
-          {micHeld ? <MicOff size={18} /> : <Mic size={18} />}
+          {muted ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
-        <button type="button" aria-label={tx("Replay last reply")} onClick={() => {
-          if (!live.current || floorHeldRef.current) return
-          lastSpoken.current = ""
-          void speakReply(caption)
-        }}>
+        <button type="button" aria-label={tx("Replay last reply")} onClick={() => actions.current?.replay()}>
           <Volume2 size={18} />
         </button>
-        <button type="button" className="end" aria-label={tx("End call")} onClick={() => hangup(true)}>
+        <button type="button" className="end" aria-label={tx("End call")} onClick={() => actions.current?.hangup()}>
           <Phone size={18} style={{ transform: "rotate(135deg)" }} />
         </button>
       </div>
