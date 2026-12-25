@@ -9,6 +9,7 @@ import { createPortal } from "react-dom"
 import axios from "axios"
 import { MapPin, Loader2 } from "lucide-react"
 import { tx } from "@/i18n/useTx"
+import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 
 export type AddressDetails = {
   formattedAddress: string
@@ -35,6 +36,7 @@ export default function AddressAutocomplete({
   placeholder = tx("Start typing an address…"),
   className = "",
   id,
+  error,
 }: {
   value: string
   onChange: (value: string) => void
@@ -43,9 +45,10 @@ export default function AddressAutocomplete({
   placeholder?: string
   className?: string
   id?: string
+  error?: string
 }) {
   const [countryCode, setCountryCode] = useState("GB")
-  const [predictions, setPredictions] = useState<Prediction[]>([]); const [open, setOpen] = useState(false); const [loading, setLoading] = useState(false); const [active, setActive] = useState(0); const [hint, setHint] = useState(""); const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number } | null>( null ); const wrapRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null); const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [predictions, setPredictions] = useState<Prediction[]>([]); const [open, setOpen] = useState(false); const [loading, setLoading] = useState(false); const [active, setActive] = useState(0); const [hint, setHint] = useState(""); const [mapsError, setMapsError] = useState(""); const [menuBox, setMenuBox] = useState<{ top: number; left: number; width: number } | null>( null ); const wrapRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLInputElement>(null); const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -107,12 +110,14 @@ export default function AddressAutocomplete({
         setPredictions([])
         setOpen(false)
         setHint("")
+        setMapsError("")
         return
       }
       debounceRef.current = setTimeout(async () => {
         try {
           setLoading(true)
           setHint("")
+          setMapsError("")
           const res = await axios.get("/api/places/autocomplete", {
             headers: authHeaders(),
             params: { input: input.trim(), countryCode },
@@ -120,7 +125,7 @@ export default function AddressAutocomplete({
           if (res.data?.success === false) {
             setPredictions([])
             setOpen(false)
-            setHint(res.data?.message || tx("Address suggestions unavailable"))
+            setMapsError(res.data?.message || tx("Address suggestions unavailable"))
             return
           }
           const list = Array.isArray(res.data?.data?.predictions)
@@ -135,7 +140,7 @@ export default function AddressAutocomplete({
         } catch (err: any) {
           setPredictions([])
           setOpen(false)
-          setHint(
+          setMapsError(
             err.response?.data?.message ||
               tx("Could not load suggestions (check Maps API key in admin settings)")
           )
@@ -152,6 +157,7 @@ export default function AddressAutocomplete({
     setOpen(false)
     setPredictions([])
     setHint("")
+    setMapsError("")
     if (!onResolved) return
     try {
       const res = await axios.get("/api/places/details", {
@@ -241,7 +247,13 @@ export default function AddressAutocomplete({
               setOpen(false)
             }
           }}
-          className={`w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-400/20 dark:border-navy-700 dark:bg-navy-950 ${className}`}
+          aria-invalid={Boolean(error || mapsError)}
+          aria-describedby={error || mapsError ? `${id || "address"}-error` : undefined}
+          className={`w-full rounded-xl border bg-white py-2.5 pl-9 pr-9 text-sm outline-none transition focus:ring-2 dark:bg-navy-950 ${
+            error || mapsError
+              ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700"
+              : "border-slate-200 focus:border-slate-400 focus:ring-slate-400/20 dark:border-navy-700"
+          } ${className}`}
         />
         {loading ? (
           <Loader2
@@ -253,6 +265,7 @@ export default function AddressAutocomplete({
       <p className="mt-1 text-[10px] text-slate-400">
         {hint || `Suggestions filtered to ${countryCode}`}
       </p>
+      <FieldErrorPopover id={`${id || "address"}-error`} message={error || mapsError} />
       {menu}
     </div>
   )

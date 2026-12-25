@@ -34,6 +34,7 @@ import {
   Pencil,
 } from "lucide-react"
 import AddressAutocomplete from "@/components/ops/AddressAutocomplete"
+import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
 import { tx, useTx } from "@/i18n/useTx"
@@ -91,16 +92,36 @@ function Content() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [formError, setFormError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState<{ propertyType?: string; name?: string; address?: string; bedrooms?: string; bathrooms?: string }>({})
   const [toast, setToast] = useState("")
   const [tab, setTab] = useState("all")
   const [page, setPage] = useState(1)
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(emptyForm)
-  const [inspectId, setInspectId] = useState<number | null>(null); const modalRef = useRef<HTMLDivElement>(null); const nameInputRef = useRef<HTMLInputElement>(null)
+  const [inspectId, setInspectId] = useState<number | null>(null); const modalRef = useRef<HTMLDivElement>(null); const formBodyRef = useRef<HTMLDivElement>(null); const nameInputRef = useRef<HTMLInputElement>(null); const typeRef = useRef<HTMLDivElement>(null); const addressRef = useRef<HTMLLabelElement>(null)
+
+  const revealFormError = (message: string, nextFields: typeof fieldErrors = {}) => {
+    setFormError(message)
+    setFieldErrors(nextFields)
+    requestAnimationFrame(() => {
+      formBodyRef.current?.scrollTo({ top: 0, behavior: "smooth" })
+      const firstInvalid = nextFields.propertyType
+        ? typeRef.current
+        : nextFields.name
+          ? nameInputRef.current
+          : nextFields.address
+            ? addressRef.current
+            : formBodyRef.current
+      firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" })
+      if (nextFields.name) nameInputRef.current?.focus()
+    })
+  }
 
   const openCreateModal = () => {
     setForm(emptyForm)
+    setFormError("")
+    setFieldErrors({})
     setShowForm(true)
   }
 
@@ -163,21 +184,24 @@ function Content() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
     setFormError("")
-    if (!form.propertyType) {
-      setFormError(tx("Please select a property type"))
-      return
+    const nextFields: typeof fieldErrors = {}
+    if (!form.propertyType) nextFields.propertyType = tx("Please select a property type")
+    if (!form.name.trim()) nextFields.name = tx("Property name is required")
+    if (!form.address.trim()) nextFields.address = tx("Address is required")
+    if (form.bedrooms !== "" && (Number.isNaN(Number(form.bedrooms)) || Number(form.bedrooms) < 0)) {
+      nextFields.bedrooms = tx("Bedrooms must be 0 or more")
     }
-    if (!form.name.trim()) {
-      setFormError(tx("Property name is required"))
-      return
+    if (form.bathrooms !== "" && (Number.isNaN(Number(form.bathrooms)) || Number(form.bathrooms) < 0)) {
+      nextFields.bathrooms = tx("Bathrooms must be 0 or more")
     }
-    if (!form.address.trim()) {
-      setFormError(tx("Address is required"))
+    if (Object.keys(nextFields).length) {
+      revealFormError(tx("Please fix the highlighted fields"), nextFields)
       return
     }
     try {
       setSaving(true)
       setError("")
+      setFieldErrors({})
       const companyId = getSelectedCompanyId()
       const res = await adminPost("/api/properties", {
         name: form.name.trim(),
@@ -200,9 +224,9 @@ function Content() {
         setForm(emptyForm)
         setFormError("")
         await load()
-      } else setFormError(res.data?.message || tx("Failed"))
+      } else revealFormError(res.data?.message || tx("Failed"))
     } catch (err: any) {
-      setFormError(err.response?.data?.message || tx("Failed to create property"))
+      revealFormError(err.response?.data?.message || tx("Failed to create property"))
     } finally {
       setSaving(false)
     }
@@ -309,13 +333,14 @@ function Content() {
             </div>
 
             <form noValidate onSubmit={create} className="flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              <div ref={formBodyRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
                 {formError ? (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700">
-                    {formError}
+                  <div className="rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 to-white px-4 py-3 shadow-sm dark:border-red-900 dark:from-red-950/40 dark:to-navy-950">
+                    <p className="text-sm font-bold text-red-700 dark:text-red-200">{formError}</p>
+                    <p className="mt-0.5 text-xs text-red-600/80 dark:text-red-300/80">{tx("Check the highlighted fields and try again.")}</p>
                   </div>
                 ) : null}
-                <div>
+                <div ref={typeRef} className="relative">
                   <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Property type")}<span className="text-red-500">*</span>
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -326,11 +351,16 @@ function Content() {
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => setForm({ ...form, propertyType: t.id })}
+                          onClick={() => {
+                            setForm({ ...form, propertyType: t.id })
+                            setFieldErrors((current) => ({ ...current, propertyType: undefined }))
+                          }}
                           className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-left transition ${
                             selected
                               ? "border-amber-500 bg-amber-50 shadow-sm dark:border-amber-600 dark:bg-amber-950/30"
-                              : "border-slate-200 bg-white hover:border-slate-300 dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-700"
+                              : fieldErrors.propertyType
+                                ? "border-red-300 bg-red-50/40 dark:border-red-800 dark:bg-red-950/20"
+                                : "border-slate-200 bg-white hover:border-slate-300 dark:border-navy-800 dark:bg-navy-950 dark:hover:border-navy-700"
                           }`}
                         >
                           <span
@@ -355,10 +385,11 @@ function Content() {
                       )
                     })}
                   </div>
+                  <FieldErrorPopover message={fieldErrors.propertyType} />
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="space-y-1.5 sm:col-span-2">
+                  <label className="relative space-y-1.5 sm:col-span-2">
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Name")}<span className="text-red-500">*</span>
                     </span>
                     <input
@@ -366,19 +397,32 @@ function Content() {
                       required
                       type="text"
                       placeholder={tx("e.g. Maple Court")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      aria-invalid={Boolean(fieldErrors.name)}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 dark:bg-navy-950 ${
+                        fieldErrors.name
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700"
+                          : "border-slate-200 focus:border-amber-500 focus:ring-amber-500/20 dark:border-navy-700"
+                      }`}
                       value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, name: e.target.value })
+                        if (e.target.value.trim()) setFieldErrors((current) => ({ ...current, name: undefined }))
+                      }}
                     />
+                    <FieldErrorPopover message={fieldErrors.name} />
                   </label>
 
-                  <label className="space-y-1.5 sm:col-span-2">
+                  <label ref={addressRef} className="relative space-y-1.5 sm:col-span-2">
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Address")}<span className="text-red-500">*</span>
                     </span>
                     <AddressAutocomplete
                       required
+                      error={fieldErrors.address}
                       value={form.address}
-                      onChange={(v) => setForm({ ...form, address: v })}
+                      onChange={(v) => {
+                        setForm({ ...form, address: v })
+                        if (v.trim()) setFieldErrors((current) => ({ ...current, address: undefined }))
+                      }}
                       onResolved={(d) =>
                         setForm((f) => ({
                           ...f,
@@ -426,26 +470,44 @@ function Content() {
                     </select>
                   </label>
 
-                  <label className="space-y-1.5">
+                  <label className="relative space-y-1.5">
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Bedrooms")}</span>
                     <input
                       type="number"
                       min={0}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      aria-invalid={Boolean(fieldErrors.bedrooms)}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 dark:bg-navy-950 ${
+                        fieldErrors.bedrooms
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700"
+                          : "border-slate-200 focus:border-amber-500 focus:ring-amber-500/20 dark:border-navy-700"
+                      }`}
                       value={form.bedrooms}
-                      onChange={(e) => setForm({ ...form, bedrooms: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, bedrooms: e.target.value })
+                        setFieldErrors((current) => ({ ...current, bedrooms: undefined }))
+                      }}
                     />
+                    <FieldErrorPopover message={fieldErrors.bedrooms} />
                   </label>
 
-                  <label className="space-y-1.5">
+                  <label className="relative space-y-1.5">
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Bathrooms")}</span>
                     <input
                       type="number"
                       min={0}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      aria-invalid={Boolean(fieldErrors.bathrooms)}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition focus:ring-2 dark:bg-navy-950 ${
+                        fieldErrors.bathrooms
+                          ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700"
+                          : "border-slate-200 focus:border-amber-500 focus:ring-amber-500/20 dark:border-navy-700"
+                      }`}
                       value={form.bathrooms}
-                      onChange={(e) => setForm({ ...form, bathrooms: e.target.value })}
+                      onChange={(e) => {
+                        setForm({ ...form, bathrooms: e.target.value })
+                        setFieldErrors((current) => ({ ...current, bathrooms: undefined }))
+                      }}
                     />
+                    <FieldErrorPopover message={fieldErrors.bathrooms} />
                   </label>
                 </div>
               </div>

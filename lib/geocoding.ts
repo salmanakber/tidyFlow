@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma"
 import { getCompanyAddressCountry } from "@/lib/address-country"
+import { getGoogleMapsApiKey } from "@/lib/google-maps-key"
 
 /**
  * Geocode an address using Google Maps Geocoding API
@@ -10,14 +11,7 @@ export async function geocodeAddress(
   countryCode?: string
 ): Promise<{ lat: number; lng: number } | null> {
   try {
-    // Get Google Maps API key from settings
-    const apiKeySetting = await prisma.systemSetting.findUnique({
-      where: { key: "google_maps_api_key" },
-    })
-
-    const apiKey = apiKeySetting?.isEncrypted
-      ? decryptValue(apiKeySetting.value)
-      : apiKeySetting?.value || process.env.GOOGLE_MAPS_API_KEY
+    const apiKey = await getGoogleMapsApiKey()
 
     if (!apiKey) {
       console.error("Google Maps API key not found")
@@ -233,35 +227,6 @@ export async function countPropertiesNeedingGeocode(companyId: number): Promise<
   }
 
   return { total: properties.length, needsGeocode, missingAddress, hasCoords };
-}
-
-/**
- * Decrypt encrypted value (simple implementation - should match encryption in settings)
- */
-function decryptValue(encryptedText: string): string {
-  try {
-    // This should match the decryption logic in email.ts or settings route
-    const crypto = require("crypto")
-    const ENCRYPTION_KEY = process.env.SETTINGS_ENCRYPTION_KEY || "default-key-change-in-production"
-    const ALGORITHM = "aes-256-cbc"
-
-    const parts = encryptedText.split(":")
-    if (parts.length !== 2) return encryptedText
-
-    const iv = Buffer.from(parts[0], "hex")
-    const encrypted = parts[1]
-    const decipher = crypto.createDecipheriv(
-      ALGORITHM,
-      Buffer.from(ENCRYPTION_KEY.substring(0, 32).padEnd(32, "0")),
-      iv
-    )
-    let decrypted = decipher.update(encrypted, "hex", "utf8")
-    decrypted += decipher.final("utf8")
-    return decrypted
-  } catch (e) {
-    console.error("Decryption failed:", e)
-    return encryptedText
-  }
 }
 
 

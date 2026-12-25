@@ -1,45 +1,30 @@
 import prisma from '@/lib/prisma';
+import { decryptStoredSecret } from '@/lib/encrypt';
 
-function decryptValue(encryptedText: string): string {
-  try {
-    const crypto = require('crypto');
-    const ENCRYPTION_KEY = process.env.SETTINGS_ENCRYPTION_KEY || 'default-key-change-in-production';
-    const ALGORITHM = 'aes-256-cbc';
-    const parts = encryptedText.split(':');
-    if (parts.length !== 2) return encryptedText;
-    const iv = Buffer.from(parts[0], 'hex');
-    const encrypted = parts[1];
-    const decipher = crypto.createDecipheriv(
-      ALGORITHM,
-      Buffer.from(ENCRYPTION_KEY.substring(0, 32).padEnd(32, '0')),
-      iv
-    );
-    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
-  } catch {
-    return encryptedText;
-  }
+function usableGoogleKey(value: string | null | undefined): string | null {
+  const key = String(value || '').trim();
+  if (!key) return null;
+  if (/your-google-maps-api-key|changeme|placeholder/i.test(key)) return null;
+  return key;
 }
 
 export async function getGoogleMapsApiKey(): Promise<string | null> {
-  // Prefer settings UI key, then common aliases, then env
-  const keysToTry = [
-    'google_maps_api_key',
-    'google_places_api_key',
-    'GOOGLE_MAPS_API_KEY',
-  ];
+  const keysToTry = ['google_maps_api_key', 'google_places_api_key', 'GOOGLE_MAPS_API_KEY'];
 
   for (const key of keysToTry) {
     const apiKeySetting = await prisma.systemSetting.findUnique({
       where: { key },
     });
     if (!apiKeySetting?.value) continue;
-    const raw = apiKeySetting.isEncrypted
-      ? decryptValue(apiKeySetting.value)
+    const raw = apiKeySetting.isEncrypted || /^[a-f0-9]{32}:[a-f0-9]+$/i.test(apiKeySetting.value.trim())
+      ? decryptStoredSecret(apiKeySetting.value)
       : apiKeySetting.value;
-    if (raw?.trim()) return raw.trim();
+    const usable = usableGoogleKey(raw);
+    if (usable) return usable;
   }
 
-  return process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
+  return (
+    usableGoogleKey(process.env.GOOGLE_MAPS_API_KEY) ||
+    usableGoogleKey(process.env.GOOGLE_PLACES_API_KEY)
+  );
 }

@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { adminGet, adminPatch, formatDate } from "@/lib/admin-session"
 import AddressAutocomplete from "@/components/ops/AddressAutocomplete"
+import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 import { OpsField, opsFieldCls, OpsSecondaryButton } from "@/components/ops/OpsForm"
 import { OpsKpi, OpsPrimaryButton } from "@/components/ops/OpsChrome"
 import { JobStatusBadge } from "@/components/ops/JobInspectorDrawer"
@@ -70,7 +71,7 @@ export default function PropertyInspectorDrawer({
   onSaved?: () => void
 }) {
   const tx = useTx()
-  const [tab, setTab] = useState<Tab>("details"); const [loading, setLoading] = useState(false); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [tasks, setTasks] = useState<PropertyTask[]>([]); const [report, setReport] = useState<PropertyReport | null>(null)
+  const [tab, setTab] = useState<Tab>("details"); const [loading, setLoading] = useState(false); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [fieldErrors, setFieldErrors] = useState<{ address?: string; propertyType?: string; clientEmail?: string }>({}); const [tasks, setTasks] = useState<PropertyTask[]>([]); const [report, setReport] = useState<PropertyReport | null>(null); const bodyRef = useRef<HTMLDivElement>(null); const addressRef = useRef<HTMLDivElement>(null)
   const [form, setForm] = useState({
     name: "",
     clientName: "",
@@ -192,18 +193,30 @@ export default function PropertyInspectorDrawer({
     load()
   }, [open, propertyId, load])
 
+  const revealError = (message: string, nextFields: typeof fieldErrors = {}) => {
+    setError(message)
+    setFieldErrors(nextFields)
+    requestAnimationFrame(() => {
+      bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" })
+      if (nextFields.address) addressRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    })
+  }
+
   const save = async () => {
     if (!propertyId) return
     setError("")
-    if (!form.address.trim()) {
-      setError(tx("Address is required"))
-      return
+    const nextFields: typeof fieldErrors = {}
+    if (!form.address.trim()) nextFields.address = tx("Address is required")
+    if (!form.propertyType) nextFields.propertyType = tx("Please select a property type")
+    if (form.clientEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.clientEmail.trim())) {
+      nextFields.clientEmail = tx("Enter a valid email address")
     }
-    if (!form.propertyType) {
-      setError(tx("Please select a property type"))
+    if (Object.keys(nextFields).length) {
+      revealError(tx("Please fix the highlighted fields"), nextFields)
       return
     }
     setSaving(true)
+    setFieldErrors({})
     try {
       const res = await adminPatch(`/api/properties/${propertyId}`, {
         clientName: form.clientName.trim() || form.name.trim() || null,
@@ -221,7 +234,7 @@ export default function PropertyInspectorDrawer({
       onSaved?.()
       await load()
     } catch (e: any) {
-      setError(e?.response?.data?.message || e?.message || tx("Save failed"))
+      revealError(e?.response?.data?.message || e?.message || tx("Save failed"))
     } finally {
       setSaving(false)
     }
@@ -324,10 +337,11 @@ export default function PropertyInspectorDrawer({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5">
+        <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-5">
           {error ? (
-            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-              {error}
+            <div className="mb-4 rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 to-white px-4 py-3 dark:border-red-900 dark:from-red-950/40 dark:to-navy-950">
+              <p className="text-sm font-bold text-red-700 dark:text-red-200">{error}</p>
+              <p className="mt-0.5 text-xs text-red-600/80 dark:text-red-300/80">{tx("Check the highlighted fields and try again.")}</p>
             </div>
           ) : null}
 
@@ -350,10 +364,15 @@ export default function PropertyInspectorDrawer({
                   onChange={(e) => setForm((f) => ({ ...f, clientName: e.target.value }))}
                 />
               </OpsField>
+              <div ref={addressRef} className="relative">
               <OpsField label={tx("Address")} required>
                 <AddressAutocomplete
+                  error={fieldErrors.address}
                   value={form.address}
-                  onChange={(v) => setForm((f) => ({ ...f, address: v }))}
+                  onChange={(v) => {
+                    setForm((f) => ({ ...f, address: v }))
+                    if (v.trim()) setFieldErrors((current) => ({ ...current, address: undefined }))
+                  }}
                   onResolved={(d) =>
                     setForm((f) => ({
                       ...f,
@@ -365,6 +384,7 @@ export default function PropertyInspectorDrawer({
                   }
                 />
               </OpsField>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <OpsField label={tx("Postcode")}>
                   <input
@@ -373,11 +393,15 @@ export default function PropertyInspectorDrawer({
                     onChange={(e) => setForm((f) => ({ ...f, postcode: e.target.value }))}
                   />
                 </OpsField>
+                <div className="relative">
                 <OpsField label={tx("Property type")}>
                   <select
-                    className={opsFieldCls}
+                    className={`${opsFieldCls} ${fieldErrors.propertyType ? "border-red-400" : ""}`}
                     value={form.propertyType}
-                    onChange={(e) => setForm((f) => ({ ...f, propertyType: e.target.value }))}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, propertyType: e.target.value }))
+                      setFieldErrors((current) => ({ ...current, propertyType: undefined }))
+                    }}
                   >
                     {PROPERTY_TYPES.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -386,16 +410,24 @@ export default function PropertyInspectorDrawer({
                     ))}
                   </select>
                 </OpsField>
+                <FieldErrorPopover message={fieldErrors.propertyType} />
+                </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
+                <div className="relative">
                 <OpsField label={tx("Client email")}>
                   <input
                     type="email"
-                    className={opsFieldCls}
+                    className={`${opsFieldCls} ${fieldErrors.clientEmail ? "border-red-400" : ""}`}
                     value={form.clientEmail}
-                    onChange={(e) => setForm((f) => ({ ...f, clientEmail: e.target.value }))}
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, clientEmail: e.target.value }))
+                      setFieldErrors((current) => ({ ...current, clientEmail: undefined }))
+                    }}
                   />
                 </OpsField>
+                <FieldErrorPopover message={fieldErrors.clientEmail} />
+                </div>
                 <OpsField label={tx("Client phone")}>
                   <input
                     className={opsFieldCls}

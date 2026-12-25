@@ -410,8 +410,9 @@ model ProductFeedback {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([companyId, userId, submittedOn])
+  @@unique([companyId, userId, topic, submittedOn])
   @@index([userId])
+  @@index([topic, createdAt])
   @@map("product_feedback")
 }
 
