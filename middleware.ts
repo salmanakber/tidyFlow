@@ -18,6 +18,9 @@ const API_PUBLIC_PAGE_PREFIXES = [
   '/subscribe',
   '/account',
   '/partner',
+  '/mcp',
+  '/oauth',
+  '/.well-known',
 ];
 
 function isStaticAsset(pathname: string): boolean {

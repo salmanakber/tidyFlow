@@ -517,7 +517,6 @@ export default function CoownerMeeting({
         agentId: line.agentId, gender: line.gender,
         language: agents.find(item => item.id === line.agentId)?.language,
         startTimeoutMs: voiceTimeoutMs.current,
-        holdCaption: true,
         onStart: started,
         onCaption: visible => { if (!signal.aborted) setCaption(visible) },
       })

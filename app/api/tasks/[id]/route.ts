@@ -35,6 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         updatedAt: true,
         budget: true,
         googleCalendarEventId: true,
+        uniqueIdentifier: true,
         taskAssignments: {
           select: {
             id: true,
@@ -212,11 +213,12 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
 
     // Include download URL for PDF downloads
     const downloadUrl = `${process.env.NEXT_PUBLIC_API_URL}/api/pdf/download/${task.id}`;
+    const [sourced] = await (await import('@/lib/job-sources')).attachJobSources(task.companyId, [task]);
     
     return NextResponse.json({ 
       success: true, 
       data: { 
-        task,
+        task: sourced,
         downloadUrl, // Include download URL in response
       } 
     });
@@ -372,6 +374,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         moveInDate: true,
         budget: true,
         googleCalendarEventId: true,
+        uniqueIdentifier: true,
         createdAt: true,
         updatedAt: true,
         taskAssignments: {
@@ -480,6 +483,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       const { ensureAndSendClientFeedbackEmail } = await import('@/lib/review-emails');
       ensureAndSendClientFeedbackEmail(id).catch((err) =>
         console.warn('[Feedback] email failed:', err)
+      );
+      const { sendGoogleReviewAfterVerifiedJob } = await import('@/lib/google-review-auto');
+      sendGoogleReviewAfterVerifiedJob(id).catch((err) =>
+        console.warn('[Google review] send failed:', err)
       );
       invalidateAIActivityCache(task.companyId).catch(() => {});
     }

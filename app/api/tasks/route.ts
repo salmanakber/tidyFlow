@@ -155,9 +155,24 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const { attachJobSources } = await import('@/lib/job-sources')
+    const grouped = new Map<number, typeof tasks>()
+    for (const task of tasks) {
+      const list = grouped.get(task.companyId) || []
+      list.push(task)
+      grouped.set(task.companyId, list)
+    }
+    const sourcedUnordered = (
+      await Promise.all(
+        [...grouped.entries()].map(([companyId, rows]) => attachJobSources(companyId, rows))
+      )
+    ).flat()
+    const order = new Map(tasks.map((task, index) => [task.id, index]))
+    const sourced = sourcedUnordered.sort((a, b) => (order.get(a.id) || 0) - (order.get(b.id) || 0))
+
     return NextResponse.json({
       success: true,
-      data: { tasks },
+      data: { tasks: sourced },
       pagination: { page, limit, total, hasMore: skip + tasks.length < total },
       downloadUrl: `${process.env.NEXT_PUBLIC_API_URL}/api/pdf/download`,
     });

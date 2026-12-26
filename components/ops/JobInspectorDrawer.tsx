@@ -26,7 +26,7 @@ import SearchableSelect from "@/components/ops/SearchableSelect"
 import LiveMapPanel from "@/components/ops/LiveMapPanel"
 import AuditTrailDrawer from "@/components/ops/AuditTrailDrawer"
 import TaskProofsPanel from "@/components/ops/TaskProofsPanel"
-import { GoogleCalendarBadge } from "@/components/ops/GoogleCalendarBadge"
+import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
 import {
   fetchLiveCleaners,
   fetchTaskLocationLogs,
@@ -45,6 +45,12 @@ export interface JobTask {
   isRecurring?: boolean
   recurringPattern?: string
   googleCalendarEventId?: string | null
+  uniqueIdentifier?: string | null
+  sheetLinked?: boolean
+  sheetUrl?: string | null
+  airbnbLinked?: boolean
+  vacationCalendarLinked?: boolean
+  guestyLinked?: boolean
   property?: { id: number; address: string; clientName?: string | null }
   assignedUser?: {
     id: number
@@ -863,9 +869,14 @@ export default function JobInspectorDrawer({
                     </select>
                   </Field>
                 )}
-                {task?.googleCalendarEventId ? (
-                  <div className="@[36rem]:col-span-2">
-                    <GoogleCalendarBadge size="md" label={tx("Synced to Google Calendar")} />
+                {task ? (
+                  <div className="@[36rem]:col-span-2 space-y-2">
+                    <JobSourceBadges task={task} />
+                    {task.sheetUrl ? (
+                      <a href={task.sheetUrl} target="_blank" rel="noreferrer" className="inline-flex text-xs font-bold text-emerald-700 underline">
+                        {tx("Open Google Sheet")}
+                      </a>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

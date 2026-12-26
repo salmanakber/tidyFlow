@@ -175,6 +175,17 @@ type ConversationTarget =
   | { kind: 'offer'; agent: RouteAgent }
   | { kind: 'switch'; agent: RouteAgent; switchOnly: boolean };
 
+export function mentionedAgentId(agents: RouteAgent[], text: string): number | null {
+  const spoken = String(text || '').trim();
+  if (!spoken) return null;
+  const hits = activeAgents(agents).filter((agent) => {
+    const name = agent.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!name) return false;
+    return new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, 'iu').test(spoken);
+  });
+  return hits.length === 1 ? hits[0].id : null;
+}
+
 /** Calls require consent for inferred changes. An explicit address is already consent. */
 export function conversationSwitchForBoundAgent(
   agents: RouteAgent[], currentId: number, text: string, targetAgentId?: number

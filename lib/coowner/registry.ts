@@ -4,6 +4,7 @@ import type { CoownerActor, RiskTier, ToolResult } from './types';
 import { readTools } from './tools/read';
 import { writeTools } from './tools/write';
 import { highRiskTools } from './tools/high-risk';
+import { invoiceTools } from './tools/invoice';
 
 export type ToolContext = {
   runtime: CoownerRuntime;
@@ -21,7 +22,7 @@ export type CoownerTool = {
   execute: (ctx: ToolContext, args: Record<string, unknown>) => Promise<ToolResult>;
 };
 
-const TOOLS: CoownerTool[] = [...readTools, ...writeTools, ...highRiskTools];
+const TOOLS: CoownerTool[] = [...readTools, ...writeTools, ...highRiskTools, ...invoiceTools];
 
 const BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 

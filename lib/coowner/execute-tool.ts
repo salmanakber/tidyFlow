@@ -13,7 +13,7 @@ import { getTool } from './registry';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
 import { ownerSafeToolError } from './task-status';
 import type { CoownerRuntime } from './runtime';
-import type { CoownerActor } from './types';
+import type { CoownerActor, CoownerPermissionRecord } from './types';
 
 export type ExecuteToolInput = {
   runtime: CoownerRuntime;
@@ -26,6 +26,10 @@ export type ExecuteToolInput = {
   approvalGranted?: boolean;
   approvedBy?: number | null;
   existingActionId?: number;
+  /** MCP uses its own permission rows and must never inherit agent Auto mode. */
+  permissionsOverride?: CoownerPermissionRecord[];
+  /** When false, MCP write tools are denied even if permissions would allow them. */
+  mcpWritesEnabled?: boolean;
 };
 
 export type ExecuteToolResult = {
@@ -143,9 +147,28 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   });
 
   const [permissions, budget] = await Promise.all([
-    input.runtime.getPermissions(companyId, agent.id),
+    input.permissionsOverride
+      ? Promise.resolve(input.permissionsOverride)
+      : input.runtime.getPermissions(companyId, agent.id),
     input.runtime.getBudget(companyId, agent),
   ]);
+
+  if (input.mcpWritesEnabled === false && !isReadRisk(tool.risk) && !input.approvalGranted) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: 'MCP writes are turned off',
+    };
+  }
+  if (input.mcpWritesEnabled === false && !isReadRisk(tool.risk) && input.approvalGranted) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: 'MCP writes are turned off',
+    };
+  }
 
   const authz = authorize({
     agent,

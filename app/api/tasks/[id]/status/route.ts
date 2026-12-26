@@ -128,6 +128,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       ensureAndSendClientFeedbackEmail(id).catch((err) =>
         console.warn('[Feedback] email failed:', err)
       );
+      const { sendGoogleReviewAfterVerifiedJob } = await import('@/lib/google-review-auto');
+      sendGoogleReviewAfterVerifiedJob(id).catch((err) =>
+        console.warn('[Google review] send failed:', err)
+      );
       invalidateAIActivityCache(task.companyId).catch(() => {});
     }
 

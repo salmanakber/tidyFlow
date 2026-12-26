@@ -11,6 +11,7 @@ interface ReviewData {
   clientPhone?: string | null
   clientEmail?: string | null
   clientName?: string | null
+  googleReviewUrl?: string | null
   assignedCleaners: Array<{ id: number; name: string }>
   clientFeedback: Array<{ id: number; rating: number; createdAt: string }>
 }
@@ -49,6 +50,7 @@ export default function TaskReviewLinkPanel({
         if (!prefillsApplied.current) {
           if (info.clientPhone) setPhone(info.clientPhone)
           if (info.clientEmail) setEmail(info.clientEmail)
+          if (info.googleReviewUrl) setGoogleUrl(info.googleReviewUrl)
           prefillsApplied.current = true
         }
       }
@@ -133,7 +135,7 @@ export default function TaskReviewLinkPanel({
           <h3 className="text-sm font-semibold text-teal-900">{tx("Share Client Review Link")}</h3>
         </div>
         <p className="text-xs text-teal-700 mt-1">
-          {tx("Send this link after the job. Feedback is assigned to the cleaner(s) on this task. 4–5★ can go public; lower ratings stay private.")}
+          {tx("After a verified job, the client is sent your Google review link. Feedback is assigned to the cleaner(s) on this task.")}
         </p>
       </div>
 

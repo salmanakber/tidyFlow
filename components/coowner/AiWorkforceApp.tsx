@@ -93,7 +93,7 @@ export default function AiWorkforceApp() {
   const [activityStatus, setActivityStatus] = useState("")
   const [historyRange, setHistoryRange] = useState<HistoryRange>("week")
   const [activitySeenAt, setActivitySeenAt] = useState(0)
-  const [listDrawer, setListDrawer] = useState<null | "work" | "memory">(null)
+  const [listDrawer, setListDrawer] = useState<null | "work" | "memory" | "history">(null)
   const [drawerItems, setDrawerItems] = useState<any[]>([])
   const [drawerPage, setDrawerPage] = useState(1)
   const [drawerTotal, setDrawerTotal] = useState(0)
@@ -244,13 +244,15 @@ export default function AiWorkforceApp() {
   const runningWork = work.filter((row) => RUNNING_WORK.includes(String(row.status)))
   const unseenActivity = activity.filter((row) => new Date(row.createdAt).getTime() > activitySeenAt).length
   const activityBadge = runningWork.length + (tab === "act" ? 0 : unseenActivity)
-  const loadDrawerPage = async (kind: "work" | "memory", page: number, append = false) => {
+  const loadDrawerPage = async (kind: "work" | "memory" | "history", page: number, append = false) => {
     if (!agent) return
     setDrawerLoading(true)
     try {
       const path = kind === "work"
         ? `/api/coowner/work?agentId=${agent.id}&page=${page}&pageSize=12`
-        : `/api/coowner/memory?page=${page}&pageSize=12`
+        : kind === "history"
+          ? `/api/coowner/activity?agentId=${agent.id}&page=${page}&pageSize=12`
+          : `/api/coowner/memory?page=${page}&pageSize=12`
       const data = await coownerGet<{ items: any[]; total: number }>(path)
       setDrawerItems((prev) => (append ? [...prev, ...(data.items || [])] : data.items || []))
       setDrawerTotal(data.total || 0)
@@ -259,7 +261,7 @@ export default function AiWorkforceApp() {
       setDrawerLoading(false)
     }
   }
-  const openListDrawer = (kind: "work" | "memory") => {
+  const openListDrawer = (kind: "work" | "memory" | "history") => {
     setListDrawer(kind)
     setDrawerItems([])
     void loadDrawerPage(kind, 1)
@@ -371,7 +373,7 @@ export default function AiWorkforceApp() {
           >
             <i>
               <Icon size={16} />
-              {id === "act" && activityBadge > 0 ? <em className="tfw-tab-badge">{activityBadge > 9 ? "9+" : activityBadge}</em> : null}
+              {id === "act" && activityBadge > 0 ? <span className="tfw-tab-badge">{activityBadge > 9 ? "9+" : activityBadge}</span> : null}
             </i>
             <span>
               <b>{tx(label)}</b>
@@ -842,9 +844,12 @@ export default function AiWorkforceApp() {
             </section>
           ) : null}
           <div className="tfw-ops-split">
-            <section className="tfw-panel">
+            <section className="tfw-panel tfw-history-card">
               <div className="tfw-panel-head">
-                <p className="tfw-kicker">{tx("Current work")}</p>
+                <div>
+                  <p className="tfw-kicker">{tx("Current work")}</p>
+                  <h3 className="tfw-history-title">{tx("What the team is doing now")}</h3>
+                </div>
                 <span>{work.length} task{work.length === 1 ? "" : "s"}</span>
               </div>
               {work.length === 0 ? <p className="tfw-empty">{tx("No background tasks yet. The next scan will place real work here.")}</p> : null}
@@ -879,13 +884,14 @@ export default function AiWorkforceApp() {
                 </article>
                 )
               })}
-              {work.length > WORK_PREVIEW ? (
-                <button type="button" className="tfw-see-more" onClick={() => openListDrawer("work")}>{tx("See more")}</button>
-              ) : null}
+              <button type="button" className="tfw-see-more" onClick={() => openListDrawer("work")}>{tx("Full work history")}</button>
             </section>
-            <section className="tfw-panel">
+            <section className="tfw-panel tfw-history-card">
               <div className="tfw-panel-head">
-                <p className="tfw-kicker">{tx("Company memory")}</p>
+                <div>
+                  <p className="tfw-kicker">{tx("Company memory")}</p>
+                  <h3 className="tfw-history-title">{tx("Rules the team remembers")}</h3>
+                </div>
                 <span>{memories.length} saved</span>
               </div>
               <div className="tfw-memory-add">
@@ -921,14 +927,15 @@ export default function AiWorkforceApp() {
                   </button>
                 </div>
               ))}
-              {memories.length > MEMORY_PREVIEW ? (
-                <button type="button" className="tfw-see-more" onClick={() => openListDrawer("memory")}>{tx("See more")}</button>
-              ) : null}
+              <button type="button" className="tfw-see-more" onClick={() => openListDrawer("memory")}>{tx("Full memory history")}</button>
             </section>
           </div>
-          <section className="tfw-panel">
+          <section className="tfw-panel tfw-history-card">
             <div className="tfw-panel-head">
-              <p className="tfw-kicker">{tx("Decision history")}</p>
+              <div>
+                <p className="tfw-kicker">{tx("Decision history")}</p>
+                <h3 className="tfw-history-title">{tx("Every recorded decision")}</h3>
+              </div>
               <span>{agent.name}</span>
             </div>
             <div className="tfw-history-tools">
@@ -968,7 +975,7 @@ export default function AiWorkforceApp() {
               </button>
             </div>
             {activity.length === 0 ? <p className="tfw-empty">{tx("No activity yet.")}</p> : null}
-            {activity.map((row) => (
+            {activity.slice(0, 5).map((row) => (
               <article key={row.id} className="tfw-log">
                 <span className={`tfw-log-status ${row.status}`}>{String(row.status || "").replace(/_/g, " ")}</span>
                 <div>
@@ -989,6 +996,7 @@ export default function AiWorkforceApp() {
                 ) : null}
               </article>
             ))}
+            <button type="button" className="tfw-see-more" onClick={() => openListDrawer("history")}>{tx("Full decision history")}</button>
           </section>
         </div>
       )}
@@ -1126,7 +1134,7 @@ export default function AiWorkforceApp() {
             className="tfw-drawer tfw-list-drawer"
             role="dialog"
             aria-modal="true"
-            aria-label={listDrawer === "work" ? tx("Current work") : tx("Company memory")}
+            aria-label={listDrawer === "work" ? tx("Current work") : listDrawer === "history" ? tx("Decision history") : tx("Company memory")}
             onClick={(event) => event.stopPropagation()}
             onScroll={(event) => {
               const node = event.currentTarget
@@ -1138,14 +1146,22 @@ export default function AiWorkforceApp() {
           >
             <div className="tfw-list-drawer-head">
               <div>
-                <p className="tfw-kicker">{listDrawer === "work" ? tx("Current work") : tx("Company memory")}</p>
-                <h3>{drawerTotal} {listDrawer === "work" ? tx("tasks") : tx("saved")}</h3>
+                <p className="tfw-kicker">{listDrawer === "work" ? tx("Current work") : listDrawer === "history" ? tx("Decision history") : tx("Company memory")}</p>
+                <h3>{drawerTotal} {listDrawer === "work" ? tx("tasks") : listDrawer === "history" ? tx("decisions") : tx("saved")}</h3>
               </div>
               <button type="button" className="rounded-xl border border-control-border p-2" aria-label={tx("Close")} onClick={() => setListDrawer(null)}>
                 <X size={16} />
               </button>
             </div>
-            {listDrawer === "work" ? drawerItems.map((row) => {
+            {listDrawer === "history" ? drawerItems.map((row) => (
+              <article key={row.id} className="tfw-log">
+                <span className={`tfw-log-status ${row.status}`}>{String(row.status || "").replace(/_/g, " ")}</span>
+                <div>
+                  <b>{row.agent?.name} · {row.resultSummary || row.toolName}</b>
+                  <p>{row.reason || tx("Recorded in the audit log")} · {formatWhen(row.createdAt)}</p>
+                </div>
+              </article>
+            )) : listDrawer === "work" ? drawerItems.map((row) => {
               const times = workTimes(row)
               return (
                 <article key={row.id} className="tfw-work">

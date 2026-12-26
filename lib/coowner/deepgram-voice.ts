@@ -55,7 +55,7 @@ export async function speakDeepgramText(input: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ text: spoken }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(Math.min(28000, 12000 + spoken.length * 12)),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');

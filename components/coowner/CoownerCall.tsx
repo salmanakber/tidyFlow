@@ -121,7 +121,11 @@ export default function CoownerCall({
         })
         if (!valid()) return
         recording = false
-        if (text.trim()) void send(text)
+        if (text.trim()) {
+          const roster = (latest.current.agents || [current]).map((item) => ({ id: item.id, name: item.name, role: item.role, status: item.status }))
+          const named = roster.find((item) => new RegExp(`(?<![\\p{L}\\p{N}_])${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "iu").test(text) && roster.filter((row) => new RegExp(`(?<![\\p{L}\\p{N}_])${row.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "iu").test(text)).length === 1)
+          void send(text, named?.id)
+        }
         else retry = window.setTimeout(listen, 100)
       } catch (error) {
         if (!valid()) return
@@ -166,7 +170,11 @@ export default function CoownerCall({
         onTranscript: (text, final) => {
           if (!ownsVoice() || !canListen()) return
           setHeard(text)
-          if (final) void send(text)
+          if (final) {
+            const roster = (latest.current.agents || [current]).map((item) => ({ id: item.id, name: item.name, role: item.role, status: item.status }))
+            const named = roster.filter((item) => new RegExp(`(?<![\\p{L}\\p{N}_])${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "iu").test(text))
+            void send(text, named.length === 1 ? named[0].id : undefined)
+          }
         },
       })
       voice = controller
@@ -210,7 +218,6 @@ export default function CoownerCall({
       setPhase("speaking")
       const spoken = await speakCloud(text, {
         agentId: current.id, gender: current.gender, language: current.language, startTimeoutMs: timeoutMs,
-        holdCaption: true,
         onCaption: (visible) => { if (!ended) setCaption(visible) },
       }).catch(() => false)
       if (spoken || ended) return

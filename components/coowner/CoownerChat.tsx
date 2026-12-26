@@ -10,6 +10,7 @@ import {
   type CoownerSseEvent,
 } from "@/lib/coowner/client"
 import { listenForSpeech, speakCloud, stopCloudSpeaking, stopVoiceCapture, voiceInputSupported } from "@/lib/coowner/cloud-voice"
+import { mentionedAgentId } from "@/lib/coowner/route-turn"
 import { readAloudAllowed } from "@/lib/coowner/tts"
 import AgentMarkdown, { plainSpeech } from "./AgentMarkdown"
 import AgentPortrait from "./AgentPortrait"
@@ -242,7 +243,7 @@ export default function CoownerChat({
         controller.signal,
         inputMode,
         crypto.randomUUID(),
-        { surface: "chat", targetAgentId }
+        { surface: "chat", targetAgentId: targetAgentId ?? mentionedAgentId(roster.map((item) => ({ id: item.id, name: item.name, role: item.role, status: item.status })), message) ?? undefined }
       )
       const shouldSpeak = inputMode === "voice" || readAloudAllowed({ readAloud, userGesture: true })
       const spoken = plainSpeech(reply)

@@ -33,7 +33,7 @@ async function readSettingMap(category: string, keys: string[]) {
         decrypted += decipher.final("utf8")
         value = decrypted
       } catch {
-        /* keep raw */
+        value = ""
       }
     }
     map[setting.key] = value
@@ -47,10 +47,10 @@ export async function isPlatformTwilioConfigured(): Promise<boolean> {
     "twilio_auth_token",
     "twilio_phone_number",
   ])
-  const sid = map.twilio_account_sid || process.env.TWILIO_ACCOUNT_SID || ""
-  const token = map.twilio_auth_token || process.env.TWILIO_AUTH_TOKEN || ""
-  const from = map.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER || ""
-  return !!(sid && token && from)
+  const sid = String(map.twilio_account_sid || process.env.TWILIO_ACCOUNT_SID || "").trim()
+  const token = String(map.twilio_auth_token || process.env.TWILIO_AUTH_TOKEN || "").trim()
+  const from = String(map.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER || "").trim()
+  return !!(sid && token && from && /^AC[a-zA-Z0-9]{32}$/.test(sid) && token.length >= 16)
 }
 
 export async function isPlatformWhatsAppConfigured(): Promise<boolean> {

@@ -37,6 +37,8 @@ import {
 } from "@/components/ops/OpsForm"
 import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
+import Link from "next/link"
+import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 
 const PAGE_SIZE = 10
 
@@ -79,6 +81,7 @@ export default function PayrollPage() {
 
 function PayrollContent() {
   const tx = useTx()
+  const { href: wsHref } = useCompanyWorkspace()
   const now = new Date()
   const [records, setRecords] = useState<PayrollRecord[]>([]); const [alerts, setAlerts] = useState<Alerts | null>(null)
   const [loading, setLoading] = useState(true)
@@ -97,15 +100,19 @@ function PayrollContent() {
   const [payrollType, setPayrollType] = useState<"auto" | "hourly" | "fixed">("auto"); const [actionId, setActionId] = useState<number | null>(null)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
+  const [gustoOn, setGustoOn] = useState(false)
 
   const load = async () => {
     try {
       setLoading(true)
       setError("")
-      const [listRes, alertsRes] = await Promise.all([
+      const [listRes, alertsRes, hubRes] = await Promise.all([
         adminGet("/api/payroll", { params: { page: 1, limit: 50, month, year } }),
         adminGet("/api/payroll/alerts"),
+        adminGet("/api/integrations/connections").catch(() => null),
       ])
+      const gusto = hubRes?.data?.data?.connections?.find((row: any) => row.provider === "gusto")
+      setGustoOn(gusto?.status === "connected")
       if (listRes.data.success) {
         const raw = listRes.data.data
         setRecords(Array.isArray(raw) ? raw : [])
@@ -233,6 +240,22 @@ function PayrollContent() {
 
       {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
+
+      <div className="overflow-hidden rounded-[24px] border border-[#F45D48]/20 bg-gradient-to-br from-[#fff7f5] via-white to-[#fff1ee] p-5 shadow-[0_18px_40px_rgba(244,93,72,0.08)] dark:from-navy-950 dark:via-control-darkCard dark:to-navy-950">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F45D48] text-sm font-black text-white">Gusto</div>
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F45D48]">{tx("Payroll connection")}</p>
+              <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{gustoOn ? tx("Gusto is connected") : tx("Connect Gusto payroll")}</h2>
+              <p className="mt-1 max-w-xl text-sm text-slate-500">{tx("Keep staff pay, contractor payouts, and employee records aligned with TidyFlow payroll runs.")}</p>
+            </div>
+          </div>
+          <Link href={wsHref("integrations")} className="inline-flex h-10 items-center justify-center rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300">
+            {gustoOn ? tx("Manage Gusto") : tx("Connect Gusto")}
+          </Link>
+        </div>
+      </div>
 
       {alerts && alerts.totalActionCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-navy-950 p-4 text-white shadow-sm">

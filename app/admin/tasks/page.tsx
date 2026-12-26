@@ -23,6 +23,7 @@ import JobInspectorDrawer, {
   type JobCleaner,
 } from "@/components/ops/JobInspectorDrawer"
 import SearchableSelect from "@/components/ops/SearchableSelect"
+import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
 import {
   Plus,
@@ -457,6 +458,9 @@ function TasksContent() {
                             </span>
                             {task.title}
                           </div>
+                          <div className="mt-1">
+                            <JobSourceBadges task={task} compact />
+                          </div>
                           <div className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
                             <MapPin size={11} />
                             <span className="max-w-[280px] truncate">
@@ -604,6 +608,9 @@ function TasksContent() {
                                 {task.isRecurring && (
                                   <Repeat size={12} className="shrink-0 text-blue-500" />
                                 )}
+                              </div>
+                              <div className="mb-2">
+                                <JobSourceBadges task={task} compact />
                               </div>
                               <p className="mb-2 flex items-center gap-1 truncate text-[11px] text-slate-500">
                                 <MapPin size={10} /> {task.property?.address || "—"}

@@ -59,6 +59,7 @@ export type DomainInvoice = {
   companyId: number;
   status: string;
   totalAmount: number;
+  taskId?: number | null;
 };
 
 export type DomainClient = {
@@ -149,6 +150,12 @@ export interface CoownerDomain {
   listPhotosForTask(companyId: number, taskId: number): Promise<DomainPhoto[]>;
   listOpenIssues(companyId: number): Promise<DomainNote[]>;
   listInvoices(companyId: number): Promise<DomainInvoice[]>;
+  findInvoiceForTask(companyId: number, taskId: number): Promise<DomainInvoice | null>;
+  createInvoiceDraft(
+    companyId: number,
+    input: { taskId: number; amount?: number; createdById: number }
+  ): Promise<DomainInvoice>;
+  sendInvoice(companyId: number, invoiceId: number): Promise<DomainInvoice>;
   listClients(companyId: number, query?: string): Promise<DomainClient[]>;
   getClient(companyId: number, clientId: number): Promise<DomainClient | null>;
   listBookings(

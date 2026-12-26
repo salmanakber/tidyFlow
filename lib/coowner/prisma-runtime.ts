@@ -498,7 +498,7 @@ export function createPrismaRuntime(): CoownerRuntime {
       async listInvoices(companyId) {
         const rows = await prisma.clientInvoice.findMany({
           where: scopedCompanyWhere(companyId),
-          select: { id: true, companyId: true, status: true, totalAmount: true },
+          select: { id: true, companyId: true, status: true, totalAmount: true, taskId: true },
           take: 200,
         });
         return rows.map((row) => ({
@@ -506,7 +506,38 @@ export function createPrismaRuntime(): CoownerRuntime {
           companyId: row.companyId,
           status: row.status,
           totalAmount: Number(row.totalAmount),
+          taskId: row.taskId,
         }));
+      },
+
+      async findInvoiceForTask(companyId, taskId) {
+        const scoped = requireCompanyId(companyId);
+        const row = await prisma.clientInvoice.findFirst({
+          where: {
+            companyId: scoped,
+            status: { not: 'void' },
+            OR: [{ taskId }, { invoiceTasks: { some: { taskId } } }],
+          },
+          select: { id: true, companyId: true, status: true, totalAmount: true, taskId: true },
+        });
+        if (!row) return null;
+        return {
+          id: row.id,
+          companyId: row.companyId,
+          status: row.status,
+          totalAmount: Number(row.totalAmount),
+          taskId: row.taskId,
+        };
+      },
+
+      async createInvoiceDraft(companyId, input) {
+        const { createCompanyInvoiceDraft } = await import('@/lib/mcp/invoice-ops');
+        return createCompanyInvoiceDraft(companyId, input);
+      },
+
+      async sendInvoice(companyId, invoiceId) {
+        const { sendCompanyInvoice } = await import('@/lib/mcp/invoice-ops');
+        return sendCompanyInvoice(companyId, invoiceId);
       },
 
       async listClients(companyId, query) {

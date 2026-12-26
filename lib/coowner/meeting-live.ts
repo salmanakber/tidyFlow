@@ -532,13 +532,13 @@ export class MeetingLiveController {
 
   private armStallTimer() {
     this.clearStallTimer();
-    this.stallTimer = window.setTimeout(() => {
+      this.stallTimer = window.setTimeout(() => {
       if (!this.expectingSpeech || !this.heardAudio) return;
-      if (Date.now() - this.lastAudioAt < 2400) return;
+      if (Date.now() - this.lastAudioAt < 7800) return;
       this.handlers.onVoiceError?.('Voice playback stalled');
       this.control('skip_voice');
       this.stopPlayback();
-    }, 2500);
+    }, 8000);
   }
 
   private clearStallTimer() {

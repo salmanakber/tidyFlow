@@ -134,19 +134,40 @@ export function pcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffe
   return Buffer.concat([header, pcm]);
 }
 
+function wavPcm(wav: Buffer): { pcm: Buffer; sampleRate: number; channels: number } | null {
+  if (wav.length < 12 || wav.toString('ascii', 0, 4) !== 'RIFF') return null;
+  let offset = 12;
+  let channels = 1;
+  let sampleRate = 24000;
+  let pcm: Buffer | null = null;
+  while (offset + 8 <= wav.length) {
+    const id = wav.toString('ascii', offset, offset + 4);
+    const size = wav.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (id === 'fmt ' && start + 16 <= wav.length) {
+      channels = wav.readUInt16LE(start + 2) || 1;
+      sampleRate = wav.readUInt32LE(start + 4) || 24000;
+    } else if (id === 'data') {
+      pcm = wav.subarray(start, Math.min(start + size, wav.length));
+      break;
+    }
+    offset = start + size + (size % 2);
+  }
+  if (!pcm?.length) return null;
+  return { pcm, sampleRate, channels };
+}
+
 function concatWavs(chunks: Buffer[]): Buffer {
   if (chunks.length === 1) return chunks[0];
   const pcmParts: Buffer[] = [];
   let sampleRate = 24000;
   let channels = 1;
   for (const wav of chunks) {
-    if (wav.length > 44 && wav.toString('ascii', 0, 4) === 'RIFF') {
-      channels = wav.readUInt16LE(22) || 1;
-      sampleRate = wav.readUInt32LE(24) || 24000;
-      pcmParts.push(wav.subarray(44));
-    } else {
-      pcmParts.push(wav);
-    }
+    const parsed = wavPcm(wav);
+    if (!parsed) throw new Error('Could not join spoken audio chunks');
+    channels = parsed.channels;
+    sampleRate = parsed.sampleRate;
+    pcmParts.push(parsed.pcm);
   }
   return pcm16ToWav(Buffer.concat(pcmParts), sampleRate, channels);
 }
@@ -460,7 +481,11 @@ export async function speakCoownerText(
           audioChunks.push(await googleSpeakChunk(config, chunk, gender, geminiVoice));
         }
       }
-      return { audio: concatWavs(audioChunks), mimeType: 'audio/wav', provider };
+      const wavs = audioChunks.filter((chunk) => chunk.length > 44 && chunk.toString('ascii', 0, 4) === 'RIFF');
+      if (wavs.length !== audioChunks.length) {
+        throw new Error(`${provider} returned audio that was not WAV`);
+      }
+      return { audio: concatWavs(wavs), mimeType: 'audio/wav', provider };
     } catch (error) {
       if (provider === 'deepgram') noteDeepgramSpeechFailure(error);
       errors.push(error instanceof Error ? error.message : `${provider} speech failed`);

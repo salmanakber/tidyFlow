@@ -46,6 +46,7 @@ async function getSmsSettings() {
           value = decrypted;
         } catch (e) {
           console.error('Failed to decrypt SMS setting:', e);
+          value = '';
         }
       }
       settingsMap[setting.key] = value;

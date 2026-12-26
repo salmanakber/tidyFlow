@@ -100,16 +100,22 @@ export async function GET(request: NextRequest) {
       category: c.category,
       name: c.name,
       description: c.description,
-      fields: [],
+      fields: c.platformManaged ? [] : (c.fields || []).map((field) => ({
+        key: field.key,
+        label: field.label,
+        secret: !!field.secret,
+        placeholder: field.placeholder,
+        help: field.help,
+      })),
       premiumOnly: !!c.premiumOnly,
       minPlanTier: minTier,
       setupSteps: c.setupSteps || [],
-      docsUrl: null,
+      docsUrl: c.docsUrl || null,
       webhookUrl: null,
       requiresPlatformAi: !!c.requiresPlatformAi,
       planGate: c.planGate || null,
       planAllowed,
-      platformManaged: true,
+      platformManaged: !!c.platformManaged,
       oauth: isOauth,
       oauthAvailable: isOauth ? oauthAvailable && planAllowed : false,
     }
@@ -206,7 +212,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
     }
 
-    if (action === "enable" || action === "connect") {
+    if ((action === "enable" || action === "connect") && catalog.platformManaged) {
       // OAuth providers must connect via oauth_start
       if (catalog.oauth) {
         return NextResponse.json(
@@ -326,7 +332,23 @@ export async function POST(request: NextRequest) {
       userId: auth.tokenUser.userId,
     })
 
-    return NextResponse.json({ success: true, message: `${catalog.name} connected` })
+    const sync = await runIntegrationSync(companyId, provider)
+    if (!sync.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `${catalog.name} saved, but sync failed: ${sync.message}`,
+          data: sync,
+        },
+        { status: 400 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `${catalog.name} connected. ${sync.message}`,
+      data: sync,
+    })
   } catch (e: any) {
     return NextResponse.json(
       { success: false, message: e?.message || "Could not update" },

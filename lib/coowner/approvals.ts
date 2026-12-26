@@ -4,13 +4,15 @@ import { getTool } from './registry';
 import { companyPauseState } from './pause';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
 import type { CoownerRuntime } from './runtime';
-import type { CoownerActor } from './types';
+import type { CoownerActor, CoownerPermissionRecord } from './types';
 
 export async function approveAction(input: {
   runtime: CoownerRuntime;
   actor: CoownerActor;
   approvalId: number;
   editedArgs?: Record<string, unknown>;
+  permissionsOverride?: CoownerPermissionRecord[];
+  mcpWritesEnabled?: boolean;
 }) {
   const companyId = requireCompanyId(input.actor.companyId);
   const approval = await input.runtime.getApproval(companyId, input.approvalId);
@@ -61,6 +63,14 @@ export async function approveAction(input: {
     args: parsed.data as Record<string, unknown>,
   });
 
+  const mcpOverrides =
+    input.permissionsOverride || input.mcpWritesEnabled !== undefined
+      ? {
+          permissionsOverride: input.permissionsOverride,
+          mcpWritesEnabled: input.mcpWritesEnabled,
+        }
+      : await loadMcpApprovalOverrides(input.runtime, companyId, action.agentId);
+
   return executeTool({
     runtime: input.runtime,
     actor: input.actor,
@@ -72,7 +82,26 @@ export async function approveAction(input: {
     approvalGranted: true,
     approvedBy: input.actor.userId,
     existingActionId: action.id,
+    permissionsOverride: mcpOverrides?.permissionsOverride,
+    mcpWritesEnabled: mcpOverrides?.mcpWritesEnabled,
   });
+}
+
+async function loadMcpApprovalOverrides(
+  runtime: CoownerRuntime,
+  companyId: number,
+  agentId: number
+): Promise<{ permissionsOverride?: CoownerPermissionRecord[]; mcpWritesEnabled?: boolean } | null> {
+  const agent = await runtime.getAgent(companyId, agentId);
+  if (!agent || agent.name !== 'TidyFlow MCP') return null;
+  const { getMcpCompanyConfig } = await import('@/lib/mcp/store');
+  const { mcpWritesEnabled } = await import('@/lib/mcp/flags');
+  const { permissionsForMcpAgent } = await import('@/lib/mcp/permissions');
+  const config = await getMcpCompanyConfig(companyId);
+  return {
+    permissionsOverride: permissionsForMcpAgent(config.permissions),
+    mcpWritesEnabled: mcpWritesEnabled(),
+  };
 }
 
 export async function declineAction(input: {

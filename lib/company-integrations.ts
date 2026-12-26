@@ -9,6 +9,7 @@ export type IntegrationCategory =
   | "pms"
   | "messaging"
   | "accounting"
+  | "payroll"
   | "calendar"
   | "access"
   | "ai"
@@ -24,6 +25,9 @@ export type IntegrationProvider =
   | "freeagent"
   | "google_calendar"
   | "outlook_calendar"
+  | "airbnb"
+  | "vacation_rental_calendar"
+  | "gusto"
   | "remotelock"
   | "igloohome"
   | "booking_ai"
@@ -92,12 +96,13 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     provider: "guesty",
     category: "pms",
     name: "Guesty",
-    description: "Import listings and turnover windows from Guesty.",
+    description: "Import Guesty listings and create checkout turnover jobs with the Guesty mark.",
     docsUrl: "https://open-api-docs.guesty.com/",
+    ownerVisible: true,
     setupSteps: [
-      "Create an Open API application in Guesty.",
-      "Paste Client ID and Client secret below.",
-      "Test connection after saving.",
+      "In Guesty, open Integrations → Developer tools → OAuth applications and create an Open API app.",
+      "Paste the Client ID and Client secret below.",
+      "Save and sync to import listings and upcoming checkout jobs.",
     ],
     fields: [
       { key: "clientId", label: "Client ID" },
@@ -185,6 +190,49 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
       "Client booking requests are not synced until they become a job.",
     ],
     fields: [],
+  },
+  {
+    provider: "airbnb",
+    category: "calendar",
+    name: "Airbnb",
+    description: "Import Airbnb stays from the listing calendar so turnover jobs appear with the Airbnb mark.",
+    ownerVisible: true,
+    setupSteps: [
+      "In Airbnb, open the listing calendar and copy the iCal export link.",
+      "Paste the calendar URL below and connect.",
+      "Turnover jobs are scheduled on checkout. Add at least one property first.",
+    ],
+    fields: [{ key: "icalUrl", label: "Airbnb calendar URL", secret: true, placeholder: "https://www.airbnb.com/calendar/ical/..." }],
+  },
+  {
+    provider: "vacation_rental_calendar",
+    category: "calendar",
+    name: "Vacation rental calendar",
+    description: "Import stays from any vacation-rental iCal feed (VRBO, Booking.com, or a shared occupancy calendar).",
+    ownerVisible: true,
+    setupSteps: [
+      "Copy the iCal / calendar export URL from the rental platform.",
+      "Paste it below and connect.",
+      "Run Sync to place occupancy jobs on the board.",
+    ],
+    fields: [{ key: "icalUrl", label: "Calendar URL", secret: true, placeholder: "https://..." }],
+  },
+  {
+    provider: "gusto",
+    category: "payroll",
+    name: "Gusto",
+    description: "Connect Gusto so payroll, contractor pay, and employee records stay aligned with TidyFlow payroll.",
+    docsUrl: "https://docs.gusto.com/",
+    ownerVisible: true,
+    setupSteps: [
+      "Create a Gusto company API token.",
+      "Paste the API token. Company UUID is optional if the token is company-scoped.",
+      "Save and sync to verify the token.",
+    ],
+    fields: [
+      { key: "apiToken", label: "API token", secret: true },
+      { key: "companyUuid", label: "Company UUID" },
+    ],
   },
   {
     provider: "outlook_calendar",

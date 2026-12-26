@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import SupportAutoReplyStudio from "@/components/ops/SupportAutoReplyStudio"
+import McpIntegrationCard from "@/components/ops/McpIntegrationCard"
 import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
 import { tx, useTx } from "@/i18n/useTx"
 
@@ -30,6 +31,9 @@ type CatalogItem = {
   planAllowed?: boolean
   oauth?: boolean
   oauthAvailable?: boolean
+  platformManaged?: boolean
+  fields?: Array<{ key: string; label: string; secret?: boolean; placeholder?: string }>
+  setupSteps?: string[]
 }
 
 type Connection = {
@@ -113,6 +117,34 @@ function ProviderLogo({ provider }: { provider: string }) {
       </div>
     )
   }
+  if (provider === "airbnb") {
+    return (
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF5A5F] shadow-[0_10px_28px_rgba(255,90,95,0.35)]">
+        <span className="text-[11px] font-black text-white">Airbnb</span>
+      </div>
+    )
+  }
+  if (provider === "guesty") {
+    return (
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#4F46E5] shadow-[0_10px_28px_rgba(79,70,229,0.3)]">
+        <span className="text-xs font-black text-white">Guesty</span>
+      </div>
+    )
+  }
+  if (provider === "gusto") {
+    return (
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F45D48] shadow-[0_10px_28px_rgba(244,93,72,0.3)]">
+        <span className="text-sm font-black text-white">Gusto</span>
+      </div>
+    )
+  }
+  if (provider === "vacation_rental_calendar") {
+    return (
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0EA5E9] text-white shadow-[0_10px_28px_rgba(14,165,233,0.3)]">
+        <span className="text-[10px] font-black uppercase">iCal</span>
+      </div>
+    )
+  }
   return (
     <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-navy-900 text-amber-300">
       <PlugZap size={22} />
@@ -142,6 +174,11 @@ export default function IntegrationsPage() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]); const [connections, setConnections] = useState<Connection[]>([]); const [qb, setQb] = useState<any>(null); const [sheets, setSheets] = useState<any>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [savingProvider, setSavingProvider] = useState<string | null>(null)
   const [qbWorking, setQbWorking] = useState(false)
   const [qbAllowed, setQbAllowed] = useState(true)
+  const [connectItem, setConnectItem] = useState<CatalogItem | null>(null)
+  const [secretDraft, setSecretDraft] = useState<Record<string, string>>({})
+  const [connectError, setConnectError] = useState("")
+  const [reviewUrl, setReviewUrl] = useState("")
+  const [savingReview, setSavingReview] = useState(false)
 
   const connMap = useMemo(() => {
     const m = new Map<string, Connection>()
@@ -155,10 +192,11 @@ export default function IntegrationsPage() {
     try {
       setLoading(true)
       setError("")
-      const [hub, qbRes, sheetRes] = await Promise.all([
+      const [hub, qbRes, sheetRes, reviewRes] = await Promise.all([
         axios.get("/api/integrations/connections", { headers: authHeaders() }),
         axios.get("/api/integrations/quickbooks", { headers: authHeaders() }).catch(() => null),
         axios.get("/api/company/google-sheet", { headers: authHeaders() }).catch(() => null),
+        axios.get("/api/company/google-review", { headers: authHeaders() }).catch(() => null),
       ])
       if (hub.data?.success) {
         setCatalog(hub.data.data.catalog || [])
@@ -169,6 +207,7 @@ export default function IntegrationsPage() {
       }
       if (qbRes?.data?.success) setQb(qbRes.data.data)
       if (sheetRes?.data?.success) setSheets(sheetRes.data.data)
+      if (reviewRes?.data?.success) setReviewUrl(reviewRes.data.data.url || "")
     } catch (e: any) {
       setError(e.response?.data?.message || tx("Could not load integrations"))
     } finally {
@@ -292,12 +331,14 @@ export default function IntegrationsPage() {
     connections.filter((c) => c.status === "connected").length + (qbConnected ? 1 : 0)
 
   const sections = useMemo(() => {
-    const order = ["messaging", "ai", "accounting", "calendar"]
+    const order = ["messaging", "ai", "pms", "payroll", "accounting", "calendar"]
     const labels: Record<string, { title: string; subtitle: string }> = {
       messaging: { title: tx("Messaging"), subtitle: tx("Client SMS & WhatsApp on your plan") },
       ai: { title: tx("Client AI"), subtitle: tx("Booking help and support replies") },
+      pms: { title: tx("Vacation rentals"), subtitle: tx("Guesty listings and turnover windows") },
+      payroll: { title: tx("Payroll"), subtitle: tx("Gusto payroll and contractor pay") },
       accounting: { title: tx("Accounting"), subtitle: tx("Ledger sync for invoices") },
-      calendar: { title: tx("Calendars"), subtitle: tx("Push jobs to your calendar") },
+      calendar: { title: tx("Calendars"), subtitle: tx("Google Calendar, Airbnb, and rental feeds") },
     }
     const grouped = catalog.reduce<Record<string, CatalogItem[]>>((acc, item) => {
       ;(acc[item.category] ||= []).push(item)
@@ -410,6 +451,76 @@ export default function IntegrationsPage() {
                 <ExternalLink size={12} />
               </Link>
             </div>
+            <div className="border-t border-slate-100 dark:border-navy-800">
+              <McpIntegrationCard />
+            </div>
+            <div className="space-y-3 border-t border-slate-100 p-5 dark:border-navy-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-bold text-navy-900 dark:text-white">{tx("Google review requests")}</h3>
+                  <p className="mt-1 max-w-xl text-sm text-slate-500">{tx("After a verified job, we send the client your Google review link.")}</p>
+                  <div className="mt-2 max-w-xl rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-navy-700 dark:bg-navy-950">
+                    <p className="text-xs font-bold text-navy-900 dark:text-white">{tx("How to get your Google review link")}</p>
+                    <ol className="mt-1.5 list-decimal space-y-0.5 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      <li>{tx("On a computer, open your Google Business Profile.")}</li>
+                      <li>{tx("Click Read reviews, then Get more reviews.")}</li>
+                      <li>{tx("Copy the review link and paste it below.")}</li>
+                    </ol>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      <a
+                        href="https://business.google.com/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-navy-900 underline-offset-2 hover:underline dark:text-amber-300"
+                      >
+                        {tx("Open Google Business Profile")}
+                        <ExternalLink size={12} />
+                      </a>
+                      <a
+                        href="https://support.google.com/business/answer/16816815?hl=en"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-navy-900 underline-offset-2 hover:underline dark:text-amber-300"
+                      >
+                        {tx("Google’s step-by-step guide")}
+                        <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+                {sheetsConnected ? (
+                  <a href={sheets?.connection?.spreadsheetUrl || "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+                    {tx("Sheet connected")}
+                  </a>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={reviewUrl}
+                  onChange={(e) => setReviewUrl(e.target.value)}
+                  placeholder="https://g.page/r/..."
+                  className="h-10 flex-1 rounded-xl border border-slate-200 px-3 text-sm dark:border-navy-700 dark:bg-navy-950"
+                />
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={async () => {
+                    setSavingReview(true)
+                    try {
+                      await axios.post("/api/company/google-review", { url: reviewUrl }, { headers: authHeaders() })
+                      setToast(tx("Google review link saved"))
+                    } catch (e: any) {
+                      setError(e.response?.data?.message || tx("Could not save review link"))
+                    } finally {
+                      setSavingReview(false)
+                    }
+                  }}
+                  className="h-10 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300"
+                >
+                  {savingReview ? tx("Saving…") : tx("Save review link")}
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -500,6 +611,53 @@ export default function IntegrationsPage() {
                                 Connect {item.provider === "xero" ? tx("Xero") : tx("Google")}
                               </button>
                             )
+                          ) : item.fields?.length ? (
+                            <div className="flex flex-wrap gap-2">
+                              {on ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                      setSavingProvider(item.provider)
+                                      try {
+                                        const res = await axios.post("/api/integrations/connections", { provider: item.provider, action: "sync" }, { headers: authHeaders() })
+                                        setToast(res.data?.message || tx("Synced"))
+                                        await load()
+                                      } catch (e: any) {
+                                        setError(e.response?.data?.message || tx("Sync failed"))
+                                      } finally {
+                                        setSavingProvider(null)
+                                      }
+                                    }}
+                                    className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-xs font-bold"
+                                  >
+                                    {tx("Sync")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void toggleFeature(item, false)}
+                                    className="inline-flex h-10 items-center justify-center rounded-xl border border-rose-200 px-4 text-xs font-bold text-rose-600"
+                                  >
+                                    {tx("Disconnect")}
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setConnectItem(item)
+                                    setSecretDraft({})
+                                    setConnectError("")
+                                  }}
+                                  className="inline-flex h-10 min-w-[120px] items-center justify-center rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300"
+                                >
+                                  {tx("Connect")}
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <button
                               type="button"
@@ -529,6 +687,64 @@ export default function IntegrationsPage() {
             </section>
           ))
         )}
+
+        {connectItem ? (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/50 p-4 sm:items-center" onClick={() => { setConnectItem(null); setConnectError("") }}>
+            <div className="w-full max-w-lg rounded-[24px] bg-white p-6 shadow-2xl dark:bg-control-darkCard" onClick={(e) => e.stopPropagation()}>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-700">{tx("Connect")}</p>
+              <h3 className="mt-1 text-xl font-extrabold text-navy-900 dark:text-white">{connectItem.name}</h3>
+              <p className="mt-2 text-sm text-slate-500">{connectItem.description}</p>
+              {connectError ? (
+                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{connectError}</p>
+              ) : null}
+              <div className="mt-4 space-y-3">
+                {(connectItem.fields || []).map((field) => (
+                  <label key={field.key} className="block text-xs font-bold text-slate-600">
+                    {field.label}
+                    <input
+                      type={field.secret ? "password" : "text"}
+                      value={secretDraft[field.key] || ""}
+                      placeholder={field.placeholder}
+                      onChange={(e) => setSecretDraft((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium dark:border-navy-700 dark:bg-navy-950"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" className="h-10 rounded-xl border px-4 text-xs font-bold" onClick={() => { setConnectItem(null); setConnectError("") }}>{tx("Cancel")}</button>
+                <button
+                  type="button"
+                  disabled={savingProvider === connectItem.provider}
+                  className="h-10 rounded-xl bg-navy-900 px-4 text-xs font-bold text-amber-300 disabled:opacity-50"
+                  onClick={async () => {
+                    setSavingProvider(connectItem.provider)
+                    setConnectError("")
+                    try {
+                      const res = await axios.post(
+                        "/api/integrations/connections",
+                        { provider: connectItem.provider, action: "connect", secrets: secretDraft },
+                        { headers: authHeaders() }
+                      )
+                      setToast(res.data?.message || tx("Connected"))
+                      setConnectItem(null)
+                      await load()
+                    } catch (e: any) {
+                      const message = e.response?.data?.message || tx("Could not connect")
+                      setConnectError(message)
+                      await load()
+                      setError(message)
+                    } finally {
+                      setSavingProvider(null)
+                    }
+                  }}
+                >
+                  {tx("Save and sync")}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </AdminLayout>
   )

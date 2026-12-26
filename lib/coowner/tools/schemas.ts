@@ -48,6 +48,16 @@ export const invoiceDraftSchema = z
   })
   .strict();
 
+export const invoiceSendSchema = z
+  .object({
+    invoiceId: z.number().int().positive().optional(),
+    taskId: z.number().int().positive().optional(),
+  })
+  .strict()
+  .refine((value) => Boolean(value.invoiceId || value.taskId), {
+    message: 'invoiceId or taskId is required',
+  });
+
 export const recordIdSchema = z
   .object({
     recordType: z.enum(['task', 'invoice', 'note']),

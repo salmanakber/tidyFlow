@@ -1,5 +1,5 @@
 export const DEFAULT_VOICE_START_TIMEOUT_MS = 6000;
-export const CLOUD_SPEAK_FETCH_TIMEOUT_MS = 20000;
+export const CLOUD_SPEAK_FETCH_TIMEOUT_MS = 32000;
 
 export function voiceStartTimeoutMs(raw?: string | number | null): number {
   const value = Number(raw ?? process.env.COOWNER_VOICE_START_TIMEOUT_MS ?? DEFAULT_VOICE_START_TIMEOUT_MS);

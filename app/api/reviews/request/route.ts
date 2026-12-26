@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
 import crypto from 'crypto';
-import { sendSMS } from '@/lib/sms';
+import { sendCompanySMS } from '@/lib/platform-messaging';
+import { getCompanyGoogleReviewUrl } from '@/lib/google-review-auto';
 import { buildReviewLink, getTaskCleanerIds } from '@/lib/reviews';
 
 const REVIEW_ELIGIBLE_STATUSES = [
@@ -128,6 +129,7 @@ export async function GET(request: NextRequest) {
       clientPhone,
       clientEmail,
       clientName,
+      googleReviewUrl: task.companyId ? await getCompanyGoogleReviewUrl(task.companyId) : '',
       clientFeedback: task.clientFeedback.map((f) => ({
         id: f.id,
         rating: f.rating,
@@ -196,10 +198,14 @@ export async function POST(request: NextRequest) {
       task.property.client?.phone ||
       task.bookingRequests?.[0]?.guestPhone ||
       null;
-    if (phone) {
-      await sendSMS({
+    if (phone && task.companyId) {
+      const googleUrl = redirectUrl || existing.redirectUrl || (await getCompanyGoogleReviewUrl(task.companyId));
+      await sendCompanySMS({
+        companyId: task.companyId,
         to: phone,
-        message: `Thank you for choosing our cleaning service. Please share your feedback: ${reviewLink}`,
+        message: googleUrl
+          ? `Thank you for choosing our cleaning service. Please leave a Google review: ${googleUrl}`
+          : `Thank you for choosing our cleaning service. Please share your feedback: ${reviewLink}`,
       }).catch(() => {});
     }
     return NextResponse.json({
@@ -212,11 +218,12 @@ export async function POST(request: NextRequest) {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 14);
 
+  const googleRedirect = redirectUrl || (task.companyId ? await getCompanyGoogleReviewUrl(task.companyId) : '') || null;
   const review = await prisma.reviewRequest.create({
     data: {
       taskId: task.id,
       token,
-      redirectUrl: redirectUrl || null,
+      redirectUrl: googleRedirect,
       expiresAt,
     },
   });
@@ -233,10 +240,13 @@ export async function POST(request: NextRequest) {
     task.property.client?.phone ||
     task.bookingRequests?.[0]?.guestPhone ||
     null;
-  if (phone) {
-    await sendSMS({
+  if (phone && task.companyId) {
+    await sendCompanySMS({
+      companyId: task.companyId,
       to: phone,
-      message: `Thank you for choosing our cleaning service. Please share your feedback: ${reviewLink}`,
+      message: googleRedirect
+        ? `Thank you for choosing our cleaning service. Please leave a Google review: ${googleRedirect}`
+        : `Thank you for choosing our cleaning service. Please share your feedback: ${reviewLink}`,
     }).catch(() => {});
   }
 

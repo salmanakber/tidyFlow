@@ -52,6 +52,8 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
   const approvals: CoownerApprovalRecord[] = [];
   const tasks = [...(seed.tasks || [])];
   const supplies = [...(seed.supplies || [])];
+  const invoices = [...(seed.invoices || [])];
+  let nextInvoiceId = Math.max(0, ...invoices.map((row) => row.id), 0) + 1;
   const creditsUsedByAgent = { ...(seed.creditsUsedByAgent || {}) };
 
   const domain: CoownerDomain = {
@@ -110,7 +112,43 @@ export function createMemoryRuntime(seed: MemorySeed): CoownerRuntime & {
       );
     },
     async listInvoices(companyId) {
-      return (seed.invoices || []).filter((i) => i.companyId === requireCompanyId(companyId));
+      return invoices.filter((i) => i.companyId === requireCompanyId(companyId));
+    },
+    async findInvoiceForTask(companyId, taskId) {
+      const task = await domain.getTask(companyId, taskId);
+      if (!task) return null;
+      return (
+        invoices.find(
+          (row) =>
+            row.companyId === requireCompanyId(companyId) &&
+            row.taskId === taskId &&
+            row.status !== 'void'
+        ) || null
+      );
+    },
+    async createInvoiceDraft(companyId, input) {
+      const task = await domain.getTask(companyId, input.taskId);
+      if (!task) throw new Error('Job not found in this company');
+      const existing = await domain.findInvoiceForTask(companyId, input.taskId);
+      if (existing) return existing;
+      const invoice = {
+        id: nextInvoiceId++,
+        companyId: requireCompanyId(companyId),
+        status: 'draft',
+        totalAmount: Number(input.amount || 0),
+        taskId: task.id,
+      };
+      invoices.push(invoice);
+      return invoice;
+    },
+    async sendInvoice(companyId, invoiceId) {
+      const invoice = invoices.find(
+        (row) => row.companyId === requireCompanyId(companyId) && row.id === invoiceId
+      );
+      if (!invoice) throw new Error('Invoice not found in this company');
+      if (invoice.status === 'sent' || invoice.status === 'paid') return invoice;
+      invoice.status = 'sent';
+      return invoice;
     },
     async listClients(companyId, query) {
       const q = String(query || '').trim().toLowerCase();
