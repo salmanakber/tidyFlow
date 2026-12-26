@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import axios from "axios"
-import { ArrowRight, CheckCircle2, Loader2, ShieldCheck, Unplug } from "lucide-react"
+import { ArrowRight, Check, CheckCircle2, Copy, Loader2, ShieldCheck, Unplug } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { useTx } from "@/i18n/useTx"
 
+const PUBLIC_CONNECTOR_URL = "https://api.tidyflowapp.com/mcp"
+
 type McpState = {
+  pluginUrl?: string
   connected: boolean
   planAllowed: boolean
   recentActions: Array<{ at: string; tool: string; status: string; summary: string }>
@@ -64,12 +67,40 @@ function ChatGptLogo() {
   )
 }
 
+async function copyToClipboard(value: string, input?: HTMLInputElement | null) {
+  if (input) {
+    input.focus()
+    input.select()
+    try {
+      if (document.execCommand("copy")) return true
+    } catch {
+      /* try the clipboard API next */
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    const area = document.createElement("textarea")
+    area.value = value
+    area.setAttribute("readonly", "")
+    area.style.position = "fixed"
+    area.style.left = "-9999px"
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand("copy")
+    document.body.removeChild(area)
+    return ok
+  }
+}
+
 export default function McpIntegrationCard() {
   const translate = useTx()
   const { href } = useCompanyWorkspace()
   const [state, setState] = useState<McpState | null>(null)
   const [error, setError] = useState("")
   const [working, setWorking] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -106,6 +137,19 @@ export default function McpIntegrationCard() {
   }
 
   const accessHref = `${href("ai-workforce")}?tab=team`
+  const connectorUrl = state?.pluginUrl || PUBLIC_CONNECTOR_URL
+
+  const copyConnector = async () => {
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="MCP connector link"]')
+    const ok = await copyToClipboard(connectorUrl, input)
+    if (!ok) {
+      setError(translate("Could not copy. Select the connector link and copy it yourself."))
+      return
+    }
+    setError("")
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
 
   return (
     <div className="overflow-hidden">
@@ -200,6 +244,32 @@ export default function McpIntegrationCard() {
             {translate("Open ChatGPT")}
           </a>
         </article>
+      </div>
+
+      <div className="border-t border-slate-100 px-5 py-5 dark:border-navy-800">
+        <div className="rounded-[22px] border border-slate-200 bg-white p-5 dark:border-navy-700 dark:bg-navy-950">
+          <p className="text-sm font-extrabold text-navy-900 dark:text-white">{translate("Can’t find the TidyFlow plugin?")}</p>
+          <p className="mt-1 text-sm leading-6 text-slate-500">
+            {translate("Use this MCP connector link in Claude or ChatGPT, then sign in with your TidyFlow account.")}
+          </p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              readOnly
+              value={connectorUrl}
+              onFocus={(event) => event.currentTarget.select()}
+              aria-label={translate("MCP connector link")}
+              className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-navy-900 outline-none dark:border-navy-700 dark:bg-navy-900 dark:text-white"
+            />
+            <button
+              type="button"
+              onClick={() => void copyConnector()}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-bold text-white"
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? translate("Copied") : translate("Copy link")}
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-4 border-t border-slate-100 px-5 py-5 dark:border-navy-800 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
