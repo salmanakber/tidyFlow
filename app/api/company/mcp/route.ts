@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
 import { canUseMcp, mcpWritesEnabled, planAllowsMcp } from '@/lib/mcp/flags';
-import { mcpResourceUrl } from '@/lib/mcp/origins';
+import { mcpPluginUrl, mcpResourceUrl } from '@/lib/mcp/origins';
 import { revokeCompanyTokens } from '@/lib/mcp/oauth';
 import { defaultMcpPermissions, normalizeMcpPermissions } from '@/lib/mcp/permissions';
 import { getMcpCompanyConfig, getMcpStore } from '@/lib/mcp/store';
@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
     success: true,
     data: {
       url: mcpResourceUrl(),
+      pluginUrl: mcpPluginUrl(),
       connected: config.connected,
       planAllowed: planAllowsMcp(company?.planTier),
       writesEnabled: mcpWritesEnabled(),

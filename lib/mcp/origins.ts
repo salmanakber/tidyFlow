@@ -8,6 +8,17 @@ export function mcpResourceUrl(): string {
   return `${getApiOrigin()}/mcp`;
 }
 
+/** Public HTTPS URL Claude and ChatGPT must call. Local LAN URLs cannot be used as plugins. */
+export function mcpPluginUrl(): string {
+  const configured = String(process.env.MCP_PUBLIC_URL || '')
+    .trim()
+    .replace(/\/$/, '');
+  if (configured) {
+    return configured.endsWith('/mcp') ? configured : `${configured}/mcp`;
+  }
+  return 'https://api.tidyflowapp.com/mcp';
+}
+
 export function mcpConsentUrl(query: string): string {
   return `${getAppOrigin()}/oauth/consent${query ? `?${query}` : ''}`;
 }

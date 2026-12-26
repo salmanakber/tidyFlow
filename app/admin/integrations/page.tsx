@@ -360,7 +360,7 @@ export default function IntegrationsPage() {
             <div className="max-w-xl">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-amber-300/90">{tx("Company workspace")}</p>
               <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{tx("Integrations")}</h1>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">{tx("Connect the tools your team already uses. Messaging and AI are ready on the platform — link accounting and calendars in one secure click.")}</p>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300">{tx("Connect the tools your team already uses, including Claude and ChatGPT plugins. Messaging and AI are ready on the platform — link accounting and calendars in one secure click.")}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/15">
                   <ShieldCheck size={13} className="text-emerald-300" />{tx("Encrypted at rest")}</span>
@@ -376,6 +376,16 @@ export default function IntegrationsPage() {
 
         {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
         {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
+
+        <section id="claude-chatgpt" className="space-y-3">
+          <div>
+            <h2 className="text-sm font-bold text-navy-900 dark:text-white">{tx("Claude and ChatGPT")}</h2>
+            <p className="mt-0.5 text-xs text-slate-500">{tx("Add TidyFlow as a plugin, then sign in with an owner or manager account.")}</p>
+          </div>
+          <div className="overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.05)] dark:border-navy-800 dark:bg-control-darkCard">
+            <McpIntegrationCard />
+          </div>
+        </section>
 
         {/* Built-ins */}
         <section className="space-y-3">
@@ -450,9 +460,6 @@ export default function IntegrationsPage() {
                 {sheetsConnected ? tx("Manage") : tx("Connect")}
                 <ExternalLink size={12} />
               </Link>
-            </div>
-            <div className="border-t border-slate-100 dark:border-navy-800">
-              <McpIntegrationCard />
             </div>
             <div className="space-y-3 border-t border-slate-100 p-5 dark:border-navy-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
