@@ -4,18 +4,33 @@ import { requireCoownerActor } from '@/lib/coowner/actor';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { correctMemory, deleteMemory, upsertMemory } from '@/lib/coowner/memory-store';
 import { requireCompanyId } from '@/lib/coowner/scope';
+import { pageParams } from '@/lib/coowner/needs-you';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
-    const rows = await prisma.coownerMemory.findMany({
-      where: { companyId: requireCompanyId(actor.companyId), status: 'active' },
-      orderBy: { updatedAt: 'desc' },
-      take: 40,
-    });
-    return NextResponse.json({ success: true, data: rows });
+    const { page, pageSize, skip, wantsPage } = pageParams(request.nextUrl.searchParams, 12);
+    const where = { companyId: requireCompanyId(actor.companyId), status: 'active' };
+    if (!wantsPage) {
+      const rows = await prisma.coownerMemory.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        take: 40,
+      });
+      return NextResponse.json({ success: true, data: rows });
+    }
+    const [total, items] = await Promise.all([
+      prisma.coownerMemory.count({ where }),
+      prisma.coownerMemory.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ]);
+    return NextResponse.json({ success: true, data: { items, total, page, pageSize } });
   } catch (error) {
     return coownerErrorResponse(error);
   }

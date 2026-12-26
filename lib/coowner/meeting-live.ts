@@ -589,7 +589,7 @@ export class MeetingLiveController {
       const elapsed = (Date.now() - this.playbackStartedAt) / 1000;
       const ratio = this.playbackDuration > 0 ? Math.min(1, elapsed / Math.max(this.playbackDuration, 0.4)) : 0;
       const chars = Math.max(1, Math.round(this.spokenLine.length * Math.max(ratio, 0.08)));
-      this.handlers.onCaptionProgress?.(this.spokenLine.slice(0, chars));
+      this.handlers.onCaptionProgress?.(this.spokenLine);
     };
     tick();
     this.captionTimer = window.setInterval(tick, 80);

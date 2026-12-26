@@ -340,6 +340,7 @@ type SpeakOptions = {
   startTimeoutMs?: number;
   throwOnError?: boolean;
   signal?: AbortSignal;
+  holdCaption?: boolean;
 };
 
 const speakCache = new Map<string, Promise<Blob>>();
@@ -360,7 +361,7 @@ async function requestSpeakBlob(text: string, options?: SpeakOptions): Promise<B
       gender: options?.gender || undefined,
       language: options?.language || undefined,
     }),
-    signal: options?.signal || speakAbort?.signal,
+    signal: options?.signal,
   });
   if (!res.ok) {
     const json = await res.json().catch(() => ({}));
@@ -381,6 +382,28 @@ export function firstSpokenChunk(text: string): string {
   return spoken;
 }
 
+export function spokenChunks(text: string): string[] {
+  const spoken = String(text || '').trim();
+  if (!spoken) return [];
+  const parts = spoken.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((part) => part.trim()).filter(Boolean) || [spoken];
+  const chunks: string[] = [];
+  for (const part of parts) {
+    if (part.length <= 180) {
+      chunks.push(part);
+      continue;
+    }
+    let remaining = part;
+    while (remaining.length > 180) {
+      const slice = remaining.slice(0, 180);
+      const breakAt = Math.max(slice.lastIndexOf(' '), 80);
+      chunks.push(remaining.slice(0, breakAt).trim());
+      remaining = remaining.slice(breakAt).trim();
+    }
+    if (remaining) chunks.push(remaining);
+  }
+  return chunks;
+}
+
 export function prefetchSpeak(text: string, options?: SpeakOptions) {
   const spoken = String(text || '').trim();
   if (!spoken) return;
@@ -388,7 +411,7 @@ export function prefetchSpeak(text: string, options?: SpeakOptions) {
   if (!speakCache.has(key)) {
     speakCache.set(
       key,
-      requestSpeakBlob(spoken, options).catch((error) => {
+      requestSpeakBlob(spoken, { ...options, signal: options?.signal }).catch((error) => {
         speakCache.delete(key);
         throw error;
       })
@@ -396,10 +419,79 @@ export function prefetchSpeak(text: string, options?: SpeakOptions) {
   }
 }
 
+export function prefetchSpeakLead(text: string, options?: SpeakOptions) {
+  const chunks = spokenChunks(text);
+  const lead = chunks[0] || '';
+  if (!lead) return;
+  if (chunks.length > 1 || /[.!?]$/.test(lead) || lead.length >= 48) prefetchSpeak(lead, options);
+}
+
+function haltPlayback(clearCache: boolean) {
+  speakGeneration += 1;
+  speakAbort?.abort();
+  speakAbort = null;
+  if (clearCache) speakCache.clear();
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.src = '';
+    currentAudio = null;
+  }
+  stopBrowserSpeaking();
+}
+
+async function playSpeakBlob(blob: Blob, spoken: string, generation: number, options?: SpeakOptions): Promise<boolean> {
+  const timeoutMs = options?.startTimeoutMs;
+  const url = URL.createObjectURL(blob);
+  return new Promise<boolean>((resolve, reject) => {
+    const audio = new Audio(url);
+    currentAudio = audio;
+    let frame = 0;
+    let startedPlayback = false;
+    const startTimer = timeoutMs
+      ? window.setTimeout(() => {
+          if (!startedPlayback) {
+            audio.pause();
+            finish(false, new Error(`Voice did not start within ${timeoutMs}ms`));
+          }
+        }, timeoutMs)
+      : 0;
+    const tick = () => {
+      if (currentAudio !== audio) return;
+      if (!options?.holdCaption) {
+        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        const ratio = duration ? audio.currentTime / duration : 0;
+        options?.onCaption?.(captionThrough(spoken, ratio));
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    const finish = (played: boolean, error?: Error) => {
+      if (startTimer) window.clearTimeout(startTimer);
+      if (frame) window.cancelAnimationFrame(frame);
+      if (!options?.holdCaption) options?.onCaption?.(spoken);
+      URL.revokeObjectURL(url);
+      if (currentAudio === audio) currentAudio = null;
+      if (error && options?.throwOnError) reject(error);
+      else resolve(played);
+    };
+    audio.onended = () => finish(startedPlayback);
+    audio.onerror = () => finish(false, new Error('Spoken reply failed to play'));
+    void audio
+      .play()
+      .then(() => {
+        startedPlayback = true;
+        if (startTimer) window.clearTimeout(startTimer);
+        options?.onStart?.();
+        options?.onCaption?.(options?.holdCaption ? spoken : captionThrough(spoken, 0));
+        frame = window.requestAnimationFrame(tick);
+      })
+      .catch((error) => finish(false, error instanceof Error ? error : new Error('Spoken reply failed to play')));
+  }).then((played) => (generation === speakGeneration ? played : false));
+}
+
 export async function speakCloud(text: string, options?: SpeakOptions): Promise<boolean> {
   const spoken = String(text || '').trim();
   if (!spoken) return true;
-  stopCloudSpeaking();
+  haltPlayback(false);
   speakAbort = new AbortController();
   const generation = speakGeneration;
   const timeoutMs = options?.startTimeoutMs;
@@ -408,61 +500,33 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
     if (options.signal.aborted) return false;
     options.signal.addEventListener('abort', () => speakAbort?.abort(), { once: true });
   }
+  const chunks = spokenChunks(spoken);
+  const speakOptions = { ...options, signal: options?.signal || speakAbort.signal };
   try {
-    prefetchSpeak(spoken, options);
-    const blob = await Promise.race([
-      speakCache.get(speakKey(spoken, options))!,
-      new Promise<never>((_, reject) => {
-        window.setTimeout(() => reject(new Error(`Voice did not start within ${fetchTimeoutMs}ms`)), fetchTimeoutMs);
-      }),
-    ]);
-    if (generation !== speakGeneration || options?.signal?.aborted) return false;
-    if (!blob) throw new Error(`Voice did not start within ${fetchTimeoutMs}ms`);
-    speakCache.delete(speakKey(spoken, options));
-    const url = URL.createObjectURL(blob);
-    const started = await new Promise<boolean>((resolve, reject) => {
-      const audio = new Audio(url);
-      currentAudio = audio;
-      let frame = 0;
-      let startedPlayback = false;
-      const startTimer = timeoutMs
-        ? window.setTimeout(() => {
-            if (!startedPlayback) {
-              audio.pause();
-              finish(false, new Error(`Voice did not start within ${timeoutMs}ms`));
-            }
-          }, timeoutMs)
-        : 0;
-      const tick = () => {
-        if (currentAudio !== audio) return;
-        const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
-        const ratio = duration ? audio.currentTime / duration : 0;
-        options?.onCaption?.(captionThrough(spoken, ratio));
-        frame = window.requestAnimationFrame(tick);
-      };
-      const finish = (played: boolean, error?: Error) => {
-        if (startTimer) window.clearTimeout(startTimer);
-        if (frame) window.cancelAnimationFrame(frame);
-        options?.onCaption?.(spoken);
-        URL.revokeObjectURL(url);
-        if (currentAudio === audio) currentAudio = null;
-        if (error && options?.throwOnError) reject(error);
-        else resolve(played);
-      };
-      audio.onended = () => finish(startedPlayback);
-      audio.onerror = () => finish(false, new Error('Spoken reply failed to play'));
-      void audio
-        .play()
-        .then(() => {
-          startedPlayback = true;
-          if (startTimer) window.clearTimeout(startTimer);
-          options?.onStart?.();
-          options?.onCaption?.(captionThrough(spoken, 0));
-          frame = window.requestAnimationFrame(tick);
-        })
-        .catch((error) => finish(false, error instanceof Error ? error : new Error('Spoken reply failed to play')));
-    });
-    return started;
+    if (options?.holdCaption) options.onCaption?.(spoken);
+    let startedAny = false;
+    for (let index = 0; index < chunks.length; index += 1) {
+      const chunk = chunks[index];
+      prefetchSpeak(chunk, speakOptions);
+      if (chunks[index + 1]) prefetchSpeak(chunks[index + 1], speakOptions);
+      const blob = await Promise.race([
+        speakCache.get(speakKey(chunk, speakOptions))!,
+        new Promise<never>((_, reject) => {
+          window.setTimeout(() => reject(new Error(`Voice did not start within ${fetchTimeoutMs}ms`)), fetchTimeoutMs);
+        }),
+      ]);
+      if (generation !== speakGeneration || options?.signal?.aborted) return false;
+      if (!blob) throw new Error(`Voice did not start within ${fetchTimeoutMs}ms`);
+      speakCache.delete(speakKey(chunk, speakOptions));
+      const started = await playSpeakBlob(blob, options?.holdCaption ? spoken : chunk, generation, {
+        ...speakOptions,
+        onStart: startedAny ? undefined : options?.onStart,
+      });
+      if (!started) return startedAny;
+      startedAny = true;
+    }
+    speakCache.clear();
+    return startedAny;
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Could not play the spoken reply';
     if (generation !== speakGeneration || options?.signal?.aborted) return false;
@@ -475,14 +539,5 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
 }
 
 export function stopCloudSpeaking() {
-  speakGeneration += 1;
-  speakAbort?.abort();
-  speakAbort = null;
-  speakCache.clear();
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio.src = '';
-    currentAudio = null;
-  }
-  stopBrowserSpeaking();
+  haltPlayback(true);
 }

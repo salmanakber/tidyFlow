@@ -7,6 +7,7 @@ import {
   getMeetingMicStream,
   listenForSpeech,
   releaseCallAudio,
+  prefetchSpeakLead,
   speakCloud,
   stopCloudSpeaking,
   stopVoiceCapture,
@@ -516,6 +517,7 @@ export default function CoownerMeeting({
         agentId: line.agentId, gender: line.gender,
         language: agents.find(item => item.id === line.agentId)?.language,
         startTimeoutMs: voiceTimeoutMs.current,
+        holdCaption: true,
         onStart: started,
         onCaption: visible => { if (!signal.aborted) setCaption(visible) },
       })
@@ -594,6 +596,15 @@ export default function CoownerMeeting({
           if (evt.type === "token") {
             heard += String(evt.text || "")
             setCaption(heard)
+            if (voice && activeSpeaker) {
+              const speaker = agents.find((item) => item.id === activeSpeaker)
+              prefetchSpeakLead(heard, {
+                turnId,
+                agentId: activeSpeaker,
+                gender: speaker?.gender || "female",
+                language: speaker?.language,
+              })
+            }
           }
           if (evt.type === "tool_started") {
             const agent = agents.find((item) => item.id === Number(evt.agentId))
@@ -645,7 +656,15 @@ export default function CoownerMeeting({
               gender: agent?.gender || ("female" as const),
               messageId,
             }
-            if (voice && !playback) playback = playLine(line, turnId, abort.signal)
+            if (voice && !playback) {
+              prefetchSpeakLead(reply, {
+                turnId,
+                agentId: line.agentId,
+                gender: line.gender,
+                language: agent?.language,
+              })
+              playback = playLine(line, turnId, abort.signal)
+            }
             setActivity(null)
             setCaption(reply)
             setMessages((prev) => [

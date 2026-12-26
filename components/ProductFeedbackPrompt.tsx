@@ -4,10 +4,20 @@ import { useEffect, useMemo, useState } from "react"
 import { usePathname } from "next/navigation"
 import { useTx } from "@/i18n/useTx"
 import { PRODUCT_FEEDBACK_TOPICS, suggestedFeedbackTopic, type ProductFeedbackTopic } from "@/lib/product-feedback"
-import "@/components/coowner/coowner.css"
+import "@/components/product-feedback.css"
 
 const SEEN_KEY = "tidyflow-product-feedback"
 const SHOW_AFTER_MS = 90_000
+
+const FEATURE_HINTS: Record<ProductFeedbackTopic, string> = {
+  tidyflow: "The whole product, day to day",
+  jobs: "Creating, assigning, and finishing jobs",
+  schedule: "Rota, shifts, and calendar planning",
+  bookings: "Quotes, bookings, and website requests",
+  properties: "Sites, rooms, and property records",
+  invoices: "Billing, payments, and invoices",
+  agents: "AI Workforce chat, calls, and meetings",
+}
 
 function blocked() {
   if (document.querySelector(".tfw-callscreen, .tfw-dock, .tfw-room")) return true
@@ -19,15 +29,16 @@ export default function ProductFeedbackPrompt() {
   const tx = useTx()
   const pathname = usePathname() || ""
   const suggested = suggestedFeedbackTopic(pathname)
-  const featureTopics = useMemo(() => {
+  const topics = useMemo(() => {
     const rest = PRODUCT_FEEDBACK_TOPICS.filter((topic) => topic.id !== "tidyflow")
-    if (suggested === "tidyflow") return rest
-    return [rest.find((topic) => topic.id === suggested)!, ...rest.filter((topic) => topic.id !== suggested)]
+    const ordered = suggested === "tidyflow"
+      ? rest
+      : [rest.find((topic) => topic.id === suggested)!, ...rest.filter((topic) => topic.id !== suggested)]
+    return [PRODUCT_FEEDBACK_TOPICS[0], ...ordered]
   }, [suggested])
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<"overall" | "features" | "comment">("overall")
+  const [step, setStep] = useState<"intro" | "survey">("intro")
   const [ratings, setRatings] = useState<Partial<Record<ProductFeedbackTopic, number>>>({})
-  const [activeFeature, setActiveFeature] = useState<ProductFeedbackTopic>(suggested === "tidyflow" ? "jobs" : suggested)
   const [comment, setComment] = useState("")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
@@ -50,9 +61,16 @@ export default function ProductFeedbackPrompt() {
     setRatings((current) => ({ ...current, [topic]: value }))
   }
 
+  const ratedCount = topics.filter((topic) => ratings[topic.id]).length
+  const canSubmit = Boolean(ratings.tidyflow) && ratedCount >= 2
+
   const submit = async () => {
     const responses = PRODUCT_FEEDBACK_TOPICS
-      .map((topic) => ({ topic: topic.id, rating: ratings[topic.id] || 0, comment: topic.id === "tidyflow" ? comment.trim() || undefined : undefined }))
+      .map((topic) => ({
+        topic: topic.id,
+        rating: ratings[topic.id] || 0,
+        comment: topic.id === "tidyflow" ? comment.trim() || undefined : undefined,
+      }))
       .filter((row) => row.rating >= 1)
     if (!responses.length || sending) return
     setSending(true)
@@ -74,97 +92,103 @@ export default function ProductFeedbackPrompt() {
   }
 
   if (!open) return null
-  const ratedCount = featureTopics.filter((topic) => ratings[topic.id]).length
 
   return (
-    <div className="tfw-feedback" role="dialog" aria-label={tx("How is TidyFlow working?")}>
-      <div className="tfw-feedback-progress" aria-hidden>
-        <i className={step === "overall" ? "on" : "done"} />
-        <i className={step === "features" ? "on" : step === "comment" ? "done" : ""} />
-        <i className={step === "comment" ? "on" : ""} />
-      </div>
-      {step === "overall" ? (
-        <>
-          <p>{tx("How is TidyFlow working?")}</p>
-          <span>
-            {(ratings.tidyflow || 0) > 0 && (ratings.tidyflow || 0) <= 2
-              ? tx("Sorry it has been rough. Next you can point to the feature that needs attention.")
-              : tx("Start with the overall product. You can rate individual features next.")}
+    <div className="tf-survey-overlay" role="presentation">
+      <div className="tf-survey" role="dialog" aria-modal="true" aria-label={tx("Product survey")}>
+        <div className="tf-survey-head">
+          <span className="tf-survey-kicker">
+            <i />
+            {tx("Product survey")}
           </span>
-          <div className="tfw-feedback-stars" role="radiogroup" aria-label={tx("Rating")}>
-            {[1, 2, 3, 4, 5].map((value) => (
-              <button key={value} type="button" aria-checked={ratings.tidyflow === value} role="radio" className={(ratings.tidyflow || 0) >= value ? "on" : ""} onClick={() => setRating("tidyflow", value)}>
-                {value}
-              </button>
-            ))}
+          <h2>{step === "intro" ? tx("Help us improve TidyFlow") : tx("Rate every feature you use")}</h2>
+          <p>
+            {step === "intro"
+              ? tx("This survey takes about 2–5 minutes. We will ask about TidyFlow overall and each main feature in one go.")
+              : tx("Give a score from 1 to 5. Skip anything you do not use. Overall TidyFlow is required.")}
+          </p>
+          <div className="tf-survey-meta">
+            <span className="tf-survey-chip">{tx("Takes 2–5 minutes")}</span>
+            <span className="tf-survey-chip">{tx("All features at once")}</span>
+            {step === "survey" ? (
+              <span className="tf-survey-chip">{tx("{{count}} of {{total}} rated", { count: ratedCount, total: topics.length })}</span>
+            ) : null}
           </div>
-        </>
-      ) : null}
-      {step === "features" ? (
-        <>
-          <p>{tx("Rate the features you use")}</p>
-          <span>{tx("Choose a feature, give it a score, then continue. Skip any you do not use.")}</span>
-          <div className="tfw-feedback-topics">
-            {featureTopics.map((topic) => (
-              <button
-                key={topic.id}
-                type="button"
-                className={`${activeFeature === topic.id ? "on" : ""} ${ratings[topic.id] ? "rated" : ""}`}
-                onClick={() => setActiveFeature(topic.id)}
-              >
-                {tx(topic.label)}{ratings[topic.id] ? ` · ${ratings[topic.id]}` : ""}
-              </button>
-            ))}
+        </div>
+
+        {step === "intro" ? (
+          <div className="tf-survey-body">
+            <div className="tf-survey-intro-list">
+              <div className="tf-survey-intro-item">
+                <b>1</b>
+                <span>{tx("Rate TidyFlow overall, then jobs, schedule, bookings, properties, invoices, and AI Workforce.")}</span>
+              </div>
+              <div className="tf-survey-intro-item">
+                <b>2</b>
+                <span>{tx("You can skip features you do not use. A short comment at the end is optional.")}</span>
+              </div>
+              <div className="tf-survey-intro-item">
+                <b>3</b>
+                <span>{tx("Your answers stay private and help us decide what to improve next.")}</span>
+              </div>
+            </div>
           </div>
-          <div className="tfw-feedback-stars" role="radiogroup" aria-label={tx("Feature rating")}>
-            {[1, 2, 3, 4, 5].map((value) => (
-              <button key={value} type="button" aria-checked={ratings[activeFeature] === value} role="radio" className={(ratings[activeFeature] || 0) >= value ? "on" : ""} onClick={() => setRating(activeFeature, value)}>
-                {value}
-              </button>
+        ) : (
+          <div className="tf-survey-body">
+            {topics.map((topic) => (
+              <div className="tf-survey-row" key={topic.id}>
+                <div>
+                  <strong>{tx(topic.label)}</strong>
+                  <small>{tx(FEATURE_HINTS[topic.id])}</small>
+                </div>
+                <div className="tf-survey-stars" role="radiogroup" aria-label={tx(topic.label)}>
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={ratings[topic.id] === value}
+                      className={(ratings[topic.id] || 0) >= value ? "on" : ""}
+                      onClick={() => setRating(topic.id, value)}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
+            <label>
+              <strong style={{ display: "block", marginTop: 8, fontSize: 13.5 }}>{tx("Anything we should improve?")}</strong>
+              <textarea
+                value={comment}
+                maxLength={500}
+                onChange={(event) => setComment(event.target.value)}
+                placeholder={tx("Optional comment")}
+                aria-label={tx("Optional comment")}
+              />
+            </label>
+            <div className="tf-survey-progress">
+              {canSubmit
+                ? tx("Ready to send. You can still update any score before submitting.")
+                : tx("Rate overall TidyFlow and at least one feature to send.")}
+            </div>
+            {error ? <em className="tf-survey-error">{error}</em> : null}
           </div>
-        </>
-      ) : null}
-      {step === "comment" ? (
-        <>
-          <p>{tx("Anything we should improve?")}</p>
-          <span>{tx("Optional. {{count}} feature ratings will be saved with this note.", { count: ratedCount })}</span>
-          <textarea
-            value={comment}
-            maxLength={500}
-            onChange={(event) => setComment(event.target.value)}
-            placeholder={tx("Optional comment")}
-            aria-label={tx("Optional comment")}
-          />
-        </>
-      ) : null}
-      {error ? <em>{error}</em> : null}
-      <div className="tfw-feedback-actions">
-        <button type="button" onClick={dismiss}>{tx("Not now")}</button>
-        {step !== "overall" ? (
-          <button type="button" onClick={() => setStep(step === "comment" ? "features" : "overall")}>{tx("Back")}</button>
-        ) : null}
-        {step === "overall" ? (
-          <button
-            type="button"
-            className="ok"
-            disabled={!ratings.tidyflow}
-            onClick={() => {
-              setActiveFeature(suggested === "tidyflow" ? "jobs" : suggested)
-              setStep("features")
-            }}
-          >
-            {tx("Next")}
-          </button>
-        ) : null}
-        {step === "features" ? (
-          <button type="button" className="ok" onClick={() => setStep("comment")}>{tx("Next")}</button>
-        ) : null}
-        {step === "comment" ? (
-          <button type="button" className="ok" disabled={!ratings.tidyflow || sending} onClick={() => void submit()}>
-            {sending ? tx("Sending…") : tx("Send feedback")}
-          </button>
-        ) : null}
+        )}
+
+        <div className="tf-survey-actions">
+          <button type="button" onClick={dismiss}>{tx("Not now")}</button>
+          {step === "survey" ? (
+            <button type="button" onClick={() => setStep("intro")}>{tx("Back")}</button>
+          ) : null}
+          {step === "intro" ? (
+            <button type="button" className="ok" onClick={() => setStep("survey")}>{tx("Start survey")}</button>
+          ) : (
+            <button type="button" className="ok" disabled={!canSubmit || sending} onClick={() => void submit()}>
+              {sending ? tx("Sending…") : tx("Send feedback")}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

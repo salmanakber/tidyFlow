@@ -23,6 +23,47 @@ import { tx, useTx } from "@/i18n/useTx"
 import { localizeAttentionCopy, localizeBriefingNarrative } from "@/i18n/localizeGenerated"
 
 type Tab = "live" | "team" | "meeting" | "setup" | "act" | "usage"
+type HistoryRange = "3d" | "week" | "month" | "year"
+const WORK_PREVIEW = 4
+const MEMORY_PREVIEW = 4
+const RUNNING_WORK = ["pending", "planning", "in_progress", "waiting_approval", "waiting_collab", "failed"]
+
+function rangeStart(range: HistoryRange) {
+  const start = new Date()
+  if (range === "3d") start.setDate(start.getDate() - 3)
+  else if (range === "week") start.setDate(start.getDate() - 7)
+  else if (range === "month") start.setMonth(start.getMonth() - 1)
+  else start.setFullYear(start.getFullYear() - 1)
+  return start.toISOString()
+}
+
+function formatWhen(value?: string | Date | null) {
+  if (!value) return ""
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString()
+}
+
+function workTimes(row: any) {
+  const history = Array.isArray(row.history) ? row.history : []
+  const started = history.find((item: any) => item?.status === "in_progress" || item?.status === "planning")?.at || row.createdAt
+  const finished = row.completedAt || (["completed", "failed", "cancelled"].includes(String(row.status)) ? row.updatedAt : null)
+  return { started, finished, updated: row.updatedAt }
+}
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "")
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function downloadCsv(filename: string, rows: string[][]) {
+  const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 function sparkPath(values: number[]) {
   const max = Math.max(...values, 1)
@@ -50,6 +91,13 @@ export default function AiWorkforceApp() {
   const [memoryDraft, setMemoryDraft] = useState("")
   const [activityQ, setActivityQ] = useState("")
   const [activityStatus, setActivityStatus] = useState("")
+  const [historyRange, setHistoryRange] = useState<HistoryRange>("week")
+  const [activitySeenAt, setActivitySeenAt] = useState(0)
+  const [listDrawer, setListDrawer] = useState<null | "work" | "memory">(null)
+  const [drawerItems, setDrawerItems] = useState<any[]>([])
+  const [drawerPage, setDrawerPage] = useState(1)
+  const [drawerTotal, setDrawerTotal] = useState(0)
+  const [drawerLoading, setDrawerLoading] = useState(false)
   const [hireOpen, setHireOpen] = useState(false)
   const [editing, setEditing] = useState<CoownerAgentView | null>(null)
   const [handoff, setHandoff] = useState("")
@@ -105,6 +153,30 @@ export default function AiWorkforceApp() {
       coownerGet("/api/coowner/settings").then(setGuardrails).catch(() => null), coownerGet<any[]>("/api/coowner/memory").then(setMemories).catch(() => []),
     ])
   }, [status?.enabled, agent?.id])
+
+  useEffect(() => {
+    if (!agent?.id) return
+    setActivitySeenAt(Number(localStorage.getItem(`tfw-activity-seen-${agent.id}`) || 0))
+  }, [agent?.id])
+
+  useEffect(() => {
+    if (!status?.enabled || !agent) return
+    const tick = window.setInterval(() => {
+      void Promise.all([
+        coownerGet<any[]>(`/api/coowner/activity?agentId=${agent.id}`).then(setActivity).catch(() => []),
+        coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork).catch(() => []),
+        coownerGet("/api/coowner/health").then(setHealth).catch(() => null),
+      ])
+    }, 12000)
+    return () => window.clearInterval(tick)
+  }, [status?.enabled, agent?.id])
+
+  useEffect(() => {
+    if (tab !== "act" || !agent?.id) return
+    const now = Date.now()
+    localStorage.setItem(`tfw-activity-seen-${agent.id}`, String(now))
+    setActivitySeenAt(now)
+  }, [tab, agent?.id, activity.length, work.length])
 
   useEffect(() => {
     if (!toast) return
@@ -169,6 +241,54 @@ export default function AiWorkforceApp() {
     setNeedsHistoryFilter(filter)
   }
   const usageRow = usage[0]
+  const runningWork = work.filter((row) => RUNNING_WORK.includes(String(row.status)))
+  const unseenActivity = activity.filter((row) => new Date(row.createdAt).getTime() > activitySeenAt).length
+  const activityBadge = runningWork.length + (tab === "act" ? 0 : unseenActivity)
+  const loadDrawerPage = async (kind: "work" | "memory", page: number, append = false) => {
+    if (!agent) return
+    setDrawerLoading(true)
+    try {
+      const path = kind === "work"
+        ? `/api/coowner/work?agentId=${agent.id}&page=${page}&pageSize=12`
+        : `/api/coowner/memory?page=${page}&pageSize=12`
+      const data = await coownerGet<{ items: any[]; total: number }>(path)
+      setDrawerItems((prev) => (append ? [...prev, ...(data.items || [])] : data.items || []))
+      setDrawerTotal(data.total || 0)
+      setDrawerPage(page)
+    } finally {
+      setDrawerLoading(false)
+    }
+  }
+  const openListDrawer = (kind: "work" | "memory") => {
+    setListDrawer(kind)
+    setDrawerItems([])
+    void loadDrawerPage(kind, 1)
+  }
+  const exportHistory = async () => {
+    if (!agent) return
+    const from = rangeStart(historyRange)
+    const [workRows, activityRows] = await Promise.all([
+      coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}&from=${encodeURIComponent(from)}`),
+      coownerGet<any[]>(`/api/coowner/activity?agentId=${agent.id}&from=${encodeURIComponent(from)}`),
+    ])
+    const rows = [
+      ["Type", "Title", "Status", "Started", "Updated", "Completed", "Details"],
+      ...workRows.map((row) => {
+        const times = workTimes(row)
+        return ["Work", row.title, row.displayStatus || row.status, formatWhen(times.started), formatWhen(times.updated), formatWhen(times.finished), row.outcome || row.decisionNote || row.reason || ""]
+      }),
+      ...activityRows.map((row) => [
+        "Activity",
+        row.resultSummary || row.toolName,
+        row.status,
+        formatWhen(row.createdAt),
+        formatWhen(row.updatedAt),
+        row.status === "executed" ? formatWhen(row.updatedAt || row.createdAt) : "",
+        row.reason || "",
+      ]),
+    ]
+    downloadCsv(`${agent.name}-history-${historyRange}.csv`, rows)
+  }
   const briefingText = localizeBriefingNarrative(briefing, tx.language)
   const ticker = [
     briefingText,
@@ -249,7 +369,10 @@ export default function AiWorkforceApp() {
             onClick={() => setTab(id)}
             className={tab === id ? "on" : ""}
           >
-            <i><Icon size={16} /></i>
+            <i>
+              <Icon size={16} />
+              {id === "act" && activityBadge > 0 ? <em className="tfw-tab-badge">{activityBadge > 9 ? "9+" : activityBadge}</em> : null}
+            </i>
             <span>
               <b>{tx(label)}</b>
               <em>{tx(hint)}</em>
@@ -725,7 +848,9 @@ export default function AiWorkforceApp() {
                 <span>{work.length} task{work.length === 1 ? "" : "s"}</span>
               </div>
               {work.length === 0 ? <p className="tfw-empty">{tx("No background tasks yet. The next scan will place real work here.")}</p> : null}
-              {work.map((row) => (
+              {work.slice(0, WORK_PREVIEW).map((row) => {
+                const times = workTimes(row)
+                return (
                 <article key={row.id} className="tfw-work">
                   <div className="tfw-work-top">
                     <b>{row.title}</b>
@@ -733,7 +858,12 @@ export default function AiWorkforceApp() {
                   </div>
                   <p>{row.decisionNote || row.reason}</p>
                   {row.outcome ? <small>{row.outcome}</small> : null}
-                  {["pending", "planning", "in_progress", "waiting_approval", "waiting_collab", "failed"].includes(String(row.status)) ? (
+                  <small>
+                    {tx("Started")} {formatWhen(times.started)}
+                    {RUNNING_WORK.includes(String(row.status)) ? ` · ${tx("Running")} ${formatWhen(times.updated)}` : ""}
+                    {times.finished ? ` · ${tx("Completed")} ${formatWhen(times.finished)}` : ""}
+                  </small>
+                  {RUNNING_WORK.includes(String(row.status)) ? (
                     <div className="tfw-work-actions">
                       <button type="button" onClick={() => void coownerSend("/api/coowner/work", "PATCH", { id: row.id, action: "priority", priority: row.priority === "high" ? "critical" : "high" }).then(() => coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}`).then(setWork))}>{tx("Raise priority")}</button>
                       {["planning", "in_progress", "waiting_approval", "waiting_collab"].includes(String(row.status)) ? (
@@ -747,7 +877,11 @@ export default function AiWorkforceApp() {
                     </div>
                   ) : null}
                 </article>
-              ))}
+                )
+              })}
+              {work.length > WORK_PREVIEW ? (
+                <button type="button" className="tfw-see-more" onClick={() => openListDrawer("work")}>{tx("See more")}</button>
+              ) : null}
             </section>
             <section className="tfw-panel">
               <div className="tfw-panel-head">
@@ -773,7 +907,7 @@ export default function AiWorkforceApp() {
                 </button>
               </div>
               {memories.length === 0 ? <p className="tfw-empty">{tx("Owner instructions and lasting decisions will stay here.")}</p> : null}
-              {memories.map((row) => (
+              {memories.slice(0, MEMORY_PREVIEW).map((row) => (
                 <div key={row.id} className="tfw-memory">
                   <p>{row.content}</p>
                   <button
@@ -787,6 +921,9 @@ export default function AiWorkforceApp() {
                   </button>
                 </div>
               ))}
+              {memories.length > MEMORY_PREVIEW ? (
+                <button type="button" className="tfw-see-more" onClick={() => openListDrawer("memory")}>{tx("See more")}</button>
+              ) : null}
             </section>
           </div>
           <section className="tfw-panel">
@@ -800,13 +937,24 @@ export default function AiWorkforceApp() {
                 <option value="">{tx("All statuses")}</option>
                 {["executed", "awaiting_approval", "declined", "failed", "undone"].map((item) => <option key={item}>{item}</option>)}
               </select>
+              <select value={historyRange} onChange={(e) => setHistoryRange(e.target.value as HistoryRange)}>
+                <option value="3d">{tx("Last 3 days")}</option>
+                <option value="week">{tx("Weekly")}</option>
+                <option value="month">{tx("Monthly")}</option>
+                <option value="year">{tx("Yearly")}</option>
+              </select>
               <button
                 type="button"
                 onClick={async () => {
-                  const params = new URLSearchParams({ agentId: String(agent.id) })
+                  const params = new URLSearchParams({ agentId: String(agent.id), from: rangeStart(historyRange) })
                   if (activityQ) params.set("q", activityQ)
                   if (activityStatus) params.set("status", activityStatus)
-                  setActivity(await coownerGet(`/api/coowner/activity?${params}`))
+                  const [nextActivity, nextWork] = await Promise.all([
+                    coownerGet<any[]>(`/api/coowner/activity?${params}`),
+                    coownerGet<any[]>(`/api/coowner/work?agentId=${agent.id}&from=${encodeURIComponent(rangeStart(historyRange))}`),
+                  ])
+                  setActivity(nextActivity)
+                  setWork(nextWork)
                 }}
               >
                 {tx("Filter")}
@@ -814,15 +962,7 @@ export default function AiWorkforceApp() {
               <button
                 type="button"
                 className="ghost"
-                onClick={() => {
-                  const blob = new Blob([JSON.stringify(activity, null, 2)], { type: "application/json" })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement("a")
-                  a.href = url
-                  a.download = `${agent.name}-activity.json`
-                  a.click()
-                  URL.revokeObjectURL(url)
-                }}
+                onClick={() => void exportHistory().catch((err) => setError(err.message))}
               >
                 {tx("Export")}
               </button>
@@ -833,7 +973,7 @@ export default function AiWorkforceApp() {
                 <span className={`tfw-log-status ${row.status}`}>{String(row.status || "").replace(/_/g, " ")}</span>
                 <div>
                   <b>{row.agent?.name} · {row.resultSummary || row.toolName}</b>
-                  <p>{row.reason || tx("Recorded in the audit log")} · {new Date(row.createdAt).toLocaleString()}</p>
+                  <p>{row.reason || tx("Recorded in the audit log")} · {tx("Started")} {formatWhen(row.createdAt)}{row.status === "executed" || row.status === "failed" || row.status === "undone" ? ` · ${tx("Completed")} ${formatWhen(row.updatedAt || row.createdAt)}` : ` · ${tx("Running")}`}</p>
                 </div>
                 {row.reversible && row.status === "executed" ? (
                   <button
@@ -977,6 +1117,59 @@ export default function AiWorkforceApp() {
                 {tx("Next")}
               </button>
             </div>
+          </aside>
+        </div>
+      ) : null}
+      {listDrawer ? (
+        <div className="tfw-drawer-scrim" onClick={() => setListDrawer(null)}>
+          <aside
+            className="tfw-drawer tfw-list-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={listDrawer === "work" ? tx("Current work") : tx("Company memory")}
+            onClick={(event) => event.stopPropagation()}
+            onScroll={(event) => {
+              const node = event.currentTarget
+              if (drawerLoading || drawerItems.length >= drawerTotal) return
+              if (node.scrollTop + node.clientHeight >= node.scrollHeight - 80) {
+                void loadDrawerPage(listDrawer, drawerPage + 1, true)
+              }
+            }}
+          >
+            <div className="tfw-list-drawer-head">
+              <div>
+                <p className="tfw-kicker">{listDrawer === "work" ? tx("Current work") : tx("Company memory")}</p>
+                <h3>{drawerTotal} {listDrawer === "work" ? tx("tasks") : tx("saved")}</h3>
+              </div>
+              <button type="button" className="rounded-xl border border-control-border p-2" aria-label={tx("Close")} onClick={() => setListDrawer(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            {listDrawer === "work" ? drawerItems.map((row) => {
+              const times = workTimes(row)
+              return (
+                <article key={row.id} className="tfw-work">
+                  <div className="tfw-work-top">
+                    <b>{row.title}</b>
+                    <em className={`st-${String(row.status || "").replace(/_/g, "-")}`}>{row.displayStatus || String(row.status || "").replace(/_/g, " ")}</em>
+                  </div>
+                  <p>{row.decisionNote || row.reason}</p>
+                  {row.outcome ? <small>{row.outcome}</small> : null}
+                  <small>
+                    {tx("Started")} {formatWhen(times.started)}
+                    {RUNNING_WORK.includes(String(row.status)) ? ` · ${tx("Running")} ${formatWhen(times.updated)}` : ""}
+                    {times.finished ? ` · ${tx("Completed")} ${formatWhen(times.finished)}` : ""}
+                  </small>
+                </article>
+              )
+            }) : drawerItems.map((row) => (
+              <div key={row.id} className="tfw-memory">
+                <p>{row.content}</p>
+                <small>{formatWhen(row.updatedAt || row.createdAt)}</small>
+              </div>
+            ))}
+            {drawerLoading ? <p className="tfw-empty">{tx("Loading…")}</p> : null}
+            {!drawerLoading && drawerItems.length >= drawerTotal && drawerTotal > 0 ? <p className="tfw-empty">{tx("All items loaded")}</p> : null}
           </aside>
         </div>
       ) : null}

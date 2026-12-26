@@ -291,6 +291,7 @@ export async function listActivity(input: {
   q?: string;
   from?: string;
   to?: string;
+  take?: number;
 }) {
   const scoped = requireCompanyId(input.companyId);
   const rows = await prisma.coownerAction.findMany({
@@ -321,7 +322,7 @@ export async function listActivity(input: {
       approval: { select: { status: true, decidedBy: true, decidedAt: true } },
     },
     orderBy: { createdAt: 'desc' },
-    take: 200,
+    take: Math.min(2000, Math.max(1, input.take || (input.from || input.to ? 1000 : 200))),
   });
   return rows;
 }

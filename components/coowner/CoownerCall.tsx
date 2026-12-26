@@ -7,6 +7,7 @@ import {
   getMeetingMicStream,
   listenForSpeech,
   releaseCallAudio,
+  prefetchSpeakLead,
   speakCloud,
   stopCloudSpeaking,
   stopVoiceCapture,
@@ -209,6 +210,7 @@ export default function CoownerCall({
       setPhase("speaking")
       const spoken = await speakCloud(text, {
         agentId: current.id, gender: current.gender, language: current.language, startTimeoutMs: timeoutMs,
+        holdCaption: true,
         onCaption: (visible) => { if (!ended) setCaption(visible) },
       }).catch(() => false)
       if (spoken || ended) return
@@ -257,6 +259,7 @@ export default function CoownerCall({
             } else if (evt.type === "token" && typeof evt.text === "string") {
               reply += evt.text
               setCaption(reply)
+              prefetchSpeakLead(reply, { agentId: current.id, gender: current.gender, language: current.language })
             } else if (evt.type === "message_done") {
               switchSpeaker(Number(evt.speaker_agent_id || evt.switched_agent_id))
               setOfferId(Number(evt.switch_offer_agent_id || 0))
@@ -274,6 +277,7 @@ export default function CoownerCall({
         if (failure) throw new Error(failure)
         const spoken = collapseRepeatedSpeech(reply) || tx("I am here.")
         setCaption(spoken)
+        prefetchSpeakLead(spoken, { agentId: current.id, gender: current.gender, language: current.language })
         await warming
         if (!ended) await play(spoken)
       })

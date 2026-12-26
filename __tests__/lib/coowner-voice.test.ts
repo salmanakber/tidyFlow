@@ -1,4 +1,4 @@
-import { speechAboveFloor } from '@/lib/coowner/cloud-voice';
+import { firstSpokenChunk, speechAboveFloor, spokenChunks } from '@/lib/coowner/cloud-voice';
 import { deepgramModelForAgent } from '@/lib/coowner/deepgram-voice';
 import { isPlausibleDeepgramApiKey } from '@/lib/coowner/deepgram-config';
 import { geminiVoiceForAgent, geminiVoiceForGender, groqVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
@@ -24,6 +24,14 @@ describe('AI Workforce voice helpers', () => {
 
   it('strips markup before speaking', () => {
     expect(cleanSpokenText('**Hello** `there`')).toBe('Hello there');
+  });
+
+  it('starts speech from the first complete sentence', () => {
+    expect(firstSpokenChunk('Jobs are ready. Two still need a cleaner.')).toBe('Jobs are ready.');
+    expect(spokenChunks('Jobs are ready. Two still need a cleaner.')).toEqual([
+      'Jobs are ready.',
+      'Two still need a cleaner.',
+    ]);
   });
 
   it('treats speech as louder than the calibrated room floor', () => {
