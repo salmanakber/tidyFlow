@@ -7,6 +7,7 @@ import { ensureMcpAgent } from './agent';
 import { mcpRateLimitPerHour, mcpSmsLimitPerHour, mcpWritesEnabled } from './flags';
 import { checkMcpRateLimit, checkMcpSmsLimit } from './rate-limit';
 import { appendMcpActivity } from './store';
+import { humanizeMcpReason, presentMcpResult, presentPendingAction } from './present';
 import { MCP_UNTRUSTED_INSTRUCTIONS, protectMcpResult } from './untrusted';
 import type { McpActor } from './access';
 
@@ -67,12 +68,12 @@ export async function callMcpTool(input: {
   agentId?: number;
 }): Promise<McpCallResult> {
   const tool = getMcpTool(input.name);
-  if (!tool) return { ok: false, status: 'failed', reason: `Unknown tool ${input.name}` };
+  if (!tool) return { ok: false, status: 'failed', reason: 'That action is not available.' };
   if (BLOCKED_MCP_TOOLS.includes(input.name) || BLOCKED_MCP_TOOLS.includes(tool.coownerTool)) {
-    return { ok: false, status: 'denied', reason: 'This action is not available through MCP' };
+    return { ok: false, status: 'denied', reason: 'This action is not available from Claude or ChatGPT.' };
   }
   if (!input.actor.scopes.includes(tool.scope)) {
-    return { ok: false, status: 'denied', reason: `Token is missing ${tool.scope}` };
+    return { ok: false, status: 'denied', reason: 'This connection is not allowed to do that.' };
   }
 
   const rate = checkMcpRateLimit({
@@ -81,7 +82,7 @@ export async function callMcpTool(input: {
     limitPerHour: mcpRateLimitPerHour(),
   });
   if (!rate.allowed) {
-    return { ok: false, status: 'denied', reason: `MCP rate limit reached. Try again in ${rate.retryAfterSec}s` };
+    return { ok: false, status: 'denied', reason: 'Too many requests just now. Please try again shortly.' };
   }
 
   if (tool.name === 'message_cleaner') {
@@ -91,13 +92,13 @@ export async function callMcpTool(input: {
       limitPerHour: mcpSmsLimitPerHour(),
     });
     if (!sms.allowed) {
-      return { ok: false, status: 'denied', reason: `MCP message limit reached. Try again in ${sms.retryAfterSec}s` };
+      return { ok: false, status: 'denied', reason: 'Too many messages just now. Please try again shortly.' };
     }
   }
 
   const writesOn = mcpWritesEnabled();
   if (tool.kind !== 'read' && !writesOn) {
-    return { ok: false, status: 'denied', reason: 'MCP writes are turned off' };
+    return { ok: false, status: 'denied', reason: 'This action is not available from Claude or ChatGPT right now.' };
   }
 
   const runtime = input.runtime || createPrismaRuntime();
@@ -105,7 +106,7 @@ export async function callMcpTool(input: {
   if ('reason' in scoped) return { ok: false, status: 'failed', reason: scoped.reason };
   const agentId = input.agentId || (await ensureMcpAgent(input.actor.companyId));
   const inner = getTool(tool.coownerTool);
-  if (!inner) return { ok: false, status: 'failed', reason: 'Mapped tool is missing' };
+  if (!inner) return { ok: false, status: 'failed', reason: 'That action is not available.' };
 
   const executed = await executeTool({
     runtime,
@@ -117,11 +118,23 @@ export async function callMcpTool(input: {
     mcpWritesEnabled: writesOn,
   });
 
-  const summary =
-    executed.reason ||
-    (executed.result && typeof executed.result === 'object' && executed.result && 'summary' in executed.result
-      ? String((executed.result as { summary?: string }).summary || executed.status)
-      : executed.status);
+  const presented =
+    executed.status === 'awaiting_approval'
+      ? await presentPendingAction(
+          runtime,
+          input.actor.companyId,
+          tool.name,
+          input.args || {},
+          executed.reason
+        )
+      : await presentMcpResult(runtime, input.actor.companyId, executed.result);
+  const summary = humanizeMcpReason(
+    (presented && typeof presented === 'object' && presented && 'summary' in presented
+      ? String((presented as { summary?: string }).summary || '')
+      : '') ||
+      executed.reason ||
+      executed.status
+  );
 
   await appendMcpActivity(input.actor.companyId, {
     at: new Date().toISOString(),
@@ -134,15 +147,14 @@ export async function callMcpTool(input: {
   return {
     ok: executed.ok,
     status: executed.status,
-    reason: executed.reason,
+    reason: humanizeMcpReason(executed.reason),
     actionId: executed.actionId,
     approvalId: executed.approvalId,
     result: protectMcpResult({
       notice: MCP_UNTRUSTED_INSTRUCTIONS,
-      status: executed.status,
-      reason: executed.reason,
-      approvalId: executed.approvalId,
-      data: executed.result,
+      status: executed.status === 'awaiting_approval' ? 'Waiting for the owner' : executed.status === 'executed' ? 'Done' : executed.status,
+      reason: humanizeMcpReason(executed.reason),
+      ...(presented && typeof presented === 'object' ? (presented as Record<string, unknown>) : { data: presented }),
     }),
   };
 }

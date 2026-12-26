@@ -366,7 +366,7 @@ export default function IntegrationsPage() {
                   <ShieldCheck size={13} className="text-emerald-300" />{tx("Encrypted at rest")}</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-white ring-1 ring-white/15">
                   <PlugZap size={13} className="text-amber-300" />
-                  {connectedCount} connected
+                  {tx("{{count}} connected", { count: connectedCount })}
                 </span>
               </div>
             </div>

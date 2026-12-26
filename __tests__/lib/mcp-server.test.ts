@@ -180,6 +180,9 @@ describe('TidyFlow MCP', () => {
     });
     expect(automatic.status).toBe('executed');
     expect((await autoRuntime.domain.getTask(1, 52))?.assignedUserId).toBe(9);
+    expect(JSON.stringify(automatic.result)).toContain('JOB-52');
+    expect(JSON.stringify(automatic.result)).toContain('Kahshan Bai');
+    expect(JSON.stringify(automatic.result)).not.toMatch(/job 52/i);
   });
 
   it('keeps company isolation for reads and writes', async () => {
@@ -192,6 +195,11 @@ describe('TidyFlow MCP', () => {
       agentId: 70,
     });
     expect(JSON.stringify(listed.result)).not.toContain('SECRET-B');
+    expect(JSON.stringify(listed.result)).toContain('12 High St');
+    const ownerView = JSON.stringify((listed.result as { forTheOwner?: { data?: unknown } }).forTheOwner?.data);
+    expect(ownerView).toContain('JOB-52');
+    expect(ownerView).toContain('12 High St');
+    expect(ownerView).not.toMatch(/"id"|taskId|#52|job 52/i);
 
     const foreign = await callMcpTool({
       actor: owner,

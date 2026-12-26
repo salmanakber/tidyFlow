@@ -109,6 +109,7 @@ export default function AiWorkforceApp() {
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [calling, setCalling] = useState(false)
+  const [mcpConnections, setMcpConnections] = useState({ connected: false, claudeConnected: false, chatgptConnected: false })
   const [needsHistoryOpen, setNeedsHistoryOpen] = useState(false)
   const [needsHistoryFilter, setNeedsHistoryFilter] = useState<"all" | "approvals" | "attention">("all"); const [needsHistoryPage, setNeedsHistoryPage] = useState(1); const [needsHistory, setNeedsHistory] = useState<{ approvals: any[]; attention: any[]; approvalTotal: number; attentionTotal: number }>({
     approvals: [],
@@ -133,6 +134,16 @@ export default function AiWorkforceApp() {
     const list = await coownerGet<CoownerAgentView[]>("/api/coowner/agents")
     setAgents(list)
     setAgentsReady(true)
+    try {
+      const mcp = await coownerGet<{ connected?: boolean; claudeConnected?: boolean; chatgptConnected?: boolean }>("/api/company/mcp")
+      setMcpConnections({
+        connected: Boolean(mcp.connected),
+        claudeConnected: Boolean(mcp.claudeConnected || (mcp.connected && mcp.claudeConnected == null && mcp.chatgptConnected == null)),
+        chatgptConnected: Boolean(mcp.chatgptConnected || (mcp.connected && mcp.claudeConnected == null && mcp.chatgptConnected == null)),
+      })
+    } catch {
+      setMcpConnections({ connected: false, claudeConnected: false, chatgptConnected: false })
+    }
     const firstWorkspace = list.find((item) => !isMcpConnectorAgent(item))
     setAgentId((current) => current || firstWorkspace?.id || list[0]?.id || null)
   }, [])
@@ -612,7 +623,19 @@ export default function AiWorkforceApp() {
                   </div>
                   <div>
                     <p className="text-xl font-extrabold text-navy-900 dark:text-white">{agentLabel(item)}</p>
-                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Connected assistants")}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Connected assistants")}</p>
+                      {mcpConnections.connected ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {tx("Connected")}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{tx("Ready to connect")}</span>
+                      )}
+                      {mcpConnections.claudeConnected ? <span className="rounded-full bg-[#FBF6F3] px-2 py-0.5 text-[10px] font-bold text-[#B85A3A]">{tx("Claude")}</span> : null}
+                      {mcpConnections.chatgptConnected ? <span className="rounded-full bg-[#F3FBF8] px-2 py-0.5 text-[10px] font-bold text-[#0F7A60]">{tx("ChatGPT")}</span> : null}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -663,7 +686,19 @@ export default function AiWorkforceApp() {
               </div>
               <p className="mt-3 inline-flex rounded-full bg-slate-100 px-2 py-1 font-mono text-[10px] font-bold uppercase text-slate-500 dark:bg-navy-950">{tx("{{preset}} authority", { preset: tx(PRESET_COPY[item.authorityPreset]?.title || item.authorityPreset) })}</p>
               {isMcpConnectorAgent(item) ? (
-                <p className="mt-3 text-sm leading-6 text-slate-500">{tx("Claude and ChatGPT follow these access rules. Choose what they can view, what needs your approval, and what can run on its own.")}</p>
+                <div className="mt-3 space-y-3">
+                  <p className="text-sm leading-6 text-slate-500">{tx("Claude and ChatGPT follow these access rules. Choose what they can view, what needs your approval, and what can run on its own.")}</p>
+                  {mcpConnections.connected ? (
+                    <div className="flex flex-wrap gap-2">
+                      {mcpConnections.claudeConnected ? (
+                        <a href="https://claude.ai" target="_blank" rel="noreferrer" aria-label={tx("Open Claude chat")} className="inline-flex h-9 items-center rounded-xl bg-[#D97757] px-3 text-xs font-bold text-white">{tx("Open chat")}</a>
+                      ) : null}
+                      {mcpConnections.chatgptConnected ? (
+                        <a href="https://chatgpt.com" target="_blank" rel="noreferrer" aria-label={tx("Open ChatGPT chat")} className="inline-flex h-9 items-center rounded-xl bg-[#10A37F] px-3 text-xs font-bold text-white">{tx("Open chat")}</a>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               ) : (
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500">
                 <Phone size={14} />

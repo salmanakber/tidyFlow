@@ -5,6 +5,7 @@ import { canUseMcp, mcpWritesEnabled, planAllowsMcp } from '@/lib/mcp/flags';
 import { mcpPluginUrl, mcpResourceUrl } from '@/lib/mcp/origins';
 import { revokeCompanyTokens } from '@/lib/mcp/oauth';
 import { getMcpCompanyConfig } from '@/lib/mcp/store';
+import { getMcpAssistantConnections } from '@/lib/mcp/connections';
 import { ensureMcpAgent } from '@/lib/mcp/agent';
 
 export const dynamic = 'force-dynamic';
@@ -28,13 +29,18 @@ export async function GET(request: NextRequest) {
     select: { planTier: true },
   });
   await ensureMcpAgent(loaded.companyId);
-  const config = await getMcpCompanyConfig(loaded.companyId);
+  const [config, assistants] = await Promise.all([
+    getMcpCompanyConfig(loaded.companyId),
+    getMcpAssistantConnections(loaded.companyId),
+  ]);
   return NextResponse.json({
     success: true,
     data: {
       url: mcpResourceUrl(),
       pluginUrl: mcpPluginUrl(),
-      connected: config.connected,
+      connected: assistants.connected,
+      claudeConnected: assistants.claudeConnected,
+      chatgptConnected: assistants.chatgptConnected,
       planAllowed: planAllowsMcp(company?.planTier),
       writesEnabled: mcpWritesEnabled(),
       recentActions: config.recentActions || [],

@@ -1,6 +1,7 @@
 import { MCP_TOOLS } from './catalog';
 import { MCP_UNTRUSTED_INSTRUCTIONS } from './untrusted';
 import { callMcpTool } from './execute';
+import { ownerFacingText } from './present';
 import type { McpActor } from './access';
 import type { CoownerRuntime } from '@/lib/coowner/runtime';
 
@@ -80,8 +81,8 @@ export async function handleMcpRpc(
       status: 200,
       body: rpcResult(message.id, {
         isError: !called.ok || called.status === 'denied' || called.status === 'failed',
-        content: [{ type: 'text', text: JSON.stringify(called.result || called) }],
-        structuredContent: called.result || called,
+        content: [{ type: 'text', text: ownerFacingText(called.result, called.reason) || called.reason || 'Done' }],
+        structuredContent: called.result || { reason: called.reason, status: called.status },
       }),
     };
   }
