@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { Lock } from "lucide-react"
+import { useMemo, useState } from "react"
+import { Lock, Search } from "lucide-react"
 import { tx, useTx } from "@/i18n/useTx"
 
 export type MatrixRow = {
@@ -29,8 +29,16 @@ export default function CapabilityMatrix({
   onChange: (key: string, mode: "off" | "ask" | "auto") => void
 }) {
   const tx = useTx()
-  const groups = Array.from(new Set(rows.map((row) => row.group)))
+  const [query, setQuery] = useState("")
   const [pending, setPending] = useState<PendingChange | null>(null)
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return rows
+    return rows.filter((row) =>
+      [row.label, row.explanation, row.group, row.key].some((value) => tx(value).toLowerCase().includes(needle) || value.toLowerCase().includes(needle))
+    )
+  }, [query, rows, tx])
+  const groups = Array.from(new Set(filtered.map((row) => row.group)))
 
   function requestChange(row: MatrixRow, mode: MatrixRow["mode"]) {
     if (row.mode === mode) return
@@ -72,10 +80,21 @@ export default function CapabilityMatrix({
 
   return (
     <div className="space-y-5">
+      <label className="relative block">
+        <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={tx("Search permissions")}
+          aria-label={tx("Search permissions")}
+          className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-navy-900 outline-none focus:border-amber-500 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+        />
+      </label>
+      {query.trim() && filtered.length === 0 ? <p className="text-sm text-slate-500">{tx("No permissions match that search.")}</p> : null}
       {groups.map((group) => (
         <div key={group}>
           <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{tx(group)}</p>
-          {rows
+          {filtered
             .filter((row) => row.group === group)
             .map((row) => (
               <div key={row.key} className="flex flex-wrap items-center gap-3 border-t border-slate-200 py-3 dark:border-navy-800">

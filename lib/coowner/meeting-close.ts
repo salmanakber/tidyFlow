@@ -24,7 +24,7 @@ export async function recordMeetingOutcomes(companyId: number, meetingId: number
   });
 
   const agents = await prisma.coownerAgent.findMany({
-    where: { companyId: scoped, status: 'active' },
+    where: { companyId: scoped, status: 'active', name: { not: 'TidyFlow MCP' } },
     select: { id: true, role: true, status: true },
   });
 

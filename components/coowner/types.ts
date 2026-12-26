@@ -20,6 +20,7 @@ export type CoownerAgentView = {
   readAloudDefault?: boolean
   starterChips: string[]
   stats?: { actionsToday: number; awaiting: number; budgetPercent: number }
+  connector?: boolean
 }
 
 export type CoownerStatus = {

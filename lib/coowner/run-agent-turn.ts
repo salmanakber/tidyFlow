@@ -77,7 +77,7 @@ export async function runAgentTurn(input: {
   const { companyId, userId } = input.actor;
   const [teammates, history] = await Promise.all([
     prisma.coownerAgent.findMany({
-      where: { companyId, status: 'active' },
+      where: { companyId, status: 'active', name: { not: 'TidyFlow MCP' } },
       orderBy: { id: 'asc' },
       select: {
         id: true,

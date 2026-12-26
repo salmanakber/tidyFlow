@@ -182,7 +182,7 @@ export async function generateDailyBriefing(input: {
   const stats = await computeBriefingStats(companyId, now);
   const runtime = createPrismaRuntime();
   const agent = await prisma.coownerAgent.findFirst({
-    where: { companyId, status: 'active' },
+    where: { companyId, status: 'active', name: { not: 'TidyFlow MCP' } },
     orderBy: { id: 'asc' },
   });
   let allowLlm = true;

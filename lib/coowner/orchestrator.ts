@@ -504,14 +504,14 @@ export async function runCompanyCycle(companyId: number, jobId?: number | null, 
 
   const scan = await scanCompanyAlerts(scoped, now, { deferActions: true, skipNotify: true });
   const agentIds = await prisma.coownerAgent.findMany({
-    where: { companyId: scoped, status: 'active' },
+    where: { companyId: scoped, status: 'active', name: { not: 'TidyFlow MCP' } },
     select: { id: true },
   });
   for (const row of agentIds) {
     await ensureMissingCapabilities(scoped, row.id);
   }
   const agents = await prisma.coownerAgent.findMany({
-    where: { companyId: scoped, status: 'active' },
+    where: { companyId: scoped, status: 'active', name: { not: 'TidyFlow MCP' } },
     include: { permissions: true },
     orderBy: { id: 'asc' },
   });

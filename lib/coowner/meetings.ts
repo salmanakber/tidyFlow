@@ -10,6 +10,7 @@ import { getCoownerPlatformSettings } from './platform-settings';
 import { getOrCreateCompanyGuardrails } from './company-settings';
 import { companyLocalClock } from './time';
 import { requireCompanyId, scopedIdWhere } from './scope';
+import { excludeMcpConnectorAgentWhere } from './mcp-agent';
 import { getRoleTemplate } from './roles';
 import { isBroadcast, pickCoordinator, routeOwnerTurn } from './route-turn';
 import { checkReportEmailLimit } from './rate-limit';
@@ -89,7 +90,7 @@ export function appBaseUrl(): string {
 
 export async function listActiveMeetingAgents(companyId: number) {
   return prisma.coownerAgent.findMany({
-    where: { companyId: requireCompanyId(companyId), status: 'active' },
+    where: { companyId: requireCompanyId(companyId), status: 'active', ...excludeMcpConnectorAgentWhere },
     orderBy: { id: 'asc' },
   });
 }

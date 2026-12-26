@@ -19,7 +19,12 @@ import CoownerWizard from "./CoownerWizard"
 import LiveMinuteMeter from "./LiveMinuteMeter"
 import "./coowner.css"
 import type { CoownerAgentView, CoownerStatus } from "./types"
+import { isMcpConnectorAgent, mcpConnectorDisplayName } from "@/lib/coowner/mcp-agent"
 import { tx, useTx } from "@/i18n/useTx"
+
+function agentLabel(agent: CoownerAgentView) {
+  return isMcpConnectorAgent(agent) ? mcpConnectorDisplayName() : agent.name
+}
 import { localizeAttentionCopy, localizeBriefingNarrative } from "@/i18n/localizeGenerated"
 
 type Tab = "live" | "team" | "meeting" | "setup" | "act" | "usage"
@@ -82,8 +87,8 @@ export default function AiWorkforceApp() {
   const { href: wsHref } = useCompanyWorkspace()
   const searchParams = useSearchParams()
   const joinMeeting = searchParams.get("meeting") === "join"
-  const [status, setStatus] = useState<CoownerStatus | null>(null); const [agents, setAgents] = useState<CoownerAgentView[]>([]); const [agentId, setAgentId] = useState<number | null>(null); const requestedTab = searchParams.get("tab"); const [tab, setTab] = useState<Tab>(
-    joinMeeting ? "meeting" : requestedTab === "usage" || searchParams.get("liveMinutes") ? "usage" : "live"
+  const [status, setStatus] = useState<CoownerStatus | null>(null); const [agents, setAgents] = useState<CoownerAgentView[]>([]); const [agentsReady, setAgentsReady] = useState(false); const [agentId, setAgentId] = useState<number | null>(null); const requestedTab = searchParams.get("tab"); const [tab, setTab] = useState<Tab>(
+    joinMeeting ? "meeting" : requestedTab === "usage" || searchParams.get("liveMinutes") ? "usage" : requestedTab === "team" || requestedTab === "setup" || requestedTab === "meeting" || requestedTab === "act" ? requestedTab : "live"
   )
   const [presence, setPresence] = useState("idle")
   const [pulse, setPulse] = useState(0)
@@ -112,20 +117,31 @@ export default function AiWorkforceApp() {
     attentionTotal: 0,
   })
 
-  const agent = agents.find((item) => item.id === agentId) || agents[0]
+  const workspaceAgents = useMemo(() => agents.filter((item) => !isMcpConnectorAgent(item)), [agents])
+  const connectorAgent = useMemo(() => agents.find((item) => isMcpConnectorAgent(item)) || null, [agents])
+  const permissionAgents = tab === "setup" && connectorAgent ? [...workspaceAgents, connectorAgent] : workspaceAgents
+  const agent = agents.find((item) => item.id === agentId) || workspaceAgents[0] || agents[0]
   const palette = agent?.colorPalette || (["#0EA880", "#34D399", "#38BDF8"] as [string, string, string])
 
   const load = useCallback(async () => {
     const next = await coownerGet<CoownerStatus>("/api/coowner/status")
     setStatus(next)
-    if (!next.enabled) return
+    if (!next.enabled) {
+      setAgentsReady(true)
+      return
+    }
     const list = await coownerGet<CoownerAgentView[]>("/api/coowner/agents")
     setAgents(list)
-    setAgentId((current) => current || list[0]?.id || null)
+    setAgentsReady(true)
+    const firstWorkspace = list.find((item) => !isMcpConnectorAgent(item))
+    setAgentId((current) => current || firstWorkspace?.id || list[0]?.id || null)
   }, [])
 
   useEffect(() => {
-    void load().catch((err) => setError(err.message))
+    void load().catch((err) => {
+      setError(err.message)
+      setAgentsReady(true)
+    })
   }, [load])
 
   useEffect(() => {
@@ -158,6 +174,11 @@ export default function AiWorkforceApp() {
     if (!agent?.id) return
     setActivitySeenAt(Number(localStorage.getItem(`tfw-activity-seen-${agent.id}`) || 0))
   }, [agent?.id])
+
+  useEffect(() => {
+    if (tab === "setup" || tab === "team") return
+    if (agent && isMcpConnectorAgent(agent) && workspaceAgents[0]) setAgentId(workspaceAgents[0].id)
+  }, [tab, agent, workspaceAgents])
 
   useEffect(() => {
     if (!status?.enabled || !agent) return
@@ -215,7 +236,11 @@ export default function AiWorkforceApp() {
     )
   }
 
-  if (status.needsSetup || agents.length === 0) {
+  if (!agentsReady) {
+    return <div className="rounded-2xl border border-control-border bg-white p-8 text-sm text-slate-500 dark:border-amber-900/30 dark:bg-control-darkCard">{tx("Loading AI Workforce…")}</div>
+  }
+
+  if (status.needsSetup || workspaceAgents.length === 0) {
     return <CoownerWizard planCredits={status.planCredits} onHired={() => void load()} />
   }
 
@@ -323,21 +348,21 @@ export default function AiWorkforceApp() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <div className="tfw-switch">
-            {agents.map((item) => (
+            {permissionAgents.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 className={item.id === agent.id ? "on" : ""}
-                aria-label={`${item.name}, ${tx(item.roleLabel)}`}
+                aria-label={`${agentLabel(item)}, ${tx(item.roleLabel)}`}
                 onClick={() => {
                   setHandoff("")
                   setAgentId(item.id)
                 }}
                 style={{ background: `linear-gradient(135deg, ${item.colorPalette[2]}, ${item.colorPalette[0]})` }}
               >
-                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : item.name[0]}
+                {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : agentLabel(item)[0]}
                 <span className="tfw-switch-tip">
-                  <b>{item.name}</b>
+                  <b>{agentLabel(item)}</b>
                   <em>{tx(item.roleLabel)}</em>
                 </span>
               </button>
@@ -346,7 +371,7 @@ export default function AiWorkforceApp() {
           <button
             type="button"
             onClick={() => setHireOpen(true)}
-            disabled={agents.length >= (status.maxAgents || 0)}
+            disabled={workspaceAgents.length >= (status.maxAgents || 0)}
             className="rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             {tx("+ Hire agent")}
@@ -447,7 +472,7 @@ export default function AiWorkforceApp() {
             </div>
             <CoownerChat
               agent={agent}
-              agents={agents}
+              agents={workspaceAgents}
               seedPrompt={handoff || undefined}
               onHandoffConsumed={() => setHandoff("")}
               onPresence={setPresence}
@@ -571,12 +596,26 @@ export default function AiWorkforceApp() {
         </>
       )}
 
-      {tab === "meeting" && <CoownerMeeting agents={agents} autoJoin={joinMeeting} onExit={() => { setTab("live"); void load() }} />}
+      {tab === "meeting" && <CoownerMeeting agents={workspaceAgents} autoJoin={joinMeeting} onExit={() => { setTab("live"); void load() }} />}
 
       {tab === "team" && (
         <div className="tfw-roster">
           {agents.map((item) => (
             <div key={item.id} className="tfw-spot rounded-2xl border border-control-border bg-white p-5 dark:border-amber-900/30 dark:bg-control-darkCard" style={{ ["--k1" as any]: item.colorPalette[0], ["--k3" as any]: item.colorPalette[2] }}>
+              {isMcpConnectorAgent(item) ? (
+                <div className="flex items-center gap-3">
+                  <div className="flex -space-x-2">
+                    <img src="/integrations/claude.png" alt="" className="h-12 w-12 rounded-2xl object-cover ring-2 ring-white" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white ring-2 ring-white">
+                      <img src="/integrations/chatgpt-blossom.png" alt="" className="h-8 w-8 object-contain" />
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xl font-extrabold text-navy-900 dark:text-white">{agentLabel(item)}</p>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Connected assistants")}</p>
+                  </div>
+                </div>
+              ) : (
               <div className="flex items-center gap-3">
                 <label className="relative cursor-pointer" title={tx("Upload profile photo")}>
                   <AgentAvatar agent={item} />
@@ -616,12 +655,16 @@ export default function AiWorkforceApp() {
                   <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx(item.roleLabel)}</p>
                 </div>
               </div>
+              )}
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.actionsToday || 0}</b><span className="text-[10px] text-slate-400">{tx("Actions today")}</span></div>
                 <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.awaiting || 0}</b><span className="text-[10px] text-slate-400">{tx("Awaiting you")}</span></div>
                 <div className="rounded-xl bg-slate-50 p-2 dark:bg-navy-950"><b className="block font-mono">{item.stats?.budgetPercent || 0}%</b><span className="text-[10px] text-slate-400">{tx("AI budget")}</span></div>
               </div>
               <p className="mt-3 inline-flex rounded-full bg-slate-100 px-2 py-1 font-mono text-[10px] font-bold uppercase text-slate-500 dark:bg-navy-950">{tx("{{preset}} authority", { preset: tx(PRESET_COPY[item.authorityPreset]?.title || item.authorityPreset) })}</p>
+              {isMcpConnectorAgent(item) ? (
+                <p className="mt-3 text-sm leading-6 text-slate-500">{tx("Claude and ChatGPT follow these access rules. Choose what they can view, what needs your approval, and what can run on its own.")}</p>
+              ) : (
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500">
                 <Phone size={14} />
                 {item.phoneStatus === "reserved" ? tx("Phone line reserved") : tx("Dedicated phone line · coming soon")}
@@ -639,10 +682,15 @@ export default function AiWorkforceApp() {
                   {item.phoneStatus === "reserved" ? tx("Reserved ✓") : tx("Reserve")}
                 </button>
               </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
+                {isMcpConnectorAgent(item) ? null : (
+                  <>
                 <button type="button" className="flex-1 rounded-xl bg-navy-900 px-3 py-2 text-xs font-bold text-white" onClick={() => { setAgentId(item.id); setTab("live") }}>{tx("Open")}</button>
                 <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => setEditing(item)}>{tx("Edit")}</button>
-                <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => { setAgentId(item.id); setTab("setup") }}>{tx("Authority")}</button>
+                  </>
+                )}
+                <button type="button" className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => { setAgentId(item.id); setTab("setup") }}>{isMcpConnectorAgent(item) ? tx("Access") : tx("Authority")}</button>
                 <button
                   type="button"
                   className="flex-1 rounded-xl border px-3 py-2 text-xs font-bold"
@@ -656,6 +704,7 @@ export default function AiWorkforceApp() {
                 >
                   {item.status === "paused" ? tx("Activate") : tx("Deactivate")}
                 </button>
+                {isMcpConnectorAgent(item) ? null : (
                 <button
                   type="button"
                   className="flex-1 rounded-xl border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700"
@@ -670,6 +719,7 @@ export default function AiWorkforceApp() {
                 >
                   {tx("Delete")}
                 </button>
+                )}
               </div>
             </div>
           ))}
@@ -684,7 +734,7 @@ export default function AiWorkforceApp() {
       {tab === "setup" && (
         <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
           <div>
-            <p className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{agent.name} · {tx("Authority")}</p>
+            <p className="mb-3 font-mono text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">{agentLabel(agent)} · {tx("Authority")}</p>
             {(["cautious", "balanced", "trusted"] as const).map((key) => (
               <button
                 key={key}
@@ -701,7 +751,7 @@ export default function AiWorkforceApp() {
               </button>
             ))}
             <div className="rounded-2xl bg-[#102839] p-4 text-sm leading-6 text-[#DCE7EE]">
-              {agent.name} {tx("is on")} <b className="text-amber-400">{tx(PRESET_COPY[agent.authorityPreset]?.title || tx("Custom"))}</b> {tx("authority. High-risk actions always need you.")}
+              {agentLabel(agent)} {tx("is on")} <b className="text-amber-400">{tx(PRESET_COPY[agent.authorityPreset]?.title || tx("Custom"))}</b> {tx("authority. High-risk actions always need you.")}
               {guardrails?.pauseReason ? <p className="mt-2 text-amber-200">{guardrails.pauseReason}</p> : null}
             </div>
             {guardrails ? (
@@ -771,7 +821,7 @@ export default function AiWorkforceApp() {
             ) : null}
           </div>
           <div className="rounded-2xl border border-control-border bg-white p-4 dark:border-amber-900/30 dark:bg-control-darkCard">
-            <p className="mb-3 text-sm text-slate-500">{tx("These controls match the tools")} {agent.name} {tx("can actually use. Off blocks the work. Ask first creates an approval and lets the agent continue with other tasks. Auto lets")} {agent.name} {tx("do routine work. Money, payroll, pricing and deletes always wait for you. You can change this at any time.")}</p>
+            <p className="mb-3 text-sm text-slate-500">{tx("These controls match the tools")} {agentLabel(agent)} {tx("can actually use. Off blocks the work. Ask first creates an approval and lets the agent continue with other tasks. Auto lets")} {agentLabel(agent)} {tx("do routine work. Money, payroll, pricing and deletes always wait for you. You can change this at any time.")}</p>
             <CapabilityMatrix
               rows={matrix}
               onChange={async (key, mode) => {
@@ -1067,7 +1117,7 @@ export default function AiWorkforceApp() {
           }}
         />
       ) : null}
-      {calling && agent ? <CoownerCall agent={agent} agents={agents} onAgentChange={setAgentId} onClose={() => { setCalling(false); void load() }} /> : null}
+      {calling && agent && !isMcpConnectorAgent(agent) ? <CoownerCall agent={agent} agents={workspaceAgents} onAgentChange={setAgentId} onClose={() => { setCalling(false); void load() }} /> : null}
       {needsHistoryOpen ? (
         <div className="tfw-needs-scrim" onClick={() => setNeedsHistoryOpen(false)}>
           <aside className="tfw-needs-drawer" role="dialog" aria-modal="true" aria-label={tx("Needs you history")} onClick={(event) => event.stopPropagation()}>

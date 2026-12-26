@@ -9,6 +9,7 @@ import { getLiveMinuteSnapshot } from './live-minutes';
 import { requireCompanyId, scopedIdWhere } from './scope';
 import { avatarLookFor } from './avatar';
 import { normalizeAgentLanguage } from './languages';
+import { isMcpConnectorAgent } from './mcp-agent';
 import type { CoownerPreset, PermissionMode } from './types';
 
 export type OwnerAgentPatch = {
@@ -36,14 +37,15 @@ export async function getOwnerStatus(companyId: number) {
     prisma.coownerApproval.count({ where: { companyId: scoped, status: 'pending' } }),
     prisma.company.findUnique({ where: { id: scoped }, select: { planTier: true } }),
   ]);
-  const paused = agents.length > 0 && agents.every((agent) => agent.status === 'paused');
+  const workspaceAgents = agents.filter((agent) => !isMcpConnectorAgent(agent));
+  const paused = workspaceAgents.length > 0 && workspaceAgents.every((agent) => agent.status === 'paused');
   const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
   const liveMinutes = await getLiveMinuteSnapshot(scoped).catch(() => null);
   return {
-    agents: agents.map(serializeAgent),
+    agents: workspaceAgents.map(serializeAgent),
     pendingApprovals: pending,
     presence: pending > 0 ? 'waiting' : paused ? 'paused' : 'idle',
-    needsSetup: agents.length === 0,
+    needsSetup: workspaceAgents.length === 0,
     maxAgents: allowance.maxAgents,
     planCredits: allowance.creditsPerAgent,
     planTier: company?.planTier || 'STARTUP',
@@ -94,21 +96,25 @@ export function serializeAgent(agent: {
     avatarOptions: agent.avatarOptions || null,
     readAloudDefault: Boolean(agent.readAloudDefault),
     starterChips: getRoleTemplate(agent.role).starterChips,
+    connector: isMcpConnectorAgent(agent),
   };
 }
 
 export async function updateAgent(companyId: number, agentId: number, patch: OwnerAgentPatch) {
   const existing = await getAgentForCompany(companyId, agentId);
   if (!existing || existing.status === 'archived') throw new Error('Agent not found in this company');
+  const connector = isMcpConnectorAgent(existing);
 
   const nextPreset = (patch.authorityPreset || existing.authorityPreset) as CoownerPreset;
   const data: Record<string, unknown> = {};
-  if (patch.name != null) data.name = String(patch.name).trim().slice(0, 40) || existing.name;
+  if (patch.name != null && !connector) data.name = String(patch.name).trim().slice(0, 40) || existing.name;
   if (patch.role && ['dispatcher', 'operations', 'insights', 'finance', 'customer_care', 'hr', 'custom'].includes(patch.role)) {
     data.role = patch.role;
   }
   if (patch.tone && ['professional', 'friendly', 'direct'].includes(patch.tone)) data.tone = patch.tone;
-  if (patch.status && ['active', 'paused', 'archived'].includes(patch.status)) data.status = patch.status;
+  if (patch.status && ['active', 'paused', 'archived'].includes(patch.status) && !(connector && patch.status === 'archived')) {
+    data.status = patch.status;
+  }
   if (patch.authorityPreset && ['cautious', 'balanced', 'trusted', 'custom'].includes(patch.authorityPreset)) {
     data.authorityPreset = patch.authorityPreset;
   }
@@ -253,6 +259,7 @@ export async function applyGuardrailLimits(
 export async function deleteAgent(companyId: number, agentId: number) {
   const existing = await getAgentForCompany(companyId, agentId);
   if (!existing) throw new Error('Agent not found in this company');
+  if (isMcpConnectorAgent(existing)) throw new Error('Claude and ChatGPT access stays on the Team tab');
   await prisma.coownerAgent.delete({ where: { id: existing.id } });
   return { id: existing.id, name: existing.name };
 }
@@ -418,7 +425,7 @@ export async function getUsage(companyId: number, agentId?: number) {
   const monthStart = startOfUtcMonth();
   const agents = agentId
     ? [await getAgentForCompany(scoped, agentId)].filter(Boolean)
-    : await listAgents(scoped);
+    : (await listAgents(scoped)).filter((agent) => !isMcpConnectorAgent(agent));
   const company = await prisma.company.findUnique({
     where: { id: scoped },
     select: { planTier: true },

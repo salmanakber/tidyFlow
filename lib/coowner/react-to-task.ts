@@ -200,7 +200,7 @@ async function handleUnassignedTask(companyId: number, taskId: number) {
   }
   const awayOff = !pause.autonomousEnabled;
   const agents = await prisma.coownerAgent.findMany({
-    where: { companyId, status: 'active' },
+    where: { companyId, status: 'active', name: { not: 'TidyFlow MCP' } },
     include: { permissions: true },
     orderBy: { id: 'asc' },
   });

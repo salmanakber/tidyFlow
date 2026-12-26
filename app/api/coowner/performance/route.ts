@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const { actor } = await requireCoownerActor(request);
     const companyId = requireCompanyId(actor.companyId);
     const agents = await prisma.coownerAgent.findMany({
-      where: { companyId, status: { not: 'archived' } },
+      where: { companyId, status: { not: 'archived' }, name: { not: 'TidyFlow MCP' } },
       orderBy: { id: 'asc' },
     });
     const monthStart = new Date(new Date().toISOString().slice(0, 8) + '01');

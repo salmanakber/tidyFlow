@@ -9,6 +9,7 @@ import CoownerChat from "./CoownerChat"
 import AgentPortrait from "./AgentPortrait"
 import "./coowner.css"
 import type { CoownerAgentView } from "./types"
+import { isMcpConnectorAgent } from "@/lib/coowner/mcp-agent"
 import { useTx } from "@/i18n/useTx"
 
 const PRESENCE_LABEL: Record<string, string> = {
@@ -44,7 +45,7 @@ export default function CoownerDock({
     setLoading(true)
     void coownerGet<CoownerAgentView[]>("/api/coowner/agents")
       .then((rows) => {
-        const active = (rows || []).filter((row) => row.status !== "archived")
+        const active = (rows || []).filter((row) => row.status !== "archived" && !isMcpConnectorAgent(row))
         setAgents(active)
         setAgentId((current) => (current && active.some((row) => row.id === current) ? current : active[0]?.id || null))
       })

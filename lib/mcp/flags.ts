@@ -6,14 +6,13 @@ export function isMcpEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
 }
 
-/** Production writes stay off unless MCP_WRITES_ENABLED is explicitly on. */
+/** Writes follow Team permissions. Set MCP_WRITES_ENABLED=false to pause every Claude and ChatGPT change. */
 export function mcpWritesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const raw = String(env.MCP_WRITES_ENABLED || '')
     .trim()
     .toLowerCase();
-  if (raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on') return true;
   if (raw === 'false' || raw === '0' || raw === 'no' || raw === 'off') return false;
-  return String(env.NODE_ENV || '').toLowerCase() !== 'production';
+  return true;
 }
 
 export const MCP_ACCESS_ROLES = ['OWNER', 'COMPANY_ADMIN', 'MANAGER'] as const;
@@ -33,7 +32,7 @@ export function planAllowsMcp(tier: string | null | undefined): boolean {
   return plan === 'STANDARD' || plan === 'PREMIUM';
 }
 
-export const MCP_AGENT_NAME = 'TidyFlow MCP';
+export { MCP_CONNECTOR_AGENT_NAME as MCP_AGENT_NAME } from '@/lib/coowner/mcp-agent';
 export const MCP_SCOPES = ['mcp:read', 'mcp:write', 'mcp:invoice'] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
 

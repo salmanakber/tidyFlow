@@ -140,7 +140,7 @@ export async function runMeetingTurn(input: {
   }
 
   const agents = await meetingRead(prisma.coownerAgent.findMany({
-    where: { companyId, status: 'active' },
+    where: { companyId, status: 'active', name: { not: 'TidyFlow MCP' } },
     orderBy: { id: 'asc' },
     select: {
       id: true, companyId: true, name: true, role: true, status: true, voiceId: true, voiceLanguage: true,

@@ -4,10 +4,8 @@ import { requireAuth, resolveCompanyIdAsync } from '@/lib/rbac';
 import { canUseMcp, mcpWritesEnabled, planAllowsMcp } from '@/lib/mcp/flags';
 import { mcpPluginUrl, mcpResourceUrl } from '@/lib/mcp/origins';
 import { revokeCompanyTokens } from '@/lib/mcp/oauth';
-import { defaultMcpPermissions, normalizeMcpPermissions } from '@/lib/mcp/permissions';
-import { getMcpCompanyConfig, getMcpStore } from '@/lib/mcp/store';
-import { ensureMcpAgent, syncMcpAgentPermissions } from '@/lib/mcp/agent';
-import { permissionsForMcpAgent } from '@/lib/mcp/permissions';
+import { getMcpCompanyConfig } from '@/lib/mcp/store';
+import { ensureMcpAgent } from '@/lib/mcp/agent';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +27,7 @@ export async function GET(request: NextRequest) {
     where: { id: loaded.companyId },
     select: { planTier: true },
   });
+  await ensureMcpAgent(loaded.companyId);
   const config = await getMcpCompanyConfig(loaded.companyId);
   return NextResponse.json({
     success: true,
@@ -38,23 +37,9 @@ export async function GET(request: NextRequest) {
       connected: config.connected,
       planAllowed: planAllowsMcp(company?.planTier),
       writesEnabled: mcpWritesEnabled(),
-      permissions: config.permissions || defaultMcpPermissions(),
       recentActions: config.recentActions || [],
     },
   });
-}
-
-export async function PATCH(request: NextRequest) {
-  const loaded = await loadActor(request);
-  if ('error' in loaded) return loaded.error;
-  const body = await request.json().catch(() => ({}));
-  const store = getMcpStore();
-  const config = await store.getCompanyConfig(loaded.companyId);
-  if (body.permissions) config.permissions = normalizeMcpPermissions(body.permissions);
-  await store.saveCompanyConfig(loaded.companyId, config);
-  const agentId = await ensureMcpAgent(loaded.companyId);
-  await syncMcpAgentPermissions(loaded.companyId, agentId, permissionsForMcpAgent(config.permissions));
-  return NextResponse.json({ success: true, data: { permissions: config.permissions } });
 }
 
 export async function DELETE(request: NextRequest) {

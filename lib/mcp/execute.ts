@@ -5,9 +5,8 @@ import { getTool } from '@/lib/coowner/registry';
 import { BLOCKED_MCP_TOOLS, getMcpTool } from './catalog';
 import { ensureMcpAgent } from './agent';
 import { mcpRateLimitPerHour, mcpSmsLimitPerHour, mcpWritesEnabled } from './flags';
-import { permissionsForMcpAgent } from './permissions';
 import { checkMcpRateLimit, checkMcpSmsLimit } from './rate-limit';
-import { appendMcpActivity, getMcpCompanyConfig } from './store';
+import { appendMcpActivity } from './store';
 import { MCP_UNTRUSTED_INSTRUCTIONS, protectMcpResult } from './untrusted';
 import type { McpActor } from './access';
 
@@ -105,7 +104,6 @@ export async function callMcpTool(input: {
   const scoped = await assertArgsBelongToCompany(runtime, input.actor.companyId, input.args || {});
   if ('reason' in scoped) return { ok: false, status: 'failed', reason: scoped.reason };
   const agentId = input.agentId || (await ensureMcpAgent(input.actor.companyId));
-  const config = await getMcpCompanyConfig(input.actor.companyId);
   const inner = getTool(tool.coownerTool);
   if (!inner) return { ok: false, status: 'failed', reason: 'Mapped tool is missing' };
 
@@ -116,7 +114,6 @@ export async function callMcpTool(input: {
     toolName: tool.coownerTool,
     args: input.args || {},
     reason: `MCP:${tool.name}`,
-    permissionsOverride: permissionsForMcpAgent(config.permissions),
     mcpWritesEnabled: writesOn,
   });
 

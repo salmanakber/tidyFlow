@@ -3,6 +3,7 @@ import { capabilitiesForPreset, getRoleTemplate } from './roles';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { clampCreditLimit, getAiWorkforcePlanAllowance } from './plan-access';
 import { requireCompanyId } from './scope';
+import { excludeMcpConnectorAgentWhere } from './mcp-agent';
 import { normalizeAgentLanguage } from './languages';
 import type { CoownerPreset, CoownerRole } from './types';
 
@@ -29,7 +30,7 @@ export async function createAgent(input: {
     select: { planTier: true },
   });
   const existing = await prisma.coownerAgent.count({
-    where: { companyId, status: { not: 'archived' } },
+    where: { companyId, status: { not: 'archived' }, ...excludeMcpConnectorAgentWhere },
   });
   const allowance = await getAiWorkforcePlanAllowance(company?.planTier);
   if (!allowance.enabled) {

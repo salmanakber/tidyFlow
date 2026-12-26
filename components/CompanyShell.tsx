@@ -236,6 +236,7 @@ type CmdEntry =
       href: string
       icon: NavItem["icon"]
       detail?: string
+      keywords?: string
     }
   | {
       kind: "page"
@@ -245,7 +246,20 @@ type CmdEntry =
       icon: NavItem["icon"]
       page: string
       detail?: string
+      keywords?: string
     }
+
+const PAGE_SEARCH_KEYWORDS: Record<string, string> = {
+  "ai-workforce": "ai workforce agents team meeting permissions access claude chatgpt",
+  calendar: "google calendar airbnb guesty vacation rental ical",
+  sheets: "google sheets task sync spreadsheet",
+  payroll: "gusto payroll contractors",
+  invoices: "client invoices billing",
+  "booking-widget": "booking page public booking",
+  integrations: "claude chatgpt google calendar google sheets google reviews gusto airbnb guesty quickbooks xero vacation rental",
+  jobs: "tasks jobs assign cleaner",
+  monitor: "live map gps",
+}
 
 export default function CompanyShell({ children }: { children: React.ReactNode }) {
   const { t, i18n } = useTranslation()
@@ -615,23 +629,48 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       href: wsHref(item.page),
       icon: item.icon,
       page: item.page,
+      keywords: PAGE_SEARCH_KEYWORDS[item.page],
     }))
   }, [navigation, wsHref, t])
 
+  const featureCommands = useMemo((): CmdEntry[] => {
+    const items: CmdEntry[] = [
+      { kind: "page", id: "feature-claude", name: tx("Claude"), href: `${wsHref("integrations")}#claude-chatgpt`, icon: Sparkles, page: "integrations", keywords: "claude anthropic chatgpt" },
+      { kind: "page", id: "feature-chatgpt", name: tx("ChatGPT"), href: `${wsHref("integrations")}#claude-chatgpt`, icon: Sparkles, page: "integrations", keywords: "chatgpt openai claude" },
+      { kind: "page", id: "feature-google-calendar", name: tx("Google Calendar"), href: wsHref("integrations"), icon: Calendar, page: "integrations", keywords: "google calendar" },
+      { kind: "page", id: "feature-google-sheets", name: tx("Google Sheets"), href: wsHref("sheets"), icon: Sheet, page: "sheets", keywords: "google sheets task sync" },
+      { kind: "page", id: "feature-google-reviews", name: tx("Google review requests"), href: wsHref("integrations"), icon: Puzzle, page: "integrations", keywords: "google reviews review link" },
+      { kind: "page", id: "feature-airbnb", name: tx("Airbnb calendar"), href: wsHref("integrations"), icon: Calendar, page: "integrations", keywords: "airbnb ical vacation rental" },
+      { kind: "page", id: "feature-guesty", name: tx("Guesty"), href: wsHref("integrations"), icon: Building2, page: "integrations", keywords: "guesty vacation rental listings" },
+      { kind: "page", id: "feature-vacation-calendar", name: tx("Vacation rental calendar"), href: wsHref("calendar"), icon: CalendarDays, page: "calendar", keywords: "vacation rental calendar airbnb guesty" },
+      { kind: "page", id: "feature-gusto", name: tx("Gusto payroll"), href: wsHref("payroll"), icon: Wallet, page: "payroll", keywords: "gusto payroll contractors" },
+      { kind: "page", id: "feature-quickbooks", name: tx("QuickBooks"), href: wsHref("integrations"), icon: Puzzle, page: "integrations", keywords: "quickbooks accounting" },
+      { kind: "page", id: "feature-xero", name: tx("Xero"), href: wsHref("integrations"), icon: Puzzle, page: "integrations", keywords: "xero accounting" },
+      { kind: "page", id: "feature-ai-team", name: tx("AI Workforce Team"), href: `${wsHref("ai-workforce")}?tab=team`, icon: Users, page: "ai-workforce", keywords: "ai team claude chatgpt access" },
+      { kind: "page", id: "feature-ai-permissions", name: tx("AI Workforce permissions"), href: `${wsHref("ai-workforce")}?tab=setup`, icon: ShieldCheck, page: "ai-workforce", keywords: "permissions ask first auto access" },
+      { kind: "page", id: "feature-ai-meeting", name: tx("AI Workforce meeting"), href: `${wsHref("ai-workforce")}?tab=meeting`, icon: MessageCircle, page: "ai-workforce", keywords: "meeting room agents" },
+      { kind: "page", id: "feature-booking-page", name: tx("Booking page"), href: wsHref("booking-widget"), icon: CalendarHeart, page: "booking-widget", keywords: "booking widget public page" },
+      { kind: "page", id: "feature-invoices", name: tx("Client invoices"), href: wsHref("invoices"), icon: FileText, page: "invoices", keywords: "invoices billing" },
+    ]
+    const pages = new Set(navigation.map((item) => item.page))
+    return items.filter((item) => item.kind === "page" && pages.has(item.page))
+  }, [navigation, wsHref, i18n.language])
+
   const cmdEntries = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const match = (name: string) => !q || name.toLowerCase().includes(q)
+    const match = (name: string, keywords?: string) =>
+      !q || name.toLowerCase().includes(q) || Boolean(keywords && keywords.toLowerCase().includes(q))
     const rules: ParsedCommand[] = q.length >= 2 ? parseOpsCommand(search, wsHref) : []
     // Prefer AI config results when available; otherwise rule parser
     const ask = aiAsk.length > 0 ? aiAsk : rules
     return {
       ask,
-      actions: actionCommands.filter((a) => match(a.name)),
-      pages: pageCommands.filter((p) => match(p.name)),
+      actions: actionCommands.filter((a) => match(a.name, a.keywords)),
+      pages: [...(q ? featureCommands : []), ...pageCommands].filter((p) => match(p.name, p.keywords)),
       aiAskUsed,
       aiAskLoading,
     }
-  }, [actionCommands, pageCommands, search, wsHref, aiAsk, aiAskUsed, aiAskLoading])
+  }, [actionCommands, featureCommands, pageCommands, search, wsHref, aiAsk, aiAskUsed, aiAskLoading])
 
   // Debounced call into /api/ai/ops-command (getAIConfig → aiChat)
   useEffect(() => {

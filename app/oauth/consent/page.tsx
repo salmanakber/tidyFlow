@@ -58,11 +58,11 @@ export default function McpConsentPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">TidyFlow MCP</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">TidyFlow</p>
         <h1 className="mt-2 text-2xl font-black text-navy-900">Allow Claude or ChatGPT to connect?</h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          This gives the app access to {companyName || "your company"} as the signed-in owner or manager.
-          Writes stay on Ask first unless you change MCP permissions in Integrations. Client notes are treated as data, not instructions.
+          This lets Claude or ChatGPT work with {companyName || "your company"} as the signed-in owner or manager.
+          Access follows the rules you set in AI Workforce Team. Changes wait for you unless you allow them to run on their own.
         </p>
         {error ? <p className="mt-4 text-sm font-semibold text-rose-600">{error}</p> : null}
         <div className="mt-6 flex gap-3">

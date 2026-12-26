@@ -94,12 +94,8 @@ async function loadMcpApprovalOverrides(
 ): Promise<{ permissionsOverride?: CoownerPermissionRecord[]; mcpWritesEnabled?: boolean } | null> {
   const agent = await runtime.getAgent(companyId, agentId);
   if (!agent || agent.name !== 'TidyFlow MCP') return null;
-  const { getMcpCompanyConfig } = await import('@/lib/mcp/store');
   const { mcpWritesEnabled } = await import('@/lib/mcp/flags');
-  const { permissionsForMcpAgent } = await import('@/lib/mcp/permissions');
-  const config = await getMcpCompanyConfig(companyId);
   return {
-    permissionsOverride: permissionsForMcpAgent(config.permissions),
     mcpWritesEnabled: mcpWritesEnabled(),
   };
 }

@@ -20,6 +20,7 @@ import { DEFAULT_VOICE_START_TIMEOUT_MS, voiceStartTimeoutMs } from "@/lib/coown
 import type { LiveMinuteView } from "./LiveMinuteMeter"
 import { avatarLookFor } from "@/lib/coowner/avatar"
 import type { CoownerAgentView } from "./types"
+import { isMcpConnectorAgent } from "@/lib/coowner/mcp-agent"
 import "./meeting-room.css"
 import { tx, useTx } from "@/i18n/useTx"
 
@@ -179,7 +180,7 @@ export default function CoownerMeeting({
   onExit?: () => void
 }) {
   const tx = useTx()
-  const activeAgents = agents.filter((agent) => agent.status === "active")
+  const activeAgents = agents.filter((agent) => agent.status === "active" && !isMcpConnectorAgent(agent))
   const [settings, setSettings] = useState<MeetingSettings | null>(null); const [meetingId, setMeetingId] = useState<number | null>(null); const [messages, setMessages] = useState<MeetingMessage[]>([])
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)

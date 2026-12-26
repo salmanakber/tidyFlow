@@ -62,8 +62,15 @@ function mcpRuntime() {
     permissions: [
       { agentId: 71, companyId: 1, capability: 'scheduling.assign', mode: 'auto' },
       { agentId: 71, companyId: 1, capability: 'tasks.write', mode: 'auto' },
-      { agentId: 70, companyId: 1, capability: 'scheduling.assign', mode: 'auto' },
-      { agentId: 70, companyId: 1, capability: 'tasks.write', mode: 'auto' },
+      { agentId: 70, companyId: 1, capability: 'jobs.read', mode: 'auto' },
+      { agentId: 70, companyId: 1, capability: 'clients.read', mode: 'auto' },
+      { agentId: 70, companyId: 1, capability: 'scheduling.assign', mode: 'ask' },
+      { agentId: 70, companyId: 1, capability: 'tasks.write', mode: 'ask' },
+      { agentId: 70, companyId: 1, capability: 'messaging.cleaners', mode: 'ask' },
+      { agentId: 70, companyId: 1, capability: 'invoicing.draft', mode: 'ask' },
+      { agentId: 70, companyId: 1, capability: 'invoicing.send', mode: 'ask' },
+      { agentId: 80, companyId: 2, capability: 'jobs.read', mode: 'auto' },
+      { agentId: 80, companyId: 2, capability: 'scheduling.assign', mode: 'ask' },
     ],
     tasks: [
       { id: 52, companyId: 1, propertyId: 3, title: 'JOB-52', status: 'COMPLETED', assignedUserId: null },
@@ -131,19 +138,48 @@ describe('TidyFlow MCP', () => {
     expect(names).not.toEqual(expect.arrayContaining(['issue_refund', 'change_payroll', 'change_pricing', 'delete_record']));
   });
 
-  it('defaults MCP writes to ask first and never inherits agent Auto mode', async () => {
+  it('follows Team permissions for Claude and ChatGPT writes', async () => {
     expect(mcpWriteCapabilitiesAreAskByDefault(defaultMcpPermissions())).toBe(true);
     const runtime = mcpRuntime();
-    const result = await callMcpTool({
+    const asked = await callMcpTool({
       actor: owner,
       name: 'assign_cleaner',
       args: { taskId: 52, cleanerId: 9 },
       runtime,
       agentId: 70,
     });
-    expect(result.status).toBe('awaiting_approval');
-    const task = await runtime.domain.getTask(1, 52);
-    expect(task?.assignedUserId).toBeNull();
+    expect(asked.status).toBe('awaiting_approval');
+    const waiting = await runtime.domain.getTask(1, 52);
+    expect(waiting?.assignedUserId).toBeNull();
+
+    const autoRuntime = createMemoryRuntime({
+      companies: [{ id: 1, aiCoownerEnabled: true, planTier: 'PREMIUM' }],
+      agents: [
+        {
+          id: 70,
+          companyId: 1,
+          name: 'TidyFlow MCP',
+          role: 'custom',
+          status: 'active',
+          monthlyBudgetCents: 500,
+          monthlyCreditLimit: 10000,
+          authorityPreset: 'cautious',
+        },
+      ],
+      permissions: [{ agentId: 70, companyId: 1, capability: 'scheduling.assign', mode: 'auto' }],
+      tasks: [{ id: 52, companyId: 1, propertyId: 3, title: 'JOB-52', status: 'PLANNED', assignedUserId: null }],
+      cleaners: [{ id: 9, companyId: 1, firstName: 'Kahshan', lastName: 'Bai', isActive: true }],
+      properties: [{ id: 3, companyId: 1, address: '12 High St' }],
+    });
+    const automatic = await callMcpTool({
+      actor: owner,
+      name: 'assign_cleaner',
+      args: { taskId: 52, cleanerId: 9 },
+      runtime: autoRuntime,
+      agentId: 70,
+    });
+    expect(automatic.status).toBe('executed');
+    expect((await autoRuntime.domain.getTask(1, 52))?.assignedUserId).toBe(9);
   });
 
   it('keeps company isolation for reads and writes', async () => {
@@ -340,9 +376,9 @@ describe('TidyFlow MCP', () => {
     expect(read.ok).toBe(true);
   });
 
-  it('defaults production writes off', () => {
-    expect(mcpWritesEnabled({ NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe(false);
-    expect(mcpWritesEnabled({ NODE_ENV: 'production', MCP_WRITES_ENABLED: 'true' } as NodeJS.ProcessEnv)).toBe(true);
+  it('lets Team permissions control writes unless the kill switch is off', () => {
+    expect(mcpWritesEnabled({ NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe(true);
+    expect(mcpWritesEnabled({ NODE_ENV: 'production', MCP_WRITES_ENABLED: 'false' } as NodeJS.ProcessEnv)).toBe(false);
   });
 
   it('treats client notes as untrusted data', async () => {

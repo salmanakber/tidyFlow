@@ -26,9 +26,8 @@ export type ExecuteToolInput = {
   approvalGranted?: boolean;
   approvedBy?: number | null;
   existingActionId?: number;
-  /** MCP uses its own permission rows and must never inherit agent Auto mode. */
   permissionsOverride?: CoownerPermissionRecord[];
-  /** When false, MCP write tools are denied even if permissions would allow them. */
+  /** When false, Claude and ChatGPT write tools are denied even if Team permissions would allow them. */
   mcpWritesEnabled?: boolean;
 };
 

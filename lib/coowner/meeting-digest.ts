@@ -138,7 +138,7 @@ async function loadRoom(tx: Prisma.TransactionClient, actor: CoownerActor, meeti
   if (!meeting) return null;
   // runtime.getPermissions backfills defaults. A cache fill must be read-only.
   const agents = await tx.coownerAgent.findMany({
-    where: { companyId, status: 'active' }, orderBy: { id: 'asc' }, take: 8,
+    where: { companyId, status: 'active', name: { not: 'TidyFlow MCP' } }, orderBy: { id: 'asc' }, take: 8,
     select: {
       id: true, role: true,
       permissions: { where: { companyId }, select: { capability: true, mode: true, limits: true } },

@@ -480,7 +480,7 @@ export async function scanCompanyAlerts(
   await resolveClearedItems(scoped, snapshot);
 
   const agents = await prisma.coownerAgent.findMany({
-    where: { companyId: scoped, status: 'active' },
+    where: { companyId: scoped, status: 'active', name: { not: 'TidyFlow MCP' } },
     orderBy: { id: 'asc' },
     include: { permissions: true },
   });

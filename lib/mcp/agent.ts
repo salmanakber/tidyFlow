@@ -1,7 +1,10 @@
 import prisma from '@/lib/prisma';
-import { MCP_AGENT_NAME } from './flags';
+import { capabilitiesForPreset, ALL_CAPABILITIES } from '@/lib/coowner/roles';
+import { MCP_CONNECTOR_AGENT_NAME } from '@/lib/coowner/mcp-agent';
+import { ensureMissingCapabilities } from '@/lib/coowner/permissions';
 import { getMcpStore } from './store';
-import { permissionsForMcpAgent, type McpPermissionMap } from './permissions';
+
+const MCP_BLOCKED_CAPABILITIES = new Set(['payroll.write', 'pricing.write', 'records.delete']);
 
 export async function ensureMcpAgent(companyId: number): Promise<number> {
   const store = getMcpStore();
@@ -11,52 +14,47 @@ export async function ensureMcpAgent(companyId: number): Promise<number> {
       where: { id: config.agentId, companyId, status: { not: 'archived' } },
       select: { id: true },
     });
-    if (existing) return existing.id;
+    if (existing) {
+      await ensureMissingCapabilities(companyId, existing.id);
+      return existing.id;
+    }
   }
 
   const named = await prisma.coownerAgent.findFirst({
-    where: { companyId, name: MCP_AGENT_NAME, status: { not: 'archived' } },
+    where: { companyId, name: MCP_CONNECTOR_AGENT_NAME, status: { not: 'archived' } },
     select: { id: true },
   });
   if (named) {
     config.agentId = named.id;
     await store.saveCompanyConfig(companyId, config);
-    await syncMcpAgentPermissions(companyId, named.id, config.permissions);
+    await ensureMissingCapabilities(companyId, named.id);
     return named.id;
   }
 
   const agent = await prisma.coownerAgent.create({
     data: {
       companyId,
-      name: MCP_AGENT_NAME,
+      name: MCP_CONNECTOR_AGENT_NAME,
       role: 'custom',
       tone: 'professional',
       authorityPreset: 'cautious',
-      colorPalette: ['#0EA880', '#34D399', '#38BDF8'],
+      colorPalette: ['#D97757', '#10A37F', '#0F172A'],
       monthlyCreditLimit: 25000,
       monthlyBudgetCents: 500,
       status: 'active',
     },
   });
+  const caps = capabilitiesForPreset('custom', 'cautious');
+  await prisma.coownerPermission.createMany({
+    data: ALL_CAPABILITIES.map((capability) => ({
+      agentId: agent.id,
+      companyId,
+      capability,
+      mode: MCP_BLOCKED_CAPABILITIES.has(capability) ? 'off' : caps[capability] || (capability.endsWith('.read') ? 'auto' : 'ask'),
+    })),
+    skipDuplicates: true,
+  });
   config.agentId = agent.id;
   await store.saveCompanyConfig(companyId, config);
-  await syncMcpAgentPermissions(companyId, agent.id, config.permissions);
   return agent.id;
-}
-
-export async function syncMcpAgentPermissions(
-  companyId: number,
-  agentId: number,
-  permissions?: ReturnType<typeof permissionsForMcpAgent> | McpPermissionMap
-) {
-  const source =
-    permissions || permissionsForMcpAgent((await getMcpStore().getCompanyConfig(companyId)).permissions);
-  const rows = Array.isArray(source) ? source : permissionsForMcpAgent(source);
-  for (const row of rows) {
-    await prisma.coownerPermission.upsert({
-      where: { agentId_capability: { agentId, capability: row.capability } },
-      create: { agentId, companyId, capability: row.capability, mode: String(row.mode) },
-      update: { mode: String(row.mode) },
-    });
-  }
 }

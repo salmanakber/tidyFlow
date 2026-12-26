@@ -10,6 +10,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const { actor } = await requireCoownerActor(request);
+    const { ensureMcpAgent } = await import('@/lib/mcp/agent');
+    await ensureMcpAgent(actor.companyId).catch(() => undefined);
     const agents = await listAgents(actor.companyId);
     const data = await Promise.all(
       agents.map(async (agent) => ({
