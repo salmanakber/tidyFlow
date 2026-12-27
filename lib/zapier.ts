@@ -59,6 +59,8 @@ export async function connectZapier(companyId: number, userId?: number) {
       apiToken: token,
       tokenHash,
       hooks: existing?.hooks || "[]",
+      ...(existing?.refreshToken ? { refreshToken: existing.refreshToken } : {}),
+      ...(existing?.refreshHash ? { refreshHash: existing.refreshHash } : {}),
     },
     publicConfig: {
       tokenLast4: token.slice(-4),
@@ -84,6 +86,9 @@ export async function disconnectZapier(companyId: number, userId?: number) {
   const secrets = await getIntegrationSecrets(companyId, "zapier")
   if (secrets?.tokenHash) {
     await prisma.systemSetting.delete({ where: { key: indexKey(secrets.tokenHash) } }).catch(() => null)
+  }
+  if (secrets?.refreshHash) {
+    await prisma.systemSetting.delete({ where: { key: `zapier_oauth_refresh_${secrets.refreshHash}` } }).catch(() => null)
   }
   await disconnectCompanyIntegration(companyId, "zapier", userId)
 }

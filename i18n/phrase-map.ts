@@ -2609,5 +2609,14 @@ export const PHRASE_KEYS: Record<string, string> = {
   "API token": "web.phrases.p_51408f1c75ab",
   "Company UUID": "web.phrases.p_d809894adae5",
   "Client ID": "web.phrases.p_76525f0f34b4",
-  "Client secret": "web.phrases.p_1b4739e49138"
+  "Client secret": "web.phrases.p_1b4739e49138",
+  "Connect Zapier": "web.phrases.p_cfda11005695",
+  "Continue to Zapier": "web.phrases.p_9b923bf93182",
+  "Click Connect Zapier. TidyFlow opens Zapier so you can sign in or create an account.": "web.phrases.p_d249c4571a63",
+  "Accept the TidyFlow invite, then connect TidyFlow. Sign in with your TidyFlow owner account and tap Allow.": "web.phrases.p_5dfd8c2e4e43",
+  "Create a Zap for jobs, clients, invoices, Airbnb, Gusto, Slack, or any other app.": "web.phrases.p_3dc2108f41a8",
+  "Zapier connects with your TidyFlow login. Customers do not copy an API token.": "web.phrases.p_63eb0773336c",
+  "Allow Zapier to connect?": "web.phrases.p_442e55e7e54e",
+  "This lets Zapier work with {{company}} as the signed-in owner or manager. Zapier can read jobs, clients, and invoices, and create jobs or clients you send from a Zap.": "web.phrases.p_cfa3e83dbe0b",
+  "Sign in with TidyFlow, then tap Allow when Zapier asks.": "web.phrases.p_5a798a00efe5",
 }

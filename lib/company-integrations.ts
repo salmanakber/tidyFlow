@@ -326,9 +326,9 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     docsUrl: "https://zapier.com/apps",
     ownerVisible: true,
     setupSteps: [
-      "Connect Zapier here to generate a TidyFlow API token.",
-      "In Zapier, use Webhooks by Zapier or a custom request with that token.",
-      "Poll new jobs, completed jobs, clients, and invoices, or POST a job/client into TidyFlow.",
+      "Click Connect Zapier. TidyFlow opens Zapier so you can sign in or create an account.",
+      "Accept the TidyFlow invite, then connect TidyFlow. Sign in with your TidyFlow owner account and tap Allow.",
+      "Create a Zap for jobs, clients, invoices, Airbnb, Gusto, Slack, or any other app.",
       "Use Zapier for Airbnb, Gusto, Slack, and other apps that TidyFlow does not connect natively.",
     ],
     fields: [],

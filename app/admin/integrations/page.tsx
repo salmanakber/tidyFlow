@@ -173,7 +173,7 @@ export default function IntegrationsPage() {
   const [search, setSearch] = useState("")
   const [activeCat, setActiveCat] = useState("all")
   const [onlyConnected, setOnlyConnected] = useState(false)
-  const [zapierToken, setZapierToken] = useState("")
+  const [zapierInviteUrl, setZapierInviteUrl] = useState("https://zapier.com/app/home")
   const [refreshSpin, setRefreshSpin] = useState(false)
 
   const connMap = useMemo(() => {
@@ -203,6 +203,7 @@ export default function IntegrationsPage() {
         setCatalog(hub.data.data.catalog || [])
         setConnections(hub.data.data.connections || [])
         setQbAllowed(hub.data.data.plan?.quickbooksEnabled !== false)
+        if (hub.data.data.oauth?.zapierInviteUrl) setZapierInviteUrl(hub.data.data.oauth.zapierInviteUrl)
       } else {
         setError(hub.data?.message || tx("Could not load integrations"))
       }
@@ -324,24 +325,22 @@ export default function IntegrationsPage() {
     }
   }
 
-  const connectZapier = async (regenerate = false) => {
+  const startZapierOnboarding = async () => {
     setSavingProvider("zapier")
     setConnectError("")
     try {
       const res = await axios.post(
         "/api/integrations/connections",
-        { provider: "zapier", action: regenerate ? "regenerate" : "connect" },
+        { provider: "zapier", action: "connect" },
         { headers: authHeaders() }
       )
-      if (!res.data?.success) throw new Error(res.data?.message || tx("Could not connect"))
-      setZapierToken(String(res.data?.data?.token || ""))
-      setToast(res.data.message || tx("Connected"))
-      await load()
+      const url = String(res.data?.data?.url || zapierInviteUrl || "")
+      if (!res.data?.success || !url) throw new Error(res.data?.message || tx("Could not connect"))
+      window.location.href = url
     } catch (e: any) {
       const message = e.response?.data?.message || tx("Could not connect")
       setConnectError(message)
       setError(message)
-    } finally {
       setSavingProvider(null)
     }
   }
@@ -427,7 +426,6 @@ export default function IntegrationsPage() {
     setConnectItem(item)
     setSecretDraft({})
     setConnectError("")
-    setZapierToken("")
   }
 
   const renderActions = (card: HubCard) => {
@@ -473,8 +471,8 @@ export default function IntegrationsPage() {
           </button>
         </div>
       ) : (
-        <button type="button" disabled={busy} onClick={() => { openConnect(item); void connectZapier(false) }} className="rounded-lg bg-slate-950 px-4 py-1.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-950">
-          {translate("Connect")}
+        <button type="button" disabled={busy} onClick={() => void startZapierOnboarding()} className="rounded-lg bg-slate-950 px-4 py-1.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-950">
+          {translate("Connect Zapier")}
         </button>
       )
     }
@@ -823,12 +821,12 @@ export default function IntegrationsPage() {
 
         {connectItem ? (
           <>
-            <div className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setConnectItem(null); setConnectError(""); setZapierToken("") }} />
+            <div className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm" onClick={() => { setConnectItem(null); setConnectError("") }} />
             <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md translate-x-0 flex-col justify-between border-l border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#0C111D]">
               <div className="space-y-5 overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">{translate("Configuration")}</span>
-                  <button type="button" onClick={() => { setConnectItem(null); setConnectError(""); setZapierToken("") }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white">✕</button>
+                  <button type="button" onClick={() => { setConnectItem(null); setConnectError("") }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white">✕</button>
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-slate-950 dark:text-white">{translate(connectItem.name)}</h3>
@@ -847,16 +845,8 @@ export default function IntegrationsPage() {
                 ) : null}
                 {connectItem.provider === "zapier" ? (
                   <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4 dark:border-white/[0.07] dark:bg-[#121A2B]">
-                    {zapierToken ? (
-                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        {translate("Zapier API token")}
-                        <input readOnly value={zapierToken} onFocus={(e) => e.currentTarget.select()} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs dark:border-white/10 dark:bg-[#0C111D] dark:text-white" />
-                      </label>
-                    ) : (
-                      <p className="text-xs text-slate-500">{translate("Generate a new token if you no longer have the original.")}</p>
-                    )}
-                    <p className="text-xs text-slate-500">{translate("Use this token with Zapier Webhooks or a custom request. Poll jobs, clients, and invoices, or POST a new job into TidyFlow.")}</p>
-                    <a href="https://zapier.com/app/home" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
+                    <p className="text-xs text-slate-500">{translate("Sign in with TidyFlow, then tap Allow when Zapier asks.")}</p>
+                    <a href={zapierInviteUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
                       {translate("Open Zapier")} <ExternalLink size={12} />
                     </a>
                   </div>
@@ -878,10 +868,10 @@ export default function IntegrationsPage() {
                 )}
               </div>
               <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-white/10">
-                <button type="button" className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10" onClick={() => { setConnectItem(null); setConnectError(""); setZapierToken("") }}>{translate("Cancel")}</button>
+                <button type="button" className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10" onClick={() => { setConnectItem(null); setConnectError("") }}>{translate("Cancel")}</button>
                 {connectItem.provider === "zapier" ? (
-                  <button type="button" disabled={savingProvider === "zapier"} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50" onClick={() => void connectZapier(true)}>
-                    {translate("Generate new token")}
+                  <button type="button" disabled={savingProvider === "zapier"} className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50" onClick={() => void startZapierOnboarding()}>
+                    {translate("Continue to Zapier")}
                   </button>
                 ) : (
                   <button

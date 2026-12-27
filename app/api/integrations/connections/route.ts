@@ -36,7 +36,8 @@ import {
   isGustoOAuthConfigured,
   isXeroOAuthConfigured,
 } from "@/lib/integration-oauth"
-import { connectZapier, disconnectZapier } from "@/lib/zapier"
+import { disconnectZapier } from "@/lib/zapier"
+import { getZapierInviteUrl, zapierAuthorizeUrl, zapierTokenUrl } from "@/lib/zapier-oauth"
 
 export const dynamic = "force-dynamic"
 
@@ -156,10 +157,13 @@ export async function GET(request: NextRequest) {
         googleCalendar: gcalReady,
         gusto: gustoReady,
         xeroConnectAvailable: xeroReady,
+        zapierInviteUrl: getZapierInviteUrl(),
         redirectUris: {
           xero: getXeroRedirectUri(),
           googleCalendar: getGoogleCalendarRedirectUri(),
           gusto: getGustoRedirectUri(),
+          zapierAuthorize: zapierAuthorizeUrl(),
+          zapierToken: zapierTokenUrl(),
         },
       },
     },
@@ -229,20 +233,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
     }
 
-    if (provider === "zapier" && (action === "connect" || action === "regenerate")) {
-      const token = await connectZapier(companyId, auth.tokenUser.userId)
-      await logAudit({
-        companyId,
-        userId: auth.tokenUser.userId,
-        action: "integration_connect",
-        entityType: "company",
-        entityId: companyId,
-        newValues: { provider: "zapier" },
-      })
+    if (provider === "zapier" && (action === "connect" || action === "oauth_start")) {
       return NextResponse.json({
         success: true,
-        message: "Zapier connected. Copy the API token now — it is shown once.",
-        data: { token },
+        message: "Continue in Zapier to finish connecting.",
+        data: { url: getZapierInviteUrl() },
       })
     }
 
