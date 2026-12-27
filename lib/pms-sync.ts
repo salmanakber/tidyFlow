@@ -11,6 +11,7 @@ import {
 import { verifyGoogleCalendarConnection } from "@/lib/google-calendar-sync"
 import { syncIcalCalendar } from "@/lib/ical-calendar-sync"
 import { syncGuesty } from "@/lib/guesty-sync"
+import { ensureGustoAccessToken } from "@/lib/gusto"
 
 type SyncResult = {
   ok: boolean
@@ -36,7 +37,8 @@ async function gustoFetch(base: string, path: string, token: string) {
 
 async function probeGusto(companyId: number): Promise<SyncResult> {
   const secrets = await getIntegrationSecrets(companyId, "gusto")
-  if (!secrets?.apiToken) return { ok: false, message: "Gusto API token required" }
+  const accessToken = (await ensureGustoAccessToken(companyId).catch(() => null)) || secrets?.apiToken
+  if (!accessToken) return { ok: false, message: "Gusto API token required" }
 
   const bases = ["https://api.gusto.com", "https://api.gusto-demo.com"]
   let lastStatus = 0
@@ -44,7 +46,7 @@ async function probeGusto(companyId: number): Promise<SyncResult> {
   let usedBase = bases[0]
 
   for (const base of bases) {
-    const res = await gustoFetch(base, "/v1/token_info", secrets.apiToken)
+    const res = await gustoFetch(base, "/v1/token_info", accessToken)
     lastStatus = res.status
     if (res.ok) {
       info = (await res.json()) as { resource?: { type?: string; uuid?: string } }
@@ -59,14 +61,14 @@ async function probeGusto(companyId: number): Promise<SyncResult> {
     return { ok: false, message: `Gusto API ${lastStatus || "unreachable"}` }
   }
 
-  const companyUuid = String(secrets.companyUuid || "").trim()
+  const companyUuid = String(secrets?.companyUuid || "").trim()
   const tokenCompany = info.resource?.type === "Company" ? String(info.resource.uuid || "") : ""
   if (companyUuid && tokenCompany && companyUuid !== tokenCompany) {
     await markIntegrationSync(companyId, "gusto", { ok: false, error: "Gusto company UUID does not match this token" })
     return { ok: false, message: "Gusto company UUID does not match this token" }
   }
   if (companyUuid) {
-    const companyRes = await gustoFetch(usedBase, `/v1/companies/${encodeURIComponent(companyUuid)}`, secrets.apiToken)
+    const companyRes = await gustoFetch(usedBase, `/v1/companies/${encodeURIComponent(companyUuid)}`, accessToken)
     if (companyRes.status === 401 || companyRes.status === 404) {
       await markIntegrationSync(companyId, "gusto", { ok: false, error: `Gusto company ${companyRes.status}` })
       return { ok: false, message: `Gusto company ${companyRes.status}` }

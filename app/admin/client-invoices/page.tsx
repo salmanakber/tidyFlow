@@ -273,7 +273,10 @@ function Content() {
         }
       | undefined
     const scope = String(xero?.publicConfig?.scope || "")
-    const missingInvoiceScope = scope.length > 0 && !scope.includes("accounting.transactions")
+    const missingInvoiceScope =
+      scope.length > 0 &&
+      !scope.includes("accounting.transactions") &&
+      !scope.includes("accounting.invoices")
     setXeroKnown(true)
     setXeroLabel(xero?.publicConfig?.tenantName || null)
     if (xero?.status === "connected" && !missingInvoiceScope) {
@@ -282,7 +285,7 @@ function Content() {
     } else if (missingInvoiceScope) {
       setXeroConnected(false)
       setXeroProblem(
-        tx("Xero is missing invoice permission. Enable accounting.transactions on the Xero app, then reconnect.")
+        tx("Xero is missing invoice permission. Reconnect Xero from Integrations and allow invoice access.")
       )
     } else if (xero?.status === "error") {
       setXeroConnected(false)

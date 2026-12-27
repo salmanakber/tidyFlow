@@ -6,7 +6,7 @@ import {
   markIntegrationSync,
   mergeIntegrationSecrets,
 } from '@/lib/company-integrations';
-import { getXeroClientId, getXeroClientSecret } from '@/lib/integration-oauth';
+import { getXeroClientId, getXeroClientSecret, xeroScopeAllowsInvoices } from '@/lib/integration-oauth';
 
 const XERO_TOKEN = 'https://identity.xero.com/connect/token';
 const XERO_API = 'https://api.xero.com/api.xro/2.0';
@@ -83,7 +83,7 @@ function formatXeroError(status: number, body: string): string {
   if (message && String(message) !== 'A validation exception occurred') return String(message);
 
   if (isAuthStatus(status)) {
-    return 'Xero rejected the request. Enable accounting.transactions on the Xero app, then reconnect from Integrations.';
+    return 'Xero rejected the request. Enable invoice access on the Xero app, then reconnect from Integrations.';
   }
 
   const snippet = body.replace(/\s+/g, ' ').trim().slice(0, 240);
@@ -98,8 +98,7 @@ function accessTokenUsable(token?: string, exp?: string) {
 }
 
 function scopeAllowsInvoices(scope?: string) {
-  if (!scope) return true;
-  return /\baccounting\.transactions\b/.test(scope);
+  return xeroScopeAllowsInvoices(scope);
 }
 
 function ymd(value?: Date | null) {
@@ -205,7 +204,7 @@ async function refreshXeroAccess(companyId: number, secrets: XeroSecrets): Promi
 
   if (!scopeAllowsInvoices(token.scope)) {
     throw new XeroAuthError(
-      'Xero is connected without permission to create invoices. Enable accounting.transactions on the Xero app, then reconnect from Integrations.'
+      'Xero is connected without permission to create invoices. Reconnect Xero from Integrations and allow invoice access.'
     );
   }
 
@@ -224,7 +223,7 @@ async function loadXeroAccess(companyId: number): Promise<{ accessToken: string;
   }
   if (!scopeAllowsInvoices(secrets.scope)) {
     throw new XeroAuthError(
-      'Xero is connected without permission to create invoices. Enable accounting.transactions on the Xero app, then reconnect from Integrations.'
+      'Xero is connected without permission to create invoices. Reconnect Xero from Integrations and allow invoice access.'
     );
   }
 

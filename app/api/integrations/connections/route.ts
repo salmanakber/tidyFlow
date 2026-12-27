@@ -27,12 +27,16 @@ import {
 import { runIntegrationSync } from "@/lib/pms-sync"
 import {
   buildGoogleCalendarAuthUrl,
+  buildGustoAuthUrl,
   buildXeroAuthUrl,
   getGoogleCalendarRedirectUri,
+  getGustoRedirectUri,
   getXeroRedirectUri,
   isGoogleCalendarOAuthConfigured,
+  isGustoOAuthConfigured,
   isXeroOAuthConfigured,
 } from "@/lib/integration-oauth"
+import { connectZapier, disconnectZapier } from "@/lib/zapier"
 
 export const dynamic = "force-dynamic"
 
@@ -60,6 +64,7 @@ export async function GET(request: NextRequest) {
   })
   const xeroReady = isXeroOAuthConfigured()
   const gcalReady = isGoogleCalendarOAuthConfigured()
+  const gustoReady = isGustoOAuthConfigured()
   const [connections, limits, aiConfig, twilioReady, whatsappReady] = await Promise.all([
     listCompanyIntegrations(companyId),
     getPlanLimits(company?.planTier),
@@ -89,10 +94,11 @@ export async function GET(request: NextRequest) {
 
     return true
   }).map((c) => {
-    const isOauth = !!c.oauth
+    const isOauth = !!c.oauth || (c.provider === "gusto" && gustoReady)
     const oauthAvailable =
       (c.provider === "xero" && xeroReady) ||
-      (c.provider === "google_calendar" && gcalReady)
+      (c.provider === "google_calendar" && gcalReady) ||
+      (c.provider === "gusto" && gustoReady)
     const minTier = c.minPlanTier || (c.premiumOnly ? "PREMIUM" : null)
     const planAllowed = minTier ? isPlanAtLeast(tier, minTier) : true
     return {
@@ -135,6 +141,7 @@ export async function GET(request: NextRequest) {
         whatsappReady,
         xeroReady,
         googleCalendarReady: gcalReady,
+        gustoReady,
       },
       plan: {
         tier: limits.tier,
@@ -147,10 +154,12 @@ export async function GET(request: NextRequest) {
       oauth: {
         xero: xeroReady,
         googleCalendar: gcalReady,
+        gusto: gustoReady,
         xeroConnectAvailable: xeroReady,
         redirectUris: {
           xero: getXeroRedirectUri(),
           googleCalendar: getGoogleCalendarRedirectUri(),
+          gusto: getGustoRedirectUri(),
         },
       },
     },
@@ -209,7 +218,32 @@ export async function POST(request: NextRequest) {
         })
         return NextResponse.json({ success: true, data: { url, redirectUri } })
       }
+      if (provider === "gusto" && isGustoOAuthConfigured()) {
+        const { url, redirectUri } = buildGustoAuthUrl({
+          companyId,
+          userId: auth.tokenUser.userId,
+          redirect,
+        })
+        return NextResponse.json({ success: true, data: { url, redirectUri } })
+      }
       return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+    }
+
+    if (provider === "zapier" && (action === "connect" || action === "regenerate")) {
+      const token = await connectZapier(companyId, auth.tokenUser.userId)
+      await logAudit({
+        companyId,
+        userId: auth.tokenUser.userId,
+        action: "integration_connect",
+        entityType: "company",
+        entityId: companyId,
+        newValues: { provider: "zapier" },
+      })
+      return NextResponse.json({
+        success: true,
+        message: "Zapier connected. Copy the API token now — it is shown once.",
+        data: { token },
+      })
     }
 
     if ((action === "enable" || action === "connect") && catalog.platformManaged) {
@@ -300,7 +334,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "disconnect") {
-      await disconnectCompanyIntegration(companyId, provider, auth.tokenUser.userId)
+      if (provider === "zapier") {
+        await disconnectZapier(companyId, auth.tokenUser.userId)
+      } else {
+        await disconnectCompanyIntegration(companyId, provider, auth.tokenUser.userId)
+      }
       await logAudit({
         companyId,
         userId: auth.tokenUser.userId,

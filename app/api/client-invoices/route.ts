@@ -316,6 +316,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { fireZapierEvent } = await import('@/lib/zapier');
+    void fireZapierEvent(companyId, 'invoice.created', {
+      id: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      clientName: invoice.clientName,
+      totalAmount: String(invoice.totalAmount),
+      status: invoice.status,
+    });
+
     const pdfUrl = await generateClientInvoicePDF({
       id: invoice.id,
       invoiceNumber: invoice.invoiceNumber,

@@ -203,6 +203,19 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       }
     }
 
+    if (updated.status === TaskStatus.COMPLETED || updated.status === TaskStatus.APPROVED) {
+      const { fireZapierEvent, serializeJob } = await import('@/lib/zapier');
+      void fireZapierEvent(task.companyId, 'job.completed', serializeJob({
+        id: updated.id,
+        title: updated.title,
+        status: updated.status,
+        scheduledDate: null,
+        completedAt: updated.completedAt,
+        createdAt: updated.updatedAt,
+        property: null,
+      }));
+    }
+
     const { emitTaskEvent } = await import('@/lib/realtime');
     await emitTaskEvent('task:status', task.companyId, id, {
       status: updated.status,

@@ -13,6 +13,7 @@ export type IntegrationCategory =
   | "calendar"
   | "access"
   | "ai"
+  | "automation"
 
 export type IntegrationProvider =
   | "hostaway"
@@ -32,6 +33,7 @@ export type IntegrationProvider =
   | "igloohome"
   | "booking_ai"
   | "support_ai"
+  | "zapier"
 
 export type IntegrationStatus = "disconnected" | "connected" | "error" | "pending" | "disabled"
 
@@ -198,9 +200,10 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     description: "Import Airbnb stays from the listing calendar so turnover jobs appear with the Airbnb mark.",
     ownerVisible: true,
     setupSteps: [
+      "Airbnb does not offer a public host login API, so TidyFlow onboards from the listing calendar.",
       "In Airbnb, open the listing calendar and copy the iCal export link.",
-      "Paste the calendar URL below and connect.",
-      "Turnover jobs are scheduled on checkout. Add at least one property first.",
+      "Paste the calendar URL below and connect. Turnover jobs are scheduled on checkout.",
+      "For extra Airbnb automations, connect Zapier and send new stays into TidyFlow.",
     ],
     fields: [{ key: "icalUrl", label: "Airbnb calendar URL", secret: true, placeholder: "https://www.airbnb.com/calendar/ical/..." }],
   },
@@ -225,9 +228,10 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     docsUrl: "https://docs.gusto.com/",
     ownerVisible: true,
     setupSteps: [
-      "Create a Gusto company API token.",
-      "Paste the API token. Company UUID is optional if the token is company-scoped.",
-      "Save and sync to verify the token.",
+      "Connect Gusto with the company admin login when Gusto OAuth is available.",
+      "If OAuth is not enabled yet, paste a Gusto company API token.",
+      "Company UUID is optional if the token is company-scoped.",
+      "Save and sync to verify the connection.",
     ],
     fields: [
       { key: "apiToken", label: "API token", secret: true },
@@ -312,6 +316,22 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     platformManaged: true,
     ownerVisible: true,
     setupSteps: ["Turn on automatic replies when clients text about their booking."],
+  },
+  {
+    provider: "zapier",
+    category: "automation",
+    name: "Zapier",
+    description:
+      "Connect Zapier to send TidyFlow jobs, clients, and invoices into thousands of apps, including Airbnb and Gusto workflows.",
+    docsUrl: "https://zapier.com/apps",
+    ownerVisible: true,
+    setupSteps: [
+      "Connect Zapier here to generate a TidyFlow API token.",
+      "In Zapier, use Webhooks by Zapier or a custom request with that token.",
+      "Poll new jobs, completed jobs, clients, and invoices, or POST a job/client into TidyFlow.",
+      "Use Zapier for Airbnb, Gusto, Slack, and other apps that TidyFlow does not connect natively.",
+    ],
+    fields: [],
   },
 ]
 

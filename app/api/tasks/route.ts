@@ -307,6 +307,11 @@ export async function POST(request: NextRequest) {
     const task = await prisma.task.create({
       data: taskData,
     });
+    const { fireZapierEvent, serializeJob } = await import('@/lib/zapier');
+    void fireZapierEvent(companyId!, 'job.created', serializeJob({
+      ...task,
+      property: null,
+    }));
 
     // Send notifications to all assigned cleaners
     if (cleanerIds.length > 0) {

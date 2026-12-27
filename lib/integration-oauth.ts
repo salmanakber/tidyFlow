@@ -72,15 +72,25 @@ export function getXeroRedirectUri() {
   return `${getOAuthCallbackOrigin()}/api/integrations/xero/callback`
 }
 
+export const XERO_GRANULAR_SCOPES =
+  "openid profile email offline_access accounting.contacts accounting.invoices"
+
+/** Apps created on/after 2 Mar 2026 reject the deprecated accounting.transactions scope. */
 export function getXeroScopes() {
-  // accounting.transactions is required to create invoices. The Xero app in
-  // developer.xero.com must have this scope enabled or authorize fails.
-  // XERO_SCOPES overrides this default. Existing connections must reconnect
-  // once so the new scope is granted on the token.
-  return (
-    envVal("XERO_SCOPES") ||
-    "openid profile email offline_access accounting.contacts accounting.transactions"
-  )
+  const override = envVal("XERO_SCOPES")
+  if (!override) return XERO_GRANULAR_SCOPES
+  if (/\baccounting\.transactions\b/.test(override) && !/\baccounting\.invoices\b/.test(override)) {
+    return override.replace(/\baccounting\.transactions\.read\b/g, "accounting.invoices.read").replace(
+      /\baccounting\.transactions\b/g,
+      "accounting.invoices"
+    )
+  }
+  return override
+}
+
+export function xeroScopeAllowsInvoices(scope?: string) {
+  if (!scope) return true
+  return /\baccounting\.invoices(\.read)?\b/.test(scope) || /\baccounting\.transactions(\.read)?\b/.test(scope)
 }
 
 export function getGoogleCalendarRedirectUri() {
@@ -116,6 +126,48 @@ export function isXeroOAuthConfigured() {
 
 export function isGoogleCalendarOAuthConfigured() {
   return !!(getGoogleCalendarClientId() && getGoogleCalendarClientSecret())
+}
+
+export function getGustoApiBase() {
+  const override = envVal("GUSTO_API_BASE")
+  if (override) return override.replace(/\/+$/, "")
+  if (envVal("GUSTO_ENV").toLowerCase() === "demo") return "https://api.gusto-demo.com"
+  return "https://api.gusto.com"
+}
+
+export function getGustoClientId() {
+  return envVal("GUSTO_CLIENT_ID")
+}
+
+export function getGustoClientSecret() {
+  return envVal("GUSTO_CLIENT_SECRET")
+}
+
+export function getGustoRedirectUri() {
+  const override = envVal("GUSTO_REDIRECT_URI")
+  if (override) return override.replace(/\/+$/, "")
+  return `${getOAuthCallbackOrigin()}/api/integrations/gusto/callback`
+}
+
+export function isGustoOAuthConfigured() {
+  return !!(getGustoClientId() && getGustoClientSecret())
+}
+
+export function buildGustoAuthUrl(opts: { companyId: number; userId: number; redirect?: string }) {
+  const clientId = getGustoClientId()
+  const redirectUri = getGustoRedirectUri()
+  const state = signOAuthState({
+    c: opts.companyId,
+    u: opts.userId,
+    r: opts.redirect || `${getOAuthAppOrigin()}/admin/integrations`,
+    t: Date.now(),
+  })
+  const url = new URL(`${getGustoApiBase()}/oauth/authorize`)
+  url.searchParams.set("client_id", clientId)
+  url.searchParams.set("redirect_uri", redirectUri)
+  url.searchParams.set("response_type", "code")
+  url.searchParams.set("state", state)
+  return { url: url.toString(), redirectUri }
 }
 
 function pkcePair() {

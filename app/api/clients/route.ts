@@ -242,6 +242,14 @@ export async function POST(request: NextRequest) {
     },
   })
 
+  const { fireZapierEvent } = await import("@/lib/zapier")
+  void fireZapierEvent(companyId, "client.created", {
+    id: client.id,
+    name: client.name,
+    email: client.email,
+    phone: client.phone,
+  })
+
   return NextResponse.json({ success: true, data: client })
 }
 

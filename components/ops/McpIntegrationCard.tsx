@@ -1,9 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
 import Link from "next/link"
 import axios from "axios"
-import { ArrowRight, Check, CheckCircle2, Copy, Link2, Loader2, ShieldCheck, Unplug, X } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { uiDateLocale, useTx } from "@/i18n/useTx"
 
@@ -54,24 +54,20 @@ function authHeaders() {
   }
 }
 
-function ClaudeLogo({ size = "lg" }: { size?: "lg" | "sm" }) {
-  const box = size === "lg" ? "h-14 w-14" : "h-10 w-10"
+function ClaudeMark({ className = "h-6 w-6" }: { className?: string }) {
   return (
-    <img
-      src="/integrations/claude.png"
-      alt=""
-      className={`${box} rounded-2xl object-cover shadow-[0_12px_28px_rgba(217,119,87,0.28)]`}
-    />
+    <svg className={`${className} text-[#D97757]`} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M12 1.5l1.6 6.2 5.4-3.4-3.4 5.4 6.2 1.6-6.2 1.6 3.4 5.4-5.4-3.4-1.6 6.2-1.6-6.2-5.4 3.4 3.4-5.4-6.2-1.6 6.2-1.6-3.4-5.4 5.4 3.4L12 1.5z" />
+    </svg>
   )
 }
 
-function ChatGptLogo({ size = "lg" }: { size?: "lg" | "sm" }) {
-  const box = size === "lg" ? "h-14 w-14" : "h-10 w-10"
-  const mark = size === "lg" ? "h-9 w-9" : "h-6 w-6"
+function ChatGptMark({ className = "h-6 w-6" }: { className?: string }) {
   return (
-    <span className={`flex ${box} items-center justify-center rounded-2xl bg-white shadow-[0_12px_28px_rgba(15,23,42,0.12)] ring-1 ring-slate-200/80`}>
-      <img src="/integrations/chatgpt-blossom.png" alt="" className={`${mark} object-contain`} />
-    </span>
+    <svg className={`${className} text-[#10A37F]`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3a4.5 4.5 0 0 1 3.9 2.25l3.1 5.37a4.5 4.5 0 0 1 0 4.5l-3.1 5.37A4.5 4.5 0 0 1 12 21a4.5 4.5 0 0 1-3.9-2.25L5 13.38a4.5 4.5 0 0 1 0-4.5l3.1-5.37A4.5 4.5 0 0 1 12 3z" />
+      <path d="M8.5 7.5l7 9M15.5 7.5l-7 9M6.5 12h11" />
+    </svg>
   )
 }
 
@@ -115,25 +111,10 @@ async function copyToClipboard(value: string, input?: HTMLInputElement | null) {
   return ok
 }
 
-function ActivityRow({
-  row,
-  translate,
-}: {
-  row: McpAction
-  translate: (phrase: string) => string
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white px-3.5 py-3 dark:border-navy-800 dark:bg-navy-950">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-bold text-navy-900 dark:text-white">{translate(ACTION_LABELS[row.tool] || "TidyFlow")}</span>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:bg-navy-900">
-          {statusLabel(row.status, translate)}
-        </span>
-      </div>
-      <p className="mt-1 text-sm leading-5 text-slate-500">{row.summary}</p>
-      {row.at ? <p className="mt-1 text-[11px] text-slate-400">{formatWhen(row.at)}</p> : null}
-    </div>
-  )
+function spotlightMove(event: MouseEvent<HTMLElement>) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.style.setProperty("--mouse-x", `${event.clientX - rect.left}px`)
+  event.currentTarget.style.setProperty("--mouse-y", `${event.clientY - rect.top}px`)
 }
 
 export default function McpIntegrationCard() {
@@ -212,255 +193,250 @@ export default function McpIntegrationCard() {
   }
 
   return (
-    <div className="overflow-hidden">
-      <div className="relative overflow-x-clip overflow-y-hidden bg-gradient-to-br from-[#1b1411] via-[#1f2933] to-[#10241f] px-6 py-7 text-white sm:px-8">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#D97757]/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 left-16 h-44 w-44 rounded-full bg-[#10A37F]/20 blur-3xl" />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl">
-            <div className="flex flex-wrap items-center gap-3">
-              <ClaudeLogo />
-              <ChatGptLogo />
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] ${anyConnected ? "bg-emerald-400/15 text-emerald-200" : "bg-white/10 text-white/70"}`}>
-                {anyConnected ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> : null}
-                {anyConnected ? translate("Connected") : translate("Ready to connect")}
-              </span>
-            </div>
-            <h3 className="mt-5 text-2xl font-extrabold tracking-tight sm:text-[28px]">
-              {translate("Run your cleaning company from Claude or ChatGPT")}
-            </h3>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
-              {translate("Ask about today’s jobs, staff, customers, bookings and invoices in the chat you already use. Sign in with your TidyFlow owner account, then choose what Claude and ChatGPT can do.")}
-            </p>
-            {!state?.planAllowed ? (
-              <p className="mt-3 text-xs font-semibold text-amber-200">{translate("Included with Standard and Premium.")}</p>
-            ) : null}
-          </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-[200px]">
-            <Link
-              href={accessHref}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-bold text-navy-900 shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
-            >
-              {anyConnected ? translate("Manage access") : translate("Choose access")}
-              <ArrowRight size={15} />
-            </Link>
-            {anyConnected && claudeConnected ? (
-              <a
-                href="https://claude.ai"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 text-sm font-bold text-white"
-              >
-                {translate("Open Claude")}
-              </a>
-            ) : null}
-            {anyConnected && chatgptConnected ? (
-              <a
-                href="https://chatgpt.com"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-11 w-full items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 text-sm font-bold text-white"
-              >
-                {translate("Open ChatGPT")}
-              </a>
-            ) : null}
-            {anyConnected ? (
-              <button
-                type="button"
-                disabled={working}
-                onClick={() => void disconnect()}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 text-sm font-bold text-white"
-              >
-                <Unplug size={14} />
-                {translate("Disconnect")}
-              </button>
-            ) : null}
-          </div>
+    <section className="space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-slate-950 dark:text-white">{translate("Claude and ChatGPT")}</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{translate("Connect TidyFlow, sign in, and run the day from the chat you already use.")}</p>
         </div>
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${anyConnected ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "border-slate-200 bg-slate-100 text-slate-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-400"}`}>
+          {anyConnected ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> : null}
+          {anyConnected ? translate("Connected") : translate("Ready to connect")}
+        </span>
       </div>
 
-      <div className="grid gap-4 p-5 lg:grid-cols-2">
-        <article className="rounded-[22px] border border-[#E8D3C8] bg-[#FBF6F3] p-5 dark:border-navy-700 dark:bg-navy-950">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <ClaudeLogo />
-              <div>
-                <p className="text-base font-extrabold text-navy-900 dark:text-white">{translate("Claude")}</p>
-                <p className="text-xs text-slate-500">{translate("Connect TidyFlow, then ask in Claude.")}</p>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div
+          className="premium-card spotlight-card flex flex-col justify-between gap-5 rounded-[24px] border border-slate-200/90 bg-white p-5 dark:border-white/[0.09] dark:bg-[#0C111D] sm:p-6 xl:col-span-8"
+          onMouseMove={spotlightMove}
+        >
+          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0B1120] p-5 text-white sm:p-6">
+            <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-gradient-to-br from-[#D97757]/25 via-amber-500/15 to-emerald-500/20 blur-2xl" />
+            <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5E6DC] shadow-md ring-1 ring-white/20">
+                  <ClaudeMark />
+                </div>
+                <div className="h-px w-5 bg-gradient-to-r from-[#D97757] to-[#10A37F]" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white shadow-md ring-1 ring-white/20">
+                  <ChatGptMark />
+                </div>
+                <span className={`ml-1 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${anyConnected ? "border-emerald-400/30 bg-emerald-500/20 text-emerald-300" : "border-white/15 bg-white/10 text-white/70"}`}>
+                  {anyConnected ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
+                  {anyConnected ? translate("Connected") : translate("Ready to connect")}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={accessHref} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-slate-100">
+                  {anyConnected ? translate("Manage access") : translate("Choose access")} <span aria-hidden="true">→</span>
+                </Link>
+                {anyConnected && claudeConnected ? (
+                  <a href="https://claude.ai" target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15">
+                    {translate("Open Claude")}
+                  </a>
+                ) : null}
+                {anyConnected && chatgptConnected ? (
+                  <a href="https://chatgpt.com" target="_blank" rel="noreferrer" className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/15">
+                    {translate("Open ChatGPT")}
+                  </a>
+                ) : null}
+                {anyConnected ? (
+                  <button type="button" disabled={working} onClick={() => void disconnect()} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-rose-300 transition hover:bg-rose-500/15">
+                    {translate("Disconnect")}
+                  </button>
+                ) : null}
               </div>
             </div>
-            {claudeConnected ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {translate("Connected")}
-              </span>
-            ) : null}
-          </div>
-          <ul className="mt-4 space-y-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#D97757]" />{translate("Find TidyFlow in Claude and tap Connect.")}</li>
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#D97757]" />{translate("Sign in with your TidyFlow account.")}</li>
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#D97757]" />{translate("Ask about jobs, assign work, or check invoices.")}</li>
-          </ul>
-          <a
-            href="https://claude.ai"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-5 inline-flex h-10 items-center justify-center rounded-full bg-[#D97757] px-4 text-xs font-bold text-white"
-          >
-            {claudeConnected ? translate("Open chat") : translate("Open Claude")}
-          </a>
-        </article>
-
-        <article className="rounded-[22px] border border-[#CDE8DF] bg-[#F3FBF8] p-5 dark:border-navy-700 dark:bg-navy-950">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <ChatGptLogo />
-              <div>
-                <p className="text-base font-extrabold text-navy-900 dark:text-white">{translate("ChatGPT")}</p>
-                <p className="text-xs text-slate-500">{translate("Connect TidyFlow, then ask in ChatGPT.")}</p>
-              </div>
-            </div>
-            {chatgptConnected ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {translate("Connected")}
-              </span>
-            ) : null}
-          </div>
-          <ul className="mt-4 space-y-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#10A37F]" />{translate("Find TidyFlow in ChatGPT and tap Connect.")}</li>
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#10A37F]" />{translate("Sign in with your TidyFlow account.")}</li>
-            <li className="flex gap-2"><CheckCircle2 size={16} className="mt-1 shrink-0 text-[#10A37F]" />{translate("Ask about jobs, assign work, or check invoices.")}</li>
-          </ul>
-          <a
-            href="https://chatgpt.com"
-            target="_blank"
-            rel="noreferrer"
-            className="mt-5 inline-flex h-10 items-center justify-center rounded-full bg-[#10A37F] px-4 text-xs font-bold text-white"
-          >
-            {chatgptConnected ? translate("Open chat") : translate("Open ChatGPT")}
-          </a>
-        </article>
-      </div>
-
-      <div className="border-t border-slate-100 px-5 py-5 dark:border-navy-800">
-        <div className="rounded-[22px] border border-slate-200 bg-slate-50/80 p-5 dark:border-navy-700 dark:bg-navy-950">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-navy-900 shadow-sm dark:bg-navy-900 dark:text-amber-300">
-              <Link2 size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-extrabold text-navy-900 dark:text-white">{translate("Can’t find the TidyFlow plugin?")}</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">
-                {translate("Use this connector link in Claude or ChatGPT, then sign in with your TidyFlow account.")}
+            <div className="relative mt-5 max-w-2xl">
+              <h3 className="text-xl font-bold tracking-tight sm:text-2xl">{translate("Run your cleaning company from Claude or ChatGPT")}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-[13px]">
+                {translate("Ask about today’s jobs, staff, customers, bookings and invoices in the chat you already use. Sign in with your TidyFlow owner account, then choose what Claude and ChatGPT can do.")}
               </p>
+              {!state?.planAllowed ? (
+                <p className="mt-2 text-xs font-semibold text-amber-200">{translate("Included with Standard and Premium.")}</p>
+              ) : null}
             </div>
           </div>
-          <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-navy-700 dark:bg-navy-900">
-            <div className="flex flex-col gap-2 p-2 sm:flex-row sm:items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 dark:bg-navy-950">
-                <Link2 size={14} className="shrink-0 text-slate-400" />
-                <input
-                  ref={copyRef}
-                  readOnly
-                  value={connectorUrl}
-                  onFocus={(event) => event.currentTarget.select()}
-                  aria-label={translate("MCP connector link")}
-                  className="h-11 min-w-0 flex-1 bg-transparent text-[13px] font-medium text-navy-900 outline-none dark:text-white"
-                />
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#D97757]/25 bg-gradient-to-b from-[#FFF9F6] to-white p-4 dark:from-[#1A1311] dark:to-[#111520] sm:p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D97757]/25 bg-[#D97757]/15">
+                      <ClaudeMark className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-950 dark:text-white">{translate("Claude")}</h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{translate("Connect TidyFlow, then ask in Claude.")}</p>
+                    </div>
+                  </div>
+                  {claudeConnected ? (
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{translate("Connected")}</span>
+                  ) : (
+                    <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-600 dark:bg-white/10 dark:text-slate-300">{translate("Ready")}</span>
+                  )}
+                </div>
+                <div className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+                  {["Find TidyFlow in Claude and tap Connect.", "Sign in with your TidyFlow account.", "Ask about jobs, assign work, or check invoices."].map((step, index) => (
+                    <div key={step} className="flex items-center gap-2.5">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#D97757]/15 font-mono text-[10px] font-bold text-[#D97757]">{String(index + 1).padStart(2, "0")}</span>
+                      <span>{translate(step)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void copyConnector()}
-                className={`inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white ${copied ? "bg-emerald-600" : "bg-navy-900"}`}
-              >
-                {copied ? <Check size={15} /> : <Copy size={15} />}
+              <a href="https://claude.ai" target="_blank" rel="noreferrer" className="w-full rounded-xl bg-[#D97757] py-2 text-center text-xs font-semibold text-white shadow-sm transition hover:bg-[#c56546]">
+                {claudeConnected ? translate("Open chat") : translate("Open Claude")}
+              </a>
+            </div>
+
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#10A37F]/25 bg-gradient-to-b from-[#F2FBF8] to-white p-4 dark:from-[#0E1C19] dark:to-[#111520] sm:p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#10A37F]/25 bg-[#10A37F]/15">
+                      <ChatGptMark className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-950 dark:text-white">{translate("ChatGPT")}</h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{translate("Connect TidyFlow, then ask in ChatGPT.")}</p>
+                    </div>
+                  </div>
+                  {chatgptConnected ? (
+                    <span className="rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{translate("Connected")}</span>
+                  ) : (
+                    <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-600 dark:bg-white/10 dark:text-slate-300">{translate("Ready")}</span>
+                  )}
+                </div>
+                <div className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+                  {["Find TidyFlow in ChatGPT and tap Connect.", "Sign in with your TidyFlow account.", "Ask about jobs, assign work, or check invoices."].map((step, index) => (
+                    <div key={step} className="flex items-center gap-2.5">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#10A37F]/15 font-mono text-[10px] font-bold text-[#10A37F]">{String(index + 1).padStart(2, "0")}</span>
+                      <span>{translate(step)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <a href="https://chatgpt.com" target="_blank" rel="noreferrer" className="w-full rounded-xl bg-[#10A37F] py-2 text-center text-xs font-semibold text-white shadow-sm transition hover:bg-[#0d8b6c]">
+                {chatgptConnected ? translate("Open chat") : translate("Open ChatGPT")}
+              </a>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5 dark:border-white/[0.08] dark:bg-[#080C16] sm:flex-row sm:items-center sm:p-4">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">{translate("Can’t find the TidyFlow plugin?")}</span>
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-amber-700 dark:text-amber-400">MCP</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{translate("Use this connector link in Claude or ChatGPT, then sign in with your TidyFlow account.")}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white p-1 pl-3 dark:border-white/10 dark:bg-[#0C111D]">
+              <input
+                ref={copyRef}
+                readOnly
+                value={connectorUrl}
+                onFocus={(event) => event.currentTarget.select()}
+                aria-label={translate("MCP connector link")}
+                className="min-w-0 max-w-[220px] flex-1 bg-transparent font-mono text-[11px] text-slate-700 outline-none dark:text-slate-300"
+              />
+              <button type="button" onClick={() => void copyConnector()} className="rounded-lg bg-slate-950 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200">
                 {copied ? translate("Copied") : translate("Copy link")}
               </button>
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="grid gap-4 border-t border-slate-100 px-5 py-5 dark:border-navy-800 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className="rounded-2xl bg-slate-50 p-4 dark:bg-navy-950">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-navy-900 shadow-sm dark:bg-navy-900 dark:text-amber-300">
-              <ShieldCheck size={18} />
-            </span>
-            <div>
-              <p className="text-sm font-bold text-navy-900 dark:text-white">{translate("You stay in control")}</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">
-                {translate("Claude and ChatGPT follow the same access rules as your AI team. Open Team, choose Claude & ChatGPT, and decide what can be viewed, what needs your approval, and what can run on its own.")}
-              </p>
-              <Link href={accessHref} className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-navy-900 dark:text-amber-300">
-                {translate("Manage access in Team")}
-                <ArrowRight size={13} />
-              </Link>
+        <div className="flex flex-col gap-5 xl:col-span-4">
+          <div className="premium-card spotlight-card space-y-4 rounded-[24px] border border-slate-200/90 bg-white p-5 dark:border-white/[0.09] dark:bg-[#0C111D]" onMouseMove={spotlightMove}>
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10">
+                <svg className="h-4 w-4 text-amber-600 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-slate-950 dark:text-white">{translate("You stay in control")}</h4>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  {translate("Claude and ChatGPT follow the same access rules as your AI team. Open Team, choose Claude & ChatGPT, and decide what can be viewed, what needs your approval, and what can run on its own.")}
+                </p>
+              </div>
             </div>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-lg border border-slate-200/70 bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:border-white/[0.06] dark:bg-[#121A2B] dark:text-slate-300">{translate("Read-only views")}</span>
+              <span className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-700 dark:text-amber-300">{translate("Approval gates")}</span>
+              <span className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">{translate("Autonomous runs")}</span>
+            </div>
+            <Link href={accessHref} className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
+              {translate("Manage access in Team")} <span aria-hidden="true">→</span>
+            </Link>
           </div>
-        </div>
-        <div>
-          <div className="rounded-2xl border border-slate-100 bg-white p-4 dark:border-navy-800 dark:bg-navy-950">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">{translate("Recent activity")}</p>
-              {actions.length > ACTIVITY_PREVIEW ? (
-                <button
-                  type="button"
-                  onClick={() => setActivityOpen(true)}
-                  className="text-xs font-bold text-navy-900 dark:text-amber-300"
-                >
-                  {translate("Read more")}
-                </button>
-              ) : null}
-            </div>
-            <div className="mt-3 space-y-2">
+
+          <div className="premium-card spotlight-card flex flex-1 flex-col justify-between rounded-[24px] border border-slate-200/90 bg-white p-5 dark:border-white/[0.09] dark:bg-[#0C111D]" onMouseMove={spotlightMove}>
+            <div>
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{translate("Recent activity")}</span>
+                {actions.length > 0 ? (
+                  <button type="button" onClick={() => setActivityOpen(true)} className="text-xs font-semibold text-slate-700 transition hover:text-amber-500 dark:text-slate-300">
+                    {translate("Read more")} →
+                  </button>
+                ) : null}
+              </div>
               {preview.length === 0 ? (
-                <p className="rounded-xl bg-slate-50 px-3 py-4 text-xs text-slate-500 dark:bg-navy-900">{translate("Nothing from Claude or ChatGPT yet.")}</p>
+                <p className="rounded-xl bg-slate-50 px-3 py-4 text-xs text-slate-500 dark:bg-[#121A2B]">{translate("Nothing from Claude or ChatGPT yet.")}</p>
               ) : (
-                preview.map((row, index) => <ActivityRow key={`${row.at}-${index}`} row={row} translate={translate} />)
+                <div className="relative space-y-3 pl-4 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-slate-200 before:content-[''] dark:before:bg-white/10">
+                  {preview.map((row, index) => (
+                    <div key={`${row.at}-${index}`} className="relative rounded-xl border border-slate-200/60 bg-slate-50/90 p-3 dark:border-white/[0.06] dark:bg-[#121A2B]/60">
+                      <span className={`absolute -left-[15px] top-4 h-2 w-2 rounded-full ring-4 ring-white dark:ring-[#0C111D] ${row.status === "awaiting_approval" ? "bg-amber-500" : "bg-emerald-500"}`} />
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">{translate(ACTION_LABELS[row.tool] || "TidyFlow")}</p>
+                        <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${row.status === "awaiting_approval" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"}`}>
+                          {statusLabel(row.status, translate)}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="truncate pr-2">{row.summary}</span>
+                        <span className="shrink-0 font-mono text-[10px]">{formatWhen(row.at)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      {error ? <p className="px-5 pb-5 text-sm font-semibold text-rose-600">{error}</p> : null}
+      {error ? <p className="px-1 text-sm font-semibold text-rose-600">{error}</p> : null}
 
       {activityOpen ? (
         <>
-          <div
-            className="fixed inset-0 z-[60] bg-navy-950/50 backdrop-blur-[1px]"
-            onClick={() => setActivityOpen(false)}
-          />
-          <aside
-            className="fixed inset-y-0 right-0 z-[70] flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-navy-800 dark:bg-control-darkCard"
-            role="dialog"
-            aria-modal="true"
-            aria-label={translate("Recent activity")}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-navy-800">
+          <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-sm" onClick={() => setActivityOpen(false)} />
+          <aside className="fixed inset-y-0 right-0 z-[70] flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#0C111D]" role="dialog" aria-modal="true" aria-label={translate("Recent activity")}>
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-white/10">
               <div>
-                <p className="text-sm font-extrabold text-navy-900 dark:text-white">{translate("Recent activity")}</p>
+                <p className="text-sm font-extrabold text-slate-950 dark:text-white">{translate("Recent activity")}</p>
                 <p className="text-xs text-slate-500">{translate("Claude and ChatGPT activity")}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setActivityOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500 dark:border-navy-700"
-                aria-label={translate("Close")}
-              >
-                <X size={16} />
+              <button type="button" onClick={() => setActivityOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white" aria-label={translate("Close")}>
+                ✕
               </button>
             </div>
             <div className="flex-1 space-y-2 overflow-y-auto p-5">
               {actions.map((row, index) => (
-                <ActivityRow key={`${row.at}-all-${index}`} row={row} translate={translate} />
+                <div key={`${row.at}-all-${index}`} className="rounded-xl border border-slate-200/60 bg-slate-50/90 p-3 dark:border-white/[0.06] dark:bg-[#121A2B]/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">{translate(ACTION_LABELS[row.tool] || "TidyFlow")}</p>
+                    <span className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">{statusLabel(row.status, translate)}</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{row.summary}</p>
+                  <p className="mt-1 font-mono text-[10px] text-slate-400">{formatWhen(row.at)}</p>
+                </div>
               ))}
             </div>
           </aside>
         </>
       ) : null}
-    </div>
+    </section>
   )
 }
