@@ -36,7 +36,7 @@ export function initCronScheduler() {
     try {
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${CRON_SECRET}` },
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(60_000),
       });
 
       const contentType = res.headers.get('content-type') || '';
@@ -93,6 +93,15 @@ export function initCronScheduler() {
   //     console.error(`[Cron] Watch Renewal Error:`, err);
   //   }
   // });
+
+  // ----------------------------
+  // Company Google Sheets inbound poll + watch renew — every 45s
+  // Drive watches expire and localhost cannot receive Google pushes,
+  // so this keeps sheet edits flowing to sockets on web and mobile.
+  // ----------------------------
+  cron.schedule('*/45 * * * * *', async () => {
+    await callCron('/api/cron/sync-company-sheets', 'Company Sheets Poll');
+  });
 
   // ----------------------------
   // Sync Property Sheets — every 6 minutes

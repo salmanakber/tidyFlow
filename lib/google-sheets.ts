@@ -1,6 +1,7 @@
 import { google, sheets_v4 } from 'googleapis';
 import prisma from '@/lib/prisma';
 import { notifyManagersSheetStatusBlocked } from '@/lib/notifications';
+import { getApiOrigin } from '@/lib/domains';
 
 export const SHEET_TEMPLATE = {
   propertiesTab: 'Properties',
@@ -1633,4 +1634,54 @@ export async function saveMasterSheetConfiguration(
   }
 
   return getCompanySheetConnection(companyId);
+}
+
+export function getCompanySheetWebhookUrl() {
+  return `${getApiOrigin()}/api/company/google-sheet/webhook`;
+}
+
+export async function ensureCompanySheetWatch(companyId: number) {
+  const conn = await getCompanySheetConnection(companyId);
+  if (!conn || !isGoogleSheetsConfigured()) return null;
+
+  const expiresAt = conn.watchExpiration ? new Date(conn.watchExpiration).getTime() : 0;
+  const stillValid =
+    Boolean(conn.watchChannelId && conn.watchResourceId) &&
+    expiresAt > Date.now() + 24 * 60 * 60 * 1000;
+  if (stillValid) return conn;
+
+  const webhookUrl = getCompanySheetWebhookUrl();
+  if (!webhookUrl.startsWith('https://')) return conn;
+
+  try {
+    await registerSheetWatch(companyId, webhookUrl);
+    return getCompanySheetConnection(companyId);
+  } catch (error) {
+    console.warn('[google-sheets] watch renew failed for company', companyId, error);
+    return conn;
+  }
+}
+
+/** Poll every connected company sheet so inbound edits reach web/mobile even if Drive watch is down. */
+export async function pollAllCompanyGoogleSheets() {
+  const connections = await prisma.companyGoogleSheet.findMany({
+    where: { syncEnabled: true },
+    select: { companyId: true, lastSyncedAt: true },
+  });
+
+  const results: Array<{ companyId: number; ok: boolean; error?: string }> = [];
+  for (const row of connections) {
+    try {
+      await ensureCompanySheetWatch(row.companyId);
+      const recentlySynced =
+        row.lastSyncedAt && Date.now() - new Date(row.lastSyncedAt).getTime() < 10_000;
+      if (!recentlySynced) {
+        await scheduleCompanySheetSync(row.companyId);
+      }
+      results.push({ companyId: row.companyId, ok: true });
+    } catch (error: any) {
+      results.push({ companyId: row.companyId, ok: false, error: error?.message || 'sync failed' });
+    }
+  }
+  return results;
 }

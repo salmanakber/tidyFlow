@@ -48,7 +48,7 @@ export async function GET(
     const isOwnRecord = payroll.userId === tokenUser.userId;
     const isCompanyRecord = payroll.companyId === tokenUser.companyId;
     const isAuthorized = isOwnRecord || isCompanyRecord || 
-                        ['OWNER', 'MANAGER', 'COMPANY_ADMIN', 'DEVELOPER'].includes(tokenUser.role);
+                        ['OWNER', 'MANAGER', 'COMPANY_ADMIN', 'DEVELOPER', 'SUPER_ADMIN', 'ADMIN_UNIQUE'].includes(tokenUser.role);
 
     if (!isAuthorized) {
       return NextResponse.json({ success: false, message: 'Not authorized to access this invoice' }, { status: 403 });
@@ -63,7 +63,7 @@ export async function GET(
         data: {
           invoiceUrl: payroll.invoiceUrl,
           payrollRecordId: payroll.id,
-          downloadUrl: `${process.env.NEXT_PUBLIC_API_URL}/api/payroll/${payroll.id}/invoice/download`,
+          downloadUrl: `/api/payroll/${payroll.id}/invoice/download`,
         },
       });
     }
@@ -124,7 +124,7 @@ export async function GET(
       data: {
         invoiceUrl: result.pdfUrl,
         payrollRecordId: payroll.id,
-        downloadUrl: `${process.env.NEXT_PUBLIC_API_URL}/api/payroll/${payroll.id}/invoice/download`,
+        downloadUrl: `/api/payroll/${payroll.id}/invoice/download`,
       },
     });
   } catch (error: any) {

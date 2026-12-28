@@ -20,6 +20,7 @@ export const PLATFORM_CHAT_EXCLUDED_ROLES: UserRole[] = [
 
 export const CHAT_ANSWERED_PREFIX = '__CHAT_ANSWERED__:';
 export const CHAT_VOICE_PREFIX = '__CHAT_VOICE__:';
+export const CHAT_FILE_PREFIX = '__CHAT_FILE__:';
 
 export const TASK_STATUS_CHAT_SORT: Record<string, number> = {
   IN_PROGRESS: 0,
@@ -59,6 +60,37 @@ export function parseVoiceMessage(message: string): {
   try {
     const parsed = JSON.parse(message.slice(CHAT_VOICE_PREFIX.length));
     if (typeof parsed?.url === 'string') return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export type ChatFilePayload = {
+  url: string;
+  name: string;
+  mimeType?: string;
+  size?: number;
+  publicId?: string;
+};
+
+export function buildFileMessage(payload: ChatFilePayload): string {
+  return `${CHAT_FILE_PREFIX}${JSON.stringify(payload)}`;
+}
+
+export function parseFileMessage(message: string): ChatFilePayload | null {
+  if (!message.startsWith(CHAT_FILE_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(message.slice(CHAT_FILE_PREFIX.length));
+    if (typeof parsed?.url === 'string') {
+      return {
+        url: parsed.url,
+        name: typeof parsed.name === 'string' ? parsed.name : 'Attachment',
+        mimeType: typeof parsed.mimeType === 'string' ? parsed.mimeType : undefined,
+        size: Number.isFinite(Number(parsed.size)) ? Number(parsed.size) : undefined,
+        publicId: typeof parsed.publicId === 'string' ? parsed.publicId : undefined,
+      };
+    }
     return null;
   } catch {
     return null;
@@ -209,10 +241,11 @@ export type TaskChatThreadMessage = {
   senderId: number;
   sender: { id: number; firstName: string | null; lastName: string | null; role: UserRole };
   createdAt: string;
-  kind: 'user' | 'system' | 'voice';
+  kind: 'user' | 'system' | 'voice' | 'file';
   answeredBy?: { id: number; name: string };
   isMe: boolean;
   voice?: { url: string; durationSec?: number; publicId?: string };
+  file?: ChatFilePayload;
 };
 
 function dedupeKey(row: RawChatRow) {
@@ -220,6 +253,10 @@ function dedupeKey(row: RawChatRow) {
   if (voice) {
     // All recipient copies of a voice broadcast share the same Cloudinary URL.
     return `voice:${row.senderId}|${voice.url}`;
+  }
+  const file = parseFileMessage(row.message);
+  if (file) {
+    return `file:${row.senderId}|${file.url}`;
   }
   const sec = Math.floor(new Date(row.createdAt).getTime() / 1000);
   return `${row.senderId}|${row.message}|${sec}`;
@@ -295,16 +332,18 @@ export function buildTaskThreadMessages(
       answeredBy.id === viewerId;
 
     const voice = parseVoiceMessage(row.message);
+    const file = parseFileMessage(row.message);
 
     return {
       id: row.id,
-      message: voice ? '' : row.message,
+      message: voice || file ? '' : row.message,
       senderId: row.senderId,
       sender: row.sender,
       createdAt: row.createdAt.toISOString(),
-      kind: voice ? ('voice' as const) : ('user' as const),
+      kind: voice ? ('voice' as const) : file ? ('file' as const) : ('user' as const),
       isMe: row.senderId === viewerId,
       ...(voice ? { voice } : {}),
+      ...(file ? { file } : {}),
       ...(answeredBy &&
         isCompanyChatStaff(viewerRole) &&
         !hideAnsweredLabel && {
@@ -434,11 +473,14 @@ export async function sendTaskThreadMessage(params: {
   try {
     const { createNotification } = await import('@/lib/notifications');
     const isVoice = messageText.startsWith(CHAT_VOICE_PREFIX);
+    const filePayload = parseFileMessage(messageText);
     const preview = isVoice
       ? 'Sent a voice message'
-      : messageText.length > 120
-        ? `${messageText.slice(0, 117)}…`
-        : messageText;
+      : filePayload
+        ? `Sent a file: ${filePayload.name}`
+        : messageText.length > 120
+          ? `${messageText.slice(0, 117)}…`
+          : messageText;
     const task = await prisma.task.findUnique({
       where: { id: taskId },
       select: { title: true },
@@ -456,7 +498,7 @@ export async function sendTaskThreadMessage(params: {
             taskId,
             companyId,
             senderId,
-            kind: isVoice ? 'voice' : 'text',
+            kind: isVoice ? 'voice' : filePayload ? 'file' : 'text',
           },
           screenRoute: 'Chat',
           screenParams: { taskId, threadTitle: task?.title || undefined },

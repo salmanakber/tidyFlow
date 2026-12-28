@@ -3,6 +3,7 @@ import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import {
   connectCompanySheet,
   disconnectCompanySheet,
+  ensureCompanySheetWatch,
   getCompanySheetConnection,
   getServiceAccountEmail,
   isGoogleSheetsConfigured,
@@ -21,7 +22,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
   }
 
-  const connection = await getCompanySheetConnection(companyId);
+  let connection = await getCompanySheetConnection(companyId);
+  if (connection) {
+    connection = (await ensureCompanySheetWatch(companyId)) || connection;
+  }
+  const watchExpiresAt = connection?.watchExpiration
+    ? new Date(connection.watchExpiration).toISOString()
+    : null;
+  const watchLive = Boolean(
+    connection?.watchChannelId &&
+      connection.watchExpiration &&
+      new Date(connection.watchExpiration).getTime() > Date.now()
+  );
   return NextResponse.json({
     success: true,
     data: {
@@ -30,6 +42,11 @@ export async function GET(request: NextRequest) {
       serviceAccountEmail: getServiceAccountEmail(),
       configured: isGoogleSheetsConfigured(),
       template: SHEET_TEMPLATE,
+      realtime: {
+        watchLive,
+        watchExpiresAt,
+        inbound: 'socket+poll',
+      },
     },
   });
 }

@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
       hours: Number(s.hours),
       description: s.description,
       status: s.status,
+      lockedAt: s.lockedAt?.toISOString() ?? null,
       approvedAt: s.approvedAt?.toISOString() ?? null,
       tasks: s.tasks.map((link) => {
         const assignment = link.task?.taskAssignments?.find((ta) => ta.userId === s.userId);
@@ -105,5 +106,60 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('[working-hours GET]', error);
     return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
+  }
+}
+
+// POST /api/working-hours — cleaner submits hours for completed tasks
+export async function POST(request: NextRequest) {
+  const auth = requireAuth(request);
+  if (!auth) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+
+  const companyId = requireCompanyScope(auth.tokenUser);
+  if (!companyId) {
+    return NextResponse.json({ success: false, message: 'No company scope' }, { status: 403 });
+  }
+
+  try {
+    const body = await request.json();
+    const dateRaw = body.date;
+    const hours = Number(body.hours);
+    const description = typeof body.description === 'string' ? body.description : null;
+    const taskIds = Array.isArray(body.taskIds)
+      ? body.taskIds.map((id: unknown) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+      : [];
+
+    if (!dateRaw) {
+      return NextResponse.json({ success: false, message: 'date is required' }, { status: 400 });
+    }
+
+    const { submitManualWorkingHours } = await import('@/lib/task-time-log');
+    const created = await submitManualWorkingHours({
+      userId: auth.tokenUser.userId,
+      companyId,
+      date: new Date(dateRaw),
+      hours,
+      description,
+      taskIds,
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: 'Hours submitted',
+        data: {
+          id: created.id,
+          date: created.date.toISOString(),
+          hours: Number(created.hours),
+          status: created.status,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (error: any) {
+    const locked = error?.code === 'PAYROLL_LEDGER_LOCKED';
+    return NextResponse.json(
+      { success: false, message: error.message || 'Failed to submit hours' },
+      { status: locked ? 409 : 400 }
+    );
   }
 }

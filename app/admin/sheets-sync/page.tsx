@@ -4,6 +4,12 @@
  * Owner/Manager Google Sheets control center — premium desktop UX
  */
 import { useEffect, useMemo, useState } from "react"
+import {
+  SHEET_REALTIME_EVENTS,
+  useCompanyRealtimeRefresh,
+  useInterval,
+  useOpsRealtime,
+} from "@/hooks/useOpsRealtime"
 import Link from "next/link"
 import axios from "axios"
 import AdminLayout from "@/components/AdminLayout"
@@ -47,6 +53,7 @@ export default function SheetsSyncPage() {
   const [toast, setToast] = useState("")
   const [connected, setConnected] = useState(false)
   const [connection, setConnection] = useState<any>(null); const [serviceAccountEmail, setServiceAccountEmail] = useState(""); const [configured, setConfigured] = useState(true); const [template, setTemplate] = useState<any>(null)
+  const [watchLive, setWatchLive] = useState(false)
   const [planBlocked, setPlanBlocked] = useState(false)
   const [showConnectPopup, setShowConnectPopup] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
@@ -54,9 +61,9 @@ export default function SheetsSyncPage() {
   const [sheetUrl, setSheetUrl] = useState("")
   const [verifyData, setVerifyData] = useState<any>(null); const [propertiesTab, setPropertiesTab] = useState(""); const [tasksTab, setTasksTab] = useState(""); const [lastSyncResult, setLastSyncResult] = useState<any>(null)
 
-  const load = async () => {
+  const load = async (silent = false) => {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       setError("")
       try {
         const plan = await axios.get("/api/subscription/status", { headers: authHeaders() })
@@ -78,15 +85,29 @@ export default function SheetsSyncPage() {
         setServiceAccountEmail(d.serviceAccountEmail || "")
         setConfigured(d.configured !== false)
         setTemplate(d.template || null)
+        setWatchLive(!!d.realtime?.watchLive)
       } else {
         setError(res.data?.message || tx("Failed to load sheet status"))
       }
     } catch (e: any) {
       setError(e.response?.data?.message || tx("Failed to load Google Sheets status"))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
+
+  const { status: liveStatus } = useOpsRealtime((eventName) => {
+    if (!eventName || eventName === "realtime" || SHEET_REALTIME_EVENTS.includes(eventName as any)) {
+      void load(true)
+    }
+  }, true)
+
+  useCompanyRealtimeRefresh(() => {
+    void load(true)
+  })
+  useInterval(() => {
+    void load(true)
+  }, 20000)
 
   useEffect(() => {
     void load()
@@ -317,13 +338,17 @@ export default function SheetsSyncPage() {
                 <IntegrationMark provider="sheets" size="md" connected={connected} />
                 {tx("Google Sheets")}
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-emerald-50/80">{tx("Keep properties and jobs in one shared workbook. Connect once, sync on demand, and stay aligned with the field team.")}</p>
+              <p className="mt-3 text-sm leading-relaxed text-emerald-50/80">{tx("Keep properties and jobs in one shared workbook. Changes in TidyFlow and Google Sheets stay aligned in real time across web and mobile.")}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/15">
                   <ShieldCheck size={13} className="text-emerald-200" />{tx("Secure service account")}</span>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/15">
                   <Zap size={13} className="text-amber-200" />
-                  {connected ? tx("Live connection") : tx("Ready to connect")}
+                  {connected
+                    ? liveStatus === "live"
+                      ? tx("Live two-way sync")
+                      : tx("Auto-sync on")
+                    : tx("Ready to connect")}
                 </span>
               </div>
             </div>
@@ -398,8 +423,12 @@ export default function SheetsSyncPage() {
           {[
             {
               label: tx("Connection"),
-              value: connected ? tx("Live") : tx("Off"),
-              hint: connected ? tx("Master sheet linked") : tx("Not connected"),
+              value: connected ? (liveStatus === "live" ? tx("Live") : tx("Polling")) : tx("Off"),
+              hint: connected
+                ? watchLive
+                  ? tx("Drive watch + live sockets")
+                  : tx("Auto-sync running")
+                : tx("Not connected"),
               tone: connected ? "text-emerald-700" : "text-slate-500",
             },
             {
@@ -453,7 +482,18 @@ export default function SheetsSyncPage() {
               </div>
               <div>
                 <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{tx("Company master spreadsheet")}</h2>
-                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-500">{tx("Share your workbook with the TidyFlow service account, then connect. Use the Properties + Tasks layout for the cleanest sync.")}</p>
+                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-500">{tx("Edits in the sheet flow into jobs and properties automatically. You can keep working while the live channel stays on.")}</p>
+                {connected ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-100">
+                      <span className={`h-2 w-2 rounded-full ${liveStatus === "live" ? "bg-emerald-500" : "bg-amber-400"}`} />
+                      {liveStatus === "live" ? tx("Socket live") : tx("Refreshing automatically")}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">
+                      {watchLive ? tx("Google watch active") : tx("Watch renewing")}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-2.5 py-1 text-xs font-bold ring-1 ring-slate-200/80 dark:bg-navy-950 dark:ring-navy-800">
                   {connected ? (
                     <>

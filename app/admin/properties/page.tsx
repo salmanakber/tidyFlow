@@ -38,6 +38,7 @@ import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
 import { tx, useTx } from "@/i18n/useTx"
+import { useCompanyRealtimeRefresh, useInterval } from "@/hooks/useOpsRealtime"
 import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
@@ -152,6 +153,13 @@ function Content() {
   useEffect(() => {
     load()
   }, [])
+
+  useCompanyRealtimeRefresh(() => {
+    void load()
+  })
+  useInterval(() => {
+    void load()
+  }, 20000)
 
   // Open create modal from onboarding / deep link ?create=1
   useEffect(() => {

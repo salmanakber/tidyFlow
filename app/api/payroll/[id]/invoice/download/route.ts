@@ -44,7 +44,7 @@ export async function GET(
     const isAuthorized =
       isOwnRecord || 
       isCompanyRecord || 
-      ['OWNER', 'MANAGER', 'COMPANY_ADMIN', 'DEVELOPER', 'SUPER_ADMIN'].includes(tokenUser.role);
+      ['OWNER', 'MANAGER', 'COMPANY_ADMIN', 'DEVELOPER', 'SUPER_ADMIN', 'ADMIN_UNIQUE'].includes(tokenUser.role);
 
     if (!isAuthorized) {
       return new NextResponse('Forbidden', { status: 403 });

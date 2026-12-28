@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import {
   connectCompanySheet,
+  ensureCompanySheetWatch,
   getCompanySheetConnection,
-  registerSheetWatch,
 } from '@/lib/google-sheets';
 import { requireGoogleSheetsFeature } from '@/lib/subscription';
 import { UserRole } from '@prisma/client';
@@ -55,13 +55,10 @@ export async function POST(request: NextRequest) {
       uniqueColumn,
     });
 
-    const webhookBase = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
-    if (webhookBase) {
-      try {
-        await registerSheetWatch(companyId, `${webhookBase}/api/company/google-sheet/webhook`);
-      } catch (e) {
-        console.warn('Sheet watch registration failed (sync still works):', e);
-      }
+    try {
+      await ensureCompanySheetWatch(companyId);
+    } catch (e) {
+      console.warn('Sheet watch registration failed (poll fallback still runs):', e);
     }
 
     return NextResponse.json({ success: true, data: connection }, { status: 201 });

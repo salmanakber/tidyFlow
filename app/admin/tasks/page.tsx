@@ -27,11 +27,13 @@ import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
 import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 import {
   compareJobsForList,
+  jobPriorityBadgeClass,
   jobPriorityCardClass,
   jobPriorityRowClass,
   jobPriorityTone,
 } from "@/lib/job-priority"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
+import { useCompanyRealtimeRefresh, useInterval } from "@/hooks/useOpsRealtime"
 import {
   Plus,
   Search,
@@ -143,6 +145,13 @@ function TasksContent() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, statusFilter])
+
+  useCompanyRealtimeRefresh(() => {
+    void load()
+  })
+  useInterval(() => {
+    void load()
+  }, 20000)
 
   useEffect(() => {
     setPage(1)
@@ -442,37 +451,32 @@ function TasksContent() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[920px] text-left text-sm">
                   <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-navy-950">
                     <tr>
-                      <th className="px-5 py-3">{tx("Job")}</th>
+                      <th className="min-w-[280px] px-5 py-3">{tx("Job")}</th>
                       <th className="px-5 py-3">{tx("Schedule")}</th>
                       <th className="px-5 py-3">{tx("Assignee")}</th>
                       <th className="px-5 py-3">{tx("Status")}</th>
                       <th className="px-5 py-3 text-right">{tx("Actions")}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
+                  <tbody>
                     {filtered.map((task) => (
                       <tr
                         key={task.id}
-                        className={`group cursor-pointer ${jobPriorityRowClass(task)}`}
+                        className={`group cursor-pointer border-b border-slate-200 last:border-b-0 dark:border-navy-800 ${jobPriorityRowClass(task)}`}
                         onClick={() => openEdit(task)}
                       >
-                        <td className="px-5 py-3.5">
-                          <div className="font-bold text-navy-900 dark:text-white">
-                            <span className="mr-2 font-mono text-[10px] text-amber-700">
+                        <td className="min-w-[280px] px-5 py-3.5">
+                          <div className="flex items-center gap-2 font-bold text-navy-900 dark:text-white">
+                            <span className="shrink-0 font-mono text-[10px] text-amber-700">
                               #{task.id}
                             </span>
-                            {task.title}
+                            <span className="min-w-0 truncate">{task.title}</span>
                             {jobPriorityTone(task) !== "normal" ? (
-                              <span className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-                                jobPriorityTone(task) === "critical"
-                                  ? "bg-rose-600 text-white"
-                                  : jobPriorityTone(task) === "high"
-                                    ? "bg-amber-500 text-navy-950"
-                                    : "bg-sky-600 text-white"
-                              }`}>
+                              <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${jobPriorityBadgeClass(task)}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${jobPriorityTone(task) === "critical" ? "bg-rose-500" : jobPriorityTone(task) === "high" ? "bg-amber-500" : "bg-sky-500"}`} />
                                 {jobPriorityTone(task) === "critical"
                                   ? tx("Needs attention")
                                   : jobPriorityTone(task) === "high"
@@ -632,6 +636,16 @@ function TasksContent() {
                                   <Repeat size={12} className="shrink-0 text-blue-500" />
                                 )}
                               </div>
+                              {jobPriorityTone(task) !== "normal" ? (
+                                <span className={`mb-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${jobPriorityBadgeClass(task)}`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${jobPriorityTone(task) === "critical" ? "bg-rose-500" : jobPriorityTone(task) === "high" ? "bg-amber-500" : "bg-sky-500"}`} />
+                                  {jobPriorityTone(task) === "critical"
+                                    ? tx("Needs attention")
+                                    : jobPriorityTone(task) === "high"
+                                      ? tx("High priority")
+                                      : tx("In progress")}
+                                </span>
+                              ) : null}
                               <div className="mb-2">
                                 <JobSourceBadges task={task} compact />
                               </div>

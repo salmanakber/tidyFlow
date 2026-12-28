@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync, resolveAuthenticatedUser, isCompanyBillingRole } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
+import { normalizeAddressCountryCode } from '@/lib/address-country';
 
 /** Company admin configuration (photo watermark, geofence, etc.) */
 export async function GET(request: NextRequest) {
@@ -75,6 +76,13 @@ export async function PATCH(request: NextRequest) {
   if (body.currency !== undefined) data.currency = String(body.currency);
   if (body.notificationTemplate !== undefined) data.notificationTemplate = body.notificationTemplate;
   if (body.dataRetentionDays !== undefined) data.dataRetentionDays = Number(body.dataRetentionDays);
+  if (body.addressCountry !== undefined) {
+    const code = normalizeAddressCountryCode(body.addressCountry);
+    if (!code) {
+      return NextResponse.json({ success: false, message: 'Unsupported country code' }, { status: 400 });
+    }
+    data.addressCountry = code;
+  }
 
   const saved = await prisma.adminConfiguration.upsert({
     where: { companyId },

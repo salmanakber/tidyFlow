@@ -289,7 +289,7 @@ export async function allocateInvoiceNumber(companyId: number): Promise<string> 
     }
 
     throw new Error('Could not allocate a unique invoice number. Try again.');
-  });
+  }, { maxWait: 10000, timeout: 20000 });
 }
 
 export function resolveActiveTaxRule(settings: CompanyInvoiceSettingsDTO): TaxRule | null {
@@ -340,7 +340,7 @@ export async function allocatePayrollNumber(companyId: number): Promise<string> 
     });
     const year = new Date().getFullYear();
     return `${prefix}${year}-${String(num).padStart(4, '0')}`;
-  });
+  }, { maxWait: 10000, timeout: 20000 });
 }
 
 export function calcTotalsWithTax(

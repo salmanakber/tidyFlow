@@ -148,6 +148,8 @@ export async function unsubscribeZapierHook(companyId: number, hookId: string) {
 
 export async function fireZapierEvent(companyId: number, event: ZapierEvent, payload: Record<string, unknown>) {
   try {
+    const { isZapierEnabled } = await import("@/lib/zapier-feature")
+    if (!(await isZapierEnabled())) return
     if (!(await isIntegrationConnected(companyId, "zapier"))) return
     const hooks = (await listZapierHooks(companyId)).filter((h) => h.event === event)
     await Promise.all(

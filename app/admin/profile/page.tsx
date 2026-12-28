@@ -11,10 +11,13 @@ import {
   OpsFlash,
   OpsBadge,
 } from "@/components/ops/OpsChrome"
-import { Loader2, Save, User } from "lucide-react"
+import { Loader2, Save, Settings, User } from "lucide-react"
 import LanguageSwitcher from "@/components/i18n/LanguageSwitcher"
 import { useTranslation } from "react-i18next"
 import { tx, useTx } from "@/i18n/useTx"
+import { useCurrency } from "@/contexts/CurrencyContext"
+import { STRIPE_CURRENCY_CODES } from "@/lib/stripe-currencies"
+import { ACCOUNT_TIMEZONES } from "@/components/account/accountUi"
 
 function readLocalUser(): any | null {
   try {
@@ -39,17 +42,50 @@ export default function ProfilePage() {
   )
 }
 
+function currencyLabel(code: string) {
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "currency" }).of(code)
+    return name ? `${name} (${code})` : code
+  } catch {
+    return code
+  }
+}
+
+function canEditWorkspaceSettings(role: unknown) {
+  return ["OWNER", "COMPANY_ADMIN", "MANAGER", "DEVELOPER", "SUPER_ADMIN", "ADMIN_UNIQUE"].includes(
+    String(role || "").toUpperCase()
+  )
+}
+
+function canEditCurrencyAndCountry(role: unknown) {
+  return ["OWNER", "COMPANY_ADMIN", "DEVELOPER", "SUPER_ADMIN", "ADMIN_UNIQUE"].includes(
+    String(role || "").toUpperCase()
+  )
+}
+
 function Content() {
   const tx = useTx()
   const { t } = useTranslation()
+  const { currency, updateCurrency } = useCurrency()
   const [user, setUser] = useState<any | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [settingsSaving, setSettingsSaving] = useState(false)
   const [pwdSaving, setPwdSaving] = useState(false)
   const [error, setError] = useState("")
   const [toast, setToast] = useState("")
   const [pwdSupported, setPwdSupported] = useState(true)
   const [form, setForm] = useState({ firstName: "", lastName: "", phone: "" })
+  const [countries, setCountries] = useState<Array<{ code: string; label: string }>>([])
+  const [settings, setSettings] = useState({
+    addressCountry: "GB",
+    currency: "USD",
+    timezone: "UTC",
+    photoCountRequirement: 20,
+    watermarkEnabled: false,
+    geofenceRadius: 150,
+    dataRetentionDays: 365,
+  })
   const [pwd, setPwd] = useState({
     currentPassword: "",
     newPassword: "",
@@ -94,6 +130,23 @@ function Content() {
         lastName: data.lastName || "",
         phone: data.phone || "",
       })
+
+      const [profileRes, configRes] = await Promise.all([
+        adminGet("/api/company/profile").catch(() => null),
+        adminGet("/api/company/admin-config").catch(() => null),
+      ])
+      const companyProfile = profileRes?.data?.data || {}
+      const config = configRes?.data?.data || {}
+      setCountries(Array.isArray(companyProfile.countries) ? companyProfile.countries : [])
+      setSettings({
+        addressCountry: companyProfile.addressCountry || config.addressCountry || "GB",
+        currency: config.currency || currency || "USD",
+        timezone: config.timezone || "UTC",
+        photoCountRequirement: Number(config.photoCountRequirement ?? 20),
+        watermarkEnabled: !!config.watermarkEnabled,
+        geofenceRadius: Number(config.geofenceRadius ?? 150),
+        dataRetentionDays: Number(config.dataRetentionDays ?? 365),
+      })
     } catch (e: any) {
       setError(e.response?.data?.message || tx("Failed to load profile"))
       const local = readLocalUser()
@@ -113,6 +166,12 @@ function Content() {
   useEffect(() => {
     load()
   }, [])
+
+  useEffect(() => {
+    if (loading) return
+    if (typeof window === "undefined" || window.location.hash !== "#settings") return
+    document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [loading])
 
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -143,6 +202,50 @@ function Content() {
       setError(err.response?.data?.message || tx("Failed to update profile"))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveSettings = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canEditWorkspaceSettings(user?.role)) {
+      setError(tx("You cannot update these settings."))
+      return
+    }
+    try {
+      setSettingsSaving(true)
+      setError("")
+      const configRes = await adminPatch("/api/company/admin-config", {
+        timezone: settings.timezone,
+        photoCountRequirement: settings.photoCountRequirement,
+        watermarkEnabled: settings.watermarkEnabled,
+        geofenceRadius: settings.geofenceRadius,
+        dataRetentionDays: settings.dataRetentionDays,
+        ...(canEditCurrencyAndCountry(user?.role) ? { addressCountry: settings.addressCountry } : {}),
+      })
+      if (!configRes.data?.success) {
+        setError(configRes.data?.message || tx("Failed to save settings"))
+        return
+      }
+      if (canEditCurrencyAndCountry(user?.role)) {
+        try {
+          await adminPatch("/api/company/profile", { addressCountry: settings.addressCountry })
+        } catch {
+          /* admin-config already stored the country */
+        }
+        if (settings.currency !== currency) {
+          const currencyRes = await updateCurrency(settings.currency)
+          if (!currencyRes.success) {
+            setError(currencyRes.message || tx("Failed to update currency"))
+            return
+          }
+        }
+      }
+      setToast(tx("Settings saved"))
+      await load()
+    } catch (err: any) {
+      setError(err.response?.data?.message || tx("Failed to save settings"))
+    } finally {
+      setSettingsSaving(false)
     }
   }
 
@@ -190,7 +293,7 @@ function Content() {
       <OpsPageHeader
         eyebrow={tx("Account")}
         title={tx("Profile")}
-        subtitle={tx("Update your name, phone, and password")}
+        subtitle={tx("Update your name, phone, password, and workspace settings")}
         actions={<OpsRefreshButton onClick={load} loading={loading} />}
       />
 
@@ -234,6 +337,128 @@ function Content() {
               </div>
               <LanguageSwitcher />
             </div>
+          </OpsCard>
+
+          <OpsCard>
+            <form id="settings" onSubmit={saveSettings} className="space-y-4">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-navy-900 text-amber-400">
+                  <Settings size={16} />
+                </span>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("Settings")}</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {tx("Country, currency, timezone, and job settings used by the team.")}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <label className="space-y-1 text-xs font-semibold">{tx("Address search country")}
+                  <select
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.addressCountry}
+                    disabled={!canEditCurrencyAndCountry(user.role)}
+                    onChange={(e) => setSettings({ ...settings, addressCountry: e.target.value })}
+                  >
+                    {(countries.length ? countries : [{ code: "GB", label: "United Kingdom" }]).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="block text-[11px] font-normal text-slate-400">
+                    {tx("Limits property address autocomplete to this country")}
+                  </span>
+                </label>
+                <label className="space-y-1 text-xs font-semibold">{tx("Currency")}
+                  <select
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.currency}
+                    disabled={!canEditCurrencyAndCountry(user.role)}
+                    onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
+                  >
+                    {STRIPE_CURRENCY_CODES.map((code) => (
+                      <option key={code} value={code}>
+                        {currencyLabel(code)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-semibold">{tx("Timezone")}
+                  <select
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.timezone}
+                    disabled={!canEditWorkspaceSettings(user.role)}
+                    onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
+                  >
+                    {(ACCOUNT_TIMEZONES.includes(settings.timezone as (typeof ACCOUNT_TIMEZONES)[number])
+                      ? ACCOUNT_TIMEZONES
+                      : [settings.timezone, ...ACCOUNT_TIMEZONES]
+                    ).map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs font-semibold">{tx("Required photos")}
+                  <input
+                    type="number"
+                    min={0}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.photoCountRequirement}
+                    disabled={!canEditWorkspaceSettings(user.role)}
+                    onChange={(e) =>
+                      setSettings({ ...settings, photoCountRequirement: Number(e.target.value) || 0 })
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">{tx("Geofence radius (m)")}
+                  <input
+                    type="number"
+                    min={0}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.geofenceRadius}
+                    disabled={!canEditWorkspaceSettings(user.role)}
+                    onChange={(e) =>
+                      setSettings({ ...settings, geofenceRadius: Number(e.target.value) || 0 })
+                    }
+                  />
+                </label>
+                <label className="space-y-1 text-xs font-semibold">{tx("Data retention (days)")}
+                  <input
+                    type="number"
+                    min={1}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={settings.dataRetentionDays}
+                    disabled={!canEditWorkspaceSettings(user.role)}
+                    onChange={(e) =>
+                      setSettings({ ...settings, dataRetentionDays: Number(e.target.value) || 1 })
+                    }
+                  />
+                </label>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-navy-900 dark:text-white">
+                <input
+                  type="checkbox"
+                  checked={settings.watermarkEnabled}
+                  disabled={!canEditWorkspaceSettings(user.role)}
+                  onChange={(e) => setSettings({ ...settings, watermarkEnabled: e.target.checked })}
+                />
+                {tx("Add watermark to job photos")}
+              </label>
+              {!canEditCurrencyAndCountry(user.role) ? (
+                <p className="text-xs text-slate-500">{tx("Country and currency are set by the company owner.")}</p>
+              ) : null}
+              {canEditWorkspaceSettings(user.role) ? (
+                <div className="flex justify-end">
+                  <OpsPrimaryButton type="submit" disabled={settingsSaving}>
+                    {settingsSaving ? <Loader2 className="animate-spin" size={14} /> : <Save size={14} />}
+                    {tx("Save settings")}
+                  </OpsPrimaryButton>
+                </div>
+              ) : null}
+            </form>
           </OpsCard>
 
           <OpsCard>

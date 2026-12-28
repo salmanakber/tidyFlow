@@ -258,7 +258,7 @@ export function OpsBadge({ status }: { status?: string | null }) {
   let cls =
     "bg-slate-100 text-slate-600 border-slate-200 dark:bg-navy-900 dark:text-slate-300 dark:border-navy-700"
   if (
-    ["approved", "paid", "active", "completed", "synced", "resolved", "read", "ok", "on-site", "onsite"].includes(
+    ["approved", "paid", "locked", "active", "completed", "synced", "resolved", "read", "ok", "on-site", "onsite"].includes(
       s
     )
   ) {

@@ -1,6 +1,11 @@
 import prisma from '@/lib/prisma';
 import { performLocationCheck } from '@/lib/location-check';
-import { assertHoursEditable, assertSubmissionEditable, PayrollLedgerLockedError } from '@/lib/payroll-ledger';
+import {
+  assertSubmissionEditable,
+  findLockedSubmissionForTask,
+  findOpenHoursSubmission,
+  PayrollLedgerLockedError,
+} from '@/lib/payroll-ledger';
 import { verificationStatusFromGeofence } from '@/lib/compensation';
 import { snapshotAssignmentPay, logPerVisitEarningIfNeeded } from '@/lib/assignment-pay';
 import { recordTimeAuditEvent } from '@/lib/time-audit';
@@ -328,19 +333,17 @@ export async function syncTaskHoursToWorkingHours(params: {
   const date = new Date(params.workDate);
   date.setHours(0, 0, 0, 0);
 
-  await assertHoursEditable(params.userId, date);
-
   const hoursValue = Math.max(Number(params.hours) || 0, 1 / 60);
 
-  const existing = await prisma.workingHoursSubmission.findUnique({
-    where: { userId_date: { userId: params.userId, date } },
-    include: { tasks: true },
-  });
+  const lockedForTask = await findLockedSubmissionForTask(params.userId, params.taskId);
+  if (lockedForTask) {
+    // This job's hours already sit in approved/paid payroll — leave them frozen.
+    return;
+  }
+
+  const existing = await findOpenHoursSubmission(params.userId, date);
 
   if (existing) {
-    if (existing.lockedAt || existing.status === 'locked' || existing.status === 'paid') {
-      throw new PayrollLedgerLockedError();
-    }
     const taskLink = existing.tasks.find((t) => t.taskId === params.taskId);
     if (taskLink) {
       await prisma.workingHoursSubmissionTask.update({
@@ -446,6 +449,13 @@ export async function editTaskDuration(input: {
     reason: input.reason || 'Manager corrected logged time',
   });
 
+  const lockedForTask = await findLockedSubmissionForTask(input.userId, input.taskId);
+  if (lockedForTask) {
+    throw new PayrollLedgerLockedError(
+      'These hours are locked because payroll has been approved or paid.'
+    );
+  }
+
   await syncTaskHoursToWorkingHours({
     userId: input.userId,
     companyId: input.companyId,
@@ -477,10 +487,17 @@ export async function getTaskTimeLogs(taskId: number) {
     if (a.startedAt) {
       const date = new Date(a.startedAt);
       date.setHours(0, 0, 0, 0);
-      submission = await prisma.workingHoursSubmission.findUnique({
-        where: { userId_date: { userId: a.userId, date } },
-        select: { id: true, status: true },
+      const linked = await prisma.workingHoursSubmissionTask.findFirst({
+        where: {
+          taskId,
+          workingHoursSubmission: { userId: a.userId },
+        },
+        orderBy: { id: 'desc' },
+        select: {
+          workingHoursSubmission: { select: { id: true, status: true } },
+        },
       });
+      submission = linked?.workingHoursSubmission ?? null;
     }
 
     results.push({
@@ -652,20 +669,28 @@ export async function getCleanerHoursSummary(
       userId,
       companyId,
       date: { gte: rangeStart, lte: rangeEnd },
-      status: { in: ['pending', 'approved'] },
+      status: { in: ['pending', 'approved', 'locked', 'paid'] },
     },
-    select: { id: true, date: true, hours: true, status: true },
+    select: {
+      id: true,
+      date: true,
+      hours: true,
+      status: true,
+      tasks: { select: { taskId: true } },
+    },
   });
 
-  const submissionByDate = new Map(
-    submissions.map((s) => [s.date.toISOString().split('T')[0], s])
-  );
+  const submissionByTaskId = new Map<number, { id: number; status: string }>();
+  for (const s of submissions) {
+    for (const link of s.tasks) {
+      submissionByTaskId.set(link.taskId, { id: s.id, status: s.status });
+    }
+  }
 
   const mapAssignment = (a: (typeof assignments)[0]) => {
     const sessions = ensureWorkSessionsFromAssignment(a);
     const mins = getEffectiveDurationMinutes(a) ?? 0;
-    const dateKey = (a.startedAt ?? new Date()).toISOString().split('T')[0];
-    const submission = submissionByDate.get(dateKey);
+    const submission = submissionByTaskId.get(a.task.id);
     return {
       taskId: a.task.id,
       taskTitle: a.task.title,
@@ -690,7 +715,11 @@ export async function getCleanerHoursSummary(
 
   const sumMinutes = (items: typeof allMapped, statusFilter?: string) =>
     items.reduce((sum, item) => {
-      if (statusFilter && item.hoursStatus !== statusFilter) return sum;
+      if (statusFilter === 'approved') {
+        if (!['approved', 'locked', 'paid'].includes(item.hoursStatus)) return sum;
+      } else if (statusFilter && item.hoursStatus !== statusFilter) {
+        return sum;
+      }
       return sum + item.durationMinutes;
     }, 0);
 
@@ -722,4 +751,97 @@ export async function getCleanerHoursSummary(
       estimatedPay: hourlyRate ? (weekApprovedMinutes / 60) * hourlyRate : null,
     },
   };
+}
+
+export async function submitManualWorkingHours(input: {
+  userId: number;
+  companyId: number;
+  date: Date;
+  hours: number;
+  description?: string | null;
+  taskIds: number[];
+}) {
+  const date = new Date(input.date);
+  date.setHours(0, 0, 0, 0);
+
+  const hoursValue = Number(input.hours);
+  if (!Number.isFinite(hoursValue) || hoursValue <= 0 || hoursValue > 24) {
+    throw new Error('Hours must be between 0 and 24');
+  }
+  if (!input.taskIds.length) {
+    throw new Error('Select at least one task');
+  }
+
+  const lockedTaskIds: number[] = [];
+  const openTaskIds: number[] = [];
+  for (const taskId of input.taskIds) {
+    const locked = await findLockedSubmissionForTask(input.userId, taskId);
+    if (locked) lockedTaskIds.push(taskId);
+    else openTaskIds.push(taskId);
+  }
+
+  if (openTaskIds.length === 0) {
+    throw new PayrollLedgerLockedError(
+      'Those job hours are already locked in approved or paid payroll. Log hours for the new job instead.'
+    );
+  }
+
+  const perTaskHours = hoursValue / openTaskIds.length;
+  const existing = await findOpenHoursSubmission(input.userId, date);
+
+  if (existing) {
+    for (const taskId of openTaskIds) {
+      const taskLink = existing.tasks.find((t) => t.taskId === taskId);
+      if (taskLink) {
+        await prisma.workingHoursSubmissionTask.update({
+          where: { id: taskLink.id },
+          data: { hours: perTaskHours },
+        });
+      } else {
+        await prisma.workingHoursSubmissionTask.create({
+          data: {
+            workingHoursSubmissionId: existing.id,
+            taskId,
+            hours: perTaskHours,
+          },
+        });
+      }
+    }
+
+    const allTasks = await prisma.workingHoursSubmissionTask.findMany({
+      where: { workingHoursSubmissionId: existing.id },
+    });
+    const totalHours = allTasks.reduce((sum, t) => sum + Number(t.hours || 0), 0);
+
+    return prisma.workingHoursSubmission.update({
+      where: { id: existing.id },
+      data: {
+        hours: totalHours,
+        description: input.description ?? existing.description,
+        status: 'pending',
+        approvedBy: null,
+        approvedAt: null,
+      },
+      include: {
+        tasks: { include: { task: { select: { id: true, title: true } } } },
+      },
+    });
+  }
+
+  return prisma.workingHoursSubmission.create({
+    data: {
+      userId: input.userId,
+      companyId: input.companyId,
+      date,
+      hours: hoursValue,
+      description: input.description || 'Manual hours submission',
+      status: 'pending',
+      tasks: {
+        create: openTaskIds.map((taskId) => ({ taskId, hours: perTaskHours })),
+      },
+    },
+    include: {
+      tasks: { include: { task: { select: { id: true, title: true } } } },
+    },
+  });
 }

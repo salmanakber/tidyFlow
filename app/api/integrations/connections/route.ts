@@ -39,6 +39,7 @@ import {
 } from "@/lib/integration-oauth"
 import { disconnectZapier } from "@/lib/zapier"
 import { getZapierInviteUrl, zapierAuthorizeUrl, zapierTokenUrl } from "@/lib/zapier-oauth"
+import { isZapierEnabled } from "@/lib/zapier-feature"
 
 export const dynamic = "force-dynamic"
 
@@ -67,6 +68,7 @@ export async function GET(request: NextRequest) {
   const xeroReady = isXeroOAuthConfigured()
   const gcalReady = isGoogleCalendarOAuthConfigured()
   const gustoReady = isGustoOAuthConfigured()
+  const zapierEnabled = await isZapierEnabled()
   const [connections, limits, aiConfig, twilioReady, whatsappReady] = await Promise.all([
     listCompanyIntegrations(companyId),
     getPlanLimits(company?.planTier),
@@ -91,6 +93,7 @@ export async function GET(request: NextRequest) {
     if (c.provider === "twilio_sms" && !twilioReady) return false
     if (c.provider === "xero" && !xeroReady) return false
     if (c.provider === "google_calendar" && !gcalReady) return false
+    if (c.provider === "zapier" && !zapierEnabled) return false
     if (c.requiresPlatformAi && !aiReady) return false
     if (c.provider === "support_ai" && !twilioReady && !whatsappReady) return false
 
@@ -167,13 +170,14 @@ export async function GET(request: NextRequest) {
         googleCalendar: gcalReady,
         gusto: gustoReady,
         xeroConnectAvailable: xeroReady,
-        zapierInviteUrl: getZapierInviteUrl(),
+        zapierInviteUrl: zapierEnabled ? getZapierInviteUrl() : "",
+        zapierEnabled,
         redirectUris: {
           xero: getXeroRedirectUri(),
           googleCalendar: getGoogleCalendarRedirectUri(),
           gusto: getGustoRedirectUri(),
-          zapierAuthorize: zapierAuthorizeUrl(),
-          zapierToken: zapierTokenUrl(),
+          zapierAuthorize: zapierEnabled ? zapierAuthorizeUrl() : "",
+          zapierToken: zapierEnabled ? zapierTokenUrl() : "",
         },
       },
     },
@@ -207,6 +211,10 @@ export async function POST(request: NextRequest) {
 
   if (catalog.ownerVisible !== true) {
     return NextResponse.json({ success: false, message: "Not available" }, { status: 404 })
+  }
+
+  if (provider === "zapier" && !(await isZapierEnabled())) {
+    return NextResponse.json({ success: false, message: "Zapier is disabled" }, { status: 404 })
   }
 
   try {

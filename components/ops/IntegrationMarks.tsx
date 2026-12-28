@@ -58,9 +58,9 @@ const PROVIDER_LABEL: Record<IntegrationProviderId, string> = {
 
 type Size = "xs" | "sm" | "md"
 const SIZE: Record<Size, { box: string; icon: number }> = {
-  xs: { box: "h-5 w-5", icon: 11 },
-  sm: { box: "h-7 w-7", icon: 14 },
-  md: { box: "h-9 w-9", icon: 18 },
+  xs: { box: "h-8 w-8", icon: 16 },
+  sm: { box: "h-9 w-9", icon: 18 },
+  md: { box: "h-11 w-11", icon: 22 },
 }
 
 export function IntegrationLogo({
@@ -172,7 +172,7 @@ export function IntegrationMark({
     <span
       title={connected ? label : `${label} · ${tx("Not connected")}`}
       aria-label={label}
-      className={`inline-flex ${dim.box} items-center justify-center rounded-full bg-white shadow-[0_1px_2px_rgba(15,23,42,0.08)] ring-2 ring-white dark:bg-navy-950 dark:ring-navy-950 ${
+      className={`inline-flex ${dim.box} items-center justify-center rounded-full bg-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.16)] ring-1 ring-slate-200 dark:bg-navy-800 dark:ring-navy-700 ${
         connected ? "" : "opacity-45 grayscale"
       }`}
     >
@@ -198,7 +198,7 @@ export function ConnectedToolsStack({
   return (
     <span className="inline-flex items-center">
       {visible.map((provider, index) => (
-        <span key={provider} className={index === 0 ? "" : "-ml-2"} style={{ zIndex: visible.length - index }}>
+        <span key={provider} className={index === 0 ? "" : "-ml-2.5"} style={{ zIndex: visible.length - index }}>
           <IntegrationMark provider={provider} size={size} connected={on.has(provider)} />
         </span>
       ))}

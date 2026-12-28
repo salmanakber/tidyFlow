@@ -50,15 +50,29 @@ export function compareJobsForList(a: JobPriorityInput, b: JobPriorityInput, now
 export function jobPriorityRowClass(task: JobPriorityInput, now = new Date()) {
   const tone = jobPriorityTone(task, now)
   if (tone === "critical") {
-    return "bg-rose-50 hover:bg-rose-100/80 dark:bg-rose-950/30 dark:hover:bg-rose-950/50"
+    return "border-l-4 border-l-rose-500 bg-rose-50/80 hover:bg-rose-50 dark:border-l-rose-400 dark:bg-rose-950/25 dark:hover:bg-rose-950/40"
   }
   if (tone === "high") {
-    return "bg-amber-50 hover:bg-amber-100/80 dark:bg-amber-950/25 dark:hover:bg-amber-950/40"
+    return "border-l-4 border-l-amber-500 bg-amber-50/70 hover:bg-amber-50 dark:border-l-amber-400 dark:bg-amber-950/20 dark:hover:bg-amber-950/35"
   }
   if (tone === "medium") {
-    return "bg-sky-50 hover:bg-sky-100/70 dark:bg-sky-950/20 dark:hover:bg-sky-950/35"
+    return "border-l-4 border-l-sky-500 bg-sky-50/60 hover:bg-sky-50 dark:border-l-sky-400 dark:bg-sky-950/20 dark:hover:bg-sky-950/30"
   }
-  return "hover:bg-amber-50/40 dark:hover:bg-amber-950/10"
+  return "border-l-4 border-l-transparent bg-white hover:bg-slate-50 dark:bg-transparent dark:hover:bg-navy-950/40"
+}
+
+export function jobPriorityBadgeClass(task: JobPriorityInput, now = new Date()) {
+  const tone = jobPriorityTone(task, now)
+  if (tone === "critical") {
+    return "border-rose-200 bg-rose-50 text-rose-800 shadow-[0_1px_0_rgba(244,63,94,0.08)] dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-100"
+  }
+  if (tone === "high") {
+    return "border-amber-200 bg-amber-50 text-amber-900 shadow-[0_1px_0_rgba(245,158,11,0.08)] dark:border-amber-800 dark:bg-amber-950/45 dark:text-amber-100"
+  }
+  if (tone === "medium") {
+    return "border-sky-200 bg-sky-50 text-sky-900 shadow-[0_1px_0_rgba(14,165,233,0.08)] dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100"
+  }
+  return "border-slate-200 bg-slate-50 text-slate-600"
 }
 
 export function jobPriorityCardClass(task: JobPriorityInput, now = new Date()) {

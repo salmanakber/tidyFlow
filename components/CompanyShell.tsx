@@ -295,7 +295,12 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
     unassignedJobs: 0,
   })
   const cmdInputRef = useRef<HTMLInputElement>(null); const headerSearchRef = useRef<HTMLInputElement>(null)
-  const { status: liveStatus } = useOpsRealtime(() => {}, !loading && !!user)
+  const { status: liveStatus } = useOpsRealtime((eventName, payload) => {
+    if (typeof window === "undefined") return
+    window.dispatchEvent(
+      new CustomEvent("tidyflow:realtime", { detail: { eventName, payload } })
+    )
+  }, !loading && !!user)
   const [coownerStatus, setCoownerStatus] = useState<CoownerStatus>({ enabled: false })
   const [coownerDockOpen, setCoownerDockOpen] = useState(false)
   const [coownerSeed, setCoownerSeed] = useState("")
@@ -1202,6 +1207,13 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                       className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
                     >
                       <Settings size={14} /> {t("web.shell.profile")}
+                    </Link>
+                    <Link
+                      href={`${wsHref("profile")}#settings`}
+                      onClick={() => setUserMenu(false)}
+                      className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
+                    >
+                      <Settings size={14} /> {tx("Settings")}
                     </Link>
                     {user &&
                       ["OWNER", "COMPANY_ADMIN", "DEVELOPER"].includes(

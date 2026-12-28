@@ -22,6 +22,8 @@ import {
   WifiOff,
   MapPin,
   UserX,
+  Paperclip,
+  FileText,
 } from "lucide-react"
 import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
@@ -43,10 +45,11 @@ type ChatMessage = {
   senderId: number
   sender?: { id?: number; firstName?: string | null; lastName?: string | null; role?: string | null }
   createdAt: string
-  kind?: "user" | "system" | "voice"
+  kind?: "user" | "system" | "voice" | "file"
   answeredBy?: { id: number; name: string } | null
   isMe?: boolean
   voice?: { url: string; durationSec?: number } | null
+  file?: { url: string; name: string; mimeType?: string; size?: number } | null
   pending?: boolean
 }
 
@@ -110,6 +113,7 @@ function Content() {
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
   const bottomRef = useRef<HTMLDivElement>(null); const inputRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const deepLinkHandled = useRef(false)
 
   const loadInbox = useCallback(async (silent = false) => {
@@ -260,6 +264,46 @@ function Content() {
     } finally {
       setSending(false)
       inputRef.current?.focus()
+    }
+  }
+
+  const sendFile = async (file: File) => {
+    if (!activeTaskId || sending) return
+    if (file.size > 10 * 1024 * 1024) {
+      setError(tx("Files must be 10 MB or smaller"))
+      return
+    }
+    const optimistic: ChatMessage = {
+      id: -Date.now(),
+      message: "",
+      senderId: 0,
+      createdAt: new Date().toISOString(),
+      kind: "file",
+      isMe: true,
+      pending: true,
+      file: { url: URL.createObjectURL(file), name: file.name, mimeType: file.type, size: file.size },
+    }
+    setMessages((prev) => [...prev, optimistic])
+    setSending(true)
+    try {
+      const form = new FormData()
+      form.append("taskId", String(activeTaskId))
+      form.append("file", file)
+      const res = await axios.post("/api/chat/file", form, { headers: authHeaders() })
+      if (res.data?.success) {
+        const list = Array.isArray(res.data.data?.messages) ? res.data.data.messages : null
+        if (list) setMessages(list)
+        else await loadThread(activeTaskId, true)
+        await loadInbox(true)
+      } else {
+        setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
+        setError(res.data?.message || tx("File not sent"))
+      }
+    } catch (e: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id))
+      setError(e.response?.data?.message || tx("File not sent"))
+    } finally {
+      setSending(false)
     }
   }
 
@@ -486,6 +530,28 @@ function Content() {
                               >
                                 {msg.kind === "voice" && msg.voice?.url ? (
                                   <audio controls src={msg.voice.url} className="max-w-full" />
+                                ) : msg.kind === "file" && msg.file?.url ? (
+                                  msg.file.mimeType?.startsWith("image/") ? (
+                                    <a href={msg.file.url} target="_blank" rel="noreferrer">
+                                      <img
+                                        src={msg.file.url}
+                                        alt={msg.file.name}
+                                        className="max-h-56 max-w-full rounded-lg object-cover"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <a
+                                      href={msg.file.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className={`inline-flex items-center gap-2 text-sm font-semibold underline ${
+                                        mine ? "text-white" : "text-navy-900"
+                                      }`}
+                                    >
+                                      <FileText size={16} />
+                                      {msg.file.name}
+                                    </a>
+                                  )
                                 ) : (
                                   <p className="whitespace-pre-wrap break-words">{msg.message}</p>
                                 )}
@@ -510,6 +576,26 @@ function Content() {
 
               <footer className="border-t border-slate-100 bg-white p-3 dark:border-navy-800 dark:bg-control-darkCard">
                 <div className="mx-auto flex max-w-3xl items-end gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ""
+                      if (file) void sendFile(file)
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={sending}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-navy-900 shadow-sm hover:bg-slate-50 disabled:opacity-40 dark:border-navy-800 dark:bg-navy-950 dark:text-white"
+                    aria-label={tx("Attach file")}
+                  >
+                    <Paperclip size={18} />
+                  </button>
                   <textarea
                     ref={inputRef}
                     value={draft}

@@ -58,6 +58,7 @@ const CATEGORIES = [
   { value: 'google_maps', label: 'Google Maps', icon: MapIcon, description: 'API keys for map rendering' },
   { value: 'app', label: 'Application', icon: Smartphone, description: 'Version control and maintenance' },
   { value: 'general', label: 'General', icon: SettingsIcon, description: 'Global system preferences' },
+  { value: 'integrations', label: 'Integrations', icon: SlidersHorizontal, description: 'Turn platform integrations on or off' },
 ];
 
 const DEFAULT_SETTINGS = {
@@ -110,6 +111,9 @@ const DEFAULT_SETTINGS = {
     { key: 'app_version', description: 'Current App Version', isEncrypted: false },
     { key: 'min_app_version', description: 'Minimum Supported Version', isEncrypted: false },
     { key: 'maintenance_mode', description: 'Maintenance Mode', isEncrypted: false },
+  ],
+  integrations: [
+    { key: 'zapier_enabled', description: 'Show Zapier on the Integrations tab (true|false)', isEncrypted: false },
   ],
 };
 
@@ -469,6 +473,71 @@ export default function AdminSettingsPage() {
               </div>
             )}
           </div>
+
+          {selectedCategory === 'integrations' && (
+            <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 mb-1">Zapier</h3>
+                  <p className="text-xs text-gray-600">Keep Zapier hidden from the Integrations tab until you turn it back on.</p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={(() => {
+                      const zapierSetting = settings.find(s => s.key === 'zapier_enabled');
+                      return ['1', 'true', 'yes', 'on', 'enabled'].includes(String(zapierSetting?.value || '').toLowerCase());
+                    })()}
+                    onChange={async (e) => {
+                      const newValue = e.target.checked ? 'true' : 'false';
+                      const token = getAuthToken();
+                      if (!token) return;
+                      try {
+                        const existing = settings.find(s => s.key === 'zapier_enabled');
+                        const response = await fetch(
+                          existing ? `/api/admin/settings/${encodeURIComponent('zapier_enabled')}` : '/api/admin/settings',
+                          {
+                            method: existing ? 'PATCH' : 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                            },
+                            body: JSON.stringify(
+                              existing
+                                ? { value: newValue }
+                                : {
+                                    key: 'zapier_enabled',
+                                    value: newValue,
+                                    category: 'integrations',
+                                    description: 'Show Zapier on the Integrations tab (true|false)',
+                                    isEncrypted: false,
+                                  }
+                            ),
+                          }
+                        );
+                        const data = await response.json();
+                        if (data.success) {
+                          loadSettings();
+                        } else {
+                          alert(data.message || 'Failed to update Zapier');
+                        }
+                      } catch (error) {
+                        alert('Failed to update Zapier');
+                      }
+                    }}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                  <span className="ml-3 text-sm font-medium text-gray-700">
+                    {(() => {
+                      const zapierSetting = settings.find(s => s.key === 'zapier_enabled');
+                      return ['1', 'true', 'yes', 'on', 'enabled'].includes(String(zapierSetting?.value || '').toLowerCase()) ? 'Enabled' : 'Disabled';
+                    })()}
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Notification Provider Toggle (if in notifications category) */}
           {selectedCategory === 'notifications' && (

@@ -15,7 +15,46 @@ const EVENTS = [
   "notification:new",
   "chat:message",
   "realtime",
+  "sheet:sync",
+  "task:created",
+  "task:updated",
+  "property:created",
+  "property:updated",
 ] as const
+
+export const SHEET_REALTIME_EVENTS = [
+  "sheet:sync",
+  "task:created",
+  "task:updated",
+  "task:status",
+  "property:created",
+  "property:updated",
+] as const
+
+export function useCompanyRealtimeRefresh(
+  onRefresh: () => void,
+  events: readonly string[] = SHEET_REALTIME_EVENTS,
+  enabled = true
+) {
+  const refreshRef = useRef(onRefresh)
+  refreshRef.current = onRefresh
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return
+    let timer: number | undefined
+    const handler = (event: Event) => {
+      const name = (event as CustomEvent).detail?.eventName as string | undefined
+      if (name && !events.includes(name) && name !== "realtime") return
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => refreshRef.current(), 250)
+    }
+    window.addEventListener("tidyflow:realtime", handler)
+    return () => {
+      window.removeEventListener("tidyflow:realtime", handler)
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [enabled, events])
+}
 
 export type OpsRealtimeStatus = "connecting" | "live" | "offline"
 export type OpsRealtimeHandler = (eventName?: string, payload?: any) => void

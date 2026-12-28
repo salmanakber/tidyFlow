@@ -43,6 +43,10 @@ export async function lockHoursForPayrollRecord(
   });
 }
 
+export function isSubmissionLocked(row: { lockedAt?: Date | null; status?: string | null }) {
+  return Boolean(row.lockedAt) || row.status === 'locked' || row.status === 'paid';
+}
+
 export async function isHoursDateLocked(userId: number, date: Date): Promise<boolean> {
   const dayStart = new Date(date);
   dayStart.setHours(0, 0, 0, 0);
@@ -60,10 +64,45 @@ export async function isHoursDateLocked(userId: number, date: Date): Promise<boo
   return Boolean(locked);
 }
 
-export async function assertHoursEditable(userId: number, date: Date) {
-  if (await isHoursDateLocked(userId, date)) {
-    throw new PayrollLedgerLockedError();
-  }
+/**
+ * Date-level lock no longer blocks later work on the same day.
+ * Locked submissions stay frozen; new hours go onto a fresh pending log.
+ */
+export async function assertHoursEditable(_userId: number, _date: Date) {
+  return;
+}
+
+export async function findOpenHoursSubmission(userId: number, date: Date) {
+  const dayStart = new Date(date);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(date);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  return prisma.workingHoursSubmission.findFirst({
+    where: {
+      userId,
+      date: { gte: dayStart, lte: dayEnd },
+      lockedAt: null,
+      status: { notIn: ['locked', 'paid'] },
+    },
+    include: { tasks: true },
+    orderBy: { id: 'desc' },
+  });
+}
+
+export async function findLockedSubmissionForTask(userId: number, taskId: number) {
+  return prisma.workingHoursSubmissionTask.findFirst({
+    where: {
+      taskId,
+      workingHoursSubmission: {
+        userId,
+        OR: [{ lockedAt: { not: null } }, { status: { in: ['locked', 'paid'] } }],
+      },
+    },
+    include: {
+      workingHoursSubmission: { select: { id: true, status: true, lockedAt: true } },
+    },
+  });
 }
 
 export async function assertSubmissionEditable(submissionId: number) {

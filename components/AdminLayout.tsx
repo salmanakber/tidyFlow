@@ -449,6 +449,11 @@ export default function AdminLayout({
                       onClick={() => setUserMenu(false)}
                       className="block rounded px-2 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
                     >{tx("Profile")}</Link>
+                    <Link
+                      href="/admin/profile#settings"
+                      onClick={() => setUserMenu(false)}
+                      className="block rounded px-2 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-900"
+                    >{tx("Settings")}</Link>
                     <button
                       onClick={logout}
                       className="w-full rounded px-2 py-2 text-left text-sm text-red-600 hover:bg-red-50"

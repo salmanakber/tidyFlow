@@ -898,7 +898,7 @@ model WorkingHoursSubmission {
   approver User?                        @relation("WorkingHoursApprovals", fields: [approvedBy], references: [id])
   tasks    WorkingHoursSubmissionTask[]
 
-  @@unique([userId, date]) // One submission per user per date
+  @@index([userId, date]) // Multiple submissions per user/date after payroll lock
   @@index([userId])
   @@index([companyId])
   @@index([date])

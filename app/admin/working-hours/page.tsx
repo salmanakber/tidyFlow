@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import AdminLayout from "@/components/AdminLayout"
 import ProtectedPage from "@/components/ProtectedPage"
 import { adminGet, adminPost, adminPatch, formatDate } from "@/lib/admin-session"
@@ -9,6 +9,7 @@ import { Check, X, Loader2 } from "lucide-react"
 import {
   OpsPageHeader,
   OpsRefreshButton,
+  OpsPrimaryButton,
   OpsFlash,
   OpsEmpty,
   OpsBadge,
@@ -42,6 +43,8 @@ function Content() {
   const setTab = (id: string) => setTabRaw(id === "edits" ? "edits" : id === "manual" ? "manual" : "hours")
   const [hours, setHours] = useState<any[]>([]); const [edits, setEdits] = useState<any[]>([]); const [manual, setManual] = useState<any[]>([]); const [audit, setAudit] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null)
   const [page, setPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const end = new Date()
   const start = new Date()
@@ -78,6 +81,7 @@ function Content() {
         const raw = aRes.data.data
         setAudit(Array.isArray(raw) ? raw : [])
       } else setAudit([])
+      setSelectedIds([])
     } catch (e: any) {
       setError(e.response?.data?.message || tx("Failed to load"))
       setHours([])
@@ -93,6 +97,7 @@ function Content() {
 
   useEffect(() => {
     setPage(1)
+    setSelectedIds([])
   }, [tab])
 
   const approveHours = async (id: number, action: "approve" | "reject") => {
@@ -107,6 +112,28 @@ function Content() {
       setError(e.response?.data?.message || tx("Failed"))
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const bulkApproveHours = async (ids: number[], action: "approve" | "reject") => {
+    if (!ids.length) return
+    try {
+      setBulkBusy(true)
+      setError("")
+      const res = await adminPost("/api/working-hours/bulk-approve", { ids, action })
+      if (res.data.success) {
+        const count = Array.isArray(res.data.data?.approved) ? res.data.data.approved.length : ids.length
+        setToast(
+          action === "approve"
+            ? tx("{{count}} hour logs approved", { count })
+            : tx("{{count}} hour logs rejected", { count })
+        )
+        await load()
+      } else setError(res.data.message || tx("Failed"))
+    } catch (e: any) {
+      setError(e.response?.data?.message || tx("Failed"))
+    } finally {
+      setBulkBusy(false)
     }
   }
 
@@ -143,10 +170,24 @@ function Content() {
   const safeHours = Array.isArray(hours) ? hours : []
   const safeEdits = Array.isArray(edits) ? edits : []
   const safeManual = Array.isArray(manual) ? manual : []
-  const pendingHours = safeHours.filter((h) => h.status === "pending").length
+  const pendingHourRows = useMemo(
+    () => safeHours.filter((h) => h.status === "pending"),
+    [safeHours]
+  )
+  const pendingHours = pendingHourRows.length
+  const pendingIds = useMemo(() => pendingHourRows.map((h) => Number(h.id)), [pendingHourRows])
+  const allPendingSelected = pendingIds.length > 0 && pendingIds.every((id) => selectedIds.includes(id))
   const activeTab = (tab === "edits" ? "edits" : tab === "manual" ? "manual" : "hours") as Tab
   const activeList = activeTab === "hours" ? safeHours : activeTab === "manual" ? safeManual : safeEdits
   const pageSlice = activeList.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  const toggleSelected = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+  }
+
+  const toggleAllPending = () => {
+    setSelectedIds(allPendingSelected ? [] : pendingIds)
+  }
 
   return (
     <div className="space-y-5">
@@ -189,9 +230,56 @@ function Content() {
             <OpsEmpty message={tx("No records in the last 30 days")} />
           ) : (
             <>
+              {pendingHours > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-control-border bg-amber-50/70 px-4 py-3 dark:border-navy-800 dark:bg-navy-900">
+                  <p className="text-xs font-semibold text-navy-900 dark:text-white">
+                    {selectedIds.length
+                      ? tx("{{count}} selected", { count: selectedIds.length })
+                      : tx("{{count}} pending hours ready to review", { count: pendingHours })}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleAllPending}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-navy-900 hover:bg-slate-50 dark:border-navy-700 dark:bg-navy-950 dark:text-white"
+                    >
+                      {allPendingSelected ? tx("Clear selection") : tx("Select all pending")}
+                    </button>
+                    <OpsPrimaryButton
+                      disabled={bulkBusy || selectedIds.length === 0}
+                      onClick={() => bulkApproveHours(selectedIds, "approve")}
+                    >
+                      {tx("Approve selected")}
+                    </OpsPrimaryButton>
+                    <button
+                      type="button"
+                      disabled={bulkBusy || selectedIds.length === 0}
+                      onClick={() => bulkApproveHours(selectedIds, "reject")}
+                      className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {tx("Reject selected")}
+                    </button>
+                    <OpsPrimaryButton
+                      disabled={bulkBusy || pendingIds.length === 0}
+                      onClick={() => bulkApproveHours(pendingIds, "approve")}
+                    >
+                      {tx("Approve all pending")}
+                    </OpsPrimaryButton>
+                  </div>
+                </div>
+              )}
               <table className="w-full text-left">
                 <thead className="border-b border-control-border bg-slate-50 dark:border-navy-800 dark:bg-navy-950">
                   <tr>
+                    <th className={opsTh}>
+                      <input
+                        type="checkbox"
+                        checked={allPendingSelected}
+                        onChange={toggleAllPending}
+                        disabled={!pendingIds.length}
+                        aria-label={tx("Select all pending")}
+                      />
+                    </th>
                     <th className={opsTh}>{tx("Staff")}</th>
                     <th className={opsTh}>{tx("Date")}</th>
                     <th className={opsTh}>{tx("Hours")}</th>
@@ -203,6 +291,16 @@ function Content() {
                 <tbody className="divide-y divide-slate-100 dark:divide-navy-900">
                   {pageSlice.map((h: any) => (
                     <tr key={h.id} className="hover:bg-slate-50/80">
+                      <td className={opsTd}>
+                        {h.status === "pending" ? (
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(Number(h.id))}
+                            onChange={() => toggleSelected(Number(h.id))}
+                            aria-label={tx("Select hours log")}
+                          />
+                        ) : null}
+                      </td>
                       <td className={`${opsTd} font-semibold`}>
                         {[h.user?.firstName, h.user?.lastName].filter(Boolean).join(" ") ||
                           h.user?.email ||

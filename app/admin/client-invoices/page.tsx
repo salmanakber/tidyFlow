@@ -1115,7 +1115,7 @@ function Content() {
                                 inv.quickbooksSyncStatus === "synced" ? "quickbooks" : "",
                                 inv.xeroSyncStatus === "synced" ? "xero" : "",
                               ].filter(Boolean)}
-                              size="xs"
+                              size="sm"
                             />
                           </p>
                           <p className="mt-0.5 max-w-[220px] truncate text-xs text-slate-400">

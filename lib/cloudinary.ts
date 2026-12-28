@@ -849,6 +849,60 @@ export async function uploadDocumentToCloudinary(
   }
 }
 
+/** Upload a chat attachment (image or raw file) to Cloudinary. */
+export async function uploadChatFileToCloudinary(
+  fileBuffer: Buffer,
+  taskId: number,
+  userId: number,
+  fileName: string,
+  mimeType?: string | null
+): Promise<CloudinaryUploadResult> {
+  try {
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      return { success: false, error: 'Cloudinary credentials are not configured' };
+    }
+
+    const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'file';
+    const resourceType = mimeType?.startsWith('image/') ? 'image' : 'raw';
+    const publicId = `mayaops/chat/task-${taskId}/file-${userId}_${Date.now()}_${safeName}`;
+
+    const result = await new Promise<any>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          folder: `mayaops/chat/task-${taskId}`,
+          resource_type: resourceType,
+          overwrite: false,
+          context: {
+            taskId: String(taskId),
+            userId: String(userId),
+            type: 'chat_file',
+            fileName: safeName,
+          },
+        },
+        (error, uploadResult) => {
+          if (error) reject(error);
+          else resolve(uploadResult);
+        }
+      );
+      uploadStream.end(fileBuffer);
+    });
+
+    return {
+      success: true,
+      url: result.secure_url,
+      secureUrl: result.secure_url,
+      publicId: result.public_id,
+    };
+  } catch (error) {
+    console.error('Cloudinary chat file upload error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Chat file upload failed',
+    };
+  }
+}
+
 export async function uploadCoownerModelToCloudinary(
   modelBuffer: Buffer,
   companyId: number,

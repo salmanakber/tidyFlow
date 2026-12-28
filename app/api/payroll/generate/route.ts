@@ -135,16 +135,60 @@ export async function POST(request: NextRequest) {
           });
         }
 
-        // Check if payroll record already exists for this period
-        const existing = await prisma.payrollRecord.findFirst({
+        const existingPayrolls = await prisma.payrollRecord.findMany({
           where: {
             userId: employee.id,
             periodStart: periodStart,
             periodEnd: periodEnd,
           },
+          orderBy: { id: 'desc' },
         });
+        const pendingExisting = existingPayrolls.find((row) => row.status === 'pending');
+        const lockedExisting = existingPayrolls.find((row) =>
+          ['approved', 'paid'].includes(row.status)
+        );
 
-        if (existing) {
+        const leftoverApproved = await prisma.workingHoursSubmission.findMany({
+          where: {
+            userId: employee.id,
+            date: { gte: periodStart, lte: periodEnd },
+            status: 'approved',
+            payrollRecordId: null,
+          },
+          select: { id: true, hours: true },
+        });
+        const leftoverHours = leftoverApproved.reduce((sum, row) => sum + Number(row.hours), 0);
+
+        if (pendingExisting) {
+          if (leftoverHours <= 0) {
+            errors.push(`Payroll already exists for ${employee.firstName} ${employee.lastName}`);
+            continue;
+          }
+          const nextHours = Number(pendingExisting.hoursWorked || 0) + leftoverHours;
+          const rate = Number(pendingExisting.hourlyRate || employee.defaultHourlyRate || 12.5);
+          const extraPay = leftoverHours * rate;
+          await prisma.payrollRecord.update({
+            where: { id: pendingExisting.id },
+            data: {
+              hoursWorked: parseFloat(nextHours.toFixed(2)),
+              totalAmount: Number(pendingExisting.totalAmount) + extraPay,
+              ...(pendingExisting.grossSalary != null
+                ? { grossSalary: Number(pendingExisting.grossSalary) + extraPay }
+                : {}),
+              ...(pendingExisting.netSalary != null
+                ? { netSalary: Number(pendingExisting.netSalary) + extraPay }
+                : {}),
+            },
+          });
+          await prisma.workingHoursSubmission.updateMany({
+            where: { id: { in: leftoverApproved.map((row) => row.id) } },
+            data: { payrollRecordId: pendingExisting.id },
+          });
+          createdPayrollRecords.push(pendingExisting);
+          continue;
+        }
+
+        if (lockedExisting && leftoverHours <= 0) {
           errors.push(`Payroll already exists for ${employee.firstName} ${employee.lastName}`);
           continue;
         }
@@ -217,6 +261,7 @@ export async function POST(request: NextRequest) {
                 lte: periodEnd,
               },
               status: 'approved',
+              payrollRecordId: null,
             },
             select: {
               hours: true,
@@ -445,6 +490,15 @@ export async function POST(request: NextRequest) {
           }
 
           createdPayrollRecords.push(payrollRecord);
+          try {
+            const { maybeAutoSyncPayrollToGusto } = await import('@/lib/gusto-payroll');
+            const gusto = await maybeAutoSyncPayrollToGusto(companyId, payrollRecord.id);
+            if (gusto && !gusto.synced && gusto.message && gusto.message !== 'Gusto is not connected') {
+              errors.push(`${employeeFirstName} ${employeeLastName}: ${gusto.message}`);
+            }
+          } catch (gustoError: any) {
+            errors.push(`${employeeFirstName} ${employeeLastName}: ${gustoError.message || 'Gusto sync failed'}`);
+          }
         } catch (payrollError: any) {
           console.error(`❌ Error creating payroll record:`, payrollError);
           errors.push(`Error creating payroll for ${employeeFirstName} ${employeeLastName}: ${payrollError.message}`);

@@ -188,6 +188,8 @@ export async function POST(
     if (status === 'approved' || status === 'paid') {
       const { maybeAutoSyncPayroll } = await import('@/lib/quickbooks');
       await maybeAutoSyncPayroll(payrollRecord.companyId, payroll.id);
+      const { maybeAutoSyncPayrollToGusto } = await import('@/lib/gusto-payroll');
+      await maybeAutoSyncPayrollToGusto(payrollRecord.companyId, payroll.id);
     }
 
     return NextResponse.json({ success: true, data: payroll });

@@ -188,13 +188,14 @@ function PayrollContent() {
       })
       if (res.data.success) {
         const count = res.data.data?.generated ?? res.data.generated ?? 0
+        const gustoNotes = Array.isArray(res.data.data?.errors) ? res.data.data.errors.join(" ") : ""
         const detail =
           res.data.data?.message ||
-          (Array.isArray(res.data.data?.errors) ? res.data.data.errors.join(" ") : "") ||
+          gustoNotes ||
           res.data.message ||
           `Generated ${count} record(s)`
         if (count > 0) {
-          setToast(detail)
+          setToast(gustoNotes ? `${detail} ${gustoNotes}` : detail)
           setShowRun(false)
         } else {
           setError(detail || tx("No payroll records generated"))
@@ -226,14 +227,84 @@ function PayrollContent() {
   }
 
   const openInvoice = async (id: number) => {
+    const popup = window.open("", "_blank")
     try {
       setActionId(id)
-      const res = await adminGet(`/api/payroll/${id}/invoice`)
-      const url = res.data?.data?.downloadUrl || res.data?.data?.invoiceUrl
-      if (url) window.open(url, "_blank")
-      else setError(tx("Invoice URL not available"))
+      setError("")
+      await adminGet(`/api/payroll/${id}/invoice`)
+      const pdf = await adminGet(`/api/payroll/${id}/invoice/download`, { responseType: "blob" })
+      const blob = pdf.data instanceof Blob ? pdf.data : new Blob([pdf.data], { type: "application/pdf" })
+      if (blob.type && blob.type.includes("application/json")) {
+        const text = await blob.text()
+        const parsed = JSON.parse(text)
+        throw new Error(parsed.message || tx("Could not open invoice"))
+      }
+      const url = URL.createObjectURL(blob)
+      if (popup) {
+        popup.location.href = url
+      } else {
+        const opened = window.open(url, "_blank")
+        if (!opened) {
+          const link = document.createElement("a")
+          link.href = url
+          link.download = `payslip-${id}.pdf`
+          link.click()
+        }
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e: any) {
-      setError(e.response?.data?.message || tx("Could not open invoice"))
+      if (popup) popup.close()
+      const blob = e.response?.data
+      if (blob instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await blob.text())
+          setError(parsed.message || tx("Could not open invoice"))
+          return
+        } catch {
+          /* fall through */
+        }
+      }
+      setError(e.response?.data?.message || e.message || tx("Could not open invoice"))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const syncGusto = async (id: number) => {
+    try {
+      setActionId(id)
+      setError("")
+      const res = await adminPost(`/api/payroll/${id}/gusto`)
+      if (res.data?.success) setToast(res.data.message || tx("Payroll sent to Gusto"))
+      else setError(res.data?.message || tx("Could not send payroll to Gusto"))
+      await load()
+    } catch (e: any) {
+      setError(e.response?.data?.message || tx("Could not send payroll to Gusto"))
+    } finally {
+      setActionId(null)
+    }
+  }
+
+  const syncAllGusto = async () => {
+    if (!filtered.length) return
+    try {
+      setActionId(-1)
+      setError("")
+      let synced = 0
+      const notes: string[] = []
+      for (const row of filtered) {
+        try {
+          const res = await adminPost(`/api/payroll/${row.id}/gusto`)
+          if (res.data?.success && res.data?.data?.synced !== false) synced += 1
+          else notes.push(res.data?.message || tx("Could not send payroll to Gusto"))
+        } catch (e: any) {
+          notes.push(e.response?.data?.message || tx("Could not send payroll to Gusto"))
+        }
+      }
+      if (synced) setToast(tx("Synced {{count}} payroll records to Gusto").replace("{{count}}", String(synced)))
+      if (notes.length) setError(notes.slice(0, 3).join(" "))
+      else if (!synced) setError(tx("Could not sync payroll to Gusto"))
+      await load()
     } finally {
       setActionId(null)
     }
@@ -254,6 +325,11 @@ function PayrollContent() {
           <div className="flex flex-wrap gap-2">
             <PageConnectedTools scope="payroll" />
             <OpsRefreshButton onClick={load} loading={loading} />
+            {gustoOn ? (
+              <OpsSecondaryButton onClick={() => void syncAllGusto()} disabled={actionId === -1 || !filtered.length}>
+                {tx("Sync to Gusto")}
+              </OpsSecondaryButton>
+            ) : null}
             <OpsPrimaryButton onClick={openRunForMonth}>
               <Play size={14} />{tx("Run payroll")}</OpsPrimaryButton>
           </div>
@@ -296,7 +372,7 @@ function PayrollContent() {
       </div>
       ) : null}
 
-      {alerts && alerts.totalActionCount > 0 && (
+      {alerts && (alerts.pendingPayrollCount > 0 || alerts.unpaidPayrollCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-navy-950 p-4 text-white shadow-sm">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20">
@@ -305,8 +381,10 @@ function PayrollContent() {
             <div className="text-sm">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400">{tx("Actions needed")}</span>
               <p className="mt-0.5 text-slate-300">
-                {alerts.pendingHoursCount} pending hours · {alerts.pendingPayrollCount} pending
-                payroll · {alerts.unpaidPayrollCount} unpaid
+                {tx("{{pending}} pending payroll · {{unpaid}} unpaid", {
+                  pending: alerts.pendingPayrollCount,
+                  unpaid: alerts.unpaidPayrollCount,
+                })}
               </p>
             </div>
           </div>
@@ -407,7 +485,7 @@ function PayrollContent() {
                             <ConnectedToolsStack
                               providers={["gusto", "quickbooks"]}
                               connected={connectedTools}
-                              size="xs"
+                              size="sm"
                             />
                           </p>
                           <p className="font-mono text-[10px] uppercase text-slate-400">
@@ -446,6 +524,15 @@ function PayrollContent() {
                           >
                             <Banknote size={12} />{tx("Mark paid")}</OpsRowAction>
                         )}
+                        {gustoOn ? (
+                          <OpsRowAction
+                            tone="neutral"
+                            onClick={() => syncGusto(r.id)}
+                            disabled={actionId === r.id}
+                          >
+                            {tx("Send to Gusto")}
+                          </OpsRowAction>
+                        ) : null}
                         <OpsRowAction
                           tone="neutral"
                           onClick={() => openInvoice(r.id)}
@@ -545,7 +632,7 @@ function PayrollContent() {
           </OpsField>
 
           <p className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-500 dark:border-navy-800 dark:bg-navy-950">
-            {tx("{{mode}} matches mobile: monthly salary cleaners get fixed pay from basic salary; hourly cleaners use hours in this period. Running payroll approves pending hours, then creates pending pay lines.", { mode: tx("Per employee") })}</p>
+            {tx("{{mode}} matches mobile: monthly salary cleaners get fixed pay from basic salary; hourly cleaners use hours already approved in Working hours.", { mode: tx("Per employee") })}</p>
         </div>
       </OpsDrawer>
     </div>

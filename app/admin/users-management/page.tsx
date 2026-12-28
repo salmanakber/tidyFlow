@@ -432,7 +432,7 @@ function Content() {
                           {displayName(u)}
                           <IntegrationMark
                             provider="gusto"
-                            size="xs"
+                            size="sm"
                             connected={connectedTools.includes("gusto")}
                           />
                         </span>

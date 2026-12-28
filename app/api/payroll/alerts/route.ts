@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
         pendingHoursCount,
         unpaidPayrollCount: approvedUnpaidCount,
         pendingPayrollCount,
-        totalActionCount: pendingHoursCount + approvedUnpaidCount + pendingPayrollCount,
+        // Unapproved hours stay on Working hours until someone approves them.
+        totalActionCount: approvedUnpaidCount + pendingPayrollCount,
       },
     });
   } catch (error) {
