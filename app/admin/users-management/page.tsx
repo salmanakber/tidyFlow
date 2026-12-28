@@ -24,6 +24,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import { Plus, Trash2, Loader2, UserPlus } from "lucide-react"
 import { tx, useTx } from "@/i18n/useTx"
+import { IntegrationMark, PageConnectedTools, useConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 const ROLES = ["OWNER", "MANAGER", "CLEANER"] as const
@@ -56,6 +57,7 @@ export default function UsersManagementPage() {
 
 function Content() {
   const tx = useTx()
+  const connectedTools = useConnectedTools()
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -231,7 +233,8 @@ function Content() {
         title={tx("Team")}
         subtitle={tx("Owners, managers, and cleaners — invite and manage roles")}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="team" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={() => setShowForm(true)}>
               <Plus size={14} />{tx("Invite member")}</OpsPrimaryButton>
@@ -382,7 +385,14 @@ function Content() {
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/80">
                       <td className={`${opsTd} font-bold text-navy-900 dark:text-white`}>
-                        {displayName(u)}
+                        <span className="inline-flex items-center gap-2">
+                          {displayName(u)}
+                          <IntegrationMark
+                            provider="gusto"
+                            size="xs"
+                            connected={connectedTools.includes("gusto")}
+                          />
+                        </span>
                       </td>
                       <td className={`${opsTd} font-mono text-xs text-slate-500`}>{u.email}</td>
                       <td className={opsTd}>

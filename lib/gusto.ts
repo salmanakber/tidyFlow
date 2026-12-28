@@ -1,10 +1,10 @@
 import { connectCompanyIntegration, getIntegrationSecrets, mergeIntegrationSecrets } from "@/lib/company-integrations"
 import {
-  getGustoApiBase,
   getGustoClientId,
   getGustoClientSecret,
   getGustoRedirectUri,
   isGustoOAuthConfigured,
+  resolveGustoApiBase,
 } from "@/lib/integration-oauth"
 
 type GustoToken = {
@@ -14,7 +14,7 @@ type GustoToken = {
 }
 
 async function gustoTokenRequest(body: Record<string, string>) {
-  const bases = [getGustoApiBase(), "https://api.gusto.com", "https://api.gusto-demo.com"]
+  const bases = [await resolveGustoApiBase(), "https://api.gusto.com", "https://api.gusto-demo.com"]
   const seen = new Set<string>()
   let last = ""
   for (const base of bases) {
@@ -109,7 +109,7 @@ export async function ensureGustoAccessToken(companyId: number): Promise<string 
 }
 
 export async function readGustoCompanyUuid(accessToken: string) {
-  const bases = [getGustoApiBase(), "https://api.gusto.com", "https://api.gusto-demo.com"]
+  const bases = [await resolveGustoApiBase(), "https://api.gusto.com", "https://api.gusto-demo.com"]
   for (const base of bases) {
     const res = await fetch(`${base}/v1/token_info`, {
       headers: {

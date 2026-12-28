@@ -29,7 +29,8 @@ import {
   Plus,
   Sparkles,
 } from "lucide-react"
-import { GoogleCalendarBadge } from "@/components/ops/GoogleCalendarBadge"
+import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 
@@ -241,6 +242,7 @@ export default function CalendarPage() {
                 onClick={goToday}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-600/40 bg-amber-50 px-3 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
               >{tx("Today")}</button>
+              <PageConnectedTools scope="calendar" />
               <OpsRefreshButton onClick={load} loading={loading} />
               <OpsPrimaryButton onClick={openCreate}>
                 <Plus size={14} />{tx("New job")}</OpsPrimaryButton>
@@ -448,9 +450,9 @@ export default function CalendarPage() {
                                   </span>
                                 ) : null}
                                 <span className="min-w-0 truncate">{t.title}</span>
-                                {t.googleCalendarEventId ? (
-                                  <GoogleCalendarBadge size="xs" className="ml-auto shrink-0" />
-                                ) : null}
+                                <span className="ml-auto shrink-0">
+                                  <JobSourceBadges task={t} compact />
+                                </span>
                               </div>
                             ))}
                             {dayTasks.length > 3 && (
@@ -524,9 +526,7 @@ export default function CalendarPage() {
                                       </span>
                                     )}
                                     <span className="truncate">{t.title}</span>
-                                    {t.googleCalendarEventId ? (
-                                      <GoogleCalendarBadge size="sm" label={tx("Synced")} className="shrink-0" />
-                                    ) : null}
+                                    <JobSourceBadges task={t} compact />
                                   </p>
                                   <p className="truncate text-[11px] text-slate-400">
                                     {t.property?.address || "—"}
@@ -596,9 +596,7 @@ export default function CalendarPage() {
                           <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-navy-900 group-hover:text-amber-800 dark:text-white dark:group-hover:text-amber-300">
                             <span className="font-mono text-[10px] text-amber-700">#{t.id}</span>
                             <span className="truncate">{t.title}</span>
-                            {t.googleCalendarEventId ? (
-                              <GoogleCalendarBadge size="md" label className="shrink-0" />
-                            ) : null}
+                            <JobSourceBadges task={t} />
                           </p>
                           <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-slate-500">
                             <MapPin size={11} className="shrink-0 text-slate-400" />

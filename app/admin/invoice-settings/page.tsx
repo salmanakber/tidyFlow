@@ -13,6 +13,7 @@ import {
 import type { CompanyInvoiceSettingsDTO, TaxRule } from "@/lib/invoice-settings"
 import { Loader2, Plus, Trash2, Upload, ImageIcon } from "lucide-react"
 import { tx, useTx } from "@/i18n/useTx"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const WORKER_TYPES = [
   { id: "hourly", label: "Hourly" },
@@ -215,6 +216,7 @@ function Content() {
         subtitle={tx("Branding, numbering, and tax rules for client invoices and payroll slips — English only")}
         actions={
           <>
+            <PageConnectedTools scope="invoice-settings" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton type="submit" disabled={saving}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : null}

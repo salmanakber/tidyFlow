@@ -52,6 +52,7 @@ import {
 import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { getAiBillPriority } from "@/lib/ops-ai"
 import { tx, useTx } from "@/i18n/useTx"
+import { ConnectedToolsStack, PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 
@@ -732,7 +733,8 @@ function Content() {
         title={tx("Client invoices")}
         subtitle={tx("Bill clients for completed jobs · company currency {{currency}}", { currency })}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="invoices" />
             <OpsRefreshButton
               onClick={() => {
                 void loadInvoices()
@@ -759,7 +761,13 @@ function Content() {
 
       <section className="overflow-hidden rounded-xl border border-control-border bg-white shadow-sm dark:border-navy-800 dark:bg-navy-950">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-navy-800">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-start gap-3">
+            <ConnectedToolsStack
+              providers={["quickbooks", "xero"]}
+              connected={[qbConnected ? "quickbooks" : "", xeroConnected ? "xero" : ""].filter(Boolean)}
+              size="sm"
+            />
+            <div className="min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("QuickBooks")}</p>
             {qbCanPush ? (
               <p className="mt-0.5 text-sm font-bold text-navy-900 dark:text-white">
@@ -775,6 +783,7 @@ function Content() {
                 <Link href="/admin/integrations" className="font-bold text-amber-700 hover:text-amber-800">{tx("Open Integrations")}</Link>
               </p>
             )}
+            </div>
           </div>
           {qbCanPush && (
             <div className="flex flex-wrap items-center gap-2">
@@ -1098,8 +1107,16 @@ function Content() {
                           <FileText size={14} />
                         </span>
                         <div>
-                          <p className="font-bold text-navy-900 dark:text-white">
+                          <p className="flex items-center gap-2 font-bold text-navy-900 dark:text-white">
                             #{inv.invoiceNumber || inv.id}
+                            <ConnectedToolsStack
+                              providers={["quickbooks", "xero"]}
+                              connected={[
+                                inv.quickbooksSyncStatus === "synced" ? "quickbooks" : "",
+                                inv.xeroSyncStatus === "synced" ? "xero" : "",
+                              ].filter(Boolean)}
+                              size="xs"
+                            />
                           </p>
                           <p className="mt-0.5 max-w-[220px] truncate text-xs text-slate-400">
                             {inv.task?.title || inv.property?.address || tx("Client invoice")}

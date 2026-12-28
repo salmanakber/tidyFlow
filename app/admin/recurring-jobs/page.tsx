@@ -23,6 +23,7 @@ import {
 } from "@/components/ops/OpsChrome"
 import { Plus, Trash2, Loader2, Repeat } from "lucide-react"
 import { tx, useTx } from "@/i18n/useTx"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 const DAYS = [
@@ -196,7 +197,8 @@ function Content() {
         title={tx("Recurring jobs")}
         subtitle={tx("Auto-generate cleans by property, cleaner, and cadence")}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="jobs" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={() => setShowForm(true)}>
               <Plus size={14} />{tx("Add series")}</OpsPrimaryButton>

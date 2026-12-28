@@ -17,6 +17,7 @@ import {
 import { OpsLoader } from "@/components/ops/OpsLoader"
 import { adminGet, adminPatch } from "@/lib/admin-session"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 import {
   CalendarDays,
   CalendarHeart,
@@ -833,6 +834,7 @@ function Content() {
               subtitle={tx("Inbound client requests. They stay here until you convert one into a scheduled job on Calendar.")}
               actions={
                 <div className="flex flex-wrap items-center gap-2">
+                  <PageConnectedTools scope="bookings" />
                   <OpsRefreshButton onClick={() => void load()} loading={loading} />
                   <OpsPrimaryButton onClick={() => router.push(wsHref("booking-widget"))}>
                     <CalendarHeart size={14} />{tx("Booking page")}</OpsPrimaryButton>

@@ -29,6 +29,7 @@ import {
 } from "@/components/ops/OpsForm"
 import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { tx, useTx } from "@/i18n/useTx"
+import { ConnectedToolsStack, PageConnectedTools, useConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 
@@ -52,6 +53,7 @@ export default function ExpensesPage() {
 
 function Content() {
   const tx = useTx()
+  const connectedTools = useConnectedTools()
   const [items, setItems] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [busyId, setBusyId] = useState<number | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ category: "supplies", amount: "", description: "" })
@@ -189,7 +191,8 @@ function Content() {
         title={tx("Expenses")}
         subtitle={tx("Track claims, approve spend, and keep books clean")}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="expenses" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton
               onClick={() => {
@@ -301,8 +304,15 @@ function Content() {
                       </p>
                     </td>
                     <td className={opsTd}>
-                      <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-300">
-                        {item.category}
+                      <span className="inline-flex items-center gap-2">
+                        <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:border-navy-700 dark:bg-navy-900 dark:text-slate-300">
+                          {item.category}
+                        </span>
+                        <ConnectedToolsStack
+                          providers={["quickbooks", "xero"]}
+                          connected={connectedTools}
+                          size="xs"
+                        />
                       </span>
                     </td>
                     <td className={`${opsTd} font-mono text-base font-black text-navy-900 dark:text-white`}>

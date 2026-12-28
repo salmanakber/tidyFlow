@@ -38,6 +38,7 @@ import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
 import { tx, useTx } from "@/i18n/useTx"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 
@@ -279,7 +280,8 @@ function Content() {
         title={tx("Properties")}
         subtitle={tx("Portfolio addresses, rooms, and active status")}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="properties" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={openCreateModal}>
               <Plus size={14} />{tx("Add property")}</OpsPrimaryButton>

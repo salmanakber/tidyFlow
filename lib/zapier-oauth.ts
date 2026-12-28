@@ -58,8 +58,18 @@ export function getZapierClientSecret() {
 
 export function getZapierInviteUrl() {
   const configured = envVal("ZAPIER_INVITE_URL")
-  if (configured) return configured
-  return "https://zapier.com/app/home"
+  if (!configured) return ""
+  try {
+    const url = new URL(configured)
+    if (url.protocol !== "https:") return ""
+    const host = url.hostname.toLowerCase()
+    if (host !== "zapier.com" && !host.endsWith(".zapier.com")) return ""
+    const path = url.pathname.replace(/\/+$/, "") || "/"
+    if (path === "/" || path === "/app" || path === "/app/home") return ""
+    return url.toString()
+  } catch {
+    return ""
+  }
 }
 
 export function zapierAuthorizeUrl() {

@@ -39,6 +39,7 @@ import { OpsSpinner } from "@/components/ops/OpsLoader"
 import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 import Link from "next/link"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
+import { ConnectedToolsStack, IntegrationMark, PageConnectedTools, useConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
 
@@ -101,6 +102,7 @@ function PayrollContent() {
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
   const [gustoOn, setGustoOn] = useState(false)
+  const connectedTools = useConnectedTools()
 
   const load = async () => {
     try {
@@ -231,6 +233,7 @@ function PayrollContent() {
         subtitle={tx("Generate, approve, and pay staff for the selected period")}
         actions={
           <div className="flex flex-wrap gap-2">
+            <PageConnectedTools scope="payroll" />
             <OpsRefreshButton onClick={load} loading={loading} />
             <OpsPrimaryButton onClick={openRunForMonth}>
               <Play size={14} />{tx("Run payroll")}</OpsPrimaryButton>
@@ -244,7 +247,7 @@ function PayrollContent() {
       <div className="overflow-hidden rounded-[24px] border border-[#F45D48]/20 bg-gradient-to-br from-[#fff7f5] via-white to-[#fff1ee] p-5 shadow-[0_18px_40px_rgba(244,93,72,0.08)] dark:from-navy-950 dark:via-control-darkCard dark:to-navy-950">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F45D48] text-sm font-black text-white">Gusto</div>
+            <IntegrationMark provider="gusto" size="md" connected={gustoOn} />
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F45D48]">{tx("Payroll connection")}</p>
               <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{gustoOn ? tx("Gusto is connected") : tx("Connect Gusto payroll")}</h2>
@@ -363,8 +366,13 @@ function PayrollContent() {
                           {personName(r.user).slice(0, 1).toUpperCase()}
                         </span>
                         <div>
-                          <p className="font-bold text-navy-900 dark:text-white">
+                          <p className="flex items-center gap-2 font-bold text-navy-900 dark:text-white">
                             {personName(r.user)}
+                            <ConnectedToolsStack
+                              providers={["gusto", "quickbooks"]}
+                              connected={connectedTools}
+                              size="xs"
+                            />
                           </p>
                           <p className="font-mono text-[10px] uppercase text-slate-400">
                             {r.payrollType || "—"}

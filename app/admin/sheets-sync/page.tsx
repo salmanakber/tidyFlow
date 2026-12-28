@@ -26,6 +26,7 @@ import {
 import { formatDate } from "@/lib/admin-session"
 import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
 import { tx, useTx } from "@/i18n/useTx"
+import { IntegrationMark, PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 function authHeaders() {
   const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
@@ -312,7 +313,10 @@ export default function SheetsSyncPage() {
             <div className="max-w-xl">
               <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-100 ring-1 ring-white/15">
                 <Sheet size={12} />{tx("Spreadsheet sync")}</p>
-              <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{tx("Google Sheets")}</h1>
+              <h1 className="mt-3 flex items-center gap-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <IntegrationMark provider="sheets" size="md" connected={connected} />
+                {tx("Google Sheets")}
+              </h1>
               <p className="mt-3 text-sm leading-relaxed text-emerald-50/80">{tx("Keep properties and jobs in one shared workbook. Connect once, sync on demand, and stay aligned with the field team.")}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold ring-1 ring-white/15">
@@ -324,6 +328,7 @@ export default function SheetsSyncPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <PageConnectedTools scope="sheets" />
               <button
                 type="button"
                 onClick={() => void load()}

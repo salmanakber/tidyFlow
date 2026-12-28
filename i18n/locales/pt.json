@@ -5163,7 +5163,11 @@
       "p_63eb0773336c": "Zapier connects with your TidyFlow login. Customers do not copy an API token.",
       "p_442e55e7e54e": "Allow Zapier to connect?",
       "p_cfa3e83dbe0b": "This lets Zapier work with {{company}} as the signed-in owner or manager. Zapier can read jobs, clients, and invoices, and create jobs or clients you send from a Zap.",
-      "p_5a798a00efe5": "Sign in with TidyFlow, then tap Allow when Zapier asks."
+      "p_5a798a00efe5": "Sign in with TidyFlow, then tap Allow when Zapier asks.",
+      "p_cb298ede560f": "Click Connect Gusto and sign in with a Gusto company admin account.",
+      "p_6c84b25e72fd": "Approve TidyFlow in Gusto. You do not need to paste an API token.",
+      "p_e9b24ce37292": "Zapier invite link is missing. Add the Sharing invite URL, then try Connect again.",
+      "p_b05b28f3d3f4": "Ferramentas ligadas"
     }
   }
 }

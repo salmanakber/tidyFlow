@@ -128,11 +128,61 @@ export function isGoogleCalendarOAuthConfigured() {
   return !!(getGoogleCalendarClientId() && getGoogleCalendarClientSecret())
 }
 
+const GUSTO_PROD_API = "https://api.gusto.com"
+const GUSTO_DEMO_API = "https://api.gusto-demo.com"
+let detectedGustoApiBase = ""
+
 export function getGustoApiBase() {
   const override = envVal("GUSTO_API_BASE")
   if (override) return override.replace(/\/+$/, "")
-  if (envVal("GUSTO_ENV").toLowerCase() === "demo") return "https://api.gusto-demo.com"
-  return "https://api.gusto.com"
+  const env = envVal("GUSTO_ENV").toLowerCase()
+  if (env === "demo") return GUSTO_DEMO_API
+  if (env === "production" || env === "prod") return GUSTO_PROD_API
+  if (detectedGustoApiBase) return detectedGustoApiBase
+  return GUSTO_PROD_API
+}
+
+async function gustoClientAccepted(base: string) {
+  const clientId = getGustoClientId()
+  const clientSecret = getGustoClientSecret()
+  if (!clientId || !clientSecret) return false
+  try {
+    const res = await fetch(`${base}/oauth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: getGustoRedirectUri(),
+        code: "tidyflow-env-probe",
+        grant_type: "authorization_code",
+      }),
+      signal: AbortSignal.timeout(12000),
+    })
+    const text = (await res.text()).toLowerCase()
+    if (text.includes("invalid_client")) return false
+    if (res.status === 400 || text.includes("invalid_grant")) return true
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** Demo Gusto apps reject production OAuth. Detect the matching host when GUSTO_ENV is unset. */
+export async function resolveGustoApiBase() {
+  if (envVal("GUSTO_API_BASE") || envVal("GUSTO_ENV") || detectedGustoApiBase) {
+    return getGustoApiBase()
+  }
+  if (!isGustoOAuthConfigured()) return getGustoApiBase()
+  if (await gustoClientAccepted(GUSTO_PROD_API)) {
+    detectedGustoApiBase = GUSTO_PROD_API
+    return detectedGustoApiBase
+  }
+  if (await gustoClientAccepted(GUSTO_DEMO_API)) {
+    detectedGustoApiBase = GUSTO_DEMO_API
+    return detectedGustoApiBase
+  }
+  return getGustoApiBase()
 }
 
 export function getGustoClientId() {
@@ -153,7 +203,7 @@ export function isGustoOAuthConfigured() {
   return !!(getGustoClientId() && getGustoClientSecret())
 }
 
-export function buildGustoAuthUrl(opts: { companyId: number; userId: number; redirect?: string }) {
+export async function buildGustoAuthUrl(opts: { companyId: number; userId: number; redirect?: string }) {
   const clientId = getGustoClientId()
   const redirectUri = getGustoRedirectUri()
   const state = signOAuthState({
@@ -162,7 +212,7 @@ export function buildGustoAuthUrl(opts: { companyId: number; userId: number; red
     r: opts.redirect || `${getOAuthAppOrigin()}/admin/integrations`,
     t: Date.now(),
   })
-  const url = new URL(`${getGustoApiBase()}/oauth/authorize`)
+  const url = new URL(`${await resolveGustoApiBase()}/oauth/authorize`)
   url.searchParams.set("client_id", clientId)
   url.searchParams.set("redirect_uri", redirectUri)
   url.searchParams.set("response_type", "code")

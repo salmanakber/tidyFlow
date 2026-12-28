@@ -24,6 +24,7 @@ import JobInspectorDrawer, {
 } from "@/components/ops/JobInspectorDrawer"
 import SearchableSelect from "@/components/ops/SearchableSelect"
 import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
 import {
   Plus,
@@ -330,6 +331,7 @@ function TasksContent() {
           subtitle={tx("Dispatch board · list & kanban")}
           actions={
             <>
+              <PageConnectedTools scope="jobs" />
               <OpsRefreshButton onClick={load} loading={loading} />
               <OpsPrimaryButton onClick={openCreate}>
                 <Plus size={14} strokeWidth={2.5} />{tx("New job")}</OpsPrimaryButton>

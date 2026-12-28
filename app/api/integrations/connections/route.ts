@@ -107,16 +107,25 @@ export async function GET(request: NextRequest) {
       category: c.category,
       name: c.name,
       description: c.description,
-      fields: c.platformManaged ? [] : (c.fields || []).map((field) => ({
-        key: field.key,
-        label: field.label,
-        secret: !!field.secret,
-        placeholder: field.placeholder,
-        help: field.help,
-      })),
+      fields:
+        c.platformManaged || (c.provider === "gusto" && gustoReady)
+          ? []
+          : (c.fields || []).map((field) => ({
+              key: field.key,
+              label: field.label,
+              secret: !!field.secret,
+              placeholder: field.placeholder,
+              help: field.help,
+            })),
       premiumOnly: !!c.premiumOnly,
       minPlanTier: minTier,
-      setupSteps: c.setupSteps || [],
+      setupSteps:
+        c.provider === "gusto" && gustoReady
+          ? [
+              "Click Connect Gusto and sign in with a Gusto company admin account.",
+              "Approve TidyFlow in Gusto. You do not need to paste an API token.",
+            ]
+          : c.setupSteps || [],
       docsUrl: c.docsUrl || null,
       webhookUrl: null,
       requiresPlatformAi: !!c.requiresPlatformAi,
@@ -223,7 +232,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true, data: { url, redirectUri } })
       }
       if (provider === "gusto" && isGustoOAuthConfigured()) {
-        const { url, redirectUri } = buildGustoAuthUrl({
+        const { url, redirectUri } = await buildGustoAuthUrl({
           companyId,
           userId: auth.tokenUser.userId,
           redirect,
@@ -234,10 +243,20 @@ export async function POST(request: NextRequest) {
     }
 
     if (provider === "zapier" && (action === "connect" || action === "oauth_start")) {
+      const url = getZapierInviteUrl()
+      if (!url) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Zapier invite link is missing. Add the Sharing invite URL, then try Connect again.",
+          },
+          { status: 400 }
+        )
+      }
       return NextResponse.json({
         success: true,
         message: "Continue in Zapier to finish connecting.",
-        data: { url: getZapierInviteUrl() },
+        data: { url },
       })
     }
 

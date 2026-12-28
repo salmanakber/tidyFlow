@@ -140,7 +140,9 @@ function ProviderMark({ provider }: { provider: string }) {
   }
   if (provider === "zapier") {
     return (
-      <div className={`${box} border-[#FF4A00]/25 bg-[#FF4A00]/12 text-[11px] font-black text-[#FF4A00]`}>Zap</div>
+      <div className={`${box} border-[#FF4A00]/25 bg-[#FF4A00]/12`}>
+        <img src="/integrations/zapier.svg" alt="" className="h-6 w-6" />
+      </div>
     )
   }
   if (provider === "whatsapp") {
@@ -173,7 +175,7 @@ export default function IntegrationsPage() {
   const [search, setSearch] = useState("")
   const [activeCat, setActiveCat] = useState("all")
   const [onlyConnected, setOnlyConnected] = useState(false)
-  const [zapierInviteUrl, setZapierInviteUrl] = useState("https://zapier.com/app/home")
+  const [zapierInviteUrl, setZapierInviteUrl] = useState("")
   const [refreshSpin, setRefreshSpin] = useState(false)
 
   const connMap = useMemo(() => {
@@ -203,7 +205,7 @@ export default function IntegrationsPage() {
         setCatalog(hub.data.data.catalog || [])
         setConnections(hub.data.data.connections || [])
         setQbAllowed(hub.data.data.plan?.quickbooksEnabled !== false)
-        if (hub.data.data.oauth?.zapierInviteUrl) setZapierInviteUrl(hub.data.data.oauth.zapierInviteUrl)
+        setZapierInviteUrl(String(hub.data.data.oauth?.zapierInviteUrl || ""))
       } else {
         setError(hub.data?.message || tx("Could not load integrations"))
       }
@@ -486,16 +488,9 @@ export default function IntegrationsPage() {
         )
       }
       return (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || item.oauthAvailable === false} onClick={() => void startOauth(item)} className="rounded-lg bg-slate-950 px-4 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950">
-            {card.id === "xero" ? translate("Connect Xero") : card.id === "gusto" ? translate("Connect Gusto") : translate("Connect Google")}
-          </button>
-          {card.id === "gusto" && item.fields?.length ? (
-            <button type="button" onClick={() => openConnect(item)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-white/15 dark:text-slate-200">
-              {translate("Use API token")}
-            </button>
-          ) : null}
-        </div>
+        <button type="button" disabled={busy || item.oauthAvailable === false} onClick={() => void startOauth(item)} className="rounded-lg bg-slate-950 px-4 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50 dark:bg-white dark:text-slate-950">
+          {card.id === "xero" ? translate("Connect Xero") : card.id === "gusto" ? translate("Connect Gusto") : translate("Connect Google")}
+        </button>
       )
     }
 
@@ -846,9 +841,11 @@ export default function IntegrationsPage() {
                 {connectItem.provider === "zapier" ? (
                   <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4 dark:border-white/[0.07] dark:bg-[#121A2B]">
                     <p className="text-xs text-slate-500">{translate("Sign in with TidyFlow, then tap Allow when Zapier asks.")}</p>
-                    <a href={zapierInviteUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
-                      {translate("Open Zapier")} <ExternalLink size={12} />
-                    </a>
+                    {zapierInviteUrl ? (
+                      <a href={zapierInviteUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
+                        {translate("Open Zapier")} <ExternalLink size={12} />
+                      </a>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="space-y-3">

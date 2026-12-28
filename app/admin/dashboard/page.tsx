@@ -68,6 +68,7 @@ import {
 } from "recharts"
 import { tx, useTx, uiDateLocale } from "@/i18n/useTx"
 import { localizeInsightCopy } from "@/i18n/localizeGenerated"
+import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 interface DashboardStats {
   totalTasks: number
@@ -571,6 +572,7 @@ export default function AdminDashboard() {
                 >
                   <RotateCcw size={12} />{tx("Reset")}</button>
               )}
+              <PageConnectedTools scope="dashboard" />
               <OpsRefreshButton onClick={loadDashboard} loading={loading} />
             </>
           }

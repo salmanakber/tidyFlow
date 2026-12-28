@@ -228,7 +228,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     docsUrl: "https://docs.gusto.com/",
     ownerVisible: true,
     setupSteps: [
-      "Connect Gusto with the company admin login when Gusto OAuth is available.",
+      "Click Connect Gusto and sign in with a Gusto company admin account.",
+      "Approve TidyFlow in Gusto. You do not need to paste an API token.",
       "If OAuth is not enabled yet, paste a Gusto company API token.",
       "Company UUID is optional if the token is company-scoped.",
       "Save and sync to verify the connection.",

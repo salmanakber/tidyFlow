@@ -2539,6 +2539,7 @@ export const PHRASE_KEYS: Record<string, string> = {
   "Connect Gusto": "web.phrases.p_7c635c59ab0b",
   "Connect Xero": "web.phrases.p_e2a130831d6b",
   "Connected only": "web.phrases.p_c5bf0a9d39a2",
+  "Connected tools": "web.phrases.p_b05b28f3d3f4",
   "Core tools & Client AI": "web.phrases.p_c1babe6be054",
   "Core tools & Reviews": "web.phrases.p_f3b3fd8983eb",
   "Every plan": "web.phrases.p_b4c3cb3d2fc2",
@@ -2619,4 +2620,7 @@ export const PHRASE_KEYS: Record<string, string> = {
   "Allow Zapier to connect?": "web.phrases.p_442e55e7e54e",
   "This lets Zapier work with {{company}} as the signed-in owner or manager. Zapier can read jobs, clients, and invoices, and create jobs or clients you send from a Zap.": "web.phrases.p_cfa3e83dbe0b",
   "Sign in with TidyFlow, then tap Allow when Zapier asks.": "web.phrases.p_5a798a00efe5",
+  "Click Connect Gusto and sign in with a Gusto company admin account.": "web.phrases.p_cb298ede560f",
+  "Approve TidyFlow in Gusto. You do not need to paste an API token.": "web.phrases.p_6c84b25e72fd",
+  "Zapier invite link is missing. Add the Sharing invite URL, then try Connect again.": "web.phrases.p_e9b24ce37292",
 }
