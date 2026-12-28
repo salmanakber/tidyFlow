@@ -58,14 +58,29 @@ export async function POST(request: NextRequest) {
       })
       if (!task || !cleaner) continue
 
-      await prisma.taskAssignment.deleteMany({ where: { taskId } })
-      await prisma.taskAssignment.create({
-        data: { taskId, userId: cleaner.id },
-      })
-      await prisma.task.update({
-        where: { id: taskId },
-        data: { status: "ASSIGNED" as any, assignedUserId: cleaner.id },
-      })
+      const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import("@/lib/task-assignments")
+      const reconciled = await prisma.$transaction(async (tx) => {
+        const result = await reconcileTaskAssignments({
+          taskId,
+          companyId,
+          cleanerIds: [cleaner.id],
+          reason: "copilot_assign",
+          tx,
+        })
+        await tx.task.update({
+          where: { id: taskId },
+          data: { status: "ASSIGNED" as any, assignedUserId: cleaner.id },
+        })
+        return result
+      }, { timeout: 20000 })
+      if (reconciled.retainedUserIds.length) {
+        await notifyRetainedTaskAssignments({
+          companyId,
+          taskId,
+          retainedUserIds: reconciled.retainedUserIds,
+          reason: "copilot_assign",
+        })
+      }
       applied.push({ taskId, cleanerId: cleaner.id })
     }
 

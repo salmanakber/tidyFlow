@@ -349,16 +349,31 @@ export async function undoAction(companyId: number, actionId: number) {
     const previousCleanerId = payload.previousCleanerId == null ? null : Number(payload.previousCleanerId);
     const task = await prisma.task.findFirst({ where: scopedIdWhere(scoped, taskId) });
     if (!task) throw new Error('Job not found in this company');
-    await prisma.task.update({
-      where: { id: task.id },
-      data: {
-        assignedUserId: previousCleanerId,
-        status: previousCleanerId ? task.status : task.status === 'ASSIGNED' ? 'PLANNED' : task.status,
-        taskAssignments: previousCleanerId
-          ? { deleteMany: {}, create: [{ userId: previousCleanerId }] }
-          : { deleteMany: {} },
-      },
-    });
+    const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import('@/lib/task-assignments');
+    const reconciled = await prisma.$transaction(async (tx) => {
+      await tx.task.update({
+        where: { id: task.id },
+        data: {
+          assignedUserId: previousCleanerId,
+          status: previousCleanerId ? task.status : task.status === 'ASSIGNED' ? 'PLANNED' : task.status,
+        },
+      });
+      return reconcileTaskAssignments({
+        taskId: task.id,
+        companyId: scoped,
+        cleanerIds: previousCleanerId ? [previousCleanerId] : [],
+        reason: 'coowner_undo_assign',
+        tx,
+      });
+    }, { timeout: 20000 });
+    if (reconciled.retainedUserIds.length) {
+      await notifyRetainedTaskAssignments({
+        companyId: scoped,
+        taskId: task.id,
+        retainedUserIds: reconciled.retainedUserIds,
+        reason: 'coowner_undo_assign',
+      });
+    }
   } else if (action.toolName === 'update_supply') {
     const supplyId = Number(payload.supplyId);
     const item = await prisma.supplyItem.findFirst({ where: { id: supplyId, companyId: scoped } });

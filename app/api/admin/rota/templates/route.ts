@@ -233,17 +233,31 @@ export async function POST(request: NextRequest) {
         if (!task) continue
 
         usedTaskIds.add(task.id)
-        await prisma.task.update({
-          where: { id: task.id },
-          data: {
-            assignedUserId: slot.cleanerId,
-            status: "ASSIGNED",
-            taskAssignments: {
-              deleteMany: {},
-              create: [{ userId: slot.cleanerId }],
+        const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import("@/lib/task-assignments")
+        const reconciled = await prisma.$transaction(async (tx) => {
+          await tx.task.update({
+            where: { id: task.id },
+            data: {
+              assignedUserId: slot.cleanerId,
+              status: "ASSIGNED",
             },
-          },
-        })
+          })
+          return reconcileTaskAssignments({
+            taskId: task.id,
+            companyId,
+            cleanerIds: [slot.cleanerId],
+            reason: "rota_template",
+            tx,
+          })
+        }, { timeout: 20000 })
+        if (reconciled.retainedUserIds.length) {
+          await notifyRetainedTaskAssignments({
+            companyId,
+            taskId: task.id,
+            retainedUserIds: reconciled.retainedUserIds,
+            reason: "rota_template",
+          })
+        }
         applied += 1
       }
 

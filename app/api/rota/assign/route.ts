@@ -98,26 +98,48 @@ export async function POST(request: NextRequest) {
     ).map((a) => a.userId)
 
     if (cleanerIds.length === 0) {
-      const updatedTask = await prisma.task.update({
-        where: { id: task.id },
-        data: {
-          assignedUserId: null,
-          status: "PLANNED",
-          ...(scheduledDate ? { scheduledDate: taskScheduledDate } : {}),
-          taskAssignments: { deleteMany: {} },
-        },
-        include: {
-          property: true,
-          taskAssignments: { select: { user: { select: { email: true } } } },
-          assignedUser: {
-            select: {
-              firstName: true,
-              lastName: true,
-              email: true,
-              cleanerSkills: { include: { skill: true } },
+      const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import("@/lib/task-assignments")
+      const { updatedTask, reconciled } = await prisma.$transaction(async (tx) => {
+        const updatedTask = await tx.task.update({
+          where: { id: task.id },
+          data: {
+            assignedUserId: null,
+            status: "PLANNED",
+            ...(scheduledDate ? { scheduledDate: taskScheduledDate } : {}),
+          },
+          include: {
+            property: true,
+            taskAssignments: { select: { user: { select: { email: true } } } },
+            assignedUser: {
+              select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+                cleanerSkills: { include: { skill: true } },
+              },
             },
           },
-        },
+        })
+        const reconciled = await reconcileTaskAssignments({
+          taskId: task.id,
+          companyId: task.companyId,
+          cleanerIds: [],
+          reason: "rota_unassign",
+          tx,
+        })
+        return { updatedTask, reconciled }
+      }, { timeout: 20000 })
+      if (reconciled.retainedUserIds.length) {
+        await notifyRetainedTaskAssignments({
+          companyId: task.companyId,
+          taskId: task.id,
+          retainedUserIds: reconciled.retainedUserIds,
+          reason: "rota_unassign",
+        })
+      }
+      updatedTask.taskAssignments = await prisma.taskAssignment.findMany({
+        where: { taskId: task.id },
+        select: { user: { select: { email: true } } },
       })
 
       await logAudit({
@@ -174,29 +196,48 @@ export async function POST(request: NextRequest) {
     }
 
     const primaryId = cleanerIds[0]
-    const updatedTask = await prisma.task.update({
-      where: { id: task.id },
-      data: {
-        assignedUserId: primaryId,
-        status: task.status === "PLANNED" || task.status === "DRAFT" ? "ASSIGNED" : task.status,
-        scheduledDate: taskScheduledDate,
-        taskAssignments: {
-          deleteMany: {},
-          create: cleanerIds.map((userId) => ({ userId })),
+    const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import("@/lib/task-assignments")
+    const { updatedTask, reconciled } = await prisma.$transaction(async (tx) => {
+      const updatedTask = await tx.task.update({
+        where: { id: task.id },
+        data: {
+          assignedUserId: primaryId,
+          status: task.status === "PLANNED" || task.status === "DRAFT" ? "ASSIGNED" : task.status,
+          scheduledDate: taskScheduledDate,
         },
-      },
-      include: {
-        property: true,
-        taskAssignments: { select: { user: { select: { email: true } } } },
-        assignedUser: {
-          select: {
-            firstName: true,
-            lastName: true,
-            email: true,
-            cleanerSkills: { include: { skill: true } },
+        include: {
+          property: true,
+          taskAssignments: { select: { user: { select: { email: true } } } },
+          assignedUser: {
+            select: {
+              firstName: true,
+              lastName: true,
+              email: true,
+              cleanerSkills: { include: { skill: true } },
+            },
           },
         },
-      },
+      })
+      const reconciled = await reconcileTaskAssignments({
+        taskId: task.id,
+        companyId: task.companyId,
+        cleanerIds,
+        reason: "rota_assign",
+        tx,
+      })
+      return { updatedTask, reconciled }
+    }, { timeout: 20000 })
+    if (reconciled.retainedUserIds.length) {
+      await notifyRetainedTaskAssignments({
+        companyId: task.companyId,
+        taskId: task.id,
+        retainedUserIds: reconciled.retainedUserIds,
+        reason: "rota_assign",
+      })
+    }
+    updatedTask.taskAssignments = await prisma.taskAssignment.findMany({
+      where: { taskId: task.id },
+      select: { user: { select: { email: true } } },
     })
 
     const { snapshotPayForTaskAssignments } = await import("@/lib/assignment-pay")

@@ -711,18 +711,34 @@ export function createPrismaRuntime(): CoownerRuntime {
           throw new Error('This job is already assigned');
         }
 
-        const claimed = await prisma.task.updateMany({
-          where: { id: task.id, companyId, assignedUserId: null },
-          data: {
-            assignedUserId: cleaner.id,
-            status: task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status,
-          },
-        });
-        if (claimed.count !== 1) {
-          throw new Error('This job is already assigned');
+        const { reconcileTaskAssignments, notifyRetainedTaskAssignments } = await import('@/lib/task-assignments');
+        const reconciled = await prisma.$transaction(async (tx) => {
+          const claimed = await tx.task.updateMany({
+            where: { id: task.id, companyId, assignedUserId: null },
+            data: {
+              assignedUserId: cleaner.id,
+              status: task.status === 'PLANNED' || task.status === 'DRAFT' ? 'ASSIGNED' : task.status,
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new Error('This job is already assigned');
+          }
+          return reconcileTaskAssignments({
+            taskId: task.id,
+            companyId,
+            cleanerIds: [cleaner.id],
+            reason: 'coowner_assign',
+            tx,
+          });
+        }, { timeout: 20000 });
+        if (reconciled.retainedUserIds.length) {
+          await notifyRetainedTaskAssignments({
+            companyId,
+            taskId: task.id,
+            retainedUserIds: reconciled.retainedUserIds,
+            reason: 'coowner_assign',
+          });
         }
-        await prisma.taskAssignment.deleteMany({ where: { taskId: task.id } });
-        await prisma.taskAssignment.create({ data: { taskId: task.id, userId: cleaner.id } });
         await sendTaskAssignmentNotifications(task.id, [cleaner.id]);
         return { previousCleanerId };
       },

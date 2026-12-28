@@ -1,4 +1,5 @@
 import { google, sheets_v4 } from 'googleapis';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { notifyManagersSheetStatusBlocked } from '@/lib/notifications';
 import { getApiOrigin } from '@/lib/domains';
@@ -227,18 +228,79 @@ async function resolveCleanerIdsFromEmails(
   return ids;
 }
 
-async function applyTaskAssigneesFromSheet(taskId: number, cleanerIds: number[]): Promise<void> {
-  if (!cleanerIds.length) return;
-  await prisma.task.update({
-    where: { id: taskId },
-    data: {
-      assignedUserId: cleanerIds[0],
-      taskAssignments: {
-        deleteMany: {},
-        create: cleanerIds.map((userId) => ({ userId })),
-      },
-    },
-  });
+export async function applyTaskAssigneesFromSheet(
+  taskId: number,
+  cleanerIds: number[],
+  tx?: Prisma.TransactionClient
+): Promise<{ retainedUserIds: number[] }> {
+  if (!cleanerIds.length) return { retainedUserIds: [] };
+  const task = tx
+    ? await tx.task.findUnique({ where: { id: taskId }, select: { companyId: true } })
+    : await prisma.task.findUnique({ where: { id: taskId }, select: { companyId: true } });
+  if (!task) return { retainedUserIds: [] };
+
+  const { reconcileTaskAssignments } = await import('@/lib/task-assignments');
+  const run = async (client: Prisma.TransactionClient) => {
+    await client.task.update({
+      where: { id: taskId },
+      data: { assignedUserId: cleanerIds[0] },
+    });
+    return reconcileTaskAssignments({
+      taskId,
+      companyId: task.companyId,
+      cleanerIds,
+      reason: 'sheet_sync',
+      tx: client,
+    });
+  };
+
+  const result = tx ? await run(tx) : await prisma.$transaction((client) => run(client), { timeout: 20000 });
+  if (!tx && result.retainedUserIds.length) {
+    const { notifyRetainedTaskAssignments } = await import('@/lib/task-assignments');
+    await notifyRetainedTaskAssignments({
+      companyId: task.companyId,
+      taskId,
+      retainedUserIds: result.retainedUserIds,
+      reason: 'sheet_sync',
+    });
+  }
+  return { retainedUserIds: result.retainedUserIds };
+}
+
+async function commitSheetTaskAndAssignees(input: {
+  companyId: number;
+  existingTaskId?: number;
+  data: Prisma.TaskUncheckedCreateInput | Prisma.TaskUncheckedUpdateInput;
+  cleanerIds: number[];
+}): Promise<number> {
+  const retained: number[] = [];
+  const taskId = await prisma.$transaction(async (tx) => {
+    let id = input.existingTaskId;
+    if (id) {
+      await tx.task.update({ where: { id }, data: input.data as Prisma.TaskUncheckedUpdateInput });
+    } else {
+      const created = await tx.task.create({
+        data: { ...(input.data as Prisma.TaskUncheckedCreateInput), companyId: input.companyId },
+      });
+      id = created.id;
+    }
+    if (input.cleanerIds.length) {
+      const applied = await applyTaskAssigneesFromSheet(id, input.cleanerIds, tx);
+      retained.push(...applied.retainedUserIds);
+    }
+    return id;
+  }, { timeout: 20000 });
+
+  if (retained.length) {
+    const { notifyRetainedTaskAssignments } = await import('@/lib/task-assignments');
+    await notifyRetainedTaskAssignments({
+      companyId: input.companyId,
+      taskId,
+      retainedUserIds: retained,
+      reason: 'sheet_sync',
+    });
+  }
+  return taskId;
 }
 
 function formatAssigneeEmailsForSheet(task: {
@@ -950,8 +1012,10 @@ export async function syncCompanySheet(companyId: number) {
         }
         statusBlocked++;
         if (existingTask) {
-          await prisma.task.update({
-            where: { id: existingTask.id },
+          await commitSheetTaskAndAssignees({
+            companyId,
+            existingTaskId: existingTask.id,
+            cleanerIds,
             data: {
               title: title.trim(),
               description: data['Description'] || data['description'] || null,
@@ -966,9 +1030,6 @@ export async function syncCompanySheet(companyId: number) {
               ...(assignedUserId ? { assignedUserId } : {}),
             },
           });
-          if (cleanerIds.length) {
-            await applyTaskAssigneesFromSheet(existingTask.id, cleanerIds);
-          }
           tasksUpdated.push(existingTask.id);
         }
         continue;
@@ -995,8 +1056,12 @@ export async function syncCompanySheet(companyId: number) {
           ...taskPayload,
           assignedUserId: assignedUserId ?? existingTask.assignedUserId ?? undefined,
         });
-        const updated = await prisma.task.update({ where: { id: existingTask.id }, data: taskPayload });
-        syncedTaskId = updated.id;
+        syncedTaskId = await commitSheetTaskAndAssignees({
+          companyId,
+          existingTaskId: existingTask.id,
+          data: taskPayload,
+          cleanerIds,
+        });
         if (Object.keys(fieldChanges).length > 0) {
           tasksUpdated.push(existingTask.id);
           tasksUpdatedDetails.push({
@@ -1005,12 +1070,12 @@ export async function syncCompanySheet(companyId: number) {
           });
         }
       } else {
-        const created = await prisma.task.create({ data: { companyId, ...taskPayload } });
-        syncedTaskId = created.id;
-        tasksCreated.push(created.id);
-      }
-      if (cleanerIds.length) {
-        await applyTaskAssigneesFromSheet(syncedTaskId, cleanerIds);
+        syncedTaskId = await commitSheetTaskAndAssignees({
+          companyId,
+          data: taskPayload,
+          cleanerIds,
+        });
+        tasksCreated.push(syncedTaskId);
       }
       tasksSynced++;
     } catch (rowError) {
@@ -1232,8 +1297,10 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
           });
         }
         if (existingTask) {
-          await prisma.task.update({
-            where: { id: existingTask.id },
+          await commitSheetTaskAndAssignees({
+            companyId,
+            existingTaskId: existingTask.id,
+            cleanerIds,
             data: {
               title: title!,
               description: mapped.description || null,
@@ -1248,9 +1315,6 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
               ...(assignedUserId ? { assignedUserId } : {}),
             },
           });
-          if (cleanerIds.length) {
-            await applyTaskAssigneesFromSheet(existingTask.id, cleanerIds);
-          }
           result.updated++;
           result.tasksUpdated.push(existingTask.id);
         }
@@ -1274,18 +1338,22 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
 
       let syncedTaskId: number;
       if (existingTask) {
-        const updated = await prisma.task.update({ where: { id: existingTask.id }, data: taskPayload });
-        syncedTaskId = updated.id;
+        syncedTaskId = await commitSheetTaskAndAssignees({
+          companyId,
+          existingTaskId: existingTask.id,
+          data: taskPayload,
+          cleanerIds,
+        });
         result.updated++;
         result.tasksUpdated.push(existingTask.id);
       } else {
-        const created = await prisma.task.create({ data: { companyId, ...taskPayload } });
-        syncedTaskId = created.id;
+        syncedTaskId = await commitSheetTaskAndAssignees({
+          companyId,
+          data: taskPayload,
+          cleanerIds,
+        });
         result.created++;
-        result.tasksCreated.push(created.id);
-      }
-      if (cleanerIds.length) {
-        await applyTaskAssigneesFromSheet(syncedTaskId, cleanerIds);
+        result.tasksCreated.push(syncedTaskId);
       }
     } catch {
       result.errors++;

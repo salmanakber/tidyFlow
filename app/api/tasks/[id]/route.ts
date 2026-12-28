@@ -345,38 +345,67 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         return NextResponse.json({ success: false, message: 'One or more assigned cleaners not found or not in company' }, { status: 400 });
       }
 
-      // Update TaskAssignment records - delete all existing and create new ones
-      data.taskAssignments = {
-        deleteMany: {}, // Delete all existing assignments
-        create: cleanerIdsToNotify.map(userId => ({
-          userId,
-        })),
-      };
+      // Assignment rows are reconciled after the task update so work history is kept.
     } else if (assignedUserId !== undefined) {
       // Single cleaner assignment (backward compatibility)
       data.assignedUserId = assignedUserId ? Number(assignedUserId) : null;
       cleanerIdsToNotify = assignedUserId ? [Number(assignedUserId)] : [];
-
-      // Update TaskAssignment records
-      if (assignedUserId) {
-        data.taskAssignments = {
-          deleteMany: {},
-          create: [{ userId: Number(assignedUserId) }],
-        };
-      } else {
-        data.taskAssignments = {
-          deleteMany: {},
-        };
-      }
     }
 
     if (scheduledDate !== undefined) data.scheduledDate = scheduledDate ? new Date(scheduledDate) : null;
     if (status !== undefined && Object.values(TaskStatus).includes(status)) data.status = status;
 
-    const updated = await prisma.task.update({
-      where: { id },
-      data,
-      select: {
+    const shouldReconcileAssignments = assignedUserId !== undefined || assignedUserIds !== undefined;
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.task.update({
+        where: { id },
+        data,
+        select: { id: true },
+      });
+      if (shouldReconcileAssignments) {
+        const { reconcileTaskAssignments } = await import('@/lib/task-assignments');
+        await reconcileTaskAssignments({
+          taskId: id,
+          companyId: task.companyId,
+          cleanerIds: cleanerIdsToNotify,
+          reason: 'task_reassign',
+          tx,
+        });
+      }
+      return row;
+    }, { timeout: 20000 }).then(async (row) => {
+      if (shouldReconcileAssignments) {
+        const kept = await prisma.taskAssignment.findMany({
+          where: { taskId: id },
+          select: {
+            userId: true,
+            startedAt: true,
+            endedAt: true,
+            onBreak: true,
+            breakStartedAt: true,
+            totalBreakMinutes: true,
+            durationMinutes: true,
+            editedDurationMinutes: true,
+            workSessions: true,
+          },
+        });
+        const wanted = new Set(cleanerIdsToNotify);
+        const retainedUserIds = kept
+          .filter((assignment) => !wanted.has(assignment.userId))
+          .map((assignment) => assignment.userId);
+        if (retainedUserIds.length) {
+          const { notifyRetainedTaskAssignments } = await import('@/lib/task-assignments');
+          await notifyRetainedTaskAssignments({
+            companyId: task.companyId,
+            taskId: id,
+            retainedUserIds,
+            reason: 'task_reassign',
+          });
+        }
+      }
+      return prisma.task.findUniqueOrThrow({
+        where: { id: row.id },
+        select: {
         id: true,
         title: true,
         description: true,
@@ -471,7 +500,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
           },
           orderBy: { generatedAt: 'desc' },
         },
-      },
+        },
+      });
     });
 
     if (assignedUserId !== undefined || assignedUserIds !== undefined) {

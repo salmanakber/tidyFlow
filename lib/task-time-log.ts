@@ -160,10 +160,6 @@ export async function recordJobStart(input: {
   at?: Date;
 }) {
   const now = input.at ?? new Date();
-  const assignment = await ensureAssignment(input.taskId, input.userId);
-  const restarting = !!assignment.endedAt;
-  const sessions = ensureWorkSessionsFromAssignment(assignment);
-  const priorCompletedMinutes = sumWorkSessionMinutes(sessions);
 
   let geo: {
     isWithinGeofence: boolean | null;
@@ -182,40 +178,57 @@ export async function recordJobStart(input: {
     });
   }
 
-  const startVerificationStatus =
-    geo?.verificationStatus ??
-    verificationStatusFromGeofence(
-      input.latitude != null && input.longitude != null,
-      geo?.isWithinGeofence ?? assignment.startWithinGeofence
-    );
+  const { lockTaskAssignments } = await import('@/lib/task-assignments');
+  const updated = await prisma.$transaction(async (tx) => {
+    await lockTaskAssignments(tx, input.taskId);
+    let assignment = await tx.taskAssignment.findUnique({
+      where: { taskId_userId: { taskId: input.taskId, userId: input.userId } },
+    });
+    if (!assignment) {
+      assignment = await tx.taskAssignment.create({
+        data: { taskId: input.taskId, userId: input.userId },
+      });
+    }
 
-  const updated = await prisma.taskAssignment.update({
-    where: { id: assignment.id },
-    data: {
-      workSessions: sessions,
-      startedAt: restarting ? now : (assignment.startedAt ?? now),
-      endedAt: null,
-      durationMinutes: restarting ? priorCompletedMinutes : assignment.durationMinutes,
-      trackerActive: true,
-      onBreak: false,
-      breakStartedAt: null,
-      totalBreakMinutes: restarting ? 0 : assignment.totalBreakMinutes,
-      startLatitude: input.latitude ?? assignment.startLatitude,
-      startLongitude: input.longitude ?? assignment.startLongitude,
-      startWithinGeofence: geo?.isWithinGeofence ?? assignment.startWithinGeofence,
-      startDistanceMeters: geo?.distance ?? assignment.startDistanceMeters,
-      startVerificationStatus,
-      ...(restarting
-        ? {
-            endLatitude: null,
-            endLongitude: null,
-            endWithinGeofence: null,
-            endDistanceMeters: null,
-          }
-        : {}),
-    },
-  });
+    const restarting = !!assignment.endedAt;
+    const sessions = ensureWorkSessionsFromAssignment(assignment);
+    const priorCompletedMinutes = sumWorkSessionMinutes(sessions);
+    const startVerificationStatus =
+      geo?.verificationStatus ??
+      verificationStatusFromGeofence(
+        input.latitude != null && input.longitude != null,
+        geo?.isWithinGeofence ?? assignment.startWithinGeofence
+      );
 
+    return tx.taskAssignment.update({
+      where: { id: assignment.id },
+      data: {
+        workSessions: sessions,
+        startedAt: restarting ? now : (assignment.startedAt ?? now),
+        endedAt: null,
+        durationMinutes: restarting ? priorCompletedMinutes : assignment.durationMinutes,
+        trackerActive: true,
+        onBreak: false,
+        breakStartedAt: null,
+        totalBreakMinutes: restarting ? 0 : assignment.totalBreakMinutes,
+        startLatitude: input.latitude ?? assignment.startLatitude,
+        startLongitude: input.longitude ?? assignment.startLongitude,
+        startWithinGeofence: geo?.isWithinGeofence ?? assignment.startWithinGeofence,
+        startDistanceMeters: geo?.distance ?? assignment.startDistanceMeters,
+        startVerificationStatus,
+        ...(restarting
+          ? {
+              endLatitude: null,
+              endLongitude: null,
+              endWithinGeofence: null,
+              endDistanceMeters: null,
+            }
+          : {}),
+      },
+    });
+  }, { timeout: 20000 });
+
+  await snapshotAssignmentPay(updated.id);
   return updated;
 }
 
