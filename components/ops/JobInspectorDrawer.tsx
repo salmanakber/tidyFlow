@@ -529,7 +529,10 @@ export default function JobInspectorDrawer({
   // Hide Hours when every assignee is on fixed (monthly) salary — matches mobile cleaner UX
   const allAssigneesFixedSalary =
     assigneeSalaryTypes.length > 0 &&
-    assigneeSalaryTypes.every((s) => String(s).toLowerCase() === "monthly")
+    assigneeSalaryTypes.every((s) => {
+      const st = String(s).toLowerCase()
+      return st === "monthly" || st === "per_visit"
+    })
   const canShowHours = !!task && !allAssigneesFixedSalary
 
   useEffect(() => {
@@ -823,7 +826,7 @@ export default function JobInspectorDrawer({
                 )}
 
                 {allAssigneesFixedSalary && (
-                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 @[36rem]:col-span-2 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-400">{tx("Assigned cleaner(s) are on")}<strong>{tx("fixed salary")}</strong>{tx("— job time tracking is hidden (same as mobile). Payroll uses their monthly basic salary.")}</p>
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 @[36rem]:col-span-2 dark:border-navy-800 dark:bg-navy-950 dark:text-slate-400">{tx("Assigned cleaner(s) are on")}<strong>{tx("fixed salary or per visit")}</strong>{tx("— job time tracking is hidden (same as mobile). Payroll uses monthly salary or the snapshotted per-visit rate.")}</p>
                 )}
               </div>
             )}
@@ -998,6 +1001,14 @@ export default function JobInspectorDrawer({
                           ? ` → ${new Date(log.endedAt || log.endTime).toLocaleString()}`
                           : ""}
                       </p>
+                      {(log.startVerificationStatus || log.endVerificationStatus) && (
+                        <p className="mt-1 text-[10px] font-semibold text-slate-500">
+                          {tx("Start")}: {log.startVerificationStatus === "verified" ? tx("Verified") : log.startVerificationStatus === "location_mismatch" ? tx("Location Mismatch") : tx("Unverified")}
+                          {log.endedAt || log.endTime
+                            ? ` · ${tx("Stop")}: ${log.endVerificationStatus === "verified" ? tx("Verified") : log.endVerificationStatus === "location_mismatch" ? tx("Location Mismatch") : tx("Unverified")}`
+                            : ""}
+                        </p>
+                      )}
                     </div>
                   ))
                 )}

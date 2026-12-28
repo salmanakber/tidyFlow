@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import { ExternalLink, MapPin, Navigation, Radio } from "lucide-react"
-import { mapsUrl, osmEmbedUrl } from "@/lib/ops-tracking"
+import { fleetBasemapTileLayer, mapsUrl, osmEmbedUrl } from "@/lib/ops-tracking"
+import {
+  fetchGoogleMapsJsKey,
+  loadGoogleMapsJs,
+  TF_GOOGLE_MAP_STYLES,
+} from "@/lib/google-maps-js"
 import { tx, useTx } from "@/i18n/useTx"
 
 export type MapPoint = {
@@ -16,7 +21,7 @@ export type MapPoint = {
 }
 
 /**
- * Multi-marker live map (Leaflet + OSM tiles). Falls back to single-marker embed.
+ * Multi-marker live map. Google Maps is primary; Carto/OSM is the fallback.
  * Web-only — read paths only.
  */
 export default function LiveMapPanel({
@@ -29,7 +34,10 @@ export default function LiveMapPanel({
   emptyMessage?: string
 }) {
   const tx = useTx()
-  const mapRef = useRef<HTMLDivElement>(null); const mapInst = useRef<any>(null); const [mode, setMode] = useState<"loading" | "leaflet" | "embed" | "empty">("loading")
+  const mapRef = useRef<HTMLDivElement>(null)
+  const mapInst = useRef<any>(null)
+  const engineRef = useRef<"google" | "leaflet" | null>(null)
+  const [mode, setMode] = useState<"loading" | "ready" | "embed" | "empty">("loading")
 
   const valid = points.filter(
     (p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90
@@ -46,28 +54,72 @@ export default function LiveMapPanel({
     let cancelled = false
     ;(async () => {
       try {
+        if (mapRef.current) mapRef.current.innerHTML = ""
+        mapInst.current = null
+        engineRef.current = null
+
+        const apiKey = await fetchGoogleMapsJsKey()
+        if (cancelled || !mapRef.current) return
+
+        if (apiKey) {
+          try {
+            const maps = await loadGoogleMapsJs(apiKey)
+            if (cancelled || !mapRef.current) return
+            const map = new maps.Map(mapRef.current, {
+              center: { lat: focus!.lat, lng: focus!.lng },
+              zoom: 13,
+              disableDefaultUI: true,
+              gestureHandling: "cooperative",
+              styles: TF_GOOGLE_MAP_STYLES,
+              backgroundColor: "#f4f5f7",
+            })
+            await new Promise((resolve) => setTimeout(resolve, 700))
+            if (cancelled) return
+            if (window.__tfGoogleMapsAuthFailed || mapRef.current?.querySelector(".gm-err-container")) {
+              throw new Error("Google Maps authentication failed")
+            }
+            const bounds = new maps.LatLngBounds()
+            for (const p of valid) {
+              const color = p.warn ? "#E11D48" : p.kind === "property" ? "#1C3364" : "#D97706"
+              new maps.Marker({
+                map,
+                position: { lat: p.lat, lng: p.lng },
+                title: p.label,
+                icon: {
+                  path: maps.SymbolPath.CIRCLE,
+                  scale: p.kind === "property" ? 8 : 10,
+                  fillColor: color,
+                  fillOpacity: 0.95,
+                  strokeColor: "#ffffff",
+                  strokeWeight: 2,
+                },
+              })
+              bounds.extend({ lat: p.lat, lng: p.lng })
+            }
+            if (valid.length > 1) map.fitBounds(bounds, 28)
+            mapInst.current = map
+            engineRef.current = "google"
+            setMode("ready")
+            return
+          } catch {
+            if (mapRef.current) mapRef.current.innerHTML = ""
+          }
+        }
+
         const L = (await import("leaflet")).default
         await import("leaflet/dist/leaflet.css")
         if (cancelled || !mapRef.current) return
-
-        if (mapInst.current) {
-          mapInst.current.remove()
-          mapInst.current = null
-        }
 
         const map = L.map(mapRef.current, { scrollWheelZoom: false }).setView(
           [focus!.lat, focus!.lng],
           13
         )
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap",
-          maxZoom: 19,
-        }).addTo(map)
+        const basemap = fleetBasemapTileLayer()
+        L.tileLayer(basemap.url, basemap.options).addTo(map)
 
         const bounds: [number, number][] = []
         for (const p of valid) {
-          const color =
-            p.warn ? "#dc2626" : p.kind === "property" ? "#1e3a5f" : "#d97706"
+          const color = p.warn ? "#E11D48" : p.kind === "property" ? "#1C3364" : "#D97706"
           const marker = L.circleMarker([p.lat, p.lng], {
             radius: p.kind === "property" ? 8 : 10,
             color,
@@ -86,7 +138,8 @@ export default function LiveMapPanel({
         }
         if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28] })
         mapInst.current = map
-        setMode("leaflet")
+        engineRef.current = "leaflet"
+        setMode("ready")
         setTimeout(() => map.invalidateSize(), 80)
       } catch {
         if (!cancelled) setMode("embed")
@@ -94,10 +147,11 @@ export default function LiveMapPanel({
     })()
     return () => {
       cancelled = true
-      if (mapInst.current) {
+      if (engineRef.current === "leaflet" && mapInst.current) {
         mapInst.current.remove()
-        mapInst.current = null
       }
+      mapInst.current = null
+      engineRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig])
@@ -120,7 +174,7 @@ export default function LiveMapPanel({
           loading="lazy"
         />
       ) : (
-        <div ref={mapRef} className="w-full bg-slate-100 dark:bg-navy-950" style={{ height }} />
+        <div ref={mapRef} className="tf-fleet-map w-full bg-[#F4F6F9] dark:bg-navy-950" style={{ height }} />
       )}
 
       {valid.length > 0 && (

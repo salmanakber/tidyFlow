@@ -65,6 +65,10 @@ import {
   Map,
   Maximize2,
   Minimize2,
+  SkipBack,
+  SkipForward,
+  Building2,
+  UserRound,
 } from "lucide-react"
 import { tx, useTx } from "@/i18n/useTx"
 import { localizeSignal } from "@/i18n/localizeGenerated"
@@ -121,7 +125,7 @@ export default function LiveCommandCenter({
 }) {
   const tx = useTx()
   const { href: wsHref } = useCompanyWorkspace()
-  const [live, setLive] = useState<LiveCleaner[]>([]); const [jobs, setJobs] = useState<ActiveTrackingJob[]>([]); const [sos, setSos] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [tab, setTab] = useState<ViewTab>(initialTab); const [mapMode, setMapMode] = useState<"globe" | "map">("globe")
+  const [live, setLive] = useState<LiveCleaner[]>([]); const [jobs, setJobs] = useState<ActiveTrackingJob[]>([]); const [sos, setSos] = useState<any[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [tab, setTab] = useState<ViewTab>(initialTab); const [mapMode, setMapMode] = useState<"globe" | "map">("map")
   const [fleetFullscreen, setFleetFullscreen] = useState(false)
   const [viewportH, setViewportH] = useState(800)
 
@@ -147,7 +151,7 @@ export default function LiveCommandCenter({
   }, [fleetFullscreen])
   const [filter, setFilter] = useState<FleetFilter>("all"); const [focusedJobIds, setFocusedJobIds] = useState<number[]>([]); const [selected, setSelected] = useState<FleetMapMarker | null>(null); const [actionOpen, setActionOpen] = useState(false); const [sosBusy, setSosBusy] = useState<number | null>(null); const [sosNotes, setSosNotes] = useState(""); const [focusLatLng, setFocusLatLng] = useState<{ lat: number; lng: number } | null>(null); const [playbackJobId, setPlaybackJobId] = useState<number | null>(null); const [playbackLogs, setPlaybackLogs] = useState<
     Array<{ lat: number; lng: number; at: string; within?: boolean | null }>
-  >([]); const [playbackIdx, setPlaybackIdx] = useState(0); const [playbackPlaying, setPlaybackPlaying] = useState(false); const [aiAlerts, setAiAlerts] = useState<AiLiveAlert[]>([]); const [aiGenerated, setAiGenerated] = useState(false); const softRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  >([]); const [playbackIdx, setPlaybackIdx] = useState(0); const [playbackPlaying, setPlaybackPlaying] = useState(false); const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2 | 4>(1); const [playbackChoices, setPlaybackChoices] = useState<Array<{ taskId: number; title: string; status?: string; address?: string | null }>>([]); const [playbackMeta, setPlaybackMeta] = useState<{ title: string; address: string | null; lat: number | null; lng: number | null; status?: string } | null>(null); const [aiAlerts, setAiAlerts] = useState<AiLiveAlert[]>([]); const [aiGenerated, setAiGenerated] = useState(false); const softRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const loadSos = useCallback(async () => {
     try {
@@ -328,6 +332,64 @@ export default function LiveCommandCenter({
     const geofences: FleetMapGeofence[] = []
     const trails: FleetMapTrail[] = []
 
+    if (tab === "playback") {
+      if (playbackMeta?.lat != null && playbackMeta?.lng != null) {
+        geofences.push({
+          id: `geo-playback-${playbackJobId}`,
+          lat: playbackMeta.lat,
+          lng: playbackMeta.lng,
+          radiusM: 150,
+          label: playbackMeta.address || playbackMeta.title,
+        })
+        markers.push({
+          id: `prop-playback-${playbackJobId}`,
+          lat: playbackMeta.lat,
+          lng: playbackMeta.lng,
+          label: playbackMeta.address || playbackMeta.title,
+          sub: playbackMeta.status,
+          kind: "property",
+          meta: { taskId: playbackJobId },
+        })
+      }
+      if (playbackLogs.length > 0) {
+        const start = playbackLogs[0]
+        const current = playbackLogs[Math.min(playbackIdx, playbackLogs.length - 1)]
+        markers.push({
+          id: "playback-start",
+          lat: start.lat,
+          lng: start.lng,
+          label: tx("Visit start"),
+          sub: new Date(start.at).toLocaleString(),
+          kind: "playback",
+          meta: { role: "start", taskId: playbackJobId },
+        })
+        if (current) {
+          markers.push({
+            id: "playback-now",
+            lat: current.lat,
+            lng: current.lng,
+            label: playbackMeta?.title || tx("Current point"),
+            sub: [
+              new Date(current.at).toLocaleString(),
+              current.within === false ? tx("Off-site") : current.within ? tx("On-site") : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            kind: "playback",
+            signal: "live",
+            warn: current.within === false,
+            meta: { role: "now", taskId: playbackJobId },
+          })
+        }
+        trails.push({
+          id: "playback",
+          points: playbackLogs,
+          color: "#D97706",
+        })
+      }
+      return { markers, geofences, trails }
+    }
+
     for (const a of sos) {
       if (a.latitude == null || a.longitude == null) continue
       markers.push({
@@ -421,18 +483,8 @@ export default function LiveCommandCenter({
       })
     }
 
-    // Playback trail override
-    if (tab === "playback" && playbackLogs.length > 1) {
-      trails.length = 0
-      trails.push({
-        id: "playback",
-        points: playbackLogs,
-        color: "#0ea5e9",
-      })
-    }
-
     return { markers, geofences, trails }
-  }, [visibleJobs, live, sos, focusedJobIds, tab, playbackLogs, tx.language])
+  }, [visibleJobs, live, sos, focusedJobIds, tab, playbackLogs, playbackIdx, playbackJobId, playbackMeta, tx.language])
 
   // Playback animation
   useEffect(() => {
@@ -445,9 +497,9 @@ export default function LiveCommandCenter({
         }
         return i + 1
       })
-    }, 700)
+    }, Math.round(700 / playbackSpeed))
     return () => clearInterval(id)
-  }, [playbackPlaying, playbackLogs.length])
+  }, [playbackPlaying, playbackLogs.length, playbackSpeed])
 
   useEffect(() => {
     if (tab !== "playback" || playbackLogs.length === 0) return
@@ -457,10 +509,27 @@ export default function LiveCommandCenter({
 
   const startPlayback = async (taskId: number) => {
     setTab("playback")
+    setMapMode("map")
     setPlaybackJobId(taskId)
     setPlaybackPlaying(false)
     setPlaybackIdx(0)
-    const logs = await fetchTaskLocationLogs(taskId)
+    setPlaybackLogs([])
+    const [logs, taskRes] = await Promise.all([
+      fetchTaskLocationLogs(taskId),
+      adminGet(`/api/tasks/${taskId}`).catch(() => null),
+    ])
+    const task = taskRes?.data?.data?.task || taskRes?.data?.data || taskRes?.data?.task || {}
+    const property = task.property || {}
+    const job = jobs.find((j) => j.taskId === taskId)
+    const lat = Number(property.latitude ?? job?.propertyLatitude)
+    const lng = Number(property.longitude ?? job?.propertyLongitude)
+    setPlaybackMeta({
+      title: task.title || job?.title || `Job #${taskId}`,
+      address: property.address || job?.propertyAddress || null,
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
+      status: task.status || job?.status,
+    })
     const pts = logs
       .filter((l) => l.latitude != null && l.longitude != null)
       .map((l) => ({
@@ -472,8 +541,34 @@ export default function LiveCommandCenter({
       .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
     setPlaybackLogs(pts)
     if (pts[0]) setFocusLatLng({ lat: pts[0].lat, lng: pts[0].lng })
+    else if (Number.isFinite(lat) && Number.isFinite(lng)) setFocusLatLng({ lat, lng })
     if (!pts.length) setToast(tx("No GPS history for this job yet"))
   }
+
+  useEffect(() => {
+    if (tab !== "playback") return
+    let alive = true
+    void adminGet("/api/tasks", { params: { page: 1, limit: 20 } })
+      .then((res) => {
+        if (!alive) return
+        const list = res.data?.data?.tasks || res.data?.data || []
+        const rows = Array.isArray(list) ? list : []
+        setPlaybackChoices(
+          rows.map((row: { id: number; title?: string; status?: string; property?: { address?: string | null }; propertyAddress?: string | null }) => ({
+            taskId: row.id,
+            title: row.title || `Job ${row.id}`,
+            status: row.status,
+            address: row.property?.address || row.propertyAddress || null,
+          }))
+        )
+      })
+      .catch(() => {
+        if (alive) setPlaybackChoices([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [tab])
 
   const toggleJobFocus = (taskId: number) => {
     setFocusedJobIds((prev) => {
@@ -551,8 +646,8 @@ export default function LiveCommandCenter({
     : mapMode === "globe"
       ? 520
       : tab === "playback"
-        ? 420
-        : 460
+        ? 540
+        : 500
 
   return (
     <div className="space-y-4">
@@ -636,7 +731,10 @@ export default function LiveCommandCenter({
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id)
+              if (id === "playback") setMapMode("map")
+            }}
             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
               tab === id
                 ? "bg-navy-950 text-amber-300"
@@ -774,9 +872,7 @@ export default function LiveCommandCenter({
                       <button
                         type="button"
                         onClick={() => setMapMode("map")}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${
-                          mapMode === "map" ? "bg-[#303030] text-white" : "text-[#6D7175]"
-                        }`}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#6D7175]"
                       >
                         <Map size={12} />{tx("Flat")}</button>
                     </div>
@@ -811,23 +907,40 @@ export default function LiveCommandCenter({
                     }}
                   />
                 ) : (
-                  <LiveFleetMap
-                    markers={mapData.markers}
-                    geofences={mapData.geofences}
-                    trails={mapData.trails}
-                    height={fleetMapHeight}
-                    focusLatLng={focusLatLng}
-                    playbackIndex={tab === "playback" ? playbackIdx : null}
-                    onMarkerClick={(m) => {
-                      setSelected(m)
-                      setActionOpen(true)
-                      setFocusLatLng({ lat: m.lat, lng: m.lng })
-                    }}
-                    emptyMessage={tx("No cleaners sharing GPS yet — positions appear when mobile tracking is on")}
-                  />
+                  <div className="relative">
+                    <LiveFleetMap
+                      markers={mapData.markers}
+                      geofences={mapData.geofences}
+                      trails={mapData.trails}
+                      height={fleetMapHeight}
+                      focusLatLng={focusLatLng}
+                      playbackIndex={tab === "playback" ? playbackIdx : null}
+                      onMarkerClick={(m) => {
+                        setSelected(m)
+                        setActionOpen(true)
+                        setFocusLatLng({ lat: m.lat, lng: m.lng })
+                      }}
+                      emptyMessage={
+                        tab === "playback"
+                          ? playbackJobId
+                            ? tx("This job has no GPS points yet. Playback needs location pings from the cleaner phone during the visit.")
+                            : tx("Choose a job to replay the cleaner GPS path on this map.")
+                          : tx("No cleaners sharing GPS yet — positions appear when mobile tracking is on")
+                      }
+                    />
+                    {tab === "playback" && playbackMeta && (
+                      <div className="pointer-events-none absolute right-3 top-3 z-[400] max-w-[240px] rounded-2xl border border-white/80 bg-white/95 px-3 py-2 shadow-md backdrop-blur-sm">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Route replay")}</p>
+                        <p className="truncate text-sm font-semibold text-[#303030]">{playbackMeta.title}</p>
+                        {playbackMeta.address && (
+                          <p className="mt-0.5 truncate text-[11px] text-[#6D7175]">{playbackMeta.address}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
-                {!globeImmersive && (
-                  <p className="mt-2 font-mono text-[9px] text-slate-400">
+                {!globeImmersive && tab !== "playback" && (
+                  <p className="mt-2 text-[11px] text-slate-400">
                     {tx("Read-only · pins show only when GPS is live · scroll or buttons to zoom")}
                     {mapMode === "globe" ? ` · ${tx("drag to orbit")}` : ""}
                   </p>
@@ -837,56 +950,192 @@ export default function LiveCommandCenter({
           )}
 
           {tab === "playback" && (
-            <OpsCard>
-              <p className="mb-2 font-mono text-[10px] font-bold uppercase text-slate-400">{tx("Job playback")}</p>
-              <div className="mb-3 flex flex-wrap gap-2">
-                {jobs.map((j) => (
-                  <button
-                    key={j.taskId}
-                    type="button"
-                    onClick={() => void startPlayback(j.taskId)}
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-                      playbackJobId === j.taskId
-                        ? "border-navy-950 bg-navy-950 text-amber-300"
-                        : "border-slate-200 dark:border-navy-700"
-                    }`}
-                  >
-                    #{j.taskId} {j.title?.slice(0, 24)}
-                  </button>
-                ))}
-                {jobs.length === 0 && (
-                  <p className="text-xs text-slate-400">{tx("No active jobs — open a completed job from Jobs to load history later")}</p>
-                )}
+            <OpsCard padding={false} className="overflow-hidden">
+              <div className="border-b border-[#E8EAED] bg-gradient-to-r from-[#F7F8F9] to-white px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Route replay")}</p>
+                <p className="mt-0.5 text-sm font-semibold text-[#303030]">
+                  {playbackMeta?.title || tx("Choose a job to replay the cleaner GPS path")}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#6D7175]">
+                  {tx("Playback walks through each recorded GPS ping so you can see where the cleaner went, when they arrived, and whether they stayed on site.")}
+                </p>
               </div>
-              {playbackLogs.length > 0 && (
-                <div className="space-y-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(0, playbackLogs.length - 1)}
-                    value={playbackIdx}
-                    onChange={(e) => {
-                      setPlaybackPlaying(false)
-                      setPlaybackIdx(Number(e.target.value))
-                    }}
-                    className="w-full accent-amber-600"
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-mono text-[10px] text-slate-500">
-                      {playbackIdx + 1}/{playbackLogs.length} ·{" "}
-                      {new Date(playbackLogs[playbackIdx]?.at || "").toLocaleString()}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setPlaybackPlaying((p) => !p)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white"
-                    >
-                      {playbackPlaying ? <Pause size={12} /> : <Play size={12} />}
-                      {playbackPlaying ? tx("Pause") : tx("Play")}
-                    </button>
+
+              <div className="space-y-4 p-4">
+                <div>
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Choose a job")}</p>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {[
+                      ...jobs.map((j) => ({
+                        taskId: j.taskId,
+                        title: j.title,
+                        status: j.status,
+                        address: j.propertyAddress,
+                      })),
+                      ...playbackChoices,
+                    ]
+                      .filter((job, index, list) => list.findIndex((item) => item.taskId === job.taskId) === index)
+                      .map((j) => {
+                        const active = playbackJobId === j.taskId
+                        return (
+                          <button
+                            key={j.taskId}
+                            type="button"
+                            onClick={() => void startPlayback(j.taskId)}
+                            className={`min-w-[210px] rounded-2xl border px-3 py-2.5 text-left transition ${
+                              active
+                                ? "border-amber-600 bg-amber-50 shadow-sm"
+                                : "border-control-border bg-white hover:border-amber-400 hover:bg-amber-50/60"
+                            }`}
+                          >
+                            <span className="flex items-start gap-2">
+                              <span
+                                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                                  active ? "bg-navy-950 text-amber-300" : "bg-navy-50 text-navy-700"
+                                }`}
+                              >
+                                {active ? <Play size={14} /> : <Building2 size={14} />}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs font-semibold text-[#303030]">
+                                  {j.title || `Job #${j.taskId}`}
+                                </span>
+                                <span className="mt-0.5 block truncate text-[11px] text-[#6D7175]">
+                                  {j.address || `#${j.taskId}`}
+                                </span>
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    {jobs.length === 0 && playbackChoices.length === 0 && (
+                      <p className="text-xs text-slate-400">{tx("No jobs available for playback yet")}</p>
+                    )}
                   </div>
                 </div>
-              )}
+
+                {playbackJobId && playbackLogs.length === 0 ? (
+                  <div className="flex items-start gap-3 rounded-2xl border border-dashed border-[#D0D5DD] bg-[#F7F8F9] px-4 py-4">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-amber-700 shadow-sm">
+                      <MapPin size={18} />
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-[#303030]">{tx("No GPS path yet")}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#6D7175]">
+                        {tx("The map will draw the cleaner route as soon as the phone records location pings.")}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {playbackLogs.length > 0 && (
+                  <div className="rounded-2xl border border-[#E3E3E5] bg-[#F7F8F9] p-4">
+                    <div className="mb-3 grid grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("GPS points")}</p>
+                        <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#303030]">{playbackLogs.length}</p>
+                      </div>
+                      <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Visit start")}</p>
+                        <p className="mt-0.5 truncate text-xs font-semibold text-[#303030]">
+                          {new Date(playbackLogs[0].at).toLocaleTimeString()}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Current point")}</p>
+                        <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#303030]">
+                          {playbackIdx + 1}/{playbackLogs.length}
+                        </p>
+                      </div>
+                    </div>
+
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(0, playbackLogs.length - 1)}
+                      value={playbackIdx}
+                      onChange={(e) => {
+                        setPlaybackPlaying(false)
+                        setPlaybackIdx(Number(e.target.value))
+                      }}
+                      className="w-full accent-amber-600"
+                    />
+                    <div className="mt-1 flex justify-between text-[10px] text-[#6D7175]">
+                      <span>{new Date(playbackLogs[0].at).toLocaleTimeString()}</span>
+                      <span>{new Date(playbackLogs[playbackLogs.length - 1].at).toLocaleTimeString()}</span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlaybackPlaying(false)
+                            setPlaybackIdx((i) => Math.max(0, i - 1))
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] hover:bg-[#FAFAFA]"
+                          title={tx("Step back")}
+                        >
+                          <SkipBack size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPlaybackPlaying((p) => !p)}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-700"
+                        >
+                          {playbackPlaying ? <Pause size={14} /> : <Play size={14} />}
+                          {playbackPlaying ? tx("Pause") : tx("Play")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlaybackPlaying(false)
+                            setPlaybackIdx((i) => Math.min(playbackLogs.length - 1, i + 1))
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E3E3E5] bg-white text-[#303030] hover:bg-[#FAFAFA]"
+                          title={tx("Step forward")}
+                        >
+                          <SkipForward size={15} />
+                        </button>
+                      </div>
+                      <div className="inline-flex rounded-xl border border-[#E3E3E5] bg-white p-0.5">
+                        {([1, 2, 4] as const).map((speed) => (
+                          <button
+                            key={speed}
+                            type="button"
+                            onClick={() => setPlaybackSpeed(speed)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              playbackSpeed === speed ? "bg-navy-950 text-amber-300" : "text-slate-500"
+                            }`}
+                          >
+                            {speed}x
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex items-start gap-2 rounded-xl bg-white px-3 py-2.5 shadow-sm">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                        <UserRound size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#303030]">
+                          {new Date(playbackLogs[playbackIdx]?.at || "").toLocaleString()}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[#6D7175]">
+                          {playbackLogs[playbackIdx]?.within === false
+                            ? tx("Off-site")
+                            : playbackLogs[playbackIdx]?.within
+                              ? tx("On-site")
+                              : tx("GPS ping")}
+                          {" · "}
+                          {playbackLogs[playbackIdx]?.lat.toFixed(5)}, {playbackLogs[playbackIdx]?.lng.toFixed(5)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </OpsCard>
           )}
 

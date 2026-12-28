@@ -12,6 +12,7 @@ import {
   FileDown,
   CheckCircle2,
   Banknote,
+  X,
 } from "lucide-react"
 import {
   OpsPageHeader,
@@ -92,17 +93,24 @@ function PayrollContent() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [generating, setGenerating] = useState(false)
   const [showRun, setShowRun] = useState(false)
-  const [periodStart, setPeriodStart] = useState(
-    new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  )
-  const [periodEnd, setPeriodEnd] = useState(
-    new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
-  )
+  const ymd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  const [periodStart, setPeriodStart] = useState(ymd(new Date(now.getFullYear(), now.getMonth(), 1)))
+  const [periodEnd, setPeriodEnd] = useState(ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0)))
   const [payrollType, setPayrollType] = useState<"auto" | "hourly" | "fixed">("auto"); const [actionId, setActionId] = useState<number | null>(null)
   const [tab, setTab] = useUrlQueryState("status", "all")
   const [page, setPage] = useState(1)
   const [gustoOn, setGustoOn] = useState(false)
+  const [gustoNoticeOpen, setGustoNoticeOpen] = useState(true)
   const connectedTools = useConnectedTools()
+
+  useEffect(() => {
+    try {
+      setGustoNoticeOpen(localStorage.getItem("tidyflow_payroll_gusto_notice") !== "closed")
+    } catch {
+      setGustoNoticeOpen(true)
+    }
+  }, [])
 
   const load = async () => {
     try {
@@ -157,8 +165,10 @@ function PayrollContent() {
   const pageSlice = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   const openRunForMonth = () => {
-    const start = new Date(year, month - 1, 1).toISOString().slice(0, 10)
-    const end = new Date(year, month, 0).toISOString().slice(0, 10)
+    const ymd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    const start = ymd(new Date(year, month - 1, 1))
+    const end = ymd(new Date(year, month, 0))
     setPeriodStart(start)
     setPeriodEnd(end)
     setShowRun(true)
@@ -178,8 +188,17 @@ function PayrollContent() {
       })
       if (res.data.success) {
         const count = res.data.data?.generated ?? res.data.generated ?? 0
-        setToast(res.data.message || `Generated ${count} record(s)`)
-        setShowRun(false)
+        const detail =
+          res.data.data?.message ||
+          (Array.isArray(res.data.data?.errors) ? res.data.data.errors.join(" ") : "") ||
+          res.data.message ||
+          `Generated ${count} record(s)`
+        if (count > 0) {
+          setToast(detail)
+          setShowRun(false)
+        } else {
+          setError(detail || tx("No payroll records generated"))
+        }
         await load()
       } else {
         setError(res.data.message || tx("Generate failed"))
@@ -244,8 +263,24 @@ function PayrollContent() {
       {toast && <OpsFlash ok text={toast} onClose={() => setToast("")} />}
       {error && <OpsFlash ok={false} text={error} onClose={() => setError("")} />}
 
-      <div className="overflow-hidden rounded-[24px] border border-[#F45D48]/20 bg-gradient-to-br from-[#fff7f5] via-white to-[#fff1ee] p-5 shadow-[0_18px_40px_rgba(244,93,72,0.08)] dark:from-navy-950 dark:via-control-darkCard dark:to-navy-950">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      {gustoNoticeOpen ? (
+      <div className="relative overflow-hidden rounded-[24px] border border-[#F45D48]/20 bg-gradient-to-br from-[#fff7f5] via-white to-[#fff1ee] p-5 shadow-[0_18px_40px_rgba(244,93,72,0.08)] dark:from-navy-950 dark:via-control-darkCard dark:to-navy-950">
+        <button
+          type="button"
+          aria-label={tx("Dismiss")}
+          onClick={() => {
+            setGustoNoticeOpen(false)
+            try {
+              localStorage.setItem("tidyflow_payroll_gusto_notice", "closed")
+            } catch {
+              /* ignore */
+            }
+          }}
+          className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-navy-900 dark:hover:bg-navy-900 dark:hover:text-white"
+        >
+          <X size={16} />
+        </button>
+        <div className="flex flex-col gap-4 pr-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <IntegrationMark provider="gusto" size="md" connected={gustoOn} />
             <div>
@@ -259,6 +294,7 @@ function PayrollContent() {
           </Link>
         </div>
       </div>
+      ) : null}
 
       {alerts && alerts.totalActionCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-navy-950 p-4 text-white shadow-sm">
@@ -509,7 +545,7 @@ function PayrollContent() {
           </OpsField>
 
           <p className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-500 dark:border-navy-800 dark:bg-navy-950">
-            {tx("{{mode}} matches mobile: monthly salary cleaners get fixed pay from basic salary; hourly cleaners use approved hours. Generated lines appear as pending. Hours still pending approval are not auto-included.", { mode: tx("Per employee") })}</p>
+            {tx("{{mode}} matches mobile: monthly salary cleaners get fixed pay from basic salary; hourly cleaners use hours in this period. Running payroll approves pending hours, then creates pending pay lines.", { mode: tx("Per employee") })}</p>
         </div>
       </OpsDrawer>
     </div>

@@ -60,6 +60,12 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
             breakStartedAt: true,
             totalBreakMinutes: true,
             workSessions: true,
+            payType: true,
+            payRate: true,
+            payRateOverridden: true,
+            visitEarning: true,
+            startVerificationStatus: true,
+            endVerificationStatus: true,
           },
         },
         photos: {
@@ -187,8 +193,16 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
             breakStartedAt: true,
             totalBreakMinutes: true,
             workSessions: true,
+            payType: true,
+            payRate: true,
+            payRateOverridden: true,
+            visitEarning: true,
+            startVerificationStatus: true,
+            endVerificationStatus: true,
           },
         });
+        const { snapshotAssignmentPay } = await import('@/lib/assignment-pay');
+        await snapshotAssignmentPay(ensured.id);
         task.taskAssignments.push({
           user: task.assignedUser,
           ...ensured,
@@ -459,6 +473,11 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         },
       },
     });
+
+    if (assignedUserId !== undefined || assignedUserIds !== undefined) {
+      const { snapshotPayForTaskAssignments } = await import('@/lib/assignment-pay');
+      await snapshotPayForTaskAssignments(updated.id);
+    }
 
     // Notify only newly assigned cleaners (not everyone on every save)
     if (assignedUserId !== undefined || assignedUserIds !== undefined) {

@@ -203,6 +203,28 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
       }
     }
 
+    if (
+      status === TaskStatus.SUBMITTED ||
+      status === TaskStatus.COMPLETED ||
+      status === TaskStatus.APPROVED
+    ) {
+      const { logPerVisitEarningIfNeeded } = await import('@/lib/assignment-pay');
+      const cleanerIds = new Set<number>();
+      if (role === UserRole.CLEANER) cleanerIds.add(tokenUser.userId);
+      const assignments = await prisma.taskAssignment.findMany({
+        where: { taskId: id },
+        select: { userId: true },
+      });
+      assignments.forEach((a) => cleanerIds.add(a.userId));
+      for (const userId of cleanerIds) {
+        logPerVisitEarningIfNeeded({
+          taskId: id,
+          userId,
+          companyId: task.companyId,
+        }).catch((err) => console.error('Per-visit earning log failed:', err));
+      }
+    }
+
     if (updated.status === TaskStatus.COMPLETED || updated.status === TaskStatus.APPROVED) {
       const { fireZapierEvent, serializeJob } = await import('@/lib/zapier');
       void fireZapierEvent(task.companyId, 'job.completed', serializeJob({

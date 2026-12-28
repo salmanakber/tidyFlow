@@ -22,6 +22,7 @@ export const PAYROLL_USER_SELECT = {
   hireDate: true,
   basicSalary: true,
   defaultHourlyRate: true,
+  defaultPerVisitRate: true,
   salaryType: true,
   payrollDefaults: true,
   bankAccountNumber: true,
@@ -60,10 +61,16 @@ export function applyPayrollUserFields(
         ? null
         : Number(body.defaultHourlyRate);
   }
+  if (body.defaultPerVisitRate !== undefined) {
+    data.defaultPerVisitRate =
+      body.defaultPerVisitRate === null || body.defaultPerVisitRate === ''
+        ? null
+        : Number(body.defaultPerVisitRate);
+  }
   if (body.salaryType !== undefined) {
     const st = body.salaryType ? String(body.salaryType) : null;
-    if (st && st !== 'monthly' && st !== 'hourly') {
-      return 'salaryType must be monthly or hourly';
+    if (st && st !== 'monthly' && st !== 'hourly' && st !== 'per_visit') {
+      return 'salaryType must be monthly, hourly, or per_visit';
     }
     data.salaryType = st;
   }

@@ -146,7 +146,7 @@ export function IntegrationLogo({
     )
   }
   if (provider === "zapier") {
-    return <img src="/integrations/zapier.svg" alt="" width={size} height={size} />
+    return <img src="/integrations/zapier.svg" alt="Zapier" width={Math.round(size * 3.4)} height={size} />
   }
   return (
     <span className="inline-flex items-center justify-center text-[10px] font-black text-slate-500">

@@ -327,9 +327,9 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     docsUrl: "https://zapier.com/apps",
     ownerVisible: true,
     setupSteps: [
-      "Click Connect Zapier. TidyFlow opens Zapier so you can sign in or create an account.",
-      "Accept the TidyFlow invite, then connect TidyFlow. Sign in with your TidyFlow owner account and tap Allow.",
-      "Create a Zap for jobs, clients, invoices, Airbnb, Gusto, Slack, or any other app.",
+      "Click Connect Zapier. TidyFlow opens the Zapier invite for the TidyFlow app.",
+      "Accept the invite, then create a Zap and choose TidyFlow as the app.",
+      "Sign in with your TidyFlow owner account and tap Allow. The Integrations card turns Connected after that.",
       "Use Zapier for Airbnb, Gusto, Slack, and other apps that TidyFlow does not connect natively.",
     ],
     fields: [],
@@ -394,6 +394,28 @@ function deriveStatus(stored: StoredPayload | null): IntegrationStatus {
   // Treat last-sync "error" as still connected so the UI matches OAuth reality.
   if (stored.status === "error") return "connected"
   return stored.status || "disconnected"
+}
+
+export async function markIntegrationPending(opts: {
+  companyId: number
+  provider: IntegrationProvider
+  userId?: number
+}) {
+  const existing = await readStored(opts.companyId, opts.provider)
+  if (existing?.status === "connected" || existing?.status === "error") return
+  await writeStored(
+    opts.companyId,
+    opts.provider,
+    {
+      status: "pending",
+      connectedAt: existing?.connectedAt || null,
+      lastSyncAt: existing?.lastSyncAt || null,
+      lastError: null,
+      publicConfig: { ...(existing?.publicConfig || {}), enabled: true },
+      secretsEnc: existing?.secretsEnc || null,
+    },
+    opts.userId
+  )
 }
 
 export async function listCompanyIntegrations(companyId: number): Promise<IntegrationRecord[]> {

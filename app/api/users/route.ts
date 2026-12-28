@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
           salaryType: true,
           basicSalary: true,
           defaultHourlyRate: true,
+          defaultPerVisitRate: true,
           company: {
             select: {
               id: true,
@@ -115,6 +116,7 @@ export async function GET(request: NextRequest) {
         salaryType: true,
         basicSalary: true,
         defaultHourlyRate: true,
+        defaultPerVisitRate: true,
       },
       orderBy: { id: 'asc' },
     });
@@ -151,6 +153,7 @@ export async function POST(request: NextRequest) {
       hireDate,
       basicSalary,
       defaultHourlyRate,
+      defaultPerVisitRate,
       salaryType,
       bankAccountNumber,
       bankSortCode,
@@ -234,6 +237,7 @@ export async function POST(request: NextRequest) {
       hireDate,
       basicSalary,
       defaultHourlyRate,
+      defaultPerVisitRate,
       salaryType,
       bankAccountNumber,
       bankSortCode,

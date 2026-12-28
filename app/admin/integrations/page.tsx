@@ -42,6 +42,7 @@ type HubCard = {
   cats: string[]
   search: string
   connected: boolean
+  pending?: boolean
   group: "core" | "finance" | "rentals"
 }
 
@@ -57,12 +58,19 @@ function spotlightMove(event: MouseEvent<HTMLElement>) {
   event.currentTarget.style.setProperty("--mouse-y", `${event.clientY - rect.top}px`)
 }
 
-function ConnBadge({ on }: { on: boolean }) {
+function ConnBadge({ on, pending }: { on: boolean; pending?: boolean }) {
   const translate = useTx()
   if (on) {
     return (
       <span className="conn-badge inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {translate("Connected")}
+      </span>
+    )
+  }
+  if (pending) {
+    return (
+      <span className="conn-badge inline-flex items-center gap-1.5 rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> {translate("Finish in Zapier")}
       </span>
     )
   }
@@ -140,8 +148,8 @@ function ProviderMark({ provider }: { provider: string }) {
   }
   if (provider === "zapier") {
     return (
-      <div className={`${box} border-[#FF4A00]/25 bg-[#FF4A00]/12`}>
-        <img src="/integrations/zapier.svg" alt="" className="h-6 w-6" />
+      <div className="flex h-11 min-w-[7.5rem] items-center justify-center rounded-xl border border-[#FF4A00]/25 bg-[#FF4A00]/10 px-2.5">
+        <img src="/integrations/zapier.svg" alt="Zapier" className="h-6 w-auto" />
       </div>
     )
   }
@@ -229,6 +237,15 @@ export default function IntegrationsPage() {
     if (params.get("gcal") === "error" || params.get("xero") === "error" || params.get("gusto") === "error") {
       setError(tx("We couldn’t finish connecting that account. Please try again in a moment."))
       window.history.replaceState({}, "", window.location.pathname)
+    }
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load()
+    }
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      window.removeEventListener("focus", refresh)
+      document.removeEventListener("visibilitychange", refresh)
     }
   }, [load])
 
@@ -399,6 +416,7 @@ export default function IntegrationsPage() {
         cats: extra.cats,
         search: extra.search,
         connected: connMap.get(extra.id)?.status === "connected",
+        pending: extra.id === "zapier" && connMap.get(extra.id)?.status === "pending",
         group: extra.group,
       })
     })
@@ -474,7 +492,7 @@ export default function IntegrationsPage() {
         </div>
       ) : (
         <button type="button" disabled={busy} onClick={() => void startZapierOnboarding()} className="rounded-lg bg-slate-950 px-4 py-1.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-950">
-          {translate("Connect Zapier")}
+          {card.pending ? translate("Finish Zapier setup") : translate("Connect Zapier")}
         </button>
       )
     }
@@ -704,7 +722,7 @@ export default function IntegrationsPage() {
                                   <div className="space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                       <h3 className="text-sm font-bold text-slate-950 dark:text-white">{translate(card.name)}</h3>
-                                      <ConnBadge on={card.connected} />
+                                      <ConnBadge on={card.connected} pending={card.pending} />
                                     </div>
                                     <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{translate(card.description)}</p>
                                     {connMap.get(card.id)?.lastError ? (
@@ -723,7 +741,7 @@ export default function IntegrationsPage() {
                                         </span>
                                       ) : null}
                                     </div>
-                                    <ConnBadge on={card.connected} />
+                                    <ConnBadge on={card.connected} pending={card.pending} />
                                   </div>
                                   <div>
                                     <h3 className="text-sm font-bold text-slate-950 dark:text-white">{translate(card.name)}</h3>
@@ -840,7 +858,11 @@ export default function IntegrationsPage() {
                 ) : null}
                 {connectItem.provider === "zapier" ? (
                   <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4 dark:border-white/[0.07] dark:bg-[#121A2B]">
-                    <p className="text-xs text-slate-500">{translate("Sign in with TidyFlow, then tap Allow when Zapier asks.")}</p>
+                    <div className="flex items-center gap-2">
+                      <img src="/integrations/zapier.svg" alt="Zapier" className="h-5 w-auto" />
+                      <p className="text-xs font-bold text-slate-900 dark:text-white">{translate("Zapier")}</p>
+                    </div>
+                    <p className="text-xs text-slate-500">{translate("Accept the invite, create a Zap, choose TidyFlow, then sign in and tap Allow. Zapier stays pending until that Allow step finishes.")}</p>
                     {zapierInviteUrl ? (
                       <a href={zapierInviteUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-slate-900 hover:underline dark:text-amber-400">
                         {translate("Open Zapier")} <ExternalLink size={12} />

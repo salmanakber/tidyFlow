@@ -35,9 +35,10 @@ model User {
   bankName           String?  @map("bank_name")
   bankSortCode       String?  @map("bank_sort_code")
   taxId              String?  @map("tax_id") // National Insurance Number / Tax ID
-  salaryType         String?  @map("salary_type") // "monthly" or "hourly"
+  salaryType         String?  @map("salary_type") // "monthly", "hourly", or "per_visit"
   basicSalary        Decimal? @map("basic_salary") @db.Decimal(10, 2) // Monthly basic salary
   defaultHourlyRate  Decimal? @map("default_hourly_rate") @db.Decimal(10, 2) // Default hourly rate if hourly employee
+  defaultPerVisitRate Decimal? @map("default_per_visit_rate") @db.Decimal(10, 2) // Default per-visit payment
   payrollWorkerType  String?  @default("hourly") @map("payroll_worker_type") // hourly, paye_uk, w2, contractor_1099
   hireDate           DateTime? @map("hire_date")
   payrollDefaults    String?  @map("payroll_defaults") @db.Text // deprecated — use EmployeePayrollRule
@@ -82,6 +83,9 @@ model User {
   complianceUploads       ComplianceDocument[] @relation("ComplianceUploads")
   hoursEditRequests       HoursEditRequest[] @relation("HoursEditRequester")
   hoursEditReviews        HoursEditRequest[] @relation("HoursEditReviewer")
+  manualTimeEntries       ManualTimeEntry[]  @relation("ManualTimeRequester")
+  manualTimeReviews       ManualTimeEntry[]  @relation("ManualTimeReviewer")
+  timeAuditEvents         TimeAuditEvent[]   @relation("TimeAuditActor")
   rotaWeekPublications    RotaWeekPublication[] @relation("RotaWeekPublications")
   coownerConversations    CoownerConversation[]
   coownerApprovalsDecided CoownerApproval[]     @relation("CoownerApprovalDecider")
@@ -136,6 +140,8 @@ model Company {
   quickBooksVendorMaps       QuickBooksVendorMap[]
   complianceDocuments        ComplianceDocument[]
   hoursEditRequests          HoursEditRequest[]
+  manualTimeEntries          ManualTimeEntry[]
+  timeAuditEvents            TimeAuditEvent[]
   referredByPartnerId        Int?      @map("referred_by_partner_id")
   referredByPartner          Partner?  @relation("PartnerReferredCompanies", fields: [referredByPartnerId], references: [id], onDelete: SetNull)
   partnerReferrals           PartnerReferral[]
@@ -302,9 +308,20 @@ model TaskAssignment {
   totalBreakMinutes     Int       @default(0) @map("total_break_minutes")
   workSessions          Json?     @map("work_sessions")
 
+  // Compensation snapshot (per-visit rates frozen at assignment / override)
+  payType                 String?   @map("pay_type")
+  payRate                 Decimal?  @map("pay_rate") @db.Decimal(10, 2)
+  payRateOverridden       Boolean   @default(false) @map("pay_rate_overridden")
+  visitEarning            Decimal?  @map("visit_earning") @db.Decimal(10, 2)
+  visitEarningLoggedAt    DateTime? @map("visit_earning_logged_at")
+  startVerificationStatus String?   @map("start_verification_status")
+  endVerificationStatus   String?   @map("end_verification_status")
+
   task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
   user User @relation("TaskAssignments", fields: [userId], references: [id], onDelete: Cascade)
   hoursEditRequests HoursEditRequest[]
+  manualTimeEntries ManualTimeEntry[]
+  timeAuditEvents   TimeAuditEvent[]
 
   @@unique([taskId, userId])
   @@index([taskId])
@@ -913,7 +930,7 @@ model PayrollRecord {
   companyId   Int       @map("company_id")
   periodStart DateTime  @map("period_start")
   periodEnd   DateTime  @map("period_end")
-  payrollType String    @default("hourly") @map("payroll_type") // "hourly" or "fixed"
+  payrollType String    @default("hourly") @map("payroll_type") // "hourly", "fixed", or "per_visit"
   hoursWorked Decimal?  @map("hours_worked") @db.Decimal(10, 2) // Nullable for fixed salary
   hourlyRate  Decimal?  @map("hourly_rate") @db.Decimal(10, 2) // Nullable for fixed salary
   fixedSalary Decimal?  @map("fixed_salary") @db.Decimal(10, 2) // For fixed salary employees
@@ -1401,6 +1418,64 @@ model HoursEditRequest {
   @@index([assignmentId])
   @@index([requesterId])
   @@map("hours_edit_requests")
+}
+
+// Cleaner backup clock-in/out when the automatic timer cannot be used.
+// Hours stay pending until a manager approves — never auto-added to payroll.
+model ManualTimeEntry {
+  id                       Int       @id @default(autoincrement())
+  companyId                Int       @map("company_id")
+  assignmentId             Int       @map("assignment_id")
+  requesterId              Int       @map("requester_id")
+  proposedStartedAt        DateTime  @map("proposed_started_at")
+  proposedEndedAt          DateTime  @map("proposed_ended_at")
+  reason                   String    @db.Text
+  originalStartedAt        DateTime? @map("original_started_at")
+  originalEndedAt          DateTime? @map("original_ended_at")
+  originalDurationMinutes  Int?      @map("original_duration_minutes")
+  status                   String    @default("pending") // pending, approved, rejected
+  reviewedById             Int?      @map("reviewed_by_id")
+  reviewedAt               DateTime? @map("reviewed_at")
+  reviewNote               String?   @map("review_note") @db.Text
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  requester  User           @relation("ManualTimeRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  reviewer   User?          @relation("ManualTimeReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, status])
+  @@index([assignmentId])
+  @@index([requesterId])
+  @@map("manual_time_entries")
+}
+
+// Immutable audit trail for manual entries and manager time corrections.
+model TimeAuditEvent {
+  id                       Int       @id @default(autoincrement())
+  companyId                Int       @map("company_id")
+  assignmentId             Int       @map("assignment_id")
+  actorId                  Int       @map("actor_id")
+  eventType                String    @map("event_type")
+  originalStartedAt        DateTime? @map("original_started_at")
+  originalEndedAt          DateTime? @map("original_ended_at")
+  originalDurationMinutes  Int?      @map("original_duration_minutes")
+  newStartedAt             DateTime? @map("new_started_at")
+  newEndedAt               DateTime? @map("new_ended_at")
+  newDurationMinutes       Int?      @map("new_duration_minutes")
+  reason                   String?   @db.Text
+  reviewNote               String?   @map("review_note") @db.Text
+  metadata                 Json?
+  createdAt                DateTime  @default(now()) @map("created_at")
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  actor      User           @relation("TimeAuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([assignmentId])
+  @@map("time_audit_events")
 }
 
 // Client review requests (public vs private flow)

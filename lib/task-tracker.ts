@@ -5,6 +5,9 @@ import { emitTaskEvent } from '@/lib/realtime';
 import { getCleanerLocation } from '@/lib/cleaner-tracking';
 import { ensurePropertyCoordinates } from '@/lib/geocoding';
 import { notifyGeofenceExitIfNeeded } from '@/lib/geofence-alerts';
+import { snapshotAssignmentPay } from '@/lib/assignment-pay';
+import { warnLongRunningTimers, warnOverlappingActiveTasks } from '@/lib/time-anomalies';
+import { verificationStatusFromGeofence } from '@/lib/compensation';
 
 const SLOT_MINUTES = 15;
 
@@ -34,6 +37,7 @@ async function ensureAssignment(taskId: number, userId: number) {
   if (!assignment) {
     assignment = await prisma.taskAssignment.create({ data: { taskId, userId } });
   }
+  await snapshotAssignmentPay(assignment.id);
   return assignment;
 }
 
@@ -90,6 +94,21 @@ export async function handleTrackerAction(input: {
     const updated = await prisma.taskAssignment.findUniqueOrThrow({
       where: { taskId_userId: { taskId: input.taskId, userId: input.userId } },
     });
+
+    await warnOverlappingActiveTasks({
+      userId: input.userId,
+      companyId: input.companyId,
+      taskId: input.taskId,
+      cleanerName: name,
+    }).catch(() => {});
+    await warnLongRunningTimers({
+      userId: input.userId,
+      companyId: input.companyId,
+      taskId: input.taskId,
+      startedAt: updated.startedAt,
+      cleanerName: name,
+      assignmentId: updated.id,
+    }).catch(() => {});
 
     if (input.latitude != null && input.longitude != null) {
       await recordTimelinePing({
@@ -342,6 +361,20 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
     return ensureWorkSessionsFromAssignment(a).length > 0;
   });
 
+  for (const assignment of relevantAssignments) {
+    if (assignment.trackerActive && assignment.startedAt && !assignment.endedAt) {
+      const cleanerName = `${assignment.user?.firstName || ''} ${assignment.user?.lastName || ''}`.trim();
+      await warnLongRunningTimers({
+        userId: assignment.userId,
+        companyId,
+        taskId,
+        startedAt: assignment.startedAt,
+        cleanerName,
+        assignmentId: assignment.id,
+      }).catch(() => {});
+    }
+  }
+
   const timelineLogs = await prisma.locationLog.findMany({
     where: {
       taskId,
@@ -432,8 +465,13 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
     }
 
     return {
+      assignmentId: a.id,
       userId: a.userId,
       user: a.user,
+      payType: a.payType,
+      payRate: a.payRate != null ? Number(a.payRate) : null,
+      payRateOverridden: a.payRateOverridden,
+      visitEarning: a.visitEarning != null ? Number(a.visitEarning) : null,
       startedAt: a.startedAt?.toISOString() ?? null,
       endedAt: a.endedAt?.toISOString() ?? null,
       trackerActive: a.trackerActive,
@@ -447,6 +485,12 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
       sessionCount: ensureWorkSessionsFromAssignment(a).length,
       startWithinGeofence: a.startWithinGeofence,
       endWithinGeofence: a.endWithinGeofence,
+      startVerificationStatus:
+        a.startVerificationStatus ??
+        verificationStatusFromGeofence(a.startLatitude != null, a.startWithinGeofence),
+      endVerificationStatus:
+        a.endVerificationStatus ??
+        verificationStatusFromGeofence(a.endLatitude != null, a.endWithinGeofence),
       live: live
         ? {
             latitude: live.latitude,

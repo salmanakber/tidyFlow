@@ -135,26 +135,18 @@ export function getCartoBasemapApiKey(): string | null {
 }
 
 /**
- * Leaflet raster basemap for live monitor.
- * Prefers Carto Voyager when NEXT_PUBLIC_CARTO_API_KEY is set; otherwise OSM.
+ * Leaflet raster basemap used only when Google Maps is unavailable.
+ * Light-grey Carto Positron tiles keep the fallback map readable.
  */
 export function fleetBasemapTileLayer() {
   const key = getCartoBasemapApiKey()
-  if (key) {
-    return {
-      url: `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}`,
-      options: {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
-        maxZoom: 20,
-      },
-    }
-  }
+  const suffix = key ? `?key=${encodeURIComponent(key)}` : ""
   return {
-    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    url: `https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png${suffix}`,
     options: {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      subdomains: "abc",
-      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      maxZoom: 20,
     },
   }
 }

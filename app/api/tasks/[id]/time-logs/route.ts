@@ -74,7 +74,13 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const { userId, durationMinutes } = body as { userId?: number; durationMinutes?: number };
+    const { userId, durationMinutes, reason, startedAt, endedAt } = body as {
+      userId?: number;
+      durationMinutes?: number;
+      reason?: string;
+      startedAt?: string;
+      endedAt?: string;
+    };
 
     if (!userId || durationMinutes == null) {
       return NextResponse.json(
@@ -89,6 +95,9 @@ export async function PATCH(
       companyId,
       durationMinutes: Number(durationMinutes),
       editedBy: auth.tokenUser.userId,
+      reason: reason ? String(reason) : null,
+      startedAt: startedAt ? new Date(startedAt) : null,
+      endedAt: endedAt ? new Date(endedAt) : null,
     });
 
     const data = await getTaskTimeLogs(id);

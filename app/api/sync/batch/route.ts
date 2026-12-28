@@ -70,6 +70,14 @@ export async function POST(request: NextRequest) {
                 checkType: status === TaskStatus.IN_PROGRESS ? 'start' : 'complete',
               });
             }
+            if (status === TaskStatus.SUBMITTED || status === TaskStatus.COMPLETED) {
+              const { logPerVisitEarningIfNeeded } = await import('@/lib/assignment-pay');
+              await logPerVisitEarningIfNeeded({
+                taskId: Number(taskId),
+                userId: tokenUser.userId,
+                companyId: task.companyId,
+              });
+            }
             break;
           }
 

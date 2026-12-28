@@ -147,5 +147,12 @@ export async function POST(request: NextRequest) {
     },
   });
 
+  const { warnRepeatedManualCorrections } = await import('@/lib/time-anomalies');
+  await warnRepeatedManualCorrections({
+    userId: assignment.userId,
+    companyId,
+    assignmentId,
+  }).catch(() => {});
+
   return NextResponse.json({ success: true, data: created }, { status: 201 });
 }

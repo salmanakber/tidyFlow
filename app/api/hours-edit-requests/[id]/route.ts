@@ -42,6 +42,9 @@ export async function PATCH(
   }
 
   if (action === 'approve') {
+    const assignment = await prisma.taskAssignment.findUnique({
+      where: { id: existing.assignmentId },
+    });
     await prisma.$transaction([
       prisma.taskAssignment.update({
         where: { id: existing.assignmentId },
@@ -61,6 +64,19 @@ export async function PATCH(
         },
       }),
     ]);
+    const { recordTimeAuditEvent } = await import('@/lib/time-audit');
+    await recordTimeAuditEvent({
+      companyId,
+      assignmentId: existing.assignmentId,
+      actorId: auth.tokenUser.userId,
+      eventType: 'hours_edit_approved',
+      originalStartedAt: assignment?.startedAt ?? null,
+      originalEndedAt: assignment?.endedAt ?? null,
+      originalDurationMinutes: existing.currentDurationMinutes,
+      newDurationMinutes: existing.proposedDurationMinutes,
+      reason: existing.reason,
+      reviewNote,
+    });
   } else {
     await prisma.hoursEditRequest.update({
       where: { id: existing.id },

@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { validateGeofence, type Coordinates } from '@/lib/geolocation';
 import { ensurePropertyCoordinates } from '@/lib/geocoding';
 import { notifyGeofenceExitIfNeeded } from '@/lib/geofence-alerts';
+import { verificationStatusFromGeofence, type VerificationStatus } from '@/lib/compensation';
 
 export interface LocationCheckInput {
   taskId: number;
@@ -13,10 +14,11 @@ export interface LocationCheckInput {
 }
 
 export interface LocationCheckResult {
-  isWithinGeofence: boolean;
-  distance: number;
+  isWithinGeofence: boolean | null;
+  distance: number | null;
   geofenceRadius: number;
   flagged: boolean;
+  verificationStatus: VerificationStatus;
 }
 
 export async function performLocationCheck(
@@ -33,10 +35,11 @@ export async function performLocationCheck(
 
   if (!task) {
     return {
-      isWithinGeofence: true,
-      distance: 0,
+      isWithinGeofence: null,
+      distance: null,
       geofenceRadius: 150,
       flagged: false,
+      verificationStatus: 'unverified',
     };
   }
 
@@ -56,14 +59,14 @@ export async function performLocationCheck(
   const geofenceRadius = config?.geofenceRadius ?? 150;
   const hasPropertyCoords = !!(task.property?.latitude && task.property.longitude);
 
-  let validation = {
-    isWithinGeofence: true,
-    distance: 0,
+  let validation: { isWithinGeofence: boolean | null; distance: number | null; geofenceRadius: number } = {
+    isWithinGeofence: null,
+    distance: null,
     geofenceRadius,
   };
 
   if (hasPropertyCoords) {
-    validation = validateGeofence(
+    const result = validateGeofence(
       { latitude: input.latitude, longitude: input.longitude },
       {
         latitude: Number(task.property!.latitude),
@@ -71,6 +74,11 @@ export async function performLocationCheck(
       },
       geofenceRadius
     );
+    validation = {
+      isWithinGeofence: result.isWithinGeofence,
+      distance: result.distance,
+      geofenceRadius: result.geofenceRadius,
+    };
   }
 
   await prisma.locationLog.create({
@@ -79,15 +87,19 @@ export async function performLocationCheck(
       userId: input.userId,
       latitude: input.latitude,
       longitude: input.longitude,
-      distanceFromProperty: hasPropertyCoords ? validation.distance : null,
-      ...(hasPropertyCoords ? { withinGeofence: validation.isWithinGeofence } : {}),
+      distanceFromProperty: validation.distance,
+      ...(validation.isWithinGeofence != null ? { withinGeofence: validation.isWithinGeofence } : {}),
       checkType: input.checkType,
     },
   });
 
-  const flagged = hasPropertyCoords && !validation.isWithinGeofence;
+  const flagged = hasPropertyCoords && validation.isWithinGeofence === false;
+  const verificationStatus = verificationStatusFromGeofence(
+    hasPropertyCoords,
+    validation.isWithinGeofence
+  );
 
-  if (flagged && task.property) {
+  if (flagged && task.property && validation.distance != null) {
     const cleaner = await prisma.user.findUnique({
       where: { id: input.userId },
       select: { firstName: true, lastName: true },
@@ -111,5 +123,8 @@ export async function performLocationCheck(
     distance: validation.distance,
     geofenceRadius: validation.geofenceRadius,
     flagged,
+    verificationStatus,
   };
 }
+
+export type { Coordinates };

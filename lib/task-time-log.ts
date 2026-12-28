@@ -1,6 +1,9 @@
 import prisma from '@/lib/prisma';
 import { performLocationCheck } from '@/lib/location-check';
 import { assertHoursEditable, assertSubmissionEditable, PayrollLedgerLockedError } from '@/lib/payroll-ledger';
+import { verificationStatusFromGeofence } from '@/lib/compensation';
+import { snapshotAssignmentPay, logPerVisitEarningIfNeeded } from '@/lib/assignment-pay';
+import { recordTimeAuditEvent } from '@/lib/time-audit';
 
 export type WorkSessionRecord = {
   sessionNumber: number;
@@ -139,6 +142,7 @@ async function ensureAssignment(taskId: number, userId: number) {
     });
   }
 
+  await snapshotAssignmentPay(assignment.id);
   return assignment;
 }
 
@@ -157,8 +161,9 @@ export async function recordJobStart(input: {
   const priorCompletedMinutes = sumWorkSessionMinutes(sessions);
 
   let geo: {
-    isWithinGeofence: boolean;
-    distance: number;
+    isWithinGeofence: boolean | null;
+    distance: number | null;
+    verificationStatus?: string;
   } | null = null;
 
   if (input.latitude != null && input.longitude != null) {
@@ -171,6 +176,13 @@ export async function recordJobStart(input: {
       checkType: 'start',
     });
   }
+
+  const startVerificationStatus =
+    geo?.verificationStatus ??
+    verificationStatusFromGeofence(
+      input.latitude != null && input.longitude != null,
+      geo?.isWithinGeofence ?? assignment.startWithinGeofence
+    );
 
   const updated = await prisma.taskAssignment.update({
     where: { id: assignment.id },
@@ -187,6 +199,7 @@ export async function recordJobStart(input: {
       startLongitude: input.longitude ?? assignment.startLongitude,
       startWithinGeofence: geo?.isWithinGeofence ?? assignment.startWithinGeofence,
       startDistanceMeters: geo?.distance ?? assignment.startDistanceMeters,
+      startVerificationStatus,
       ...(restarting
         ? {
             endLatitude: null,
@@ -215,6 +228,11 @@ export async function recordJobEnd(input: {
 
   // Idempotent — status + tracker submit must not double-log the same shift.
   if (assignment.endedAt && assignment.durationMinutes != null && assignment.durationMinutes > 0) {
+    await logPerVisitEarningIfNeeded({
+      taskId: input.taskId,
+      userId: input.userId,
+      companyId: input.companyId,
+    });
     return assignment;
   }
 
@@ -222,8 +240,9 @@ export async function recordJobEnd(input: {
   const breakMins = input.totalBreakMinutes ?? assignment.totalBreakMinutes ?? 0;
 
   let geo: {
-    isWithinGeofence: boolean;
-    distance: number;
+    isWithinGeofence: boolean | null;
+    distance: number | null;
+    verificationStatus?: string;
   } | null = null;
 
   if (input.latitude != null && input.longitude != null) {
@@ -236,6 +255,13 @@ export async function recordJobEnd(input: {
       checkType: 'complete',
     });
   }
+
+  const endVerificationStatus =
+    geo?.verificationStatus ??
+    verificationStatusFromGeofence(
+      input.latitude != null && input.longitude != null,
+      geo?.isWithinGeofence ?? assignment.endWithinGeofence
+    );
 
   const grossMinutes = Math.max(1, Math.round((now.getTime() - startedAt.getTime()) / 60000));
   const sessionMinutes = Math.max(1, grossMinutes - breakMins);
@@ -264,9 +290,16 @@ export async function recordJobEnd(input: {
       endLongitude: input.longitude ?? assignment.endLongitude,
       endWithinGeofence: geo?.isWithinGeofence ?? assignment.endWithinGeofence,
       endDistanceMeters: geo?.distance ?? assignment.endDistanceMeters,
+      endVerificationStatus,
       durationMinutes: totalDurationMinutes,
       totalBreakMinutes: breakMins,
     },
+  });
+
+  await logPerVisitEarningIfNeeded({
+    taskId: input.taskId,
+    userId: input.userId,
+    companyId: input.companyId,
   });
 
   await syncTaskHoursToWorkingHours({
@@ -369,6 +402,9 @@ export async function editTaskDuration(input: {
   companyId: number;
   durationMinutes: number;
   editedBy: number;
+  reason?: string | null;
+  startedAt?: Date | null;
+  endedAt?: Date | null;
 }) {
   if (input.durationMinutes < 1 || input.durationMinutes > 24 * 60) {
     throw new Error('Duration must be between 1 minute and 24 hours');
@@ -378,17 +414,36 @@ export async function editTaskDuration(input: {
     where: { taskId_userId: { taskId: input.taskId, userId: input.userId } },
   });
 
-  if (!assignment?.startedAt) {
+  if (!assignment?.startedAt && !input.startedAt) {
     throw new Error('No time log found for this cleaner on this task');
   }
 
+  const originalDuration =
+    assignment?.editedDurationMinutes ?? assignment?.durationMinutes ?? null;
+
   const updated = await prisma.taskAssignment.update({
-    where: { id: assignment.id },
+    where: { id: assignment!.id },
     data: {
       editedDurationMinutes: input.durationMinutes,
       editedBy: input.editedBy,
       editedAt: new Date(),
+      ...(input.startedAt ? { startedAt: input.startedAt } : {}),
+      ...(input.endedAt ? { endedAt: input.endedAt } : {}),
     },
+  });
+
+  await recordTimeAuditEvent({
+    companyId: input.companyId,
+    assignmentId: assignment!.id,
+    actorId: input.editedBy,
+    eventType: 'manager_correction',
+    originalStartedAt: assignment?.startedAt ?? null,
+    originalEndedAt: assignment?.endedAt ?? null,
+    originalDurationMinutes: originalDuration,
+    newStartedAt: input.startedAt ?? assignment?.startedAt ?? null,
+    newEndedAt: input.endedAt ?? assignment?.endedAt ?? null,
+    newDurationMinutes: input.durationMinutes,
+    reason: input.reason || 'Manager corrected logged time',
   });
 
   await syncTaskHoursToWorkingHours({
@@ -396,7 +451,7 @@ export async function editTaskDuration(input: {
     companyId: input.companyId,
     taskId: input.taskId,
     hours: input.durationMinutes / 60,
-    workDate: assignment.startedAt,
+    workDate: input.startedAt ?? assignment!.startedAt!,
   });
 
   return updated;
@@ -436,6 +491,16 @@ export async function getTaskTimeLogs(taskId: number) {
       endedAt: a.endedAt?.toISOString() ?? null,
       startWithinGeofence: a.startWithinGeofence,
       endWithinGeofence: a.endWithinGeofence,
+      startVerificationStatus:
+        a.startVerificationStatus ??
+        verificationStatusFromGeofence(a.startLatitude != null, a.startWithinGeofence),
+      endVerificationStatus:
+        a.endVerificationStatus ??
+        verificationStatusFromGeofence(a.endLatitude != null, a.endWithinGeofence),
+      payType: a.payType,
+      payRate: a.payRate != null ? Number(a.payRate) : null,
+      payRateOverridden: a.payRateOverridden,
+      visitEarning: a.visitEarning != null ? Number(a.visitEarning) : null,
       startDistanceMeters: a.startDistanceMeters != null ? Number(a.startDistanceMeters) : null,
       endDistanceMeters: a.endDistanceMeters != null ? Number(a.endDistanceMeters) : null,
       startLatitude: a.startLatitude != null ? Number(a.startLatitude) : null,

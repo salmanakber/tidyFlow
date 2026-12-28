@@ -98,3 +98,80 @@ html.dark .premium-card:hover {
 html.dark .dot-matrix {
   background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
 }
+
+/* Live monitor light-grey fleet map */
+.tf-fleet-map .leaflet-container {
+  background: #e8eaed;
+  font-family: inherit;
+}
+.tf-fleet-map .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.78);
+  color: #6d7175;
+  font-size: 9px;
+  border-radius: 8px 0 0 0;
+}
+.tf-fleet-map .leaflet-popup-content-wrapper,
+.tf-fleet-map .leaflet-popup-tip {
+  background: #ffffff;
+  color: #303030;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+}
+.tf-fleet-map .leaflet-div-icon {
+  background: transparent;
+  border: 0;
+}
+.tf-map-pin {
+  position: relative;
+  display: flex;
+  width: 38px;
+  height: 46px;
+  align-items: flex-start;
+  justify-content: center;
+}
+.tf-map-pin-pulse {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  opacity: 0.35;
+  animation: tf-pin-pulse 1.8s ease-out infinite;
+}
+.tf-map-pin-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  color: #ffffff;
+}
+.tf-map-pin-stem {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.85;
+}
+.tf-map-pin.is-now .tf-map-pin-body {
+  width: 34px;
+  height: 34px;
+  box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.2), 0 8px 18px rgba(15, 23, 42, 0.2);
+}
+.tf-fleet-map .gm-style {
+  font-family: inherit;
+}
+@keyframes tf-pin-pulse {
+  0% { transform: scale(0.7); opacity: 0.45; }
+  100% { transform: scale(1.55); opacity: 0; }
+}

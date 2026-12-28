@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
           email: true,
           role: true,
           defaultHourlyRate: true,
+          defaultPerVisitRate: true,
           basicSalary: true,
           salaryType: true,
           payrollWorkerType: true,
@@ -99,6 +100,7 @@ export async function POST(request: NextRequest) {
           email: true,
           role: true,
           defaultHourlyRate: true,
+          defaultPerVisitRate: true,
           basicSalary: true,
           salaryType: true,
           payrollWorkerType: true,
@@ -148,7 +150,7 @@ export async function POST(request: NextRequest) {
         }
 
         // Determine payroll type and amount
-        let finalPayrollType: 'hourly' | 'fixed' = 'hourly';
+        let finalPayrollType: 'hourly' | 'fixed' | 'per_visit' = 'hourly';
         let finalFixedSalary: number | null = null;
         let finalHourlyRate: number | null = null;
         let totalHours = 0;
@@ -157,9 +159,28 @@ export async function POST(request: NextRequest) {
         // Per-employee salaryType wins; request payrollType is fallback when unset
         const useFixedSalary =
           employee.salaryType === 'monthly' ||
-          (employee.salaryType !== 'hourly' && payrollType === 'fixed');
+          (employee.salaryType !== 'hourly' &&
+            employee.salaryType !== 'per_visit' &&
+            payrollType === 'fixed');
+        const usePerVisit = employee.salaryType === 'per_visit';
 
-        if (useFixedSalary) {
+        if (usePerVisit) {
+          finalPayrollType = 'per_visit';
+          const { sumPerVisitEarningsForPeriod } = await import('@/lib/assignment-pay');
+          const visits = await sumPerVisitEarningsForPeriod(
+            employee.id,
+            companyId,
+            periodStart,
+            periodEnd,
+          );
+          if (visits.visitCount === 0 || visits.total <= 0) {
+            errors.push(`No completed per-visit earnings for ${employee.firstName} ${employee.lastName} in this period`);
+            continue;
+          }
+          totalHours = visits.visitCount;
+          finalFixedSalary = visits.total;
+          totalAmount = visits.total;
+        } else if (useFixedSalary) {
           finalPayrollType = 'fixed';
           const salary =
             employee.salaryType === 'monthly' && employee.basicSalary
@@ -269,7 +290,7 @@ export async function POST(request: NextRequest) {
         let otHours = Number(overtimeHours) || 0;
         let otRate = 0;
         let otAmount = 0;
-        if (finalPayrollType === 'fixed') {
+        if (finalPayrollType === 'fixed' || finalPayrollType === 'per_visit') {
           otRate = Number(overtimeRate) || 0;
         } else {
           otRate = Number(overtimeRate) || (finalHourlyRate ? finalHourlyRate * 1.5 : 0);
@@ -304,9 +325,9 @@ export async function POST(request: NextRequest) {
           allSnapshots,
           {
             payrollType: finalPayrollType,
-            hoursWorked: finalPayrollType === 'hourly' ? parseFloat(totalHours.toFixed(2)) : null,
+            hoursWorked: finalPayrollType === 'hourly' || finalPayrollType === 'per_visit' ? parseFloat(totalHours.toFixed(2)) : null,
             hourlyRate: finalPayrollType === 'hourly' ? finalHourlyRate : null,
-            fixedSalary: finalPayrollType === 'fixed' ? finalFixedSalary : null,
+            fixedSalary: finalPayrollType === 'fixed' || finalPayrollType === 'per_visit' ? finalFixedSalary : null,
             overtimeAmount: otAmount,
             payrollWorkerType: employee.payrollWorkerType,
             companyId,
@@ -325,9 +346,9 @@ export async function POST(request: NextRequest) {
           periodStart,
           periodEnd,
           payrollType: finalPayrollType,
-          hoursWorked: finalPayrollType === 'hourly' ? parseFloat(totalHours.toFixed(2)) : null,
+          hoursWorked: finalPayrollType === 'hourly' || finalPayrollType === 'per_visit' ? parseFloat(totalHours.toFixed(2)) : null,
           hourlyRate: finalPayrollType === 'hourly' ? finalHourlyRate : null,
-          fixedSalary: finalPayrollType === 'fixed' ? finalFixedSalary : null,
+          fixedSalary: finalPayrollType === 'fixed' || finalPayrollType === 'per_visit' ? finalFixedSalary : null,
           status: 'pending',
           ...(otHours ? { overtimeHours: otHours } : {}),
           ...(otRate ? { overtimeRate: otRate } : {}),

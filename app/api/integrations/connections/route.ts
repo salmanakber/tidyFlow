@@ -6,6 +6,7 @@ import {
   connectCompanyIntegration,
   disconnectCompanyIntegration,
   listCompanyIntegrations,
+  markIntegrationPending,
   setCompanyIntegrationEnabled,
   type IntegrationProvider,
 } from "@/lib/company-integrations"
@@ -253,6 +254,11 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
+      await markIntegrationPending({
+        companyId,
+        provider: "zapier",
+        userId: auth.tokenUser.userId,
+      })
       return NextResponse.json({
         success: true,
         message: "Continue in Zapier to finish connecting.",

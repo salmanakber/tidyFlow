@@ -83,10 +83,11 @@ export async function POST(
     }
 
     const body = await request.json();
-    const { action, latitude, longitude } = body as {
+    const { action, latitude, longitude, occurredAt } = body as {
       action?: TrackerAction;
       latitude?: number;
       longitude?: number;
+      occurredAt?: string;
     };
 
     if (!action || !['start', 'break', 'resume', 'submit'].includes(action)) {
@@ -147,6 +148,7 @@ export async function POST(
       latitude: latitude != null ? Number(latitude) : undefined,
       longitude: longitude != null ? Number(longitude) : undefined,
       cleanerName,
+      occurredAt: occurredAt ? new Date(occurredAt) : undefined,
     });
 
     const refreshedTask = await prisma.task.findUnique({

@@ -72,9 +72,10 @@ function Content() {
     email: "",
     role: "CLEANER",
     password: "",
-    salaryType: "hourly" as "hourly" | "monthly",
+    salaryType: "hourly" as "hourly" | "monthly" | "per_visit",
     basicSalary: "",
     defaultHourlyRate: "",
+    defaultPerVisitRate: "",
   })
 
   const load = async () => {
@@ -130,6 +131,9 @@ function Content() {
         if (form.salaryType === "hourly" && form.defaultHourlyRate) {
           payload.defaultHourlyRate = Number(form.defaultHourlyRate)
         }
+        if (form.salaryType === "per_visit" && form.defaultPerVisitRate) {
+          payload.defaultPerVisitRate = Number(form.defaultPerVisitRate)
+        }
       }
       const res = await adminPost("/api/users", payload)
       if (res.data?.success) {
@@ -143,6 +147,7 @@ function Content() {
           salaryType: "hourly",
           basicSalary: "",
           defaultHourlyRate: "",
+          defaultPerVisitRate: "",
         })
         await load()
       } else setError(res.data?.message || tx("Failed"))
@@ -168,12 +173,38 @@ function Content() {
     }
   }
 
-  const setSalaryType = async (id: number, salaryType: "hourly" | "monthly") => {
+  const setPerVisitRate = async (id: number, defaultPerVisitRate: string) => {
+    const rate = Number(defaultPerVisitRate)
+    if (!Number.isFinite(rate) || rate < 0) {
+      setError(tx("Enter a valid per-visit rate"))
+      return
+    }
+    try {
+      setBusyId(id)
+      const res = await adminPatch(`/api/users/${id}`, { defaultPerVisitRate: rate, salaryType: "per_visit" })
+      if (res.data?.success) {
+        setToast(tx("Per-visit rate updated"))
+        await load()
+      } else setError(res.data?.message || tx("Failed"))
+    } catch (e: any) {
+      setError(e.response?.data?.message || tx("Failed"))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const setSalaryType = async (id: number, salaryType: "hourly" | "monthly" | "per_visit") => {
     try {
       setBusyId(id)
       const res = await adminPatch(`/api/users/${id}`, { salaryType })
       if (res.data?.success) {
-        setToast(salaryType === "monthly" ? tx("Set to fixed salary") : tx("Set to hourly"))
+        setToast(
+          salaryType === "monthly"
+            ? tx("Set to fixed salary")
+            : salaryType === "per_visit"
+              ? tx("Set to per visit")
+              : tx("Set to hourly")
+        )
         await load()
       } else setError(res.data?.message || tx("Failed"))
     } catch (e: any) {
@@ -301,12 +332,13 @@ function Content() {
                   onChange={(e) =>
                     setForm({
                       ...form,
-                      salaryType: e.target.value as "hourly" | "monthly",
+                      salaryType: e.target.value as "hourly" | "monthly" | "per_visit",
                     })
                   }
                 >
                   <option value="hourly">{tx("Hourly (time tracking on)")}</option>
                   <option value="monthly">{tx("Fixed salary (no job timer)")}</option>
+                  <option value="per_visit">{tx("Per visit (no job timer)")}</option>
                 </select>
               </label>
               {form.salaryType === "monthly" ? (
@@ -318,6 +350,17 @@ function Content() {
                     value={form.basicSalary}
                     onChange={(e) => setForm({ ...form, basicSalary: e.target.value })}
                     placeholder="e.g. 2500"
+                  />
+                </label>
+              ) : form.salaryType === "per_visit" ? (
+                <label className="space-y-1 text-xs font-semibold">{tx("Default per-visit rate")}<input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-navy-800 dark:bg-navy-950"
+                    value={form.defaultPerVisitRate}
+                    onChange={(e) => setForm({ ...form, defaultPerVisitRate: e.target.value })}
+                    placeholder="e.g. 35.00"
                   />
                 </label>
               ) : (
@@ -411,18 +454,45 @@ function Content() {
                       </td>
                       <td className={opsTd}>
                         {u.role === "CLEANER" ? (
-                          <select
-                            disabled={busyId === u.id}
-                            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold dark:border-navy-800 dark:bg-navy-950"
-                            value={u.salaryType === "monthly" ? "monthly" : "hourly"}
-                            onChange={(e) =>
-                              setSalaryType(u.id, e.target.value as "hourly" | "monthly")
-                            }
-                            title={tx("Hourly shows job time tracking; fixed salary hides it")}
-                          >
-                            <option value="hourly">{tx("Hourly")}</option>
-                            <option value="monthly">{tx("Fixed")}</option>
-                          </select>
+                          <div className="flex flex-col gap-1">
+                            <select
+                              disabled={busyId === u.id}
+                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold dark:border-navy-800 dark:bg-navy-950"
+                              value={
+                                u.salaryType === "monthly"
+                                  ? "monthly"
+                                  : u.salaryType === "per_visit"
+                                    ? "per_visit"
+                                    : "hourly"
+                              }
+                              onChange={(e) =>
+                                setSalaryType(u.id, e.target.value as "hourly" | "monthly" | "per_visit")
+                              }
+                              title={tx("Hourly shows job time tracking; fixed salary and per visit hide it")}
+                            >
+                              <option value="hourly">{tx("Hourly")}</option>
+                              <option value="monthly">{tx("Fixed")}</option>
+                              <option value="per_visit">{tx("Per visit")}</option>
+                            </select>
+                            {u.salaryType === "per_visit" ? (
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                disabled={busyId === u.id}
+                                defaultValue={u.defaultPerVisitRate != null ? Number(u.defaultPerVisitRate) : ""}
+                                key={`${u.id}-${u.defaultPerVisitRate ?? "none"}`}
+                                onBlur={(e) => {
+                                  if (e.target.value === "") return
+                                  if (Number(e.target.value) === Number(u.defaultPerVisitRate)) return
+                                  void setPerVisitRate(u.id, e.target.value)
+                                }}
+                                placeholder={tx("Rate")}
+                                className="w-24 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-navy-800 dark:bg-navy-950"
+                                title={tx("Default per-visit rate")}
+                              />
+                            ) : null}
+                          </div>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}

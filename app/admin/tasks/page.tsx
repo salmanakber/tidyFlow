@@ -25,6 +25,12 @@ import JobInspectorDrawer, {
 import SearchableSelect from "@/components/ops/SearchableSelect"
 import { JobSourceBadges } from "@/components/ops/JobSourceBadges"
 import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
+import {
+  compareJobsForList,
+  jobPriorityCardClass,
+  jobPriorityRowClass,
+  jobPriorityTone,
+} from "@/lib/job-priority"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
 import {
   Plus,
@@ -234,7 +240,7 @@ function TasksContent() {
     const matchesProperty =
       propertyFilter === "all" || String(task.property?.id) === propertyFilter
     return matchesSearch && matchesStatus && matchesProperty
-  })
+  }).sort(compareJobsForList)
 
   const openEdit = (t: JobTask) => {
     setSelected(t)
@@ -450,7 +456,7 @@ function TasksContent() {
                     {filtered.map((task) => (
                       <tr
                         key={task.id}
-                        className="group cursor-pointer hover:bg-amber-50/40 dark:hover:bg-amber-950/10"
+                        className={`group cursor-pointer ${jobPriorityRowClass(task)}`}
                         onClick={() => openEdit(task)}
                       >
                         <td className="px-5 py-3.5">
@@ -459,6 +465,21 @@ function TasksContent() {
                               #{task.id}
                             </span>
                             {task.title}
+                            {jobPriorityTone(task) !== "normal" ? (
+                              <span className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                                jobPriorityTone(task) === "critical"
+                                  ? "bg-rose-600 text-white"
+                                  : jobPriorityTone(task) === "high"
+                                    ? "bg-amber-500 text-navy-950"
+                                    : "bg-sky-600 text-white"
+                              }`}>
+                                {jobPriorityTone(task) === "critical"
+                                  ? tx("Needs attention")
+                                  : jobPriorityTone(task) === "high"
+                                    ? tx("High priority")
+                                    : tx("In progress")}
+                              </span>
+                            ) : null}
                           </div>
                           <div className="mt-1">
                             <JobSourceBadges task={task} compact />
@@ -575,7 +596,7 @@ function TasksContent() {
             <div className="overflow-x-auto p-4">
               <div className="flex min-w-max gap-4">
                 {BOARD_COLUMNS.map((status) => {
-                  const columnTasks = filtered.filter((t) => t.status === status)
+                  const columnTasks = filtered.filter((t) => t.status === status).sort(compareJobsForList)
                   const cfg = JOB_STATUS_CONFIG[status]
                   return (
                     <div
@@ -601,7 +622,7 @@ function TasksContent() {
                               key={task.id}
                               type="button"
                               onClick={() => openEdit(task)}
-                              className="w-full rounded-lg border border-control-border bg-white p-3 text-left shadow-sm transition hover:border-amber-500 hover:shadow-md dark:border-control-darkBorder dark:bg-control-darkCard"
+                              className={`w-full rounded-lg border p-3 text-left shadow-sm transition hover:border-amber-500 hover:shadow-md ${jobPriorityCardClass(task)}`}
                             >
                               <div className="mb-1 flex items-start justify-between gap-2">
                                 <p className="text-sm font-bold leading-snug text-navy-900 dark:text-white">

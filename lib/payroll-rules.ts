@@ -116,7 +116,7 @@ export interface RecalcResult {
 }
 
 export function calcBasePay(input: RecalcInput): number {
-  if (input.payrollType === 'fixed') {
+  if (input.payrollType === 'fixed' || input.payrollType === 'per_visit') {
     return Number(input.fixedSalary || 0);
   }
   const hrs = Number(input.hoursWorked || 0);

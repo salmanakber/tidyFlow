@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
         salaryType: true,
         basicSalary: true,
         defaultHourlyRate: true,
+        defaultPerVisitRate: true,
         company: {
           select: {
             id: true,
@@ -126,6 +127,7 @@ export async function GET(request: NextRequest) {
           salaryType: user.salaryType,
           basicSalary: user.basicSalary != null ? Number(user.basicSalary) : null,
           defaultHourlyRate: user.defaultHourlyRate != null ? Number(user.defaultHourlyRate) : null,
+          defaultPerVisitRate: user.defaultPerVisitRate != null ? Number(user.defaultPerVisitRate) : null,
         },
         company: user.company
           ? {

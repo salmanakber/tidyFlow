@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope } from '@/lib/rbac';
 import { requireActiveSubscription } from '@/lib/subscription';
 import { TaskStatus, UserRole } from '@prisma/client';
+import { compareJobsForList } from '@/lib/job-priority';
 
 // GET /api/tasks
 // List tasks. Cleaners only see their assigned tasks; managers/admins see company tasks; owner/developer see all.
@@ -89,13 +90,23 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20', 10) || 20));
     const skip = (page - 1) * limit;
 
-    const [tasks, total] = await Promise.all([
-      prisma.task.findMany({
-        where,
-        skip,
-        take: limit,
-        // Newest created first so booking-converted jobs surface at the top
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    const ranked = await prisma.task.findMany({
+      where,
+      select: {
+        id: true,
+        status: true,
+        scheduledDate: true,
+        assignedUserId: true,
+        createdAt: true,
+      },
+    })
+    ranked.sort(compareJobsForList)
+    const total = ranked.length
+    const pageIds = ranked.slice(skip, skip + limit).map((row) => row.id)
+
+    const unordered = pageIds.length
+      ? await prisma.task.findMany({
+        where: { id: { in: pageIds } },
         include: {
         property: {
           select: {
@@ -141,9 +152,10 @@ export async function GET(request: NextRequest) {
           orderBy: { order: 'asc' },
         },
       },
-    }),
-      prisma.task.count({ where }),
-    ]);
+    })
+      : []
+    const taskOrder = new Map(pageIds.map((id, index) => [id, index]))
+    const tasks = unordered.sort((a, b) => (taskOrder.get(a.id) || 0) - (taskOrder.get(b.id) || 0))
     console.log('[Tasks API] Found', tasks.length, 'tasks');
     if (tasks.length > 0) {
       console.log('[Tasks API] Sample task:', {
@@ -167,8 +179,7 @@ export async function GET(request: NextRequest) {
         [...grouped.entries()].map(([companyId, rows]) => attachJobSources(companyId, rows))
       )
     ).flat()
-    const order = new Map(tasks.map((task, index) => [task.id, index]))
-    const sourced = sourcedUnordered.sort((a, b) => (order.get(a.id) || 0) - (order.get(b.id) || 0))
+    const sourced = sourcedUnordered.sort((a, b) => (taskOrder.get(a.id) || 0) - (taskOrder.get(b.id) || 0))
 
     return NextResponse.json({
       success: true,
@@ -307,6 +318,10 @@ export async function POST(request: NextRequest) {
     const task = await prisma.task.create({
       data: taskData,
     });
+    if (cleanerIds.length > 0) {
+      const { snapshotPayForTaskAssignments } = await import('@/lib/assignment-pay');
+      await snapshotPayForTaskAssignments(task.id);
+    }
     const { fireZapierEvent, serializeJob } = await import('@/lib/zapier');
     void fireZapierEvent(companyId!, 'job.created', serializeJob({
       ...task,

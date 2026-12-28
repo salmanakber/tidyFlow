@@ -45,7 +45,12 @@ export async function POST(
     if (task.property?.latitude == null || task.property.longitude == null) {
       return NextResponse.json({
         success: true,
-        data: { isWithinGeofence: true, distance: 0, geofenceRadius: 150 },
+        data: {
+          isWithinGeofence: null,
+          distance: null,
+          geofenceRadius: 150,
+          verificationStatus: 'unverified',
+        },
       });
     }
 
@@ -66,7 +71,13 @@ export async function POST(
       config?.geofenceRadius ?? 150
     );
 
-    return NextResponse.json({ success: true, data: result });
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...result,
+        verificationStatus: result.isWithinGeofence ? 'verified' : 'location_mismatch',
+      },
+    });
   } catch (error) {
     console.error('[geofence-check]', error);
     return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });

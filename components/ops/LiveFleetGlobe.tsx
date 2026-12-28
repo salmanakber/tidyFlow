@@ -203,6 +203,47 @@ async function reverseGeocode(lat: number, lng: number): Promise<PlaceInfo> {
   }
 }
 
+function drawPinGlyph(
+  ctx: CanvasRenderingContext2D,
+  kind: FleetMapMarker["kind"],
+  x: number,
+  y: number,
+  r: number,
+  color: string
+) {
+  ctx.save()
+  ctx.fillStyle = color
+  ctx.strokeStyle = color
+  ctx.lineWidth = Math.max(1.15, r * 0.18)
+  ctx.lineCap = "round"
+  ctx.lineJoin = "round"
+  if (kind === "sos") {
+    ctx.font = `700 ${Math.round(r * 1.55)}px ui-sans-serif, system-ui, sans-serif`
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    ctx.fillText("!", x, y + 0.4)
+  } else if (kind === "property") {
+    ctx.beginPath()
+    ctx.moveTo(x, y - r * 0.72)
+    ctx.lineTo(x + r * 0.72, y - r * 0.08)
+    ctx.lineTo(x + r * 0.42, y - r * 0.08)
+    ctx.lineTo(x + r * 0.42, y + r * 0.62)
+    ctx.lineTo(x - r * 0.42, y + r * 0.62)
+    ctx.lineTo(x - r * 0.42, y - r * 0.08)
+    ctx.lineTo(x - r * 0.72, y - r * 0.08)
+    ctx.closePath()
+    ctx.fill()
+  } else {
+    ctx.beginPath()
+    ctx.arc(x, y - r * 0.28, r * 0.28, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(x, y + r * 0.58, r * 0.5, Math.PI * 1.08, Math.PI * 1.92)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 function signalLabel(s?: FleetMapMarker["signal"]) {
   if (s === "live") return tx("Live")
   if (s === "stale") return tx("Stale")
@@ -223,7 +264,7 @@ function kindIcon(kind: FleetMapMarker["kind"]) {
   return Radio
 }
 
-function motionLegendRow({
+function MotionLegendRow({
   color,
   label,
   pulse,
@@ -498,9 +539,9 @@ export default function LiveFleetGlobe({
             : m.warn
               ? "#F59E0B"
               : m.kind === "property"
-                ? "#3B82F6"
+                ? "#1C3364"
                 : m.signal === "live"
-                  ? "#2DD4BF"
+                  ? "#D97706"
                   : "#94A3B8"
 
         // Soft ground ripple under pin
@@ -525,8 +566,8 @@ export default function LiveFleetGlobe({
             ctx.strokeStyle = pulseSos
               ? `rgba(225,29,72,${a})`
               : pulseJob
-                ? `rgba(59,130,246,${a})`
-                : `rgba(45,212,191,${a})`
+                ? `rgba(28,51,100,${a})`
+                : `rgba(217,119,6,${a})`
             ctx.lineWidth = pulseJob ? 1.75 : 2
             ctx.stroke()
           }
@@ -543,18 +584,15 @@ export default function LiveFleetGlobe({
           ctx.stroke()
         }
 
-        const dotR = m.kind === "property" ? baseR * 0.85 : baseR
+        const dotR = m.kind === "property" ? baseR * 0.95 : baseR * 1.05
         ctx.beginPath()
         ctx.arc(x, pinY, dotR, 0, Math.PI * 2)
-        ctx.fillStyle = m.kind === "property" ? "rgba(255,255,255,0.95)" : "#FFFFFF"
+        ctx.fillStyle = "#FFFFFF"
         ctx.fill()
         ctx.strokeStyle = color
         ctx.lineWidth = pulseJob ? 2.25 : 2.5
         ctx.stroke()
-        ctx.beginPath()
-        ctx.arc(x, pinY, dotR * (m.kind === "property" ? 0.5 : 0.48), 0, Math.PI * 2)
-        ctx.fillStyle = color
-        ctx.fill()
+        drawPinGlyph(ctx, m.kind, x, pinY, dotR * 0.62, color)
 
         if (immersive && zoomRef.current < 1.2) {
           hits.push({ m, x, y: pinY, r: dotR + 10 })
@@ -722,11 +760,11 @@ export default function LiveFleetGlobe({
       <div className="pointer-events-none absolute left-4 top-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="rounded-xl border border-[#E3E3E5] bg-white/95 px-3 py-2 shadow-sm backdrop-blur-sm">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6D7175]">{tx("Legend")}</p>
-          <motionLegendRow color="#2DD4BF" label={tx("Live cleaner")} />
-          <motionLegendRow color="#3B82F6" label={tx("Active job")} pulse />
+          <MotionLegendRow color="#D97706" label={tx("Live cleaner")} />
+          <MotionLegendRow color="#1C3364" label={tx("Active job")} pulse />
         </div>
         {liveCount > 0 && (
-          <span className="self-start rounded-lg border border-teal-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-teal-700 shadow-sm">
+          <span className="self-start rounded-lg border border-amber-200 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-amber-700 shadow-sm">
             {liveCount} live now
           </span>
         )}

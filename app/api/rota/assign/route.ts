@@ -199,6 +199,9 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    const { snapshotPayForTaskAssignments } = await import("@/lib/assignment-pay")
+    await snapshotPayForTaskAssignments(task.id)
+
     await logAudit({
       companyId: task.companyId,
       userId: tokenUser.userId,
