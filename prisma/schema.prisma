@@ -142,6 +142,7 @@ model Company {
   hoursEditRequests          HoursEditRequest[]
   manualTimeEntries          ManualTimeEntry[]
   timeAuditEvents            TimeAuditEvent[]
+  sheetStatusWrites          SheetStatusWrite[]
   referredByPartnerId        Int?      @map("referred_by_partner_id")
   referredByPartner          Partner?  @relation("PartnerReferredCompanies", fields: [referredByPartnerId], references: [id], onDelete: SetNull)
   partnerReferrals           PartnerReferral[]
@@ -267,6 +268,7 @@ model Task {
   workingHoursSubmissions WorkingHoursSubmissionTask[]
   supplyUsages            SupplyUsage[]
   bookingRequests         BookingRequest[]
+  sheetStatusWrite        SheetStatusWrite?
 
   @@unique([propertyId, uniqueIdentifier]) // Ensure unique identifier is unique per property (NULL values are allowed)
   @@index([companyId])
@@ -1680,6 +1682,20 @@ model CompanyGoogleSheet {
 
   @@index([spreadsheetId])
   @@map("company_google_sheets")
+}
+
+// Pending tracker status writes that must survive a server restart.
+model SheetStatusWrite {
+  taskId    Int      @id @map("task_id")
+  companyId Int      @map("company_id")
+  status    String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  task    Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("sheet_status_writes")
 }
 
 // QuickBooks Online OAuth connection (one per company)

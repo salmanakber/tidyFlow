@@ -242,6 +242,50 @@ export async function notifyManagersClientReview(input: {
   }
 }
 
+export async function notifyManagersSheetOpenShiftBlocked(input: {
+  companyId: number;
+  taskId: number;
+  taskTitle: string;
+  requestedStatus: string;
+}) {
+  const managers = await prisma.user.findMany({
+    where: {
+      companyId: input.companyId,
+      role: { in: ['MANAGER', 'COMPANY_ADMIN', 'OWNER'] },
+      isActive: true,
+    },
+    select: { id: true },
+  });
+
+  const marker = `"sheetOpenShiftBlocked":true,"taskId":${input.taskId}`;
+  const message = `"${input.taskTitle}" has an open cleaner shift, so Google Sheets could not change its status or property. Finish or submit the shift, then sync again.`;
+
+  for (const manager of managers) {
+    const already = await prisma.notification.findFirst({
+      where: {
+        userId: manager.id,
+        type: 'sheet_sync_warning',
+        metadata: { contains: marker },
+      },
+      select: { id: true },
+    });
+    if (already) continue;
+    await createNotification({
+      userId: manager.id,
+      title: 'Sheet sync: open shift kept',
+      message,
+      type: 'sheet_sync_warning',
+      metadata: {
+        sheetOpenShiftBlocked: true,
+        taskId: input.taskId,
+        requestedStatus: input.requestedStatus,
+      },
+      screenRoute: 'TaskDetail',
+      screenParams: { taskId: input.taskId },
+    });
+  }
+}
+
 export async function notifyManagersSheetStatusBlocked(input: {
   companyId: number;
   taskTitle: string;

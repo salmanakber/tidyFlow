@@ -136,6 +136,13 @@ export async function handleTrackerAction(input: {
       });
     }
 
+    try {
+      const { queueTrackerStatusSheetWrite } = await import('@/lib/google-sheets');
+      await queueTrackerStatusSheetWrite(input.companyId, input.taskId);
+    } catch (err) {
+      console.warn('[sheet-push] tracker start status queue failed:', err);
+    }
+
     await notifyManagers(
       input.companyId,
       'Work tracker started',
@@ -282,6 +289,13 @@ export async function handleTrackerAction(input: {
       where: { id: input.taskId },
       data: { status: 'SUBMITTED', completedAt: now },
     });
+
+    try {
+      const { queueTrackerStatusSheetWrite } = await import('@/lib/google-sheets');
+      await queueTrackerStatusSheetWrite(input.companyId, input.taskId);
+    } catch (err) {
+      console.warn('[sheet-push] tracker submit status queue failed:', err);
+    }
 
     await notifyManagers(
       input.companyId,

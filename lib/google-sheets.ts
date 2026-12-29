@@ -3,6 +3,12 @@ import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { notifyManagersSheetStatusBlocked } from '@/lib/notifications';
 import { getApiOrigin } from '@/lib/domains';
+import {
+  clearPendingSheetStatusWrite,
+  guardInboundSheetTaskFields,
+  listPendingSheetStatusWrites,
+  markPendingSheetStatusWrite,
+} from '@/lib/sheet-sync-guards';
 
 export const SHEET_TEMPLATE = {
   propertiesTab: 'Properties',
@@ -957,6 +963,7 @@ export async function syncCompanySheet(companyId: number) {
           moveInDate: true,
           budget: true,
           assignedUserId: true,
+          propertyId: true,
         },
       });
 
@@ -971,14 +978,27 @@ export async function syncCompanySheet(companyId: number) {
 
       if (ARCHIVE_TASK_STATUSES.has(statusRaw)) {
         if (existingTask) {
-          await prisma.task.update({
-            where: { id: existingTask.id },
-            data: { status: 'ARCHIVED' },
+          const guarded = await guardInboundSheetTaskFields({
+            companyId,
+            taskId: existingTask.id,
+            taskTitle: existingTask.title,
+            currentStatus: existingTask.status,
+            currentPropertyId: existingTask.propertyId,
+            inboundStatus: 'ARCHIVED',
+            inboundPropertyId: property.id,
           });
-          tasksArchived++;
-          tasksUpdated.push(existingTask.id);
+          if (guarded.status === 'ARCHIVED') {
+            await prisma.task.update({
+              where: { id: existingTask.id },
+              data: { status: 'ARCHIVED' },
+            });
+            tasksArchived++;
+            tasksUpdated.push(existingTask.id);
+            continue;
+          }
+        } else {
+          continue;
         }
-        continue;
       }
 
       if (!title?.trim()) continue;
@@ -1012,6 +1032,15 @@ export async function syncCompanySheet(companyId: number) {
         }
         statusBlocked++;
         if (existingTask) {
+          const guarded = await guardInboundSheetTaskFields({
+            companyId,
+            taskId: existingTask.id,
+            taskTitle: existingTask.title,
+            currentStatus: existingTask.status,
+            currentPropertyId: existingTask.propertyId,
+            inboundStatus: existingTask.status,
+            inboundPropertyId: property.id,
+          });
           await commitSheetTaskAndAssignees({
             companyId,
             existingTaskId: existingTask.id,
@@ -1026,7 +1055,7 @@ export async function syncCompanySheet(companyId: number) {
                 return n != null && n > 0 ? n : null;
               })(),
               uniqueIdentifier: uniqueId,
-              propertyId: property.id,
+              propertyId: guarded.propertyId,
               ...(assignedUserId ? { assignedUserId } : {}),
             },
           });
@@ -1035,18 +1064,34 @@ export async function syncCompanySheet(companyId: number) {
         continue;
       }
 
+      let inboundStatus = statusRaw;
+      let inboundPropertyId = property.id;
+      if (existingTask) {
+        const guarded = await guardInboundSheetTaskFields({
+          companyId,
+          taskId: existingTask.id,
+          taskTitle: existingTask.title,
+          currentStatus: existingTask.status,
+          currentPropertyId: existingTask.propertyId,
+          inboundStatus: statusRaw,
+          inboundPropertyId: property.id,
+        });
+        inboundStatus = guarded.status;
+        inboundPropertyId = guarded.propertyId;
+      }
+
       const taskPayload = {
         title: title.trim(),
         description: data['Description'] || data['description'] || null,
         scheduledDate,
         moveInDate,
-        status: statusRaw as any,
+        status: inboundStatus as any,
         budget: (() => {
           const n = parseSheetNumber(pickField(data, 'Budget', 'budget'));
           return n != null && n > 0 ? n : null;
         })(),
         uniqueIdentifier: uniqueId,
-        propertyId: property.id,
+        propertyId: inboundPropertyId,
         ...(assignedUserId ? { assignedUserId } : {}),
       };
 
@@ -1254,12 +1299,23 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
 
       if (['delete', 'remove', 'archive'].includes(action)) {
         if (existingTask) {
-          await prisma.task.update({
-            where: { id: existingTask.id },
-            data: { status: 'ARCHIVED' },
+          const guarded = await guardInboundSheetTaskFields({
+            companyId,
+            taskId: existingTask.id,
+            taskTitle: existingTask.title,
+            currentStatus: existingTask.status,
+            currentPropertyId: existingTask.propertyId,
+            inboundStatus: 'ARCHIVED',
+            inboundPropertyId: existingTask.propertyId,
           });
-          result.removed++;
-          result.tasksUpdated.push(existingTask.id);
+          if (guarded.status === 'ARCHIVED') {
+            await prisma.task.update({
+              where: { id: existingTask.id },
+              data: { status: 'ARCHIVED' },
+            });
+            result.removed++;
+            result.tasksUpdated.push(existingTask.id);
+          }
         }
         continue;
       }
@@ -1297,6 +1353,15 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
           });
         }
         if (existingTask) {
+          const guarded = await guardInboundSheetTaskFields({
+            companyId,
+            taskId: existingTask.id,
+            taskTitle: existingTask.title,
+            currentStatus: existingTask.status,
+            currentPropertyId: existingTask.propertyId,
+            inboundStatus: existingTask.status,
+            inboundPropertyId: property.id,
+          });
           await commitSheetTaskAndAssignees({
             companyId,
             existingTaskId: existingTask.id,
@@ -1311,7 +1376,7 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
                 return n != null && n > 0 ? n : null;
               })(),
               uniqueIdentifier: uniqueId,
-              propertyId: property.id,
+              propertyId: guarded.propertyId,
               ...(assignedUserId ? { assignedUserId } : {}),
             },
           });
@@ -1321,18 +1386,34 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
         continue;
       }
 
+      let inboundStatus = statusRaw;
+      let inboundPropertyId = property.id;
+      if (existingTask) {
+        const guarded = await guardInboundSheetTaskFields({
+          companyId,
+          taskId: existingTask.id,
+          taskTitle: existingTask.title,
+          currentStatus: existingTask.status,
+          currentPropertyId: existingTask.propertyId,
+          inboundStatus: statusRaw,
+          inboundPropertyId: property.id,
+        });
+        inboundStatus = guarded.status;
+        inboundPropertyId = guarded.propertyId;
+      }
+
       const taskPayload = {
         title: title!,
         description: mapped.description || null,
         scheduledDate,
         moveInDate,
-        status: statusRaw as any,
+        status: inboundStatus as any,
         budget: (() => {
           const n = parseSheetNumber(mapped.budget);
           return n != null && n > 0 ? n : null;
         })(),
         uniqueIdentifier: uniqueId,
-        propertyId: property.id,
+        propertyId: inboundPropertyId,
         ...(assignedUserId ? { assignedUserId } : {}),
       };
 
@@ -1430,6 +1511,8 @@ export function hasSheetConfiguration(conn: {
 export async function syncCompanyGoogleSheet(companyId: number) {
   const conn = await getCompanySheetConnection(companyId);
   if (!conn) throw new Error('No Google Sheet connected for this company');
+
+  await retryPendingSheetStatusWrites(companyId);
 
   let result: Record<string, unknown>;
   if (conn.propertiesTab && conn.tasksTab && !conn.actionColumn) {
@@ -1659,6 +1742,138 @@ export async function pushTaskToCompanySheet(
   });
 
   return true;
+}
+
+function mappedHeaderForField(tasksMapping: string | null | undefined, field: string): string | null {
+  if (!tasksMapping) return null;
+  try {
+    const parsed = JSON.parse(tasksMapping);
+    const columnMapping: Record<string, string> = parsed.columnMapping || parsed;
+    for (const [header, mappedField] of Object.entries(columnMapping)) {
+      if (mappedField === field) return header;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Write only the Status cell for a tracker start/submit. Other columns stay unchanged. */
+export async function pushTaskStatusToCompanySheet(
+  companyId: number,
+  taskId: number,
+  status: string
+): Promise<boolean> {
+  const conn = await getCompanySheetConnection(companyId);
+  if (!conn?.syncEnabled || !conn.tasksTab || !hasSheetConfiguration(conn)) return false;
+  if (!isGoogleSheetsConfigured()) return false;
+
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, companyId },
+    select: { uniqueIdentifier: true },
+  });
+  if (!task?.uniqueIdentifier) return false;
+
+  const sheets = await getSheetsClient(true);
+  const headers = await getSheetHeaders(conn.spreadsheetId, conn.tasksTab);
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: conn.spreadsheetId,
+    range: `'${conn.tasksTab}'!A2:ZZ10000`,
+  });
+  const rows = res.data.values || [];
+
+  const mappedUniqueHeader = mappedHeaderForField(conn.tasksMapping, 'uniqueIdentifier');
+  const uniqueCol = findHeaderIndex(
+    headers,
+    ...(conn.uniqueColumn ? [conn.uniqueColumn] : []),
+    ...(mappedUniqueHeader ? [mappedUniqueHeader] : []),
+    'Unique ID',
+    'unique_id',
+    'unique id'
+  );
+  const taskIdCol = findHeaderIndex(headers, 'Task ID', 'task_id', 'task id');
+  const matchKey = task.uniqueIdentifier.trim();
+
+  let rowIndex = -1;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) continue;
+    const uniqueVal = uniqueCol >= 0 ? String(row[uniqueCol] || '').trim() : '';
+    const taskIdVal = taskIdCol >= 0 ? String(row[taskIdCol] || '').trim() : '';
+    if (uniqueVal === matchKey || (taskIdVal && taskIdVal === matchKey)) {
+      rowIndex = i;
+      break;
+    }
+  }
+  if (rowIndex < 0) return false;
+
+  const mappedStatusHeader = mappedHeaderForField(conn.tasksMapping, 'status');
+  const statusCol = findHeaderIndex(
+    headers,
+    ...(mappedStatusHeader ? [mappedStatusHeader] : []),
+    'Status',
+    'status'
+  );
+  if (statusCol < 0) return false;
+
+  const sheetRowNumber = rowIndex + 2;
+  markOutboundSheetRow(companyId, matchKey);
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId: conn.spreadsheetId,
+    requestBody: {
+      valueInputOption: 'USER_ENTERED',
+      data: [
+        {
+          range: `'${conn.tasksTab}'!${columnLetter(statusCol)}${sheetRowNumber}`,
+          values: [[status]],
+        },
+      ],
+    },
+  });
+
+  return true;
+}
+
+export async function retryPendingSheetStatusWrites(companyId: number) {
+  const pending = await listPendingSheetStatusWrites(companyId);
+  for (const row of pending) {
+    try {
+      const ok = await pushTaskStatusToCompanySheet(companyId, row.taskId, row.status);
+      if (ok) await clearPendingSheetStatusWrite(row.taskId, row.status);
+    } catch (err: any) {
+      console.warn(
+        `[sheet-push] retry task ${row.taskId} for company ${companyId}:`,
+        err?.message || err
+      );
+    }
+  }
+}
+
+async function flushTrackerStatusSheetWrite(companyId: number, taskId: number, status: string) {
+  const conn = await getCompanySheetConnection(companyId);
+  if (!conn?.syncEnabled || !hasSheetConfiguration(conn)) {
+    await clearPendingSheetStatusWrite(taskId, status);
+    return;
+  }
+  const ok = await pushTaskStatusToCompanySheet(companyId, taskId, status);
+  if (ok) await clearPendingSheetStatusWrite(taskId, status);
+}
+
+/**
+ * Persist the pending status first, then write only the Status cell in the background.
+ * Start/Submit do not wait for Google and do not fail if the sheet write fails.
+ */
+export async function queueTrackerStatusSheetWrite(companyId: number, taskId: number): Promise<void> {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, companyId },
+    select: { status: true },
+  });
+  if (!task) return;
+
+  await markPendingSheetStatusWrite(companyId, taskId, task.status);
+  void flushTrackerStatusSheetWrite(companyId, taskId, task.status).catch((err) =>
+    console.warn(`[sheet-push] tracker status task ${taskId}:`, err?.message || err)
+  );
 }
 
 export function schedulePushTaskToCompanySheet(
