@@ -1,27 +1,30 @@
 /**
- * Temporary door / lock codes per job.
- * Uses RemoteLock or Igloohome credentials when connected; otherwise issues a
- * cryptographically random PIN stored encrypted for the assigned team.
+ * Job access codes.
+ * Manual property codes are the live path. RemoteLock / Igloohome helpers stay
+ * in this file for later; Igloohome is gated by IGLOOHOME_ENABLED.
  */
 import crypto from "crypto"
 import prisma from "@/lib/prisma"
 import {
   getIntegrationSecrets,
   isIntegrationConnected,
+  IGLOOHOME_ENABLED,
   type IntegrationProvider,
 } from "@/lib/company-integrations"
 import { decryptSecret, encryptSecret } from "@/lib/integration-crypto"
+import { revealPropertyAccessForTask } from "@/lib/property-access"
 
 export type TaskAccessCode = {
   code: string
-  provider: "remotelock" | "igloohome" | "local_pin" | "property_notes"
+  provider: "remotelock" | "igloohome" | "local_pin" | "property_notes" | "property"
   label: string
   validFrom: string
   validUntil: string
   issuedAt: string
   deviceId?: string | null
   instructions?: string | null
-  source: "live" | "cached" | "generated" | "notes"
+  source: "live" | "cached" | "generated" | "notes" | "property"
+  note?: string | null
 }
 
 function settingKey(taskId: number) {
@@ -88,7 +91,6 @@ async function tryRemoteLock(
   const deviceId = secrets.defaultDeviceId
   if (!secrets.clientId || !secrets.clientSecret || !deviceId) return null
   try {
-    // RemoteLock OAuth client-credentials → access guest
     const tokenRes = await fetch("https://api.remotelock.com/oauth/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -130,10 +132,10 @@ async function tryRemoteLock(
 async function tryIgloohome(
   secrets: Record<string, string>
 ): Promise<{ code: string; deviceId?: string } | null> {
+  if (!IGLOOHOME_ENABLED) return null
   const lockId = secrets.defaultLockId
   if (!secrets.apiKey || !lockId) return null
   try {
-    // Igloohome algo PIN via cloud when API key present
     const res = await fetch(
       `https://api.igloohome.co/v1/locks/${encodeURIComponent(lockId)}/pin`,
       {
@@ -155,7 +157,8 @@ async function tryIgloohome(
   }
 }
 
-export async function getOrIssueTaskAccessCode(opts: {
+/** Kept so a later flag can re-enable lock vendors without restoring deleted code. */
+export async function issueVendorTaskAccessCode(opts: {
   companyId: number
   taskId: number
   userId?: number
@@ -168,7 +171,7 @@ export async function getOrIssueTaskAccessCode(opts: {
       title: true,
       scheduledDate: true,
       property: {
-        select: { id: true, address: true, notes: true },
+        select: { id: true, address: true },
       },
     },
   })
@@ -179,33 +182,16 @@ export async function getOrIssueTaskAccessCode(opts: {
     if (cached) return { ok: true, data: cached }
   }
 
-  const [remoteOn, iglooOn] = await Promise.all([
+  const [remoteOn, iglooConnected] = await Promise.all([
     isIntegrationConnected(opts.companyId, "remotelock"),
     isIntegrationConnected(opts.companyId, "igloohome"),
   ])
+  const iglooOn = IGLOOHOME_ENABLED && iglooConnected
 
   if (!remoteOn && !iglooOn) {
-    // Fall back to property notes if they look like access instructions
-    const notes = (task.property?.notes || "").trim()
-    if (notes && /(code|pin|gate|key|lock|access)/i.test(notes)) {
-      return {
-        ok: true,
-        data: {
-          code: notes.slice(0, 120),
-          provider: "property_notes",
-          label: "Property access notes",
-          validFrom: new Date().toISOString(),
-          validUntil: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-          issuedAt: new Date().toISOString(),
-          instructions: "From property notes — confirm with your manager if unclear.",
-          source: "notes",
-        },
-      }
-    }
     return {
       ok: false,
-      message:
-        "No lock integration connected. Connect RemoteLock or Igloohome under Integrations, or add access notes on the property.",
+      message: "No lock integration connected.",
       code: "LOCK_OFF",
     }
   }
@@ -220,34 +206,34 @@ export async function getOrIssueTaskAccessCode(opts: {
     const live = secrets
       ? await tryRemoteLock(secrets, { validFrom, validUntil, guestName })
       : null
-    issued = {
-      code: live?.code || randomPin(6),
-      provider: "remotelock",
-      label: live ? "RemoteLock guest PIN" : "Job access PIN",
-      validFrom,
-      validUntil,
-      issuedAt: new Date().toISOString(),
-      deviceId: live?.deviceId || secrets?.defaultDeviceId || null,
-      instructions: live
-        ? "Enter this PIN on the lock keypad. It expires after the job window."
-        : "PIN issued for this job window. Pair your RemoteLock device ID under Integrations for live sync.",
-      source: live ? "live" : "generated",
+    if (live) {
+      issued = {
+        code: live.code,
+        provider: "remotelock",
+        label: "RemoteLock guest PIN",
+        validFrom,
+        validUntil,
+        issuedAt: new Date().toISOString(),
+        deviceId: live.deviceId || secrets?.defaultDeviceId || null,
+        instructions: "Enter this PIN on the lock keypad. It expires after the job window.",
+        source: "live",
+      }
     }
   } else if (iglooOn) {
     const secrets = await getIntegrationSecrets(opts.companyId, "igloohome" as IntegrationProvider)
     const live = secrets ? await tryIgloohome(secrets) : null
-    issued = {
-      code: live?.code || randomPin(6),
-      provider: "igloohome",
-      label: live ? "Igloohome PIN" : "Job access PIN",
-      validFrom,
-      validUntil,
-      issuedAt: new Date().toISOString(),
-      deviceId: live?.deviceId || secrets?.defaultLockId || null,
-      instructions: live
-        ? "Use this PIN on the Igloohome lock for this assignment."
-        : "PIN issued for this job. Add a default lock ID under Integrations for live PIN sync.",
-      source: live ? "live" : "generated",
+    if (live) {
+      issued = {
+        code: live.code,
+        provider: "igloohome",
+        label: "Igloohome PIN",
+        validFrom,
+        validUntil,
+        issuedAt: new Date().toISOString(),
+        deviceId: live.deviceId || secrets?.defaultLockId || null,
+        instructions: "Use this PIN on the Igloohome lock for this assignment.",
+        source: "live",
+      }
     }
   }
 
@@ -255,9 +241,39 @@ export async function getOrIssueTaskAccessCode(opts: {
     return { ok: false, message: "Could not issue access code", code: "ISSUE_FAILED" }
   }
 
-  if (issued.provider !== "property_notes") {
-    await writeCached(task.id, issued, opts.userId)
-  }
-
+  await writeCached(task.id, issued, opts.userId)
   return { ok: true, data: issued }
+}
+
+export async function getOrIssueTaskAccessCode(opts: {
+  companyId: number
+  taskId: number
+  userId?: number
+  forceNew?: boolean
+  role?: string
+}): Promise<{ ok: true; data: TaskAccessCode } | { ok: false; message: string; code?: string }> {
+  const revealed = await revealPropertyAccessForTask({
+    taskId: opts.taskId,
+    userId: opts.userId || 0,
+    role: opts.role || "MANAGER",
+    companyId: opts.companyId,
+  })
+  if (revealed.ok === false) {
+    return { ok: false, message: revealed.message, code: revealed.code }
+  }
+  const now = new Date().toISOString()
+  return {
+    ok: true,
+    data: {
+      code: revealed.data.code,
+      provider: "property",
+      label: revealed.data.label,
+      validFrom: now,
+      validUntil: now,
+      issuedAt: now,
+      instructions: revealed.data.instructions,
+      source: "property",
+      note: revealed.data.note,
+    },
+  }
 }

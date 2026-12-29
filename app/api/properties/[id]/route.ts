@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope, isManagerPlusRole } from '@/lib/rbac';
 import { checkPlanLimit, requireActiveSubscription } from '@/lib/subscription';
 import { UserRole } from '@prisma/client';
+import { applyPropertyAccessFromBody } from '@/lib/property-access';
+import { stripPropertyAccessSecrets } from '@/lib/property-access-sanitize';
 
 type RouteParams = { params: { id: string } };
 
@@ -99,7 +101,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     byStatus,
   };
 
-  return NextResponse.json({ success: true, data: { property, report } });
+  return NextResponse.json({
+    success: true,
+    data: { property: stripPropertyAccessSecrets(property), report },
+  });
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
@@ -198,7 +203,23 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     },
   });
 
-  return NextResponse.json({ success: true, data: { property } });
+  try {
+    await applyPropertyAccessFromBody(id, body, {
+      userId: auth.tokenUser.userId,
+      companyId: existing.companyId,
+      role,
+    });
+  } catch (accessErr: any) {
+    return NextResponse.json(
+      { success: false, message: accessErr?.message || 'Invalid access code' },
+      { status: 400 }
+    );
+  }
+
+  return NextResponse.json({
+    success: true,
+    data: { property: stripPropertyAccessSecrets(property) },
+  });
 }
 
 export async function DELETE(request: NextRequest, { params }: RouteParams) {

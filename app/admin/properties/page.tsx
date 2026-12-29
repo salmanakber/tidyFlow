@@ -77,6 +77,8 @@ const emptyForm = {
   bathrooms: "1",
   status: "active",
   propertyType: "",
+  accessCode: "",
+  accessNote: "",
 }
 
 export default function PropertiesPage() {
@@ -225,6 +227,8 @@ function Content() {
         status: form.status,
         isActive: form.status === "active",
         propertyType: form.propertyType,
+        accessCode: form.accessCode.trim() || null,
+        accessNote: form.accessNote.trim() || null,
         ...(companyId ? { companyId } : {}),
       })
       if (res.data?.success) {
@@ -518,6 +522,29 @@ function Content() {
                       }}
                     />
                     <FieldErrorPopover message={fieldErrors.bathrooms} />
+                  </label>
+
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access code")}</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      placeholder={tx("Optional door or gate code")}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      value={form.accessCode}
+                      onChange={(e) => setForm({ ...form, accessCode: e.target.value })}
+                    />
+                  </label>
+
+                  <label className="space-y-1.5 sm:col-span-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access note")}</span>
+                    <input
+                      type="text"
+                      placeholder={tx("Optional key location or entry note")}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                      value={form.accessNote}
+                      onChange={(e) => setForm({ ...form, accessNote: e.target.value })}
+                    />
                   </label>
                 </div>
               </div>

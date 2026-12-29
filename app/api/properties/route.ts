@@ -3,6 +3,8 @@ import prisma from '@/lib/prisma';
 import { requireAuth, requireCompanyScope, resolveCompanyIdAsync } from '@/lib/rbac';
 import { requireActiveSubscription, checkPlanLimit } from '@/lib/subscription';
 import { UserRole } from '@prisma/client';
+import { applyPropertyAccessFromBody } from '@/lib/property-access';
+import { stripPropertyAccessSecrets } from '@/lib/property-access-sanitize';
 
 // GET /api/properties
 // List properties. Owner/Developer see all; others see only their company
@@ -72,7 +74,7 @@ export async function GET(request: NextRequest) {
       ]);
       return NextResponse.json({
         success: true,
-        data: { properties },
+        data: { properties: stripPropertyAccessSecrets(properties) },
         pagination: { page, limit, total, hasMore: skip + properties.length < total },
       });
     }
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: { properties },
+      data: { properties: stripPropertyAccessSecrets(properties) },
       pagination: { page, limit, total, hasMore: skip + properties.length < total },
     });
   } catch (error) {
@@ -226,6 +228,20 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    try {
+      await applyPropertyAccessFromBody(property.id, body, {
+        userId: tokenUser.userId,
+        companyId,
+        role,
+      });
+    } catch (accessErr: any) {
+      await prisma.property.delete({ where: { id: property.id } }).catch(() => {});
+      return NextResponse.json(
+        { success: false, message: accessErr?.message || 'Invalid access code' },
+        { status: 400 }
+      );
+    }
+
     let savedProperty = property;
     const hasCoords =
       savedProperty.latitude != null &&
@@ -283,7 +299,10 @@ export async function POST(request: NextRequest) {
       console.warn('Failed to update billing property count:', error);
     }
 
-    return NextResponse.json({ success: true, data: { property: savedProperty } }, { status: 201 });
+    return NextResponse.json(
+      { success: true, data: { property: stripPropertyAccessSecrets(savedProperty) } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Properties POST error:', error);
     return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });

@@ -82,9 +82,12 @@ export default function PropertyInspectorDrawer({
     clientEmail: "",
     clientPhone: "",
     notes: "",
+    accessCode: "",
+    accessNote: "",
     latitude: null as number | null,
     longitude: null as number | null,
   })
+  const [accessLoaded, setAccessLoaded] = useState(false)
 
   const [drawerWidth, setDrawerWidth] = useState(() => {
     if (typeof window === "undefined") return 480
@@ -167,6 +170,20 @@ export default function PropertyInspectorDrawer({
       if (!property) throw new Error(res.data?.message || tx("Not found"))
       setTasks(Array.isArray(property.tasks) ? property.tasks : [])
       setReport(rep || null)
+      let accessCode = ""
+      let accessNote = ""
+      let loadedAccess = false
+      try {
+        const accessRes = await adminGet(`/api/properties/${propertyId}/access-code`)
+        if (accessRes.data?.success) {
+          accessCode = accessRes.data?.data?.code || ""
+          accessNote = accessRes.data?.data?.note || ""
+          loadedAccess = true
+        }
+      } catch {
+        loadedAccess = false
+      }
+      setAccessLoaded(loadedAccess)
       setForm({
         name: property.clientName || property.name || "",
         clientName: property.clientName || "",
@@ -177,6 +194,8 @@ export default function PropertyInspectorDrawer({
         clientEmail: property.clientEmail || "",
         clientPhone: property.clientPhone || "",
         notes: property.notes || "",
+        accessCode,
+        accessNote,
         latitude: property.latitude != null ? Number(property.latitude) : null,
         longitude: property.longitude != null ? Number(property.longitude) : null,
       })
@@ -229,6 +248,12 @@ export default function PropertyInspectorDrawer({
         notes: form.notes.trim() || null,
         latitude: form.latitude,
         longitude: form.longitude,
+        ...(accessLoaded
+          ? {
+              accessCode: form.accessCode.trim() || null,
+              accessNote: form.accessNote.trim() || null,
+            }
+          : {}),
       })
       if (!res.data?.success) throw new Error(res.data?.message || tx("Save failed"))
       onSaved?.()
@@ -445,6 +470,26 @@ export default function PropertyInspectorDrawer({
                 />
                 <span className="text-sm font-semibold text-navy-900 dark:text-white">{tx("Active property")}</span>
               </label>
+              <OpsField label={tx("Access code")}>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  className={opsFieldCls}
+                  placeholder={tx("Optional door or gate code")}
+                  value={form.accessCode}
+                  onChange={(e) => setForm((f) => ({ ...f, accessCode: e.target.value }))}
+                />
+              </OpsField>
+              <OpsField label={tx("Access note")}>
+                <textarea
+                  rows={2}
+                  className={`${opsFieldCls} resize-y`}
+                  placeholder={tx("Optional key location or entry note")}
+                  value={form.accessNote}
+                  onChange={(e) => setForm((f) => ({ ...f, accessNote: e.target.value }))}
+                />
+              </OpsField>
+              <p className="text-xs text-slate-500">{tx("Leave the access code blank to remove it. Cleaners only see it on an assigned active or upcoming job.")}</p>
               <OpsField label={tx("Notes")}>
                 <textarea
                   rows={4}

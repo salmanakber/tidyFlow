@@ -5,6 +5,9 @@
 import prisma from "@/lib/prisma"
 import { decryptSecret, encryptSecret } from "@/lib/integration-crypto"
 
+/** Igloohome stays in the catalog and code, but is hidden until this flag is enabled. */
+export const IGLOOHOME_ENABLED = false
+
 export type IntegrationCategory =
   | "pms"
   | "messaging"
@@ -283,6 +286,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogItem[] = [
     name: "Igloohome",
     description: "Generate Igloohome PIN codes for property access on assignment.",
     docsUrl: "https://www.igloohome.co/",
+    ownerVisible: IGLOOHOME_ENABLED,
     setupSteps: [
       "Generate an Igloohome API key from your partner dashboard.",
       "Paste API key and optional default lock ID.",
@@ -420,7 +424,7 @@ export async function markIntegrationPending(opts: {
 
 export async function listCompanyIntegrations(companyId: number): Promise<IntegrationRecord[]> {
   return Promise.all(
-    INTEGRATION_CATALOG.map(async (item) => {
+    INTEGRATION_CATALOG.filter((item) => item.provider !== "igloohome" || IGLOOHOME_ENABLED).map(async (item) => {
       const stored = await readStored(companyId, item.provider)
       const status = deriveStatus(stored)
       return {
@@ -448,6 +452,9 @@ export async function connectCompanyIntegration(opts: {
 }) {
   const catalog = INTEGRATION_CATALOG.find((c) => c.provider === opts.provider)
   if (!catalog) throw new Error("Unknown integration")
+  if (opts.provider === "igloohome" && !IGLOOHOME_ENABLED) {
+    throw new Error("Igloohome is disabled")
+  }
 
   const existing = await readStored(opts.companyId, opts.provider)
   let secretsEnc = existing?.secretsEnc || null
@@ -494,6 +501,9 @@ export async function setCompanyIntegrationEnabled(opts: {
 }) {
   const catalog = INTEGRATION_CATALOG.find((c) => c.provider === opts.provider)
   if (!catalog) throw new Error("Unknown integration")
+  if (opts.provider === "igloohome" && !IGLOOHOME_ENABLED) {
+    throw new Error("Igloohome is disabled")
+  }
 
   const existing = await readStored(opts.companyId, opts.provider)
 

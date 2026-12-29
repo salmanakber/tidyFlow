@@ -186,6 +186,8 @@ model Property {
   pricePerUnit       Decimal   @default(1.00) @map("price_per_unit") @db.Decimal(10, 2) // Price per unit (e.g., £1 per unit)
   totalPrice         Decimal   @default(1.00) @map("total_price") @db.Decimal(10, 2) // Calculated: unitCount * pricePerUnit
   notes              String?   @db.Text
+  accessCodeEnc      String?   @map("access_code_enc") @db.Text
+  accessNote         String?   @map("access_note") @db.Text
   clientName         String?   @map("client_name")
   clientEmail        String?   @map("client_email")
   clientPhone        String?   @map("client_phone")
