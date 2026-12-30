@@ -109,4 +109,42 @@ describe('streaming voice pipeline', () => {
     session.flush();
     await expect(session.waitForTurn()).resolves.toBeUndefined();
   });
+
+  it('keeps a flushed turn open until Deepgram finishes the audio', async () => {
+    const sockets: FakeSpeakSocket[] = [];
+    const session = new DeepgramSpeakSession('dg_test', 'female', 'en', 'test:4', () => {
+      const socket = new FakeSpeakSocket();
+      const original = socket.send.bind(socket);
+      socket.send = (data: string) => {
+        socket.sent.push(data);
+        const payload = JSON.parse(data);
+        if (payload.type === 'Speak') {
+          queueMicrotask(() => socket.emit('message', Buffer.from(JSON.stringify({ type: 'SpeechStarted' })), false));
+        }
+        if (payload.type === 'Flush') {
+          queueMicrotask(() => {
+            socket.emit('message', Buffer.from(JSON.stringify({ type: 'Flushed' })), false);
+            socket.emit('message', Buffer.alloc(8, 1), true);
+          });
+        }
+      };
+      sockets.push(socket);
+      return socket;
+    });
+    const chunks: Buffer[] = [];
+    await session.beginTurn({ onAudio: (chunk) => chunks.push(chunk) });
+    session.speak('Hold on.');
+    session.flush();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(chunks.length).toBe(1);
+    let settled = false;
+    void session.waitForTurn().then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(settled).toBe(false);
+    sockets[0].emit('message', Buffer.from(JSON.stringify({ type: 'SpeechMetadata' })), false);
+    await session.waitForTurn();
+    expect(settled).toBe(true);
+  });
 });

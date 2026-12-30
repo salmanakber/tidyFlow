@@ -273,17 +273,7 @@ export class DeepgramSpeakSession {
       return;
     }
     voiceDiag('deepgram_speak_event', { type: payload.type || null, description: payload.description || null, model: this.model });
-    if (payload.type === 'Connected' || payload.type === 'SpeechStarted') return;
-    if (payload.type === 'Flushed') {
-      const turn = this.turn;
-      setTimeout(() => {
-        if (this.turn === turn && turn && !turn.interrupted) {
-          this.turn = null;
-          turn.resolve();
-        }
-      }, 250).unref?.();
-      return;
-    }
+    if (payload.type === 'Connected' || payload.type === 'SpeechStarted' || payload.type === 'Flushed') return;
     if (payload.type === 'SpeechMetadata' || payload.type === 'SpeechInterrupted') {
       const turn = this.turn;
       this.turn = null;

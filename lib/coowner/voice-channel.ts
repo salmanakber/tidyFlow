@@ -1,6 +1,6 @@
 import { getAdminAuthHeaders, getSelectedCompanyId } from '@/lib/admin-session';
 import { liveRelayUrl } from './meeting-live';
-import { playPcmChunk, stopPcmPlayback, waitForPcmPlayback } from './pcm-player';
+import { enqueuePcmChunk, stopPcmPlayback, waitForPcmPlayback } from './pcm-player';
 import { isIgnorableSpeech } from './speech-filter';
 import { logVoiceTurnStep, startVoiceTurnTiming, type VoiceTurnTiming } from './voice-timing';
 import { createByteCounter, voiceDiag } from './voice-diag';
@@ -77,7 +77,7 @@ export class VoiceChannel {
             if (this.timing) logVoiceTurnStep(this.timing, 'playback_start');
             voiceDiag('playback_start', { at: Date.now() });
           }
-          void playPcmChunk(event.data as ArrayBuffer);
+          void enqueuePcmChunk(event.data as ArrayBuffer);
           return;
         }
         const message = JSON.parse(event.data) as { type?: string; text?: string; final?: boolean; message?: string };

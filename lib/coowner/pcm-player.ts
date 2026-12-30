@@ -1,6 +1,7 @@
 let playContext: AudioContext | null = null;
 let playTime = 0;
 let generation = 0;
+let playChain: Promise<void> = Promise.resolve();
 const sources: AudioBufferSourceNode[] = [];
 
 function context(): AudioContext {
@@ -13,6 +14,7 @@ function context(): AudioContext {
 
 export function stopPcmPlayback() {
   generation += 1;
+  playChain = Promise.resolve();
   for (const source of sources) {
     try {
       source.stop();
@@ -27,6 +29,12 @@ export function stopPcmPlayback() {
 export function pcmPlaybackOffsetMs(): number {
   if (!playContext) return 0;
   return Math.max(0, Math.round((playContext.currentTime - (playTime - 0)) * 1000));
+}
+
+export function enqueuePcmChunk(chunk: ArrayBuffer | Uint8Array, onStart?: () => void): Promise<void> {
+  const gen = generation;
+  playChain = playChain.then(() => (gen === generation ? playPcmChunk(chunk, onStart) : undefined)).catch(() => undefined);
+  return playChain;
 }
 
 export async function playPcmChunk(chunk: ArrayBuffer | Uint8Array, onStart?: () => void): Promise<void> {
@@ -54,11 +62,12 @@ export async function playPcmChunk(chunk: ArrayBuffer | Uint8Array, onStart?: ()
   };
 }
 
-export function waitForPcmPlayback(): Promise<void> {
+export async function waitForPcmPlayback(): Promise<void> {
+  await playChain;
   const ctx = playContext;
-  if (!ctx) return Promise.resolve();
+  if (!ctx) return;
   const remaining = Math.max(0, playTime - ctx.currentTime);
-  return new Promise((resolve) => {
+  await new Promise<void>((resolve) => {
     window.setTimeout(resolve, remaining * 1000 + 40);
   });
 }
