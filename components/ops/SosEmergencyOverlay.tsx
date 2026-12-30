@@ -103,6 +103,8 @@ export default function SosEmergencyOverlay() {
 
   useEffect(() => {
     void loadActive()
+    const timer = window.setInterval(() => { void loadActive() }, 4000)
+    return () => window.clearInterval(timer)
   }, [loadActive])
 
   useEffect(() => {

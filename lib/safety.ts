@@ -29,6 +29,19 @@ export async function triggerSOSAlert(params: {
   const cleanerName =
     `${cleaner?.firstName || ''} ${cleaner?.lastName || ''}`.trim() || 'Cleaner';
 
+  await emitRealtimeEvent({
+    type: 'safety:sos',
+    companyId: params.companyId,
+    userId: params.userId,
+    taskId: params.taskId,
+    payload: {
+      sosAlertId: alert.id,
+      latitude: params.latitude,
+      longitude: params.longitude,
+      cleanerName,
+    },
+  }).catch(() => {});
+
   const managers = await prisma.user.findMany({
     where: {
       companyId: params.companyId,
@@ -60,19 +73,6 @@ export async function triggerSOSAlert(params: {
       await sendSMS({ to: manager.phone, message });
     }
   }
-
-  await emitRealtimeEvent({
-    type: 'safety:sos',
-    companyId: params.companyId,
-    userId: params.userId,
-    taskId: params.taskId,
-    payload: {
-      sosAlertId: alert.id,
-      latitude: params.latitude,
-      longitude: params.longitude,
-      cleanerName,
-    },
-  }).catch(() => {});
 
   return alert;
 }

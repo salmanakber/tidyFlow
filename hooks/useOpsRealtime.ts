@@ -82,7 +82,7 @@ export function useOpsRealtime(onEvent: OpsRealtimeHandler, enabled = true) {
         const token =
           localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
         socket = io({
-          path: "/api/socket",
+          path: "/socket.io",
           transports: ["websocket", "polling"],
           auth: token ? { token } : undefined,
           reconnection: true,

@@ -2,7 +2,7 @@ import { toolsAvailableNow } from '@/lib/coowner/prompt';
 import { executeTool } from '@/lib/coowner/execute-tool';
 import { createMemoryRuntime } from '@/lib/coowner/memory-runtime';
 import { toolAllowedForRole } from '@/lib/coowner/roles';
-import { outOfRoleReply, requestOutsideAssignedRole } from '@/lib/coowner/role-scope';
+import { outOfRoleReply, requestOutsideAssignedRole, teammateForRequestedRole } from '@/lib/coowner/role-scope';
 import { authorize } from '@/lib/coowner/authorize';
 import { evaluateBudget } from '@/lib/coowner/budget';
 
@@ -54,7 +54,7 @@ describe('strict role scope', () => {
     expect(task?.assignedUserId).toBeNull();
   });
 
-  it('names the teammate who handles work outside the current role', () => {
+  it('asks the teammate who handles work outside the current role', () => {
     const check = requestOutsideAssignedRole({
       agent: { id: 1, name: 'Aria', role: 'operations' },
       text: 'Any overdue invoices?',
@@ -69,7 +69,23 @@ describe('strict role scope', () => {
       agentRole: 'operations',
       requestedRole: check.requestedRole,
       teammates: [{ name: 'Max', role: 'finance', status: 'active' }],
-    })).toBe('That is not my role. Max handles that.');
+    })).toBe('Ask Max. Max handles Finance & billing.');
+    expect(teammateForRequestedRole(check.requestedRole, [
+      { id: 1, name: 'Aria', role: 'operations', status: 'active' },
+      { id: 2, name: 'Max', role: 'finance', status: 'active' },
+    ])?.name).toBe('Max');
+    expect(teammateForRequestedRole('operations', [
+      { id: 1, name: 'Salman', role: 'insights', status: 'active' },
+      { id: 2, name: 'Jani', role: 'dispatcher', status: 'active' },
+    ])?.name).toBe('Jani');
+    expect(requestOutsideAssignedRole({
+      agent: { id: 2, name: 'Jani', role: 'dispatcher' },
+      text: 'What jobs are late today?',
+      teammates: [
+        { id: 1, name: 'Salman', role: 'insights', status: 'active' },
+        { id: 2, name: 'Jani', role: 'dispatcher', status: 'active' },
+      ],
+    }).outside).toBe(false);
   });
 
   it('still applies ask-first inside the role', () => {

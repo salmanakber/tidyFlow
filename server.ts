@@ -27,12 +27,20 @@ const port = parseInt(process.env.PORT || '3000', 10);
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 
+function rewriteLegacySocketPath(req: IncomingMessage) {
+  const url = req.url || '';
+  if (url === '/api/socket' || url.startsWith('/api/socket?') || url.startsWith('/api/socket/')) {
+    req.url = `/socket.io${url.slice('/api/socket'.length)}`;
+  }
+}
+
 function isSocketIoRequest(url?: string | null): boolean {
   return !!url && url.startsWith('/socket.io');
 }
 
 app.prepare().then(() => {
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    rewriteLegacySocketPath(req);
     const url = req.url || '';
 
     // Let Socket.io engine handle these — Next.js must not consume the request
@@ -56,6 +64,13 @@ app.prepare().then(() => {
     console.error('[server] Socket.io failed to initialize');
     process.exit(1);
   }
+  // Engine.io checks the path before Next runs, so rewrite the legacy web path first.
+  server.prependListener('request', (req) => {
+    rewriteLegacySocketPath(req);
+  });
+  server.prependListener('upgrade', (req) => {
+    rewriteLegacySocketPath(req);
+  });
   attachCoownerLiveRelay(server);
   attachCoownerVoiceRelay(server);
 

@@ -16,7 +16,7 @@ import {
   switchUnavailableText,
 } from './agent-switch';
 import { getRoleTemplate, hasAssignedRole } from './roles';
-import { noRoleReply, outOfRoleReply, requestOutsideAssignedRole } from './role-scope';
+import { noRoleReply, outOfRoleReply, requestOutsideAssignedRole, teammateForRequestedRole } from './role-scope';
 import { isIgnorableSpeech } from './speech-filter';
 import { getTool } from './registry';
 import { logVoiceTurnStep, startVoiceTurnTiming } from './voice-timing';
@@ -101,13 +101,14 @@ export async function runAgentTurn(input: {
         (route.kind === 'stay' && agreesToAgentSwitch(input.userText)))
   );
   const question = accepted && pending ? pending.question || input.userText : input.userText;
-  const automatic = false;
   const target =
     accepted && pending
       ? teammates.find((row) => row.id === pending.agentId)
-      : route.kind === 'switch' || (route.kind === 'offer' && automatic)
+      : route.kind === 'switch' || route.kind === 'offer'
         ? route.agent
-        : current;
+        : route.kind === 'unavailable' && route.role
+          ? teammates.find((row) => row.id === teammateForRequestedRole(route.role, teammates)?.id) || current
+          : current;
   const switched = target && target.id !== current.id ? target.id : undefined;
   const speaker = target || current;
 
@@ -158,17 +159,12 @@ export async function runAgentTurn(input: {
     return finish(switchStayText(current.name));
   }
   if (route.kind === 'unavailable' && route.role) {
-    return finish(switchUnavailableText(current.name, getRoleTemplate(route.role).label));
+    const handler = teammateForRequestedRole(route.role, teammates);
+    const next = handler?.id ? teammates.find((row) => row.id === handler.id) : null;
+    if (!next) {
+      return finish(switchUnavailableText(current.name, getRoleTemplate(route.role).label));
+    }
   }
-  if (route.kind === 'offer' && !automatic && !accepted) {
-    return finish(outOfRoleReply({
-      agentName: current.name,
-      agentRole: String(current.role),
-      requestedRole: route.agent.role,
-      teammates,
-    }));
-  }
-
   if (switched) {
     throwIfAborted(input.signal);
     await retargetConversation({ companyId, userId, conversationId: conversation.id, agentId: switched });
@@ -199,6 +195,24 @@ export async function runAgentTurn(input: {
     teammates,
   });
   if (outside.outside) {
+    const handler = teammateForRequestedRole(outside.requestedRole, teammates);
+    if (handler?.id && handler.id !== agent.id) {
+      throwIfAborted(input.signal);
+      await userPersist;
+      await retargetConversation({ companyId, userId, conversationId: conversation.id, agentId: handler.id });
+      emit({
+        type: 'agent_switched',
+        agentId: handler.id,
+        name: handler.name,
+        roleLabel: getRoleTemplate(handler.role).label,
+      });
+      return runAgentTurn({
+        ...input,
+        skipUserPersist: true,
+        targetAgentId: handler.id,
+        userText: question,
+      });
+    }
     await userPersist;
     return finish(outOfRoleReply({
       agentName: agent.name,

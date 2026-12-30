@@ -200,6 +200,10 @@ export function installCoownerLiveUpgradeGate(httpServer: HttpServer) {
   let state = liveUpgradeServers.get(httpServer);
   if (!state) {
     const gate: UpgradeListener = (req, socket, head) => {
+      const raw = String(req.url || '');
+      if (raw === '/api/socket' || raw.startsWith('/api/socket?') || raw.startsWith('/api/socket/')) {
+        req.url = `/socket.io${raw.slice('/api/socket'.length)}`;
+      }
       const path = String(req.url || '').split('?')[0];
       if (path === COOWNER_LIVE_WS_PATH) {
         handleLiveUpgrade?.(req, socket, head);

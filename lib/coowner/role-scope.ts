@@ -40,15 +40,34 @@ export function agentMayUseTool(role: string, toolName: string): boolean {
   return toolAllowedForRole(role, toolName);
 }
 
-export function handlerForRole(
-  role: string,
-  teammates: RoleTeammate[]
-): RoleTeammate | null {
+const ROLE_HANDOFF_FALLBACK: Record<string, string[]> = {
+  operations: ['dispatcher', 'insights', 'custom'],
+  dispatcher: ['operations', 'custom'],
+  insights: ['operations', 'dispatcher', 'custom'],
+  finance: ['custom'],
+  customer_care: ['custom'],
+  hr: ['custom'],
+};
+
+function teammateWithRole(role: string, teammates: RoleTeammate[]): RoleTeammate | null {
   return (
     teammates.find((row) => row.role === role && row.status !== 'paused' && row.status !== 'archived') ||
     teammates.find((row) => row.role === role) ||
     null
   );
+}
+
+export function handlerForRole(
+  role: string,
+  teammates: RoleTeammate[]
+): RoleTeammate | null {
+  const exact = teammateWithRole(role, teammates);
+  if (exact) return exact;
+  for (const fallback of ROLE_HANDOFF_FALLBACK[role] || []) {
+    const match = teammateWithRole(fallback, teammates);
+    if (match) return match;
+  }
+  return null;
 }
 
 export function outOfRoleReply(input: {
@@ -59,11 +78,23 @@ export function outOfRoleReply(input: {
 }): string {
   const requested = String(input.requestedRole || '').trim();
   const handler = requested ? handlerForRole(requested, input.teammates) : null;
-  const handlerLabel = handler ? `${handler.name}` : requested ? getRoleTemplate(requested).label : '';
-  if (handlerLabel) {
-    return `That is not my role. ${handlerLabel} handles that.`;
+  const roleLabel = requested ? getRoleTemplate(requested).label : '';
+  if (handler?.name) {
+    return `Ask ${handler.name}. ${handler.name} handles ${roleLabel || 'that'}.`;
   }
-  return `That is not my role.`;
+  if (roleLabel) {
+    return `Ask the ${roleLabel} agent. They handle that.`;
+  }
+  return `Ask the teammate who handles that.`;
+}
+
+export function teammateForRequestedRole(
+  requestedRole: string | null | undefined,
+  teammates: RoleTeammate[]
+): RoleTeammate | null {
+  const requested = String(requestedRole || '').trim();
+  if (!requested) return null;
+  return handlerForRole(requested, teammates);
 }
 
 export function requestOutsideAssignedRole(input: {
@@ -80,6 +111,10 @@ export function requestOutsideAssignedRole(input: {
     input.text
   );
   if (!requestedRole || requestedRole === input.agent.role) return { outside: false, requestedRole: null };
+  const handler = teammateForRequestedRole(requestedRole, input.teammates);
+  if (handler && (handler.id === input.agent.id || handler.role === input.agent.role || handler.name === input.agent.name)) {
+    return { outside: false, requestedRole: null };
+  }
   return { outside: true, requestedRole };
 }
 

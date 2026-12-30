@@ -55,7 +55,7 @@ export function switchStayText(name: string) {
 }
 
 export function switchUnavailableText(name: string, roleLabel: string) {
-  return `${name} here. I can't take that from this role, and no ${roleLabel} teammate is available yet.`;
+  return `${name} here. Ask the ${roleLabel} agent. They handle that.`;
 }
 
 export function collapseRepeatedSpeech(text: string): string {
