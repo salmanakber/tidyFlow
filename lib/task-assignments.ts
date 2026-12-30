@@ -16,6 +16,8 @@ export type AssignmentWorkFields = {
   editedDurationMinutes: number | null;
   workSessions: Prisma.JsonValue | null;
   trackerActive: boolean;
+  breaks?: Array<{ id: number }>;
+  _count?: { breaks: number };
 };
 
 export function assignmentHasWorkData(row: AssignmentWorkFields): boolean {
@@ -25,6 +27,8 @@ export function assignmentHasWorkData(row: AssignmentWorkFields): boolean {
   if ((row.totalBreakMinutes || 0) > 0) return true;
   if (row.durationMinutes != null || row.editedDurationMinutes != null) return true;
   if (Array.isArray(row.workSessions) && row.workSessions.length > 0) return true;
+  if ((row._count?.breaks || 0) > 0) return true;
+  if (Array.isArray(row.breaks) && row.breaks.length > 0) return true;
   return false;
 }
 
@@ -40,6 +44,7 @@ const assignmentSelect = {
   editedDurationMinutes: true,
   workSessions: true,
   trackerActive: true,
+  breaks: { select: { id: true } },
 } as const;
 
 export async function lockTaskAssignments(tx: Prisma.TransactionClient, taskId: number) {

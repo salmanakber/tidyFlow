@@ -16,6 +16,12 @@ jest.mock('@/lib/coowner/meetings', () => ({
   ...jest.requireActual('@/lib/coowner/meeting-phrases'),
   appendMeetingMessage: jest.fn(),
   getMeetingTurnContext: async () => ({ id: 4, messages: [{ speakerKind: 'agent', agentId: 2, content: 'Old answer.' }] }),
+  pickMeetingSpeakers: (agents: Array<{ id: number; name: string }>, text: string) => {
+    if (/everyone|all of you/i.test(text) && !/ruby|nia/i.test(text)) return agents;
+    if (/ruby/i.test(text) || /invoice/i.test(text)) return agents.filter((agent) => agent.id === 1);
+    if (/nia/i.test(text)) return agents.filter((agent) => agent.id === 2);
+    return agents.slice(0, 1);
+  },
 }));
 jest.mock('@/lib/coowner/live-minutes', () => ({ assertLiveMinutesAvailable: jest.fn() }));
 jest.mock('@/lib/coowner/prisma-runtime', () => ({
@@ -59,14 +65,14 @@ test('legacy kickoff and non-owner input cannot trigger a model turn or transcri
 });
 
 test('SSE and voice share one floor, one reply, bounded prompt and cut-off note', async () => {
-  const body = { source: 'owner', message: 'Ruby, give everyone a summary', inputMode: 'voice', livePlayback: true, clientMessageId: 'abc' };
+  const body = { source: 'owner', message: 'Ruby, which invoices are overdue?', inputMode: 'voice', livePlayback: true, clientMessageId: 'abc' };
   const events = await parse(await request(body));
   expect(events.filter(e => e.type === 'agent_done')).toEqual([
     expect.objectContaining({ source: 'agent', agentId: 1, text: 'Two jobs. Nia, check?' }),
   ]);
   expect(events.every(e => e.turnId === room.turnId && (e.source === 'agent' ? e.agentId === 1 : e.agentId === null))).toBe(true);
   expect(complete).toHaveBeenCalledTimes(1);
-  expect(complete.mock.calls[0][0].maxTokens).toBe(900);
+  expect(complete.mock.calls[0][0].maxTokens).toBe(180);
   expect(complete.mock.calls[0][0].messages[0].content).toContain('Jobs today: 2/5 done');
   expect(executeTool).not.toHaveBeenCalled();
   expect(room.claimSpeech(room.turnId, 1)?.text).toBe('Two jobs. Nia, check?');
@@ -86,10 +92,17 @@ test('an explicit detail request can use a fresh targeted lookup with capped res
   await parse(await request({ message: 'Nia, show details for each job' }));
   expect(executeTool).toHaveBeenCalledTimes(1);
   const second = complete.mock.calls[1][0];
-  expect(second.maxTokens).toBe(900);
+  expect(second.maxTokens).toBe(180);
   const tool = second.messages.find((message: any) => message.role === 'tool');
   expect(tool.content).toContain('3 completed');
   expect(tool.content).not.toContain('beyond top three');
+});
+
+test('everyone is answered one agent after another', async () => {
+  complete.mockResolvedValue({ text: 'From my side.', tokensIn: 2, tokensOut: 4, toolCalls: [] });
+  const events = await parse(await request({ message: 'everyone please share', inputMode: 'voice' }));
+  expect(events.filter(e => e.type === 'agent_done').map(e => e.agentId)).toEqual([1, 2]);
+  expect(complete).toHaveBeenCalledTimes(2);
 });
 
 test('voice heartbeats do not consume model turns', () => {

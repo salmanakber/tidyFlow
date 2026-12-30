@@ -17,6 +17,7 @@ import { collapseRepeatedSpeech } from "@/lib/coowner/agent-switch"
 import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
 import { localizedCallHello } from "@/lib/coowner/languages"
+import { setActiveVoiceChannel, VoiceChannel } from "@/lib/coowner/voice-channel"
 import AgentPortrait from "./AgentPortrait"
 import type { CoownerAgentView } from "./types"
 import type { LiveMinuteView } from "./LiveMinuteMeter"
@@ -82,6 +83,8 @@ export default function CoownerCall({
     let userMuted = false
     let lastReply = ""
     let voice: MeetingLiveController | null = null
+    let channel: VoiceChannel | null = null
+    let streamingSpeak = false
     let warming: Promise<void> | undefined
     let request: AbortController | null = null
     let capture = 0
@@ -103,13 +106,13 @@ export default function CoownerCall({
       if (!canListen() || recording) return
       setLevel(0)
       setPhase("listening")
-      if (voice) {
+      if (voice && !channel?.connected) {
         voice.setMuted(false)
         return
       }
       // A discarded recording can finish transcribing after unmute or handoff.
       const id = ++capture
-      const valid = () => id === capture && canListen() && !voice
+      const valid = () => id === capture && canListen() && (!voice || Boolean(channel?.connected))
       recording = true
       try {
         const text = await listenForSpeech({
@@ -216,6 +219,11 @@ export default function CoownerCall({
       lastReply = text
       setCaption(text)
       setPhase("speaking")
+      if (streamingSpeak && channel?.connected) {
+        const finished = await channel.finishSpeak()
+        streamingSpeak = false
+        if (finished || ended) return
+      }
       const spoken = await speakCloud(text, {
         agentId: current.id, gender: current.gender, language: current.language, startTimeoutMs: timeoutMs,
         onCaption: (visible) => { if (!ended) setCaption(visible) },
@@ -258,15 +266,26 @@ export default function CoownerCall({
         let failure = ""
         const abort = new AbortController()
         request = abort
+        channel?.markUserStopped(`call:${conversationId}:${Date.now()}`)
+        if (channel?.connected) {
+          streamingSpeak = await channel.beginSpeak({ agentId: current.id, gender: current.gender, language: current.language })
+        }
+        const stopBarge = channel?.connected ? startCallBargeIn(() => {
+          abort.abort()
+          channel?.interrupt()
+          streamingSpeak = false
+        }) : () => undefined
         try {
           await streamConversation(conversationId, message, evt => {
             if (ended || request !== abort || abort.signal.aborted) return
             if (evt.type === "agent_switched") {
               switchSpeaker(Number(evt.agentId), evt.name, evt.roleLabel)
+              channel?.setVoice({ agentId: Number(evt.agentId) })
             } else if (evt.type === "token" && typeof evt.text === "string") {
               reply += evt.text
               setCaption(reply)
-              prefetchSpeakLead(reply, { agentId: current.id, gender: current.gender, language: current.language })
+              if (streamingSpeak) channel?.pushText(evt.text)
+              else prefetchSpeakLead(reply, { agentId: current.id, gender: current.gender, language: current.language })
             } else if (evt.type === "message_done") {
               switchSpeaker(Number(evt.speaker_agent_id || evt.switched_agent_id))
               setOfferId(Number(evt.switch_offer_agent_id || 0))
@@ -279,15 +298,57 @@ export default function CoownerCall({
           }, abort.signal, "voice", undefined, { surface: "call", targetAgentId })
         } finally {
           request = null
+          stopBarge()
         }
         if (ended) return
         if (failure) throw new Error(failure)
         const spoken = collapseRepeatedSpeech(reply) || tx("I am here.")
         setCaption(spoken)
-        prefetchSpeakLead(spoken, { agentId: current.id, gender: current.gender, language: current.language })
+        if (!streamingSpeak) prefetchSpeakLead(spoken, { agentId: current.id, gender: current.gender, language: current.language })
         await warming
         if (!ended) await play(spoken)
       })
+    }
+
+    function startCallBargeIn(onBargeIn: () => void) {
+      let stopped = false
+      let processor: ScriptProcessorNode | null = null
+      let source: MediaStreamAudioSourceNode | null = null
+      void getMeetingMicStream().then((stream) => {
+        if (stopped || ended || userMuted) return
+        const audioContext = new AudioContext()
+        source = audioContext.createMediaStreamSource(stream)
+        processor = audioContext.createScriptProcessor(512, 1, 1)
+        let voiced = 0
+        processor.onaudioprocess = (event) => {
+          if (stopped) return
+          const input = event.inputBuffer.getChannelData(0)
+          const ratio = audioContext.sampleRate / 16000
+          const length = Math.max(1, Math.round(input.length / ratio))
+          const pcm = new Int16Array(length)
+          let sum = 0
+          for (let i = 0; i < length; i += 1) {
+            const sample = Math.max(-1, Math.min(1, input[Math.min(input.length - 1, Math.floor(i * ratio))] || 0))
+            pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff
+            sum += sample * sample
+          }
+          channel?.sendPcm(pcm.buffer)
+          const rms = Math.sqrt(sum / length)
+          if (rms >= 0.045) voiced += 32
+          else voiced = Math.max(0, voiced - 16)
+          if (voiced >= 180) {
+            stopped = true
+            onBargeIn()
+          }
+        }
+        source.connect(processor)
+        processor.connect(audioContext.destination)
+      }).catch(() => undefined)
+      return () => {
+        stopped = true
+        try { source?.disconnect() } catch { /* ignore */ }
+        try { processor?.disconnect() } catch { /* ignore */ }
+      }
     }
 
     const tick = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
@@ -307,6 +368,9 @@ export default function CoownerCall({
       window.clearTimeout(changeTimer)
       request?.abort()
       closeVoice()
+      channel?.close()
+      channel = null
+      setActiveVoiceChannel(null)
       stopCloudSpeaking()
       releaseCallAudio()
       if (sessionId) endSession(sessionId)
@@ -349,6 +413,15 @@ export default function CoownerCall({
         const conversation = conversations[0] || await coownerSend<{ id: number }>("/api/coowner/conversations", "POST", { agentId: agent.id })
         if (ended) return
         conversationId = conversation.id
+        channel = new VoiceChannel({
+          onSpeechStart: () => { if (!ended && held) { request?.abort(); channel?.interrupt(); streamingSpeak = false } },
+        })
+        const channelReady = await channel.start({ agentId: agent.id, gender: agent.gender, language: agent.language })
+        if (channelReady) setActiveVoiceChannel(channel)
+        else {
+          channel.close()
+          channel = null
+        }
         await startVoice(agent)
         if (ended) return
         held = false

@@ -333,6 +333,15 @@ export interface TaskSyncChangeDetail {
   changed: Record<string, unknown>;
 }
 
+function sameSheetDate(a: Date | null | undefined, b: Date | null | undefined): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (a.getTime() === b.getTime()) return true;
+  const utcDay = (d: Date) => `${d.getUTCFullYear()}-${d.getUTCMonth()}-${d.getUTCDate()}`;
+  const localDay = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  return utcDay(a) === utcDay(b) || localDay(a) === localDay(b);
+}
+
 function collectTaskFieldChanges(
   existing: {
     title: string;
@@ -342,6 +351,7 @@ function collectTaskFieldChanges(
     moveInDate: Date | null;
     budget: unknown;
     assignedUserId: number | null;
+    propertyId?: number | null;
   },
   next: {
     title: string;
@@ -351,16 +361,17 @@ function collectTaskFieldChanges(
     moveInDate: Date | null;
     budget: unknown;
     assignedUserId?: number;
+    propertyId?: number | null;
   }
 ): Record<string, unknown> {
   const changed: Record<string, unknown> = {};
   if (existing.title !== next.title) changed.title = next.title;
   if (existing.status !== next.status) changed.status = next.status;
   if ((existing.description || '') !== (next.description || '')) changed.description = next.description;
-  if (existing.scheduledDate?.getTime() !== next.scheduledDate?.getTime()) {
+  if (!sameSheetDate(existing.scheduledDate, next.scheduledDate)) {
     changed.scheduledDate = next.scheduledDate?.toISOString() ?? null;
   }
-  if (existing.moveInDate?.getTime() !== next.moveInDate?.getTime()) {
+  if (!sameSheetDate(existing.moveInDate, next.moveInDate)) {
     changed.moveInDate = next.moveInDate?.toISOString() ?? null;
   }
   const existingBudget = existing.budget != null ? Number(existing.budget) : null;
@@ -368,7 +379,21 @@ function collectTaskFieldChanges(
   if (existingBudget !== nextBudget) changed.budget = nextBudget;
   const nextAssigned = next.assignedUserId ?? existing.assignedUserId;
   if (existing.assignedUserId !== nextAssigned) changed.assignedUserId = nextAssigned;
+  if (
+    next.propertyId != null &&
+    existing.propertyId != null &&
+    existing.propertyId !== next.propertyId
+  ) {
+    changed.propertyId = next.propertyId;
+  }
   return changed;
+}
+
+async function applySheetAssigneesOnly(taskId: number, cleanerIds: number[]) {
+  if (!cleanerIds.length) return;
+  await prisma.$transaction(async (tx) => {
+    await applyTaskAssigneesFromSheet(taskId, cleanerIds, tx);
+  }, { timeout: 20000 });
 }
 
 /** Exported for API routes to pass fresh assignee data into sheet push (avoids re-fetch race). */
@@ -778,6 +803,59 @@ function buildPropertySyncPayload(
   };
 }
 
+function propertySyncPayloadChanged(
+  existing: {
+    address: string;
+    postcode: string | null;
+    propertyType: string;
+    unitCount: number;
+    clientName: string | null;
+    clientEmail: string | null;
+    clientPhone: string | null;
+    defaultServiceRate: unknown;
+    notes: string | null;
+    isActive: boolean;
+    sheetSyncEnabled: boolean | null;
+    googleSheetId: string | null;
+    googleSheetUrl: string | null;
+    googleSheetName: string | null;
+  },
+  payload: {
+    address: string;
+    postcode: string | null;
+    propertyType: string;
+    unitCount: number;
+    clientName: string | null;
+    clientEmail: string | null;
+    clientPhone: string | null;
+    defaultServiceRate: unknown;
+    notes: string | null;
+    isActive: boolean;
+    sheetSyncEnabled: boolean;
+    googleSheetId: string;
+    googleSheetUrl: string;
+    googleSheetName: string;
+  }
+) {
+  const rate = (value: unknown) => (value == null || value === '' ? null : Number(value));
+  return (
+    existing.address !== payload.address ||
+    (existing.postcode || null) !== (payload.postcode || null) ||
+    existing.propertyType !== payload.propertyType ||
+    existing.unitCount !== payload.unitCount ||
+    (existing.clientName || null) !== (payload.clientName || null) ||
+    (existing.clientEmail || null) !== (payload.clientEmail || null) ||
+    (existing.clientPhone || null) !== (payload.clientPhone || null) ||
+    rate(existing.defaultServiceRate) !== rate(payload.defaultServiceRate) ||
+    (existing.notes || null) !== (payload.notes || null) ||
+    existing.isActive !== payload.isActive ||
+    Boolean(existing.sheetSyncEnabled) !== payload.sheetSyncEnabled ||
+    (existing.googleSheetId || null) !== payload.googleSheetId ||
+    (existing.googleSheetUrl || null) !== payload.googleSheetUrl ||
+    (existing.googleSheetName || null) !== payload.googleSheetName
+  );
+}
+
 function parseSheetDate(raw?: string | null): Date | null {
   if (!raw?.trim()) return null;
   const trimmed = raw.trim();
@@ -904,8 +982,11 @@ export async function syncCompanySheet(companyId: number) {
     const isActive = payload.isActive;
 
     if (existing) {
-      await prisma.property.update({ where: { id: existing.id }, data: payload });
-      propertiesUpdated.push(existing.id);
+      const changed = propertySyncPayloadChanged(existing, payload);
+      if (changed) {
+        await prisma.property.update({ where: { id: existing.id }, data: payload });
+        propertiesUpdated.push(existing.id);
+      }
       if (!isActive) propertiesDeactivated++;
     } else if (isActive) {
       const { checkPlanLimit } = await import('@/lib/subscription');
@@ -1041,25 +1122,39 @@ export async function syncCompanySheet(companyId: number) {
             inboundStatus: existingTask.status,
             inboundPropertyId: property.id,
           });
-          await commitSheetTaskAndAssignees({
-            companyId,
-            existingTaskId: existingTask.id,
-            cleanerIds,
-            data: {
-              title: title.trim(),
-              description: data['Description'] || data['description'] || null,
-              scheduledDate,
-              moveInDate,
-              budget: (() => {
-                const n = parseSheetNumber(pickField(data, 'Budget', 'budget'));
-                return n != null && n > 0 ? n : null;
-              })(),
-              uniqueIdentifier: uniqueId,
-              propertyId: guarded.propertyId,
-              ...(assignedUserId ? { assignedUserId } : {}),
-            },
+          const blockedData = {
+            title: title.trim(),
+            description: data['Description'] || data['description'] || null,
+            scheduledDate,
+            moveInDate,
+            budget: (() => {
+              const n = parseSheetNumber(pickField(data, 'Budget', 'budget'));
+              return n != null && n > 0 ? n : null;
+            })(),
+            uniqueIdentifier: uniqueId,
+            propertyId: guarded.propertyId,
+            ...(assignedUserId ? { assignedUserId } : {}),
+          };
+          const fieldChanges = collectTaskFieldChanges(existingTask, {
+            ...blockedData,
+            status: existingTask.status,
+            assignedUserId: assignedUserId ?? existingTask.assignedUserId ?? undefined,
           });
-          tasksUpdated.push(existingTask.id);
+          if (Object.keys(fieldChanges).length > 0) {
+            await commitSheetTaskAndAssignees({
+              companyId,
+              existingTaskId: existingTask.id,
+              cleanerIds,
+              data: blockedData,
+            });
+            tasksUpdated.push(existingTask.id);
+            tasksUpdatedDetails.push({
+              taskId: existingTask.id,
+              changed: { ...fieldChanges, propertyId: guarded.propertyId },
+            });
+          } else {
+            await applySheetAssigneesOnly(existingTask.id, cleanerIds);
+          }
         }
         continue;
       }
@@ -1101,18 +1196,21 @@ export async function syncCompanySheet(companyId: number) {
           ...taskPayload,
           assignedUserId: assignedUserId ?? existingTask.assignedUserId ?? undefined,
         });
-        syncedTaskId = await commitSheetTaskAndAssignees({
-          companyId,
-          existingTaskId: existingTask.id,
-          data: taskPayload,
-          cleanerIds,
-        });
         if (Object.keys(fieldChanges).length > 0) {
+          syncedTaskId = await commitSheetTaskAndAssignees({
+            companyId,
+            existingTaskId: existingTask.id,
+            data: taskPayload,
+            cleanerIds,
+          });
           tasksUpdated.push(existingTask.id);
           tasksUpdatedDetails.push({
             taskId: existingTask.id,
-            changed: { ...fieldChanges, propertyId: property.id },
+            changed: { ...fieldChanges, propertyId: inboundPropertyId },
           });
+        } else {
+          syncedTaskId = existingTask.id;
+          await applySheetAssigneesOnly(existingTask.id, cleanerIds);
         }
       } else {
         syncedTaskId = await commitSheetTaskAndAssignees({
@@ -1362,26 +1460,36 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
             inboundStatus: existingTask.status,
             inboundPropertyId: property.id,
           });
-          await commitSheetTaskAndAssignees({
-            companyId,
-            existingTaskId: existingTask.id,
-            cleanerIds,
-            data: {
-              title: title!,
-              description: mapped.description || null,
-              scheduledDate,
-              moveInDate,
-              budget: (() => {
-                const n = parseSheetNumber(mapped.budget);
-                return n != null && n > 0 ? n : null;
-              })(),
-              uniqueIdentifier: uniqueId,
-              propertyId: guarded.propertyId,
-              ...(assignedUserId ? { assignedUserId } : {}),
-            },
+          const blockedData = {
+            title: title!,
+            description: mapped.description || null,
+            scheduledDate,
+            moveInDate,
+            budget: (() => {
+              const n = parseSheetNumber(mapped.budget);
+              return n != null && n > 0 ? n : null;
+            })(),
+            uniqueIdentifier: uniqueId,
+            propertyId: guarded.propertyId,
+            ...(assignedUserId ? { assignedUserId } : {}),
+          };
+          const fieldChanges = collectTaskFieldChanges(existingTask, {
+            ...blockedData,
+            status: existingTask.status,
+            assignedUserId: assignedUserId ?? existingTask.assignedUserId ?? undefined,
           });
-          result.updated++;
-          result.tasksUpdated.push(existingTask.id);
+          if (Object.keys(fieldChanges).length > 0) {
+            await commitSheetTaskAndAssignees({
+              companyId,
+              existingTaskId: existingTask.id,
+              cleanerIds,
+              data: blockedData,
+            });
+            result.updated++;
+            result.tasksUpdated.push(existingTask.id);
+          } else {
+            await applySheetAssigneesOnly(existingTask.id, cleanerIds);
+          }
         }
         continue;
       }
@@ -1419,14 +1527,23 @@ export async function syncTaskSheetFromMapping(companyId: number): Promise<TaskS
 
       let syncedTaskId: number;
       if (existingTask) {
-        syncedTaskId = await commitSheetTaskAndAssignees({
-          companyId,
-          existingTaskId: existingTask.id,
-          data: taskPayload,
-          cleanerIds,
+        const fieldChanges = collectTaskFieldChanges(existingTask, {
+          ...taskPayload,
+          assignedUserId: assignedUserId ?? existingTask.assignedUserId ?? undefined,
         });
-        result.updated++;
-        result.tasksUpdated.push(existingTask.id);
+        if (Object.keys(fieldChanges).length > 0) {
+          syncedTaskId = await commitSheetTaskAndAssignees({
+            companyId,
+            existingTaskId: existingTask.id,
+            data: taskPayload,
+            cleanerIds,
+          });
+          result.updated++;
+          result.tasksUpdated.push(existingTask.id);
+        } else {
+          syncedTaskId = existingTask.id;
+          await applySheetAssigneesOnly(existingTask.id, cleanerIds);
+        }
       } else {
         syncedTaskId = await commitSheetTaskAndAssignees({
           companyId,
@@ -1566,13 +1683,15 @@ export async function syncCompanyGoogleSheet(companyId: number) {
   return result;
 }
 
-const SHEET_SYNC_DEBOUNCE_MS = 600;
+const SHEET_SYNC_DEBOUNCE_MS = 5_000;
+const SHEET_SYNC_MIN_INTERVAL_MS = 30_000;
 const pendingSheetSyncs = new Map<number, NodeJS.Timeout>();
 const pendingSheetSyncResolvers = new Map<
   number,
   { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }[]
 >();
 const sheetSyncInFlight = new Set<number>();
+const lastSheetSyncFinishedAt = new Map<number, number>();
 
 async function executeCompanySheetSync(companyId: number): Promise<Record<string, unknown>> {
   sheetSyncInFlight.add(companyId);
@@ -1580,7 +1699,17 @@ async function executeCompanySheetSync(companyId: number): Promise<Record<string
     return await syncCompanyGoogleSheet(companyId);
   } finally {
     sheetSyncInFlight.delete(companyId);
+    lastSheetSyncFinishedAt.set(companyId, Date.now());
   }
+}
+
+function sheetSyncWaitMs(companyId: number) {
+  const last = lastSheetSyncFinishedAt.get(companyId) || 0;
+  const sinceLast = Date.now() - last;
+  const intervalWait = last && sinceLast < SHEET_SYNC_MIN_INTERVAL_MS
+    ? SHEET_SYNC_MIN_INTERVAL_MS - sinceLast
+    : 0;
+  return Math.max(SHEET_SYNC_DEBOUNCE_MS, intervalWait);
 }
 
 function flushSheetSyncWaiters(companyId: number, result: Record<string, unknown>) {
@@ -1610,16 +1739,17 @@ async function runSheetSyncBatch(companyId: number) {
   }
 }
 
-function scheduleTrailingSheetSync(companyId: number) {
+function scheduleTrailingSheetSync(companyId: number, delayMs = sheetSyncWaitMs(companyId)) {
   if (pendingSheetSyncs.has(companyId)) return;
   const timer = setTimeout(() => {
     void runSheetSyncBatch(companyId);
-  }, SHEET_SYNC_DEBOUNCE_MS);
+  }, delayMs);
   pendingSheetSyncs.set(companyId, timer);
 }
 
 /**
- * Google Sheet webhook sync — leading edge (immediate first run) + trailing debounce for bursts.
+ * Google Sheet webhook sync — debounce bursts and keep a minimum gap between runs.
+ * Manual sync still calls syncCompanyGoogleSheet directly.
  */
 export function scheduleCompanySheetSync(companyId: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
@@ -1627,7 +1757,13 @@ export function scheduleCompanySheetSync(companyId: number): Promise<Record<stri
     waiters.push({ resolve, reject });
     pendingSheetSyncResolvers.set(companyId, waiters);
 
-    if (!sheetSyncInFlight.has(companyId) && !pendingSheetSyncs.has(companyId)) {
+    const last = lastSheetSyncFinishedAt.get(companyId) || 0;
+    const canRunNow =
+      !sheetSyncInFlight.has(companyId) &&
+      !pendingSheetSyncs.has(companyId) &&
+      (!last || Date.now() - last >= SHEET_SYNC_MIN_INTERVAL_MS);
+
+    if (canRunNow) {
       void runSheetSyncBatch(companyId);
       return;
     }
@@ -1945,25 +2081,20 @@ export async function ensureCompanySheetWatch(companyId: number) {
   }
 }
 
-/** Poll every connected company sheet so inbound edits reach web/mobile even if Drive watch is down. */
+/** Renew Drive watches. Inbound sheet edits arrive through the webhook, not a poll loop. */
 export async function pollAllCompanyGoogleSheets() {
   const connections = await prisma.companyGoogleSheet.findMany({
     where: { syncEnabled: true },
-    select: { companyId: true, lastSyncedAt: true },
+    select: { companyId: true },
   });
 
   const results: Array<{ companyId: number; ok: boolean; error?: string }> = [];
   for (const row of connections) {
     try {
       await ensureCompanySheetWatch(row.companyId);
-      const recentlySynced =
-        row.lastSyncedAt && Date.now() - new Date(row.lastSyncedAt).getTime() < 10_000;
-      if (!recentlySynced) {
-        await scheduleCompanySheetSync(row.companyId);
-      }
       results.push({ companyId: row.companyId, ok: true });
     } catch (error: any) {
-      results.push({ companyId: row.companyId, ok: false, error: error?.message || 'sync failed' });
+      results.push({ companyId: row.companyId, ok: false, error: error?.message || 'watch renew failed' });
     }
   }
   return results;

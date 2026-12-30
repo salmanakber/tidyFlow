@@ -152,7 +152,7 @@ describe('approval flow', () => {
     expect(supplies[0]?.currentStock).toBe(12);
   });
 
-  it('updates a property when the owner assigned property control', async () => {
+  it('denies a property update that sits outside the dispatcher role', async () => {
     const runtime = createMemoryRuntime({
       companies: [{ id: 1, aiCoownerEnabled: true }],
       agents: [
@@ -177,9 +177,10 @@ describe('approval flow', () => {
       toolName: 'update_property',
       args: { propertyId: 3, notes: 'Use the front door' },
     });
-    expect(result.status).toBe('executed');
+    expect(result.status).toBe('denied');
+    expect(result.reason).toMatch(/outside .* role/i);
     const property = await runtime.domain.getProperty(1, 3);
-    expect(property?.notes).toBe('Use the front door');
+    expect(property?.notes).toBe('Side gate');
   });
 
   it('keeps high-risk invoice sends propose-only even after approval', async () => {

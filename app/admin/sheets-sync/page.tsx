@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState } from "react"
 import {
   SHEET_REALTIME_EVENTS,
   useCompanyRealtimeRefresh,
-  useInterval,
   useOpsRealtime,
 } from "@/hooks/useOpsRealtime"
 import Link from "next/link"
@@ -105,9 +104,6 @@ export default function SheetsSyncPage() {
   useCompanyRealtimeRefresh(() => {
     void load(true)
   })
-  useInterval(() => {
-    void load(true)
-  }, 20000)
 
   useEffect(() => {
     void load()

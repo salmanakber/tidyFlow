@@ -6,7 +6,7 @@ import axios from "axios"
 import { AlertTriangle, MapPin, ShieldAlert, X } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { fetchLiveCleaners } from "@/lib/ops-tracking"
-import { useInterval } from "@/hooks/useOpsRealtime"
+import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { tx, useTx } from "@/i18n/useTx"
 
 function authHeaders() {
@@ -52,9 +52,15 @@ export default function OpsCriticalBanner() {
     void load()
   }, [load])
 
-  useInterval(() => {
-    void load()
-  }, 30000, true)
+  useOpsRealtime((eventName) => {
+    if (
+      eventName === "cleaner:location" ||
+      eventName === "task:geofence" ||
+      eventName === "safety:sos"
+    ) {
+      void load()
+    }
+  })
 
   useEffect(() => {
     if (sosCount > 0 || offSiteCount > 0) setDismissed(false)

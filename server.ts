@@ -14,6 +14,7 @@ import { parse } from 'url';
 import next from 'next';
 import { initSocketIO } from './lib/socket-io';
 import { attachCoownerLiveRelay, installCoownerLiveUpgradeGate } from './lib/coowner/live-relay';
+import { attachCoownerVoiceRelay } from './lib/coowner/voice-relay';
 import { ensurePdfFontsAvailable } from './lib/pdf-fonts';
 import { initCronScheduler } from './lib/cron-scheduler';
 
@@ -56,6 +57,7 @@ app.prepare().then(() => {
     process.exit(1);
   }
   attachCoownerLiveRelay(server);
+  attachCoownerVoiceRelay(server);
 
   server.listen(port, hostname, () => {
     const jwtLoaded = !!process.env.JWT_SECRET;

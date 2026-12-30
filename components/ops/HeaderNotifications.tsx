@@ -6,7 +6,7 @@ import axios from "axios"
 import { Bell, Check, CheckCheck, ExternalLink } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { resolveNotificationHref } from "@/lib/notification-links"
-import { useInterval } from "@/hooks/useOpsRealtime"
+import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { tx, useTx } from "@/i18n/useTx"
 
 type Notif = {
@@ -74,9 +74,9 @@ export default function HeaderNotifications() {
     void load()
   }, [load])
 
-  useInterval(() => {
-    void load()
-  }, open ? 15000 : 45000, true)
+  useOpsRealtime((eventName) => {
+    if (eventName === "notification:new") void load()
+  })
 
   useEffect(() => {
     if (!open) return

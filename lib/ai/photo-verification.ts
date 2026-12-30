@@ -41,6 +41,19 @@ export async function analyzePhoto(
     return null;
   }
 
+  if (!options?.resetReview) {
+    const existing = await prisma.aIPhotoScore.findUnique({ where: { photoId: photo.id } });
+    if (existing && existing.score > 0) {
+      let flags: string[] = [];
+      try {
+        flags = existing.flags ? JSON.parse(existing.flags) : [];
+      } catch {
+        flags = [];
+      }
+      return { score: existing.score, flags, summary: existing.summary || '' };
+    }
+  }
+
   let result: PhotoAnalysisResult;
   let provider = 'groq';
   let modelUsed = config.visionModel;

@@ -29,7 +29,7 @@ const healthy = evaluateBudget({
   budgetCents: 500,
 });
 
-function seed(mode: 'ask' | 'auto' | 'off' = 'auto') {
+function seed(mode: 'ask' | 'auto' | 'off' = 'auto', role = 'operations') {
   return createMemoryRuntime({
     companies: [{ id: 1, aiCoownerEnabled: true }],
     agents: [
@@ -37,7 +37,7 @@ function seed(mode: 'ask' | 'auto' | 'off' = 'auto') {
         id: 7,
         companyId: 1,
         name: 'Aria',
-        role: 'operations',
+        role,
         status: 'active',
         monthlyBudgetCents: 500,
         monthlyCreditLimit: 10000,
@@ -141,8 +141,9 @@ describe('deploy gate', () => {
 
     pauseState.emergencyPaused = false;
     pauseState.autonomousEnabled = true;
+    const finance = seed('auto', 'finance');
     const pending = await executeTool({
-      runtime,
+      runtime: finance,
       actor,
       agentId: 7,
       toolName: 'change_payroll',
@@ -153,7 +154,7 @@ describe('deploy gate', () => {
     pauseState.emergencyPaused = true;
     pauseState.autonomousEnabled = false;
     const blocked = await approveAction({
-      runtime,
+      runtime: finance,
       actor,
       approvalId: pending.approvalId!,
     });
@@ -215,9 +216,10 @@ describe('deploy gate', () => {
   });
 
   it('always asks before payroll changes and deletions, even on Auto', async () => {
-    const runtime = seed('auto');
+    const finance = seed('auto', 'finance');
+    const custom = seed('auto', 'custom');
     const payroll = await executeTool({
-      runtime,
+      runtime: finance,
       actor,
       agentId: 7,
       toolName: 'change_payroll',
@@ -225,7 +227,7 @@ describe('deploy gate', () => {
       reason: 'Payroll check',
     });
     const deletion = await executeTool({
-      runtime,
+      runtime: custom,
       actor,
       agentId: 7,
       toolName: 'delete_record',
@@ -234,7 +236,7 @@ describe('deploy gate', () => {
     });
     expect(payroll.status).toBe('awaiting_approval');
     expect(deletion.status).toBe('awaiting_approval');
-    expect((await runtime.domain.getTask(1, 52))?.assignedUserId).toBeNull();
+    expect((await custom.domain.getTask(1, 52))?.assignedUserId).toBeNull();
   });
 
   it('prefers admin voice and live model names over environment defaults', () => {

@@ -38,7 +38,7 @@ import FieldErrorPopover from "@/components/ops/FieldErrorPopover"
 import PropertyInspectorDrawer from "@/components/ops/PropertyInspectorDrawer"
 import { InlineTextSave } from "@/components/ops/InlineTableEditors"
 import { tx, useTx } from "@/i18n/useTx"
-import { useCompanyRealtimeRefresh, useInterval } from "@/hooks/useOpsRealtime"
+import { useCompanyRealtimeRefresh } from "@/hooks/useOpsRealtime"
 import { PageConnectedTools } from "@/components/ops/IntegrationMarks"
 
 const PAGE_SIZE = 10
@@ -159,9 +159,6 @@ function Content() {
   useCompanyRealtimeRefresh(() => {
     void load()
   })
-  useInterval(() => {
-    void load()
-  }, 20000)
 
   // Open create modal from onboarding / deep link ?create=1
   useEffect(() => {
@@ -524,28 +521,34 @@ function Content() {
                     <FieldErrorPopover message={fieldErrors.bathrooms} />
                   </label>
 
-                  <label className="space-y-1.5">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access code")}</span>
-                    <input
-                      type="text"
-                      autoComplete="off"
-                      placeholder={tx("Optional door or gate code")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
-                      value={form.accessCode}
-                      onChange={(e) => setForm({ ...form, accessCode: e.target.value })}
-                    />
-                  </label>
+                </div>
 
-                  <label className="space-y-1.5 sm:col-span-2">
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access note")}</span>
-                    <input
-                      type="text"
-                      placeholder={tx("Optional key location or entry note")}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
-                      value={form.accessNote}
-                      onChange={(e) => setForm({ ...form, accessNote: e.target.value })}
-                    />
-                  </label>
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-500/20 dark:bg-amber-950/20">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-300">{tx("Door access")}</p>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{tx("Optional. Stored encrypted and hidden from sheets and general property details.")}</p>
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access code")}</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        placeholder={tx("Optional door or gate code")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                        value={form.accessCode}
+                        onChange={(e) => setForm({ ...form, accessCode: e.target.value })}
+                      />
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{tx("Access note")}</span>
+                      <input
+                        type="text"
+                        placeholder={tx("Optional key location or entry note")}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-navy-700 dark:bg-navy-950"
+                        value={form.accessNote}
+                        onChange={(e) => setForm({ ...form, accessNote: e.target.value })}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 

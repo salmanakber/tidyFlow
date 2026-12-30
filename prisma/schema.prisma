@@ -58,6 +58,7 @@ model User {
   qaScores                QAScore[]
   sentMessages            ChatMessage[]            @relation("SentMessages")
   receivedMessages        ChatMessage[]            @relation("ReceivedMessages")
+  chatThreadStates        ChatThreadState[]
   announcements           Announcement[]
   payrollRecords          PayrollRecord[]
   payrollRules            EmployeePayrollRule[]
@@ -261,6 +262,7 @@ model Task {
   qaScores                QAScore[]
   shareLinks              ShareLink[]
   chatMessages            ChatMessage[]
+  chatThreadStates        ChatThreadState[]
   expenses                Expense[]
   clientFeedback          ClientFeedback[]
   clientInvoices          ClientInvoice[]
@@ -326,12 +328,28 @@ model TaskAssignment {
   hoursEditRequests HoursEditRequest[]
   manualTimeEntries ManualTimeEntry[]
   timeAuditEvents   TimeAuditEvent[]
+  breaks            TaskBreak[]
 
   @@unique([taskId, userId])
   @@index([taskId])
   @@index([userId])
   @@index([endedAt])
   @@map("task_assignments")
+}
+
+model TaskBreak {
+  id           Int       @id @default(autoincrement())
+  assignmentId Int       @map("assignment_id")
+  tag          String?
+  startedAt    DateTime  @map("started_at")
+  endedAt      DateTime? @map("ended_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, startedAt])
+  @@index([assignmentId])
+  @@map("task_breaks")
 }
 
 // Recurring Job model for automatic task generation
@@ -859,6 +877,23 @@ model ChatMessage {
   @@index([senderId])
   @@index([receiverId])
   @@map("chat_messages")
+}
+
+// Per-user chat inbox state. Archiving hides a thread for one person only.
+model ChatThreadState {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  taskId     Int       @map("task_id")
+  archivedAt DateTime? @map("archived_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId])
+  @@index([userId, archivedAt])
+  @@map("chat_thread_states")
 }
 
 // Phase 2: Broadcast announcements

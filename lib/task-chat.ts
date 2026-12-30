@@ -118,6 +118,94 @@ export function isPlatformChatExcluded(role: UserRole | string): boolean {
   return PLATFORM_CHAT_EXCLUDED_ROLES.includes(role as UserRole);
 }
 
+export type ChatInboxFilter = 'all' | 'unread' | 'read' | 'archived';
+
+function isMissingChatStateTable(error: unknown) {
+  const err = error as { code?: string; message?: string };
+  const message = String(err?.message || '');
+  return err?.code === 'P2021' || /chat_thread_states/i.test(message);
+}
+
+export async function getArchivedChatTaskIds(userId: number): Promise<number[]> {
+  try {
+    const rows = await prisma.chatThreadState.findMany({
+      where: { userId, archivedAt: { not: null } },
+      select: { taskId: true },
+    });
+    return rows.map((row) => row.taskId);
+  } catch (error) {
+    if (isMissingChatStateTable(error)) return [];
+    throw error;
+  }
+}
+
+export async function setChatThreadArchived(userId: number, taskId: number, archived: boolean) {
+  try {
+    await prisma.chatThreadState.upsert({
+      where: { userId_taskId: { userId, taskId } },
+      create: {
+        userId,
+        taskId,
+        archivedAt: archived ? new Date() : null,
+      },
+      update: {
+        archivedAt: archived ? new Date() : null,
+      },
+    });
+  } catch (error) {
+    if (isMissingChatStateTable(error)) {
+      throw Object.assign(new Error('Chat archive is not available yet'), { status: 503 });
+    }
+    throw error;
+  }
+
+  if (archived) {
+    await prisma.chatMessage.updateMany({
+      where: { taskId, receiverId: userId, isRead: false },
+      data: { isRead: true },
+    });
+  }
+}
+
+export async function unarchiveChatThreadsForUsers(taskId: number, userIds: number[]) {
+  const ids = Array.from(new Set(userIds.filter((id) => Number.isFinite(id) && id > 0)));
+  if (!ids.length) return;
+  try {
+    await prisma.chatThreadState.updateMany({
+      where: { taskId, userId: { in: ids }, archivedAt: { not: null } },
+      data: { archivedAt: null },
+    });
+  } catch (error) {
+    if (isMissingChatStateTable(error)) return;
+    throw error;
+  }
+}
+
+export async function markAllChatReadForUser(userId: number) {
+  const result = await prisma.chatMessage.updateMany({
+    where: {
+      receiverId: userId,
+      isRead: false,
+      NOT: { message: { startsWith: CHAT_ANSWERED_PREFIX } },
+    },
+    data: { isRead: true },
+  });
+  return result.count;
+}
+
+export async function countChatUnreadForUser(userId: number, companyId?: number | null) {
+  const archivedIds = await getArchivedChatTaskIds(userId);
+  return prisma.chatMessage.count({
+    where: {
+      receiverId: userId,
+      isRead: false,
+      NOT: { message: { startsWith: CHAT_ANSWERED_PREFIX } },
+      ...(companyId ? { task: { companyId } } : {}),
+      ...(archivedIds.length ? { OR: [{ taskId: null }, { taskId: { notIn: archivedIds } }] } : {}),
+    },
+  });
+}
+
 export async function assertTaskChatAccess(
   _request: NextRequest,
   tokenUser: JWTPayload,
@@ -430,6 +518,8 @@ export async function sendTaskThreadMessage(params: {
     return { ok: false as const, status: 400, message: 'No recipients available for this task chat' };
   }
 
+  await unarchiveChatThreadsForUsers(taskId, [senderId, ...recipientIds]);
+
   const created = [];
   for (const rid of recipientIds) {
     const row = await prisma.chatMessage.create({
@@ -448,6 +538,10 @@ export async function sendTaskThreadMessage(params: {
 
   if (isCompanyChatStaff(senderRole) || senderRole === UserRole.OWNER) {
     const otherStaff = await getCompanyChatStaff(companyId);
+    await unarchiveChatThreadsForUsers(
+      taskId,
+      otherStaff.map((staff) => staff.id)
+    );
     const answeredPayload = `${CHAT_ANSWERED_PREFIX}${senderId}:${senderName}`;
     for (const staff of otherStaff) {
       if (staff.id === senderId) continue;
@@ -515,7 +609,10 @@ export async function sendTaskThreadMessage(params: {
   return { ok: true as const, messages, sent: created.length };
 }
 
-export async function getChatInboxForUser(tokenUser: JWTPayload) {
+export async function getChatInboxForUser(
+  tokenUser: JWTPayload,
+  opts?: { filter?: string | null; q?: string | null }
+) {
   const user = await prisma.user.findUnique({
     where: { id: tokenUser.userId },
     select: { id: true, companyId: true, role: true, isActive: true },
@@ -524,6 +621,11 @@ export async function getChatInboxForUser(tokenUser: JWTPayload) {
   if (!user?.isActive || isPlatformChatExcluded(user.role)) {
     return { totalUnread: 0, tasks: [] as Array<Record<string, unknown>> };
   }
+
+  const filterRaw = String(opts?.filter || 'all').toLowerCase();
+  const filter: ChatInboxFilter =
+    filterRaw === 'unread' || filterRaw === 'read' || filterRaw === 'archived' ? filterRaw : 'all';
+  const q = String(opts?.q || '').trim();
 
   const activeStatuses = ['ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'QA_REVIEW', 'APPROVED', 'PLANNED'];
 
@@ -549,6 +651,67 @@ export async function getChatInboxForUser(tokenUser: JWTPayload) {
     taskWhere.companyId = companyId;
   } else {
     return { totalUnread: 0, tasks: [] };
+  }
+
+  const archivedIds = await getArchivedChatTaskIds(user.id);
+  const totalUnread = await countChatUnreadForUser(
+    user.id,
+    user.role === UserRole.CLEANER ? null : (user.companyId ?? tokenUser.companyId ?? null)
+  );
+
+  if (filter === 'archived') {
+    if (!archivedIds.length) return { totalUnread, tasks: [] };
+    taskWhere.id = { in: archivedIds };
+  } else if (archivedIds.length) {
+    taskWhere.id = { notIn: archivedIds };
+  }
+
+  if (filter === 'unread' || filter === 'read') {
+    const unreadRows = await prisma.chatMessage.findMany({
+      where: {
+        receiverId: user.id,
+        isRead: false,
+        taskId: { not: null },
+        NOT: { message: { startsWith: CHAT_ANSWERED_PREFIX } },
+        ...(archivedIds.length ? { AND: [{ taskId: { notIn: archivedIds } }] } : {}),
+      },
+      select: { taskId: true },
+      distinct: ['taskId'],
+    });
+    const unreadIds = unreadRows.map((row) => row.taskId!).filter(Boolean);
+    if (filter === 'unread') {
+      if (!unreadIds.length) return { totalUnread, tasks: [] };
+      const current = (taskWhere.id || {}) as { in?: number[]; notIn?: number[] };
+      taskWhere.id = {
+        in: current.in ? unreadIds.filter((id) => current.in!.includes(id)) : unreadIds,
+        ...(current.notIn ? { notIn: current.notIn } : {}),
+      };
+    } else if (unreadIds.length) {
+      const current = (taskWhere.id || {}) as { in?: number[]; notIn?: number[] };
+      taskWhere.id = {
+        ...(current.in ? { in: current.in } : {}),
+        notIn: Array.from(new Set([...(current.notIn || []), ...unreadIds])),
+      };
+    }
+  }
+
+  if (q) {
+    const numericId = Number(q);
+    const nameMatch = {
+      OR: [
+        { firstName: { contains: q, mode: 'insensitive' as const } },
+        { lastName: { contains: q, mode: 'insensitive' as const } },
+      ],
+    };
+    const searchOr: Record<string, unknown>[] = [
+      { title: { contains: q, mode: 'insensitive' } },
+      { property: { address: { contains: q, mode: 'insensitive' } } },
+      { assignedUser: nameMatch },
+      { taskAssignments: { some: { user: nameMatch } } },
+    ];
+    if (Number.isFinite(numericId) && numericId > 0) searchOr.push({ id: numericId });
+    const existingAnd = Array.isArray(taskWhere.AND) ? taskWhere.AND : [];
+    taskWhere.AND = [...existingAnd, { OR: searchOr }];
   }
 
   const tasks = await prisma.task.findMany({
@@ -586,11 +749,11 @@ export async function getChatInboxForUser(tokenUser: JWTPayload) {
       },
     },
     orderBy: { updatedAt: 'desc' },
-    take: 80,
+    take: 160,
   });
 
   const taskIds = tasks.map((t) => t.id);
-  if (!taskIds.length) return { totalUnread: 0, tasks: [] };
+  if (!taskIds.length) return { totalUnread, tasks: [] };
 
   const unreadGroups = await prisma.chatMessage.groupBy({
     by: ['taskId'],
@@ -616,17 +779,22 @@ export async function getChatInboxForUser(tokenUser: JWTPayload) {
       assignees,
       hasAssignees: assignees.length > 0,
       chatEnabled: assignees.length > 0,
+      archived: filter === 'archived',
     };
   });
 
+  const filtered = enriched.filter((task) => {
+    if (filter === 'unread') return Number(task.unreadCount) > 0;
+    if (filter === 'read') return Number(task.unreadCount) === 0;
+    return true;
+  });
+
   // Assigned threads first; unassigned stay visible but disabled on clients
-  const sorted = sortTasksInProgressFirst(enriched).sort((a, b) => {
+  const sorted = sortTasksInProgressFirst(filtered).sort((a, b) => {
     if (a.chatEnabled !== b.chatEnabled) return a.chatEnabled ? -1 : 1;
+    if ((b.unreadCount || 0) !== (a.unreadCount || 0)) return (b.unreadCount || 0) - (a.unreadCount || 0);
     return 0;
   });
-  const totalUnread = sorted
-    .filter((t) => t.chatEnabled)
-    .reduce((sum, t) => sum + (t.unreadCount as number), 0);
 
   return { totalUnread, tasks: sorted };
 }

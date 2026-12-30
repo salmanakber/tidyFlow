@@ -192,15 +192,6 @@ export default function LiveCommandCenter({
     setTab(initialTab)
   }, [initialTab])
 
-  // Soft poll as backup when socket offline
-  useEffect(() => {
-    const id = setInterval(() => {
-      loadTracking().catch(() => undefined)
-      loadSos().catch(() => undefined)
-    }, 45000)
-    return () => clearInterval(id)
-  }, [loadTracking, loadSos])
-
   const scheduleSoftRefetch = useCallback(() => {
     if (softRefetchTimer.current) clearTimeout(softRefetchTimer.current)
     softRefetchTimer.current = setTimeout(() => {

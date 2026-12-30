@@ -14,14 +14,14 @@ export function friendlyTurnLimits(input: {
   );
   const maxTokens = Math.min(
     input.settings.maxTokensPerTurn,
-    tight ? 640 : input.voice || input.meeting ? 900 : 1100
+    tight ? 160 : input.voice || input.meeting ? 180 : 640
   );
   const note = input.budget.exceeded
     ? 'Monthly credits are used up. Stay brief, use read tools only, and do not start extra work.'
     : tight
       ? 'Credits are running low. Answer the question briefly and avoid extra tool calls.'
       : input.voice || input.meeting
-        ? 'Speak like a colleague in the room. Use a tool first when the owner asks you to change or check something, then answer in two to four short spoken sentences. Do not read a report.'
+        ? 'Speak like a colleague in the room. Use a tool first when the owner asks you to change or check something, then answer in one to three short spoken sentences. No markdown. Do not read a report.'
         : 'Keep the reply short. Use a tool only when the answer needs a fact.';
   return { maxIterations, maxTokens, forceLite: tight, note };
 }

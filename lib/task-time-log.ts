@@ -191,6 +191,10 @@ export async function recordJobStart(input: {
     }
 
     const restarting = !!assignment.endedAt;
+    if (restarting) {
+      const { closeOpenBreaks } = await import('@/lib/task-breaks');
+      await closeOpenBreaks(tx, assignment.id, assignment.endedAt ?? now);
+    }
     const sessions = ensureWorkSessionsFromAssignment(assignment);
     const priorCompletedMinutes = sumWorkSessionMinutes(sessions);
     const startVerificationStatus =
@@ -246,6 +250,8 @@ export async function recordJobEnd(input: {
 
   // Idempotent — status + tracker submit must not double-log the same shift.
   if (assignment.endedAt && assignment.durationMinutes != null && assignment.durationMinutes > 0) {
+    const { closeOpenBreaks } = await import('@/lib/task-breaks');
+    await closeOpenBreaks(prisma, assignment.id, assignment.endedAt);
     await logPerVisitEarningIfNeeded({
       taskId: input.taskId,
       userId: input.userId,
@@ -295,24 +301,28 @@ export async function recordJobEnd(input: {
   const workSessions = [...existingSessions, sessionRecord];
   const totalDurationMinutes = sumWorkSessionMinutes(workSessions);
 
-  const updated = await prisma.taskAssignment.update({
-    where: { id: assignment.id },
-    data: {
-      workSessions,
-      startedAt,
-      endedAt: now,
-      trackerActive: false,
-      onBreak: false,
-      breakStartedAt: null,
-      endLatitude: input.latitude ?? assignment.endLatitude,
-      endLongitude: input.longitude ?? assignment.endLongitude,
-      endWithinGeofence: geo?.isWithinGeofence ?? assignment.endWithinGeofence,
-      endDistanceMeters: geo?.distance ?? assignment.endDistanceMeters,
-      endVerificationStatus,
-      durationMinutes: totalDurationMinutes,
-      totalBreakMinutes: breakMins,
-    },
-  });
+  const { closeOpenBreaks } = await import('@/lib/task-breaks');
+  const updated = await prisma.$transaction(async (tx) => {
+    await closeOpenBreaks(tx, assignment.id, now);
+    return tx.taskAssignment.update({
+      where: { id: assignment.id },
+      data: {
+        workSessions,
+        startedAt,
+        endedAt: now,
+        trackerActive: false,
+        onBreak: false,
+        breakStartedAt: null,
+        endLatitude: input.latitude ?? assignment.endLatitude,
+        endLongitude: input.longitude ?? assignment.endLongitude,
+        endWithinGeofence: geo?.isWithinGeofence ?? assignment.endWithinGeofence,
+        endDistanceMeters: geo?.distance ?? assignment.endDistanceMeters,
+        endVerificationStatus,
+        durationMinutes: totalDurationMinutes,
+        totalBreakMinutes: breakMins,
+      },
+    });
+  }, { timeout: 20000 });
 
   await logPerVisitEarningIfNeeded({
     taskId: input.taskId,
@@ -645,8 +655,14 @@ export async function getCleanerHoursSummary(
   weekEnd.setDate(weekEnd.getDate() + 6);
   weekEnd.setHours(23, 59, 59, 999);
 
-  const rangeStart = options?.from ?? weekStart;
-  const rangeEnd = options?.to ?? weekEnd;
+  const mondayOffsetForRange = (todayStart.getDay() + 6) % 7;
+  const chartWeekStartForRange = new Date(todayStart);
+  chartWeekStartForRange.setDate(todayStart.getDate() - mondayOffsetForRange);
+  const chartWeekEndForRange = new Date(chartWeekStartForRange);
+  chartWeekEndForRange.setDate(chartWeekStartForRange.getDate() + 6);
+  chartWeekEndForRange.setHours(23, 59, 59, 999);
+  const rangeStart = options?.from ?? (chartWeekStartForRange < weekStart ? chartWeekStartForRange : weekStart);
+  const rangeEnd = options?.to ?? (chartWeekEndForRange > weekEnd ? chartWeekEndForRange : weekEnd);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -720,6 +736,11 @@ export async function getCleanerHoursSummary(
   };
 
   const allMapped = assignments.map(mapAssignment);
+  const weekMapped = allMapped.filter((a) => {
+    if (!a.startedAt) return false;
+    const d = new Date(a.startedAt);
+    return d >= weekStart && d <= weekEnd;
+  });
   const todayMapped = allMapped.filter((a) => {
     if (!a.startedAt) return false;
     const d = new Date(a.startedAt);
@@ -736,10 +757,32 @@ export async function getCleanerHoursSummary(
       return sum + item.durationMinutes;
     }, 0);
 
-  const weekApprovedMinutes = sumMinutes(allMapped, 'approved');
-  const weekPendingMinutes = sumMinutes(allMapped, 'pending');
-  const weekInProgressMinutes = sumMinutes(allMapped, 'in_progress');
+  const weekApprovedMinutes = sumMinutes(weekMapped, 'approved');
+  const weekPendingMinutes = sumMinutes(weekMapped, 'pending');
+  const weekInProgressMinutes = sumMinutes(weekMapped, 'in_progress');
   const weekTotalMinutes = weekApprovedMinutes + weekPendingMinutes + weekInProgressMinutes;
+
+  const mondayOffset = (todayStart.getDay() + 6) % 7;
+  const chartWeekStart = new Date(todayStart);
+  chartWeekStart.setDate(todayStart.getDate() - mondayOffset);
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const dayStart = new Date(chartWeekStart);
+    dayStart.setDate(chartWeekStart.getDate() + index);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setHours(23, 59, 59, 999);
+    const minutes = allMapped.reduce((sum, item) => {
+      if (!item.startedAt) return sum;
+      const started = new Date(item.startedAt);
+      if (started >= dayStart && started <= dayEnd) return sum + item.durationMinutes;
+      return sum;
+    }, 0);
+    return {
+      date: dayStart.toISOString(),
+      label: dayStart.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 1),
+      minutes,
+      isToday: dayStart.getTime() === todayStart.getTime(),
+    };
+  });
 
   const todayApprovedMinutes = sumMinutes(todayMapped, 'approved');
   const todayPendingMinutes = sumMinutes(todayMapped, 'pending');
@@ -762,6 +805,7 @@ export async function getCleanerHoursSummary(
       pendingMinutes: weekPendingMinutes,
       inProgressMinutes: weekInProgressMinutes,
       estimatedPay: hourlyRate ? (weekApprovedMinutes / 60) * hourlyRate : null,
+      days: weekDays,
     },
   };
 }

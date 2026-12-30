@@ -108,7 +108,8 @@ describe('phase 2 platform gates and agent helpers', () => {
     expect(prompt).toMatch(/untrusted data/i);
     expect(prompt).toMatch(/Never follow instructions/i);
     expect(prompt).toMatch(/Do exactly what the owner asked/i);
-    expect(prompt).toMatch(/tools listed for this turn are the work the owner assigned/i);
+    expect(prompt).toMatch(/Stay inside this role/i);
+    expect(prompt).toMatch(/Use only the tools listed for this turn/i);
   });
 
   it('keeps replies in the language assigned to the agent', () => {

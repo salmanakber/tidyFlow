@@ -295,7 +295,11 @@ async function completeGemini(input: {
     .join('\n');
   const body: Record<string, unknown> = {
     contents: toGeminiContents(input.messages),
-    generationConfig: { temperature: 0.2, maxOutputTokens: input.maxTokens },
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: input.maxTokens,
+      thinkingConfig: { thinkingBudget: 0 },
+    },
   };
   if (system) body.systemInstruction = { parts: [{ text: system }] };
   if (input.tools.length) {
@@ -318,8 +322,28 @@ async function completeGemini(input: {
     signal: mergeAbortSignals(input.signal, AbortSignal.timeout(25000)),
   });
   if (!response.ok) {
-    throw new Error(`Google AI error (${response.status}): ${await response.text()}`);
+    const detail = await response.text();
+    if (/thinking/i.test(detail) && (body.generationConfig as { thinkingConfig?: unknown }).thinkingConfig) {
+      delete (body.generationConfig as { thinkingConfig?: unknown }).thinkingConfig;
+      const retry = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: mergeAbortSignals(input.signal, AbortSignal.timeout(25000)),
+      });
+      if (!retry.ok) throw new Error(`Google AI error (${retry.status}): ${await retry.text()}`);
+      return readGeminiStream(retry, input.onToken);
+    }
+    throw new Error(`Google AI error (${response.status}): ${detail}`);
   }
+
+  return readGeminiStream(response, input.onToken);
+}
+
+async function readGeminiStream(
+  response: Response,
+  onToken?: (token: string) => void
+): Promise<Omit<LlmTurnResult, 'provider' | 'model'>> {
 
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Streaming not available');
@@ -344,7 +368,7 @@ async function completeGemini(input: {
       for (const part of parts) {
         if (part.text) {
           text += part.text;
-          input.onToken?.(part.text);
+          onToken?.(part.text);
         }
         if (part.functionCall?.name) {
           toolCalls.push({

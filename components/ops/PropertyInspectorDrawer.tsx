@@ -470,26 +470,31 @@ export default function PropertyInspectorDrawer({
                 />
                 <span className="text-sm font-semibold text-navy-900 dark:text-white">{tx("Active property")}</span>
               </label>
-              <OpsField label={tx("Access code")}>
-                <input
-                  type="text"
-                  autoComplete="off"
-                  className={opsFieldCls}
-                  placeholder={tx("Optional door or gate code")}
-                  value={form.accessCode}
-                  onChange={(e) => setForm((f) => ({ ...f, accessCode: e.target.value }))}
-                />
-              </OpsField>
-              <OpsField label={tx("Access note")}>
-                <textarea
-                  rows={2}
-                  className={`${opsFieldCls} resize-y`}
-                  placeholder={tx("Optional key location or entry note")}
-                  value={form.accessNote}
-                  onChange={(e) => setForm((f) => ({ ...f, accessNote: e.target.value }))}
-                />
-              </OpsField>
-              <p className="text-xs text-slate-500">{tx("Leave the access code blank to remove it. Cleaners only see it on an assigned active or upcoming job.")}</p>
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-500/20 dark:bg-amber-950/20">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-300">{tx("Door access")}</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{tx("Leave the access code blank to remove it. Cleaners only see it on an assigned active or upcoming job.")}</p>
+                <div className="mt-3 space-y-3">
+                  <OpsField label={tx("Access code")}>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      className={opsFieldCls}
+                      placeholder={tx("Optional door or gate code")}
+                      value={form.accessCode}
+                      onChange={(e) => setForm((f) => ({ ...f, accessCode: e.target.value }))}
+                    />
+                  </OpsField>
+                  <OpsField label={tx("Access note")}>
+                    <textarea
+                      rows={2}
+                      className={`${opsFieldCls} resize-y`}
+                      placeholder={tx("Optional key location or entry note")}
+                      value={form.accessNote}
+                      onChange={(e) => setForm((f) => ({ ...f, accessNote: e.target.value }))}
+                    />
+                  </OpsField>
+                </div>
+              </div>
               <OpsField label={tx("Notes")}>
                 <textarea
                   rows={4}

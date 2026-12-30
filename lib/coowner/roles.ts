@@ -204,6 +204,8 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
       'get_business_summary',
       'get_workspace_snapshot',
       'search_workspace',
+      'create_invoice',
+      'send_client_invoice',
       ...HIGH_RISK_TOOLS.filter((t) => t !== 'delete_record'),
     ],
     defaultCapabilities: modes('off', {
@@ -282,7 +284,7 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
     role: 'custom',
     label: 'Custom',
     purpose: 'You choose what this agent can see and do.',
-    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, ...DATA_WRITE, ...HIGH_RISK_TOOLS],
+    allowedTools: [...WORKSPACE_READ, ...OPS_WRITE, ...DATA_WRITE, ...HIGH_RISK_TOOLS, 'create_invoice', 'send_client_invoice'],
     defaultCapabilities: modes('ask', {
       'jobs.read': 'auto',
       'cleaners.read': 'auto',
@@ -299,13 +301,18 @@ export const ROLE_TEMPLATES: Record<CoownerRole, RoleTemplate> = {
   },
 };
 
+export function hasAssignedRole(role: string): boolean {
+  return Boolean(role) && role in ROLE_TEMPLATES;
+}
+
 export function getRoleTemplate(role: string): RoleTemplate {
   if (role in ROLE_TEMPLATES) return ROLE_TEMPLATES[role as CoownerRole];
   return ROLE_TEMPLATES.custom;
 }
 
 export function toolAllowedForRole(role: string, toolName: string): boolean {
-  return getRoleTemplate(role).allowedTools.includes(toolName);
+  if (!hasAssignedRole(role)) return false;
+  return ROLE_TEMPLATES[role as CoownerRole].allowedTools.includes(toolName);
 }
 
 export function capabilitiesForPreset(

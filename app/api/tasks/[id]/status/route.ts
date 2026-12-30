@@ -145,6 +145,15 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         cleanerIds.push(task.assignedUserId);
       }
       if (cleanerIds.length > 0) {
+        const { closeOpenBreaks } = await import('@/lib/task-breaks');
+        const openAssignments = await prisma.taskAssignment.findMany({
+          where: { taskId: id, userId: { in: cleanerIds } },
+          select: { id: true },
+        });
+        const reopenedAt = new Date();
+        for (const row of openAssignments) {
+          await closeOpenBreaks(prisma, row.id, reopenedAt);
+        }
         await prisma.taskAssignment.updateMany({
           where: { taskId: id, userId: { in: cleanerIds } },
           data: {

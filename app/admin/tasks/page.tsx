@@ -33,7 +33,7 @@ import {
   jobPriorityTone,
 } from "@/lib/job-priority"
 import { useUrlQueryState } from "@/hooks/useUrlQueryState"
-import { useCompanyRealtimeRefresh, useInterval } from "@/hooks/useOpsRealtime"
+import { useCompanyRealtimeRefresh } from "@/hooks/useOpsRealtime"
 import {
   Plus,
   Search,
@@ -149,9 +149,6 @@ function TasksContent() {
   useCompanyRealtimeRefresh(() => {
     void load()
   })
-  useInterval(() => {
-    void load()
-  }, 20000)
 
   useEffect(() => {
     setPage(1)

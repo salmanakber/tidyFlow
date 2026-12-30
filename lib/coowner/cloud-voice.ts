@@ -7,6 +7,9 @@ import {
 } from '@/lib/coowner/browser-voice';
 import { speechLanguage } from '@/lib/coowner/languages';
 import { CLOUD_SPEAK_FETCH_TIMEOUT_MS } from '@/lib/coowner/voice-timeout';
+import { getActiveVoiceChannel } from '@/lib/coowner/voice-channel';
+import { stopPcmPlayback } from '@/lib/coowner/pcm-player';
+import { isIgnorableSpeech } from '@/lib/coowner/speech-filter';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUtteranceStop: ((discard?: boolean) => void) | null = null;
@@ -241,6 +244,46 @@ function listenWithBrowser(language?: string | null): Promise<string> {
   });
 }
 
+async function streamMicToVoiceChannel(options?: {
+  onLevel?: (level: number) => void;
+  onSpeechStart?: () => void;
+  keepMicOpen?: boolean;
+}): Promise<() => void> {
+  const channel = getActiveVoiceChannel();
+  if (!channel?.connected) throw new Error('Voice channel unavailable');
+  const stream = options?.keepMicOpen ? await getCallStream() : await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+  });
+  const audioContext = options?.keepMicOpen ? getCallContext() : new AudioContext();
+  if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined);
+  const source = audioContext.createMediaStreamSource(stream);
+  const processor = audioContext.createScriptProcessor(512, 1, 1);
+  processor.onaudioprocess = (event) => {
+    const input = event.inputBuffer.getChannelData(0);
+    const ratio = audioContext.sampleRate / 16000;
+    const length = Math.max(1, Math.round(input.length / ratio));
+    const pcm = new Int16Array(length);
+    let sum = 0;
+    for (let i = 0; i < length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, input[Math.min(input.length - 1, Math.floor(i * ratio))] || 0));
+      pcm[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      sum += sample * sample;
+    }
+    options?.onLevel?.(Math.sqrt(sum / length));
+    channel.sendPcm(pcm.buffer);
+  };
+  source.connect(processor);
+  processor.connect(audioContext.destination);
+  return () => {
+    try { source.disconnect(); } catch { /* ignore */ }
+    try { processor.disconnect(); } catch { /* ignore */ }
+    if (!options?.keepMicOpen) {
+      stream.getTracks().forEach((track) => track.stop());
+      void audioContext.close().catch(() => undefined);
+    }
+  };
+}
+
 export async function listenForSpeech(options?: {
   turnId?: number;
   maxMs?: number;
@@ -253,9 +296,29 @@ export async function listenForSpeech(options?: {
   language?: string | null;
   onCaptureEnd?: () => void;
 }): Promise<string> {
+  const channel = getActiveVoiceChannel();
+  if (channel?.connected && microphoneSupported()) {
+    const stop = await streamMicToVoiceChannel(options);
+    const previousStart = channel.handlers.onSpeechStart;
+    channel.handlers.onSpeechStart = () => {
+      previousStart?.();
+      options?.onSpeechStart?.();
+    };
+    try {
+      const text = await Promise.race([
+        channel.waitForSpeech(),
+        new Promise<string>((resolve) => window.setTimeout(() => resolve(''), options?.maxMs ?? 28000)),
+      ]);
+      options?.onCaptureEnd?.();
+      return isIgnorableSpeech(text) ? '' : text;
+    } finally {
+      channel.handlers.onSpeechStart = previousStart;
+      stop();
+    }
+  }
   if (microphoneSupported()) {
     try {
-      const text = await captureSpeech(options);
+      const text = await captureSpeech({ ...options, silenceMs: options?.silenceMs ?? 700 });
       if (text) return text;
       return '';
     } catch (error) {
@@ -491,6 +554,20 @@ async function playSpeakBlob(blob: Blob, spoken: string, generation: number, opt
 export async function speakCloud(text: string, options?: SpeakOptions): Promise<boolean> {
   const spoken = String(text || '').trim();
   if (!spoken) return true;
+  const channel = getActiveVoiceChannel();
+  if (channel?.connected) {
+    haltPlayback(false);
+    options?.onCaption?.(spoken);
+    const started = await channel.speakLine(spoken, {
+      agentId: options?.agentId,
+      gender: options?.gender,
+      language: options?.language,
+    });
+    if (started) {
+      options?.onStart?.();
+      return true;
+    }
+  }
   haltPlayback(false);
   speakAbort = new AbortController();
   const generation = speakGeneration;
@@ -529,4 +606,6 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
 
 export function stopCloudSpeaking() {
   haltPlayback(true);
+  stopPcmPlayback();
+  getActiveVoiceChannel()?.interrupt();
 }

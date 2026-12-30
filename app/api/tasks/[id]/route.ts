@@ -66,6 +66,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
             visitEarning: true,
             startVerificationStatus: true,
             endVerificationStatus: true,
+            breaks: {
+              select: { id: true, tag: true, startedAt: true, endedAt: true },
+              orderBy: { startedAt: 'asc' },
+            },
           },
         },
         photos: {
@@ -199,6 +203,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
             visitEarning: true,
             startVerificationStatus: true,
             endVerificationStatus: true,
+            breaks: {
+              select: { id: true, tag: true, startedAt: true, endedAt: true },
+              orderBy: { startedAt: 'asc' },
+            },
           },
         });
         const { snapshotAssignmentPay } = await import('@/lib/assignment-pay');

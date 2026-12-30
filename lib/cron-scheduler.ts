@@ -94,14 +94,18 @@ export function initCronScheduler() {
   //   }
   // });
 
-  // ----------------------------
-  // Company Google Sheets inbound poll + watch renew — every 45s
-  // Drive watches expire and localhost cannot receive Google pushes,
-  // so this keeps sheet edits flowing to sockets on web and mobile.
-  // ----------------------------
-  cron.schedule('*/45 * * * * *', async () => {
-    await callCron('/api/cron/sync-company-sheets', 'Company Sheets Poll');
-  });
+  // Drive watch renew once at boot. Sheet edits arrive through the webhook.
+  void import('./google-sheets')
+    .then(({ pollAllCompanyGoogleSheets }) => pollAllCompanyGoogleSheets())
+    .then((results) => {
+      console.log('[Cron] Company sheet watch renew:', {
+        ok: results.filter((row) => row.ok).length,
+        failed: results.filter((row) => !row.ok).length,
+      });
+    })
+    .catch((err) => {
+      console.error('[Cron] Company sheet watch renew failed:', err);
+    });
 
   // ----------------------------
   // Sync Property Sheets — every 6 minutes

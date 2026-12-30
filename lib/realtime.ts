@@ -12,11 +12,13 @@ export type RealtimeEventType =
   | 'property:created'
   | 'property:updated'
   | 'sheet:sync'
+  | 'company:currency'
   | 'notification:new'
   | 'cleaner:location'
   | 'task:tracker'
   | 'task:geofence'
   | 'safety:sos'
+  | 'safety:sos:cleared'
   | 'chat:message';
 
 export interface RealtimeEvent {
@@ -56,6 +58,10 @@ export async function emitPropertyEvent(
   await emitRealtimeEvent({ type, companyId, propertyId, payload });
 }
 
+export async function emitCompanyCurrency(companyId: number, currency: string): Promise<void> {
+  await emitCompanyEvent('company:currency', companyId, { currency });
+}
+
 export async function emitCompanyEvent(
   type: RealtimeEventType,
   companyId: number,
@@ -91,15 +97,23 @@ export async function emitSheetSyncDelta(delta: SheetSyncDelta): Promise<void> {
     stats,
   } = delta;
 
-  await emitCompanyEvent('sheet:sync', companyId, {
-    ...stats,
-    companyId,
-    tasksCreated: tasksCreated.length,
-    tasksUpdated: tasksUpdated.length,
-    propertiesCreated: propertiesCreated.length,
-    propertiesUpdated: propertiesUpdated.length,
-    source: 'google_sheet',
-  });
+  const hasRecordChanges =
+    tasksCreated.length > 0 ||
+    tasksUpdated.length > 0 ||
+    propertiesCreated.length > 0 ||
+    propertiesUpdated.length > 0;
+
+  if (hasRecordChanges) {
+    await emitCompanyEvent('sheet:sync', companyId, {
+      ...stats,
+      companyId,
+      tasksCreated: tasksCreated.length,
+      tasksUpdated: tasksUpdated.length,
+      propertiesCreated: propertiesCreated.length,
+      propertiesUpdated: propertiesUpdated.length,
+      source: 'google_sheet',
+    });
+  }
 
   const detailedIds = new Set(tasksUpdatedDetails.map((d) => d.taskId));
   for (const detail of tasksUpdatedDetails) {

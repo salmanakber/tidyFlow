@@ -94,7 +94,10 @@ export async function POST(request: NextRequest) {
       });
 
       if (unifiedConnection) {
-        const { scheduleCompanySheetSync } = await import('@/lib/google-sheets');
+        const { ensureCompanySheetWatch, scheduleCompanySheetSync } = await import('@/lib/google-sheets');
+        void ensureCompanySheetWatch(unifiedConnection.companyId).catch((error: Error) => {
+          console.warn('[Webhook] watch renew failed for company', unifiedConnection.companyId, error.message);
+        });
         scheduleCompanySheetSync(unifiedConnection.companyId).catch(async (error: Error) => {
           console.error('[Webhook] unified sheet sync failed:', error.message);
           await prisma.companyGoogleSheet.update({

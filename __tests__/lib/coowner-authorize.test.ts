@@ -84,7 +84,7 @@ describe('authorize matrix', () => {
 
   it('never auto-allows high-risk tools', () => {
     const result = authorize({
-      agent,
+      agent: { ...agent, role: 'finance' },
       tool: { name: 'send_invoice', capability: 'invoicing.send', risk: 'high' },
       permissions: [{ capability: 'invoicing.send', mode: 'auto' }],
       budget: healthy,
@@ -95,7 +95,7 @@ describe('authorize matrix', () => {
 
   it('asks when auto would exceed a numeric limit', () => {
     const result = authorize({
-      agent,
+      agent: { ...agent, role: 'finance' },
       tool: { name: 'draft_invoice', capability: 'invoicing.draft', risk: 'medium' },
       args: { amount: 250 },
       permissions: [{ capability: 'invoicing.draft', mode: 'auto', limits: { maxInvoiceAmount: 100 } }],

@@ -4,6 +4,8 @@ import { requireAuth, resolveCompanyIdAsync, requireCompanyBillingAccess } from 
 import { isStripeCurrency, normalizeCurrencyCode, DEFAULT_CURRENCY } from '@/lib/stripe-currencies';
 import { createStripeInstance } from '@/lib/stripe';
 import { getStripeSecretKey, getStripePriceIdForTier } from '@/lib/stripe-settings';
+import { emitCompanyCurrency } from '@/lib/realtime';
+import { getCompanyCurrency } from '@/lib/company-config';
 
 async function syncStripeBillingCurrency(companyId: number, currency: string) {
   const secretKey = await getStripeSecretKey();
@@ -65,14 +67,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, message: 'Company required' }, { status: 400 });
   }
 
-  const config = await prisma.adminConfiguration.findUnique({
-    where: { companyId },
-    select: { currency: true },
-  });
+  const currency = await getCompanyCurrency(companyId);
 
   return NextResponse.json({
     success: true,
-    data: { currency: normalizeCurrencyCode(config?.currency), companyId },
+    data: { currency, companyId },
   });
 }
 
@@ -101,6 +100,10 @@ export async function PATCH(request: NextRequest) {
   } catch (err) {
     console.warn('Stripe currency sync failed:', err);
   }
+
+  await emitCompanyCurrency(companyId, updated.currency || currency).catch((err) => {
+    console.warn('Currency socket emit failed:', err);
+  });
 
   return NextResponse.json({
     success: true,

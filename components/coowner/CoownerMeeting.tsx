@@ -21,6 +21,8 @@ import type { LiveMinuteView } from "./LiveMinuteMeter"
 import { avatarLookFor } from "@/lib/coowner/avatar"
 import type { CoownerAgentView } from "./types"
 import { isMcpConnectorAgent } from "@/lib/coowner/mcp-agent"
+import { localizedWelcome } from "@/lib/coowner/languages"
+import { setActiveVoiceChannel, VoiceChannel } from "@/lib/coowner/voice-channel"
 import "./meeting-room.css"
 import { tx, useTx } from "@/i18n/useTx"
 
@@ -217,6 +219,11 @@ export default function CoownerMeeting({
     messages: MeetingMessage[]
   } | null>(null); const [historyDrawer, setHistoryDrawer] = useState(false); const [historyPage, setHistoryPage] = useState(1); const [historyTotal, setHistoryTotal] = useState(0); const [historyRows, setHistoryRows] = useState<HistoryRow[]>([]); const [audioLevel, setAudioLevel] = useState(0); const [roomActions, setRoomActions] = useState<Array<{ id: string; text: string; ok?: boolean }>>([]); const latencyLog = useRef<Array<{ textSentAt: number; firstAudioAt: number | null; playbackStartedAt: number | null }>>([]); const liveSessionId = useRef<number | null>(null); const listeningRef = useRef(false); const liveRef = useRef(false); const mutedRef = useRef(false); const busyRef = useRef(false); const meetingIdRef = useRef<number | null>(null); const feedRef = useRef<HTMLDivElement>(null); const joined = useRef(false); const startedAt = useRef<number | null>(null); const liveVoice = useRef<MeetingLiveController | null>(null); const cutOff = useRef(false); const voiceSessionId = useRef<number | null>(null); const voiceAgentId = useRef<number | null>(null); const voiceGender = useRef<string | null>(null); const voiceOpening = useRef<Promise<boolean> | null>(null)
   const clientKey = useRef(typeof crypto !== "undefined" ? crypto.randomUUID() : String(Date.now()))
+  const voiceChannel = useRef<VoiceChannel | null>(null)
+  const greeted = useRef(false)
+  const streamingSpeak = useRef(false)
+  const pendingSpeak = useRef("")
+  const speakReady = useRef<Promise<boolean>>(Promise.resolve(false))
   const [thinkingId, setThinkingId] = useState<number | null>(null)
   const listeningEpoch = useRef(0)
   const lobbyEpoch = useRef(0)
@@ -284,9 +291,11 @@ export default function CoownerMeeting({
       startedAt.current = Date.now()
       const coordinator = activeAgents.find((agent) => agent.role === "insights") || activeAgents[0]
       const liveReady = await startLiveVoice(data.live.id, coordinator?.id)
+      await openVoiceChannel(coordinator?.id)
       if (!liveRef.current) return
       setLobbyState("ready")
-      if (!liveReady) startListening()
+      if (!(detail.messages || []).length) await greetOnce()
+      if (!liveReady || voiceChannel.current?.connected) startListening()
       else if (!mutedRef.current) {
         listeningRef.current = true
         setListening(true)
@@ -430,6 +439,8 @@ export default function CoownerMeeting({
     cutOff.current = true
     pending.abort()
     liveVoice.current?.skipTurn()
+    voiceChannel.current?.interrupt()
+    streamingSpeak.current = false
     stopCloudSpeaking()
     setSpeakingId(null)
     setThinkingId(null)
@@ -456,6 +467,11 @@ export default function CoownerMeeting({
     stopVoiceCapture(true)
     releaseCallAudio()
     stopCloudSpeaking()
+    voiceChannel.current?.close()
+    voiceChannel.current = null
+    setActiveVoiceChannel(null)
+    greeted.current = false
+    streamingSpeak.current = false
     setVoiceMode("fallback")
     if (liveSessionId.current) {
       void coownerSend(`/api/coowner/live-sessions/${liveSessionId.current}`, "POST", { action: "end" }).catch(() => null)
@@ -513,6 +529,17 @@ export default function CoownerMeeting({
     try {
       setCaption(line.text)
       setCaptionName(line.name)
+      await speakReady.current.catch(() => false)
+      if ((streamingSpeak.current || pendingSpeak.current) && voiceChannel.current?.connected) {
+        if (pendingSpeak.current) {
+          voiceChannel.current.pushText(pendingSpeak.current)
+          pendingSpeak.current = ""
+        }
+        started()
+        const finished = await voiceChannel.current.finishSpeak()
+        streamingSpeak.current = false
+        if (finished || signal.aborted) return
+      }
       const spoken = await speakCloud(line.text, {
         turnId,
         agentId: line.agentId, gender: line.gender,
@@ -550,6 +577,8 @@ export default function CoownerMeeting({
     let playback: Promise<void> | undefined
     let ended = false
     let heard = ""
+    pendingSpeak.current = ""
+    speakReady.current = Promise.resolve(false)
     const abort = new AbortController()
     streamAbort.current = abort
     const current = () => liveRef.current && !abort.signal.aborted && streamAbort.current === abort
@@ -568,7 +597,7 @@ export default function CoownerMeeting({
           if (evt.type === "owner_message" && (evt.source !== "owner" || evt.agentId !== null)) return
           if (evt.agentId != null) {
             if (evt.source !== "agent") return
-            if (!activeSpeaker && (evt.type === "agent_started" || evt.type === "role_switch")) activeSpeaker = Number(evt.agentId)
+            if (evt.type === "agent_started" || evt.type === "role_switch") activeSpeaker = Number(evt.agentId)
             if (evt.agentId !== activeSpeaker) return
           } else if (evt.type !== "owner_message" && evt.source !== "system") return
           if (evt.type === "role_switch") {
@@ -592,18 +621,40 @@ export default function CoownerMeeting({
             setCaptionName(String(evt.name || tx("Agent")))
             setCaption("")
             setStatus(tx("Thinking"))
+            if (voice && activeSpeaker && voiceChannel.current?.connected) {
+              const speaker = agents.find((item) => item.id === activeSpeaker)
+              streamingSpeak.current = false
+              pendingSpeak.current = ""
+              speakReady.current = voiceChannel.current.beginSpeak({
+                agentId: activeSpeaker,
+                gender: speaker?.gender || "female",
+                language: speaker?.language,
+                turnId: String(turnId),
+              }).then((ok) => {
+                streamingSpeak.current = Boolean(ok)
+                if (ok && pendingSpeak.current) {
+                  voiceChannel.current?.pushText(pendingSpeak.current)
+                  pendingSpeak.current = ""
+                }
+                return Boolean(ok)
+              })
+            }
           }
           if (evt.type === "token") {
             heard += String(evt.text || "")
             setCaption(heard)
             if (voice && activeSpeaker) {
-              const speaker = agents.find((item) => item.id === activeSpeaker)
-              prefetchSpeakLead(heard, {
-                turnId,
-                agentId: activeSpeaker,
-                gender: speaker?.gender || "female",
-                language: speaker?.language,
-              })
+              if (streamingSpeak.current) voiceChannel.current?.pushText(String(evt.text || ""))
+              else if (voiceChannel.current?.connected) pendingSpeak.current += String(evt.text || "")
+              else {
+                const speaker = agents.find((item) => item.id === activeSpeaker)
+                prefetchSpeakLead(heard, {
+                  turnId,
+                  agentId: activeSpeaker,
+                  gender: speaker?.gender || "female",
+                  language: speaker?.language,
+                })
+              }
             }
           }
           if (evt.type === "tool_started") {
@@ -656,14 +707,16 @@ export default function CoownerMeeting({
               gender: agent?.gender || ("female" as const),
               messageId,
             }
-            if (voice && !playback) {
-              prefetchSpeakLead(reply, {
-                turnId,
-                agentId: line.agentId,
-                gender: line.gender,
-                language: agent?.language,
-              })
-              playback = playLine(line, turnId, abort.signal)
+            if (voice) {
+              if (!streamingSpeak.current) {
+                prefetchSpeakLead(reply, {
+                  turnId,
+                  agentId: line.agentId,
+                  gender: line.gender,
+                  language: agent?.language,
+                })
+              }
+              playback = (playback || Promise.resolve()).then(() => playLine(line, turnId, abort.signal))
             }
             setActivity(null)
             setCaption(reply)
@@ -854,9 +907,46 @@ export default function CoownerMeeting({
     }
   }
 
+  const openVoiceChannel = async (agentId?: number | null) => {
+    if (voiceChannel.current?.connected) {
+      voiceChannel.current.setVoice({ agentId })
+      setActiveVoiceChannel(voiceChannel.current)
+      return true
+    }
+    const channel = new VoiceChannel({
+      onSpeechStart: () => {
+        if (busyRef.current && !mutedRef.current) interruptAgent()
+      },
+    })
+    const ready = await channel.start({ agentId })
+    if (!ready) {
+      channel.close()
+      return false
+    }
+    voiceChannel.current = channel
+    setActiveVoiceChannel(channel)
+    return true
+  }
+
+  const greetOnce = async () => {
+    if (greeted.current || !liveRef.current) return
+    greeted.current = true
+    for (const agent of activeAgents) {
+      if (!liveRef.current) return
+      const line = localizedWelcome(agent.language, agent.name, agent.roleLabel || agent.role)
+      setCaption(line)
+      setCaptionName(agent.name)
+      setSpeakingId(agent.id)
+      await speakCloud(line, { agentId: agent.id, gender: agent.gender, language: agent.language, startTimeoutMs: voiceTimeoutMs.current })
+    }
+    setSpeakingId(null)
+    setCaption("")
+    setCaptionName("")
+  }
+
   const listenLoop = async () => {
     const epoch = ++listeningEpoch.current
-    if (liveVoice.current) return
+    if (liveVoice.current && !voiceChannel.current?.connected) return
     if (!liveRef.current || mutedRef.current || !listeningRef.current) return
     setListening(true)
     setStatus(tx("Listening"))
@@ -898,7 +988,7 @@ export default function CoownerMeeting({
 
   const startListening = () => {
     if (listeningRef.current || busyRef.current || mutedRef.current || !liveRef.current) return
-    if (liveVoice.current) {
+    if (liveVoice.current && !voiceChannel.current?.connected) {
       listeningRef.current = true
       setListening(true)
       return
@@ -943,14 +1033,17 @@ export default function CoownerMeeting({
       )
       const coordinator = activeAgents.find((agent) => agent.role === "insights") || activeAgents[0]
       const liveReady = await startLiveVoice(meeting.id, coordinator?.id)
+      await openVoiceChannel(coordinator?.id)
       liveVoice.current?.setMuted(mutedRef.current)
       setBusy(false)
       busyRef.current = false
+      if (!(detail.messages || []).length) await greetOnce()
+      if (voiceChannel.current?.connected) startListening()
       // Lobby choices are only a draft. The owner decides whether to send it.
       const agenda = attention.filter(item => flaggedIds.includes(item.id)).map(item => item.title)
       if (briefFirst || agenda.length) setText([briefFirst && `@${briefFirst.name}`, ...agenda].filter(Boolean).join(" "))
       if (!liveRef.current) return
-      if (!liveReady) startListening()
+      if (!liveReady || voiceChannel.current?.connected) startListening()
       else if (!mutedRef.current) {
         listeningRef.current = true
         setListening(true)

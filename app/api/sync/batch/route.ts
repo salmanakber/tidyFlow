@@ -309,11 +309,12 @@ export async function POST(request: NextRequest) {
 
           case 'timer': {
             if (!tokenUser.companyId) throw new Error('Company required');
-            const { taskId, action: trackerAction, latitude, longitude } = action.payload as {
+            const { taskId, action: trackerAction, latitude, longitude, tag } = action.payload as {
               taskId: number;
               action: 'start' | 'break' | 'resume' | 'submit';
               latitude?: number;
               longitude?: number;
+              tag?: string | null;
             };
             const user = await prisma.user.findUnique({
               where: { id: tokenUser.userId },
@@ -329,6 +330,7 @@ export async function POST(request: NextRequest) {
               longitude: longitude != null ? Number(longitude) : undefined,
               cleanerName: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
               occurredAt,
+              tag: trackerAction === 'break' ? tag : undefined,
             });
             break;
           }

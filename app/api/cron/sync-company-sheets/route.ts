@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error('[cron/sync-company-sheets]', error);
     return NextResponse.json(
-      { success: false, message: error.message || 'Sheet poll failed' },
+      { success: false, message: error.message || 'Sheet watch renew failed' },
       { status: 500 }
     );
   }

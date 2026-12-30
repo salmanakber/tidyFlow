@@ -33,7 +33,8 @@ describe('AI Workforce provider selection and turn budget', () => {
       budget: { warning: false, exceeded: false, percent: 10 },
       voice: true,
     });
-    expect(limits.maxTokens).toBeGreaterThanOrEqual(900);
+    expect(limits.maxTokens).toBeLessThanOrEqual(180);
+    expect(limits.maxTokens).toBeGreaterThan(80);
     expect(turnOutputBudgetReached(120, limits.maxTokens, 1)).toBe(false);
     expect(turnOutputBudgetReached(limits.maxTokens, limits.maxTokens, 1)).toBe(true);
   });

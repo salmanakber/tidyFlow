@@ -12,6 +12,7 @@ const EVENTS = [
   "task:tracker",
   "task:geofence",
   "safety:sos",
+  "safety:sos:cleared",
   "notification:new",
   "chat:message",
   "realtime",
@@ -20,6 +21,7 @@ const EVENTS = [
   "task:updated",
   "property:created",
   "property:updated",
+  "company:currency",
 ] as const
 
 export const SHEET_REALTIME_EVENTS = [

@@ -146,6 +146,18 @@ export async function POST(request: NextRequest) {
       },
     })
 
+    import("@/lib/subscription")
+      .then(async ({ checkPlanLimit, logAIUsage }) => {
+        const limit = await checkPlanLimit(task.companyId, "photo_verification")
+        if (!limit.allowed) return
+        const { analyzePhoto } = await import("@/lib/ai/photo-verification")
+        const result = await analyzePhoto(photo.id)
+        if (result && !result.flags?.includes("ai_analysis_unavailable")) {
+          await logAIUsage(task.companyId, "photo_verification")
+        }
+      })
+      .catch((err) => console.error("Background AI photo analysis failed:", err))
+
     try {
       const { emitTaskEvent } = await import("@/lib/realtime")
       await emitTaskEvent("task:photo", task.companyId, Number(taskId), {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { requireAuth, requireCompanyScope } from "@/lib/rbac"
 import { UserRole } from "@prisma/client"
+import { countChatUnreadForUser } from "@/lib/task-chat"
 
 export const dynamic = "force-dynamic"
 
@@ -62,11 +63,7 @@ export async function GET(request: NextRequest) {
       prisma.hoursEditRequest.count({
         where: { companyId, status: "pending" },
       }),
-      userId
-        ? prisma.chatMessage.count({
-            where: { receiverId: userId, isRead: false, task: { companyId } },
-          })
-        : Promise.resolve(0),
+      userId ? countChatUnreadForUser(userId, companyId) : Promise.resolve(0),
       userId
         ? prisma.notification.count({
             where: {

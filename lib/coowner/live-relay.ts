@@ -16,6 +16,7 @@ import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getCoownerPlatformSettings } from './platform-settings';
 import { resolveCoownerWorkspaceCompany } from './scope';
 import { voiceHint } from './meeting-voice';
+import { COOWNER_VOICE_WS_PATH, voiceUpgradeHandler } from './voice-relay';
 
 export const COOWNER_LIVE_WS_PATH = '/api/coowner/live';
 
@@ -201,6 +202,10 @@ export function installCoownerLiveUpgradeGate(httpServer: HttpServer) {
       const path = String(req.url || '').split('?')[0];
       if (path === COOWNER_LIVE_WS_PATH) {
         handleLiveUpgrade?.(req, socket, head);
+        return;
+      }
+      if (path === COOWNER_VOICE_WS_PATH) {
+        voiceUpgradeHandler()?.(req, socket, head);
         return;
       }
       for (const listener of liveUpgradeServers.get(httpServer)?.originals || []) {

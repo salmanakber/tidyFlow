@@ -9,23 +9,14 @@
  */
 import { useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
-import axios from "axios"
 import { isDesktopApp, markDesktopDocument } from "@/lib/desktop"
 import { tauriListen, tauriNotify } from "@/lib/tauri-runtime"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
 import { resolveNotificationHref } from "@/lib/notification-links"
-import { useOpsRealtime, useInterval } from "@/hooks/useOpsRealtime"
+import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { tx } from "@/i18n/useTx"
 
 const SEEN_KEY = "tidyflow-desktop-notif-seen"
-
-function authHeaders() {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
-      : null
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
 
 async function sendNativeNotification(input: {
   title: string
@@ -71,10 +62,10 @@ export default function DesktopBridge() {
     }
     persist()
     window.addEventListener("popstate", persist)
-    const t = window.setInterval(persist, 8000)
+    window.addEventListener("focus", persist)
     return () => {
       window.removeEventListener("popstate", persist)
-      window.clearInterval(t)
+      window.removeEventListener("focus", persist)
     }
   }, [enabled])
 
@@ -176,41 +167,6 @@ export default function DesktopBridge() {
     if (eventName !== "notification:new") return
     void notifyFromRow(payload)
   }, enabled)
-
-  useInterval(
-    () => {
-      if (!enabled) return
-      void (async () => {
-        try {
-          const res = await axios.get("/api/notifications", {
-            headers: authHeaders(),
-            params: { limit: 5 },
-          })
-          if (!res.data?.success) return
-          const raw = res.data.data
-          const items: any[] = Array.isArray(raw) ? raw : raw?.notifications || []
-          for (const n of items) {
-            const id = Number(n?.id || 0)
-            if (!id || id <= lastSeen.current) continue
-            if (n.readAt || n.status === "read") {
-              lastSeen.current = Math.max(lastSeen.current, id)
-              continue
-            }
-            await notifyFromRow(n)
-          }
-          try {
-            localStorage.setItem(SEEN_KEY, String(lastSeen.current))
-          } catch {
-            /* ignore */
-          }
-        } catch {
-          /* ignore */
-        }
-      })()
-    },
-    45000,
-    enabled
-  )
 
   return null
 }

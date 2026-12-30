@@ -44,6 +44,16 @@ export class MeetingFloor {
     if (!this.current(turnId) || this.activeSpeakerId !== null) return false;
     this.activeSpeakerId = this.floorLock = agentId;
     this.gender = gender;
+    this.spoken = false;
+    this.reply = '';
+    return true;
+  }
+
+  releaseSpeaker(turnId: number) {
+    if (!this.current(turnId)) return false;
+    this.activeSpeakerId = null;
+    this.spoken = false;
+    this.reply = '';
     return true;
   }
 

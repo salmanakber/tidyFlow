@@ -8,6 +8,7 @@ import { notifyGeofenceExitIfNeeded } from '@/lib/geofence-alerts';
 import { snapshotAssignmentPay } from '@/lib/assignment-pay';
 import { warnLongRunningTimers, warnOverlappingActiveTasks } from '@/lib/time-anomalies';
 import { verificationStatusFromGeofence } from '@/lib/compensation';
+import { serializeTaskBreaks } from '@/lib/task-breaks';
 
 const SLOT_MINUTES = 15;
 
@@ -71,6 +72,8 @@ export async function handleTrackerAction(input: {
   cleanerName?: string;
   /** When the action actually happened (used for offline replays to preserve timestamps). */
   occurredAt?: Date;
+  /** Optional break label. Unknown values are stored as untagged. */
+  tag?: string | null;
 }) {
   const task = await prisma.task.findFirst({
     where: { id: input.taskId, companyId: input.companyId },
@@ -140,7 +143,7 @@ export async function handleTrackerAction(input: {
       const { queueTrackerStatusSheetWrite } = await import('@/lib/google-sheets');
       await queueTrackerStatusSheetWrite(input.companyId, input.taskId);
     } catch (err) {
-      console.warn('[sheet-push] tracker start status queue failed:', err);
+      console.warn('[sheet-push] tracker status queue failed:', err);
     }
 
     await notifyManagers(
@@ -164,18 +167,43 @@ export async function handleTrackerAction(input: {
   }
 
   if (input.action === 'break') {
-    const assignment = await ensureAssignment(input.taskId, input.userId);
-    if (!assignment.startedAt) throw new Error('Start the tracker before taking a break');
-    if (assignment.onBreak) throw new Error('Already on break');
+    const { lockTaskAssignments } = await import('@/lib/task-assignments');
+    const { findBreakByStartedAt, normalizeBreakTag } = await import('@/lib/task-breaks');
+    const breakResult = await prisma.$transaction(async (tx) => {
+      await lockTaskAssignments(tx, input.taskId);
+      let assignment = await tx.taskAssignment.findUnique({
+        where: { taskId_userId: { taskId: input.taskId, userId: input.userId } },
+      });
+      if (!assignment) {
+        assignment = await tx.taskAssignment.create({
+          data: { taskId: input.taskId, userId: input.userId },
+        });
+      }
+      if (!assignment.startedAt) throw new Error('Start the tracker before taking a break');
 
-    const updated = await prisma.taskAssignment.update({
-      where: { id: assignment.id },
-      data: {
-        trackerActive: false,
-        onBreak: true,
-        breakStartedAt: now,
-      },
-    });
+      const replay = await findBreakByStartedAt(tx, assignment.id, now);
+      if (replay) return { assignment, replayed: true };
+      if (assignment.onBreak) throw new Error('Already on break');
+
+      await tx.taskBreak.create({
+        data: {
+          assignmentId: assignment.id,
+          tag: normalizeBreakTag(input.tag),
+          startedAt: now,
+        },
+      });
+      const updated = await tx.taskAssignment.update({
+        where: { id: assignment.id },
+        data: {
+          trackerActive: false,
+          onBreak: true,
+          breakStartedAt: now,
+        },
+      });
+      return { assignment: updated, replayed: false };
+    }, { timeout: 20000 });
+    const updated = breakResult.assignment;
+    if (breakResult.replayed) return updated;
 
     if (input.latitude != null && input.longitude != null) {
       await performLocationCheck({
@@ -188,12 +216,15 @@ export async function handleTrackerAction(input: {
       }).catch(() => {});
     }
 
+    const breakTag = normalizeBreakTag(input.tag);
     await notifyManagers(
       input.companyId,
       'Cleaner on break',
-      `${name} started a break on "${task.title}".`,
+      breakTag
+        ? `${name} started a ${breakTag} break on "${task.title}".`
+        : `${name} started a break on "${task.title}".`,
       input.taskId,
-      { action: 'break', userId: input.userId }
+      { action: 'break', userId: input.userId, tag: breakTag }
     );
 
     await emitTaskEvent('task:tracker', input.companyId, input.taskId, {
@@ -212,24 +243,31 @@ export async function handleTrackerAction(input: {
   }
 
   if (input.action === 'resume') {
-    const assignment = await ensureAssignment(input.taskId, input.userId);
-    if (!assignment.onBreak || !assignment.breakStartedAt) {
-      throw new Error('Not currently on break');
-    }
+    const { lockTaskAssignments } = await import('@/lib/task-assignments');
+    const { closeOpenBreaks } = await import('@/lib/task-breaks');
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockTaskAssignments(tx, input.taskId);
+      const assignment = await tx.taskAssignment.findUnique({
+        where: { taskId_userId: { taskId: input.taskId, userId: input.userId } },
+      });
+      if (!assignment?.onBreak || !assignment.breakStartedAt) {
+        throw new Error('Not currently on break');
+      }
 
-    const breakMins = Math.round(
-      (now.getTime() - assignment.breakStartedAt.getTime()) / 60000
-    );
-
-    const updated = await prisma.taskAssignment.update({
-      where: { id: assignment.id },
-      data: {
-        trackerActive: true,
-        onBreak: false,
-        breakStartedAt: null,
-        totalBreakMinutes: (assignment.totalBreakMinutes || 0) + Math.max(1, breakMins),
-      },
-    });
+      const breakMins = Math.round(
+        (now.getTime() - assignment.breakStartedAt.getTime()) / 60000
+      );
+      await closeOpenBreaks(tx, assignment.id, now);
+      return tx.taskAssignment.update({
+        where: { id: assignment.id },
+        data: {
+          trackerActive: true,
+          onBreak: false,
+          breakStartedAt: null,
+          totalBreakMinutes: (assignment.totalBreakMinutes || 0) + Math.max(1, breakMins),
+        },
+      });
+    }, { timeout: 20000 });
 
     await notifyManagers(
       input.companyId,
@@ -261,15 +299,19 @@ export async function handleTrackerAction(input: {
       totalBreak += Math.round((now.getTime() - assignment.breakStartedAt.getTime()) / 60000);
     }
 
-    await prisma.taskAssignment.update({
-      where: { id: assignment.id },
-      data: {
-        trackerActive: false,
-        onBreak: false,
-        breakStartedAt: null,
-        totalBreakMinutes: totalBreak,
-      },
-    });
+    const { closeOpenBreaks } = await import('@/lib/task-breaks');
+    await prisma.$transaction(async (tx) => {
+      await closeOpenBreaks(tx, assignment.id, now);
+      await tx.taskAssignment.update({
+        where: { id: assignment.id },
+        data: {
+          trackerActive: false,
+          onBreak: false,
+          breakStartedAt: null,
+          totalBreakMinutes: totalBreak,
+        },
+      });
+    }, { timeout: 20000 });
 
     await recordJobEnd({
       taskId: input.taskId,
@@ -294,7 +336,7 @@ export async function handleTrackerAction(input: {
       const { queueTrackerStatusSheetWrite } = await import('@/lib/google-sheets');
       await queueTrackerStatusSheetWrite(input.companyId, input.taskId);
     } catch (err) {
-      console.warn('[sheet-push] tracker submit status queue failed:', err);
+      console.warn('[sheet-push] tracker status queue failed:', err);
     }
 
     await notifyManagers(
@@ -345,6 +387,7 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
       taskAssignments: {
         include: {
           user: { select: { id: true, firstName: true, lastName: true } },
+          breaks: { orderBy: { startedAt: 'asc' } },
         },
       },
     },
@@ -364,6 +407,7 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
       update: {},
       include: {
         user: { select: { id: true, firstName: true, lastName: true } },
+        breaks: { orderBy: { startedAt: 'asc' } },
       },
     });
     assignmentByUser.set(task.assignedUserId, ensured);
@@ -492,6 +536,9 @@ export async function getTaskTrackingOverview(taskId: number, companyId: number)
       onBreak: a.onBreak,
       breakStartedAt: a.breakStartedAt?.toISOString() ?? null,
       totalBreakMinutes: a.totalBreakMinutes,
+      breaks: serializeTaskBreaks(
+        (a as { breaks?: Array<{ id: number; tag: string | null; startedAt: Date; endedAt: Date | null }> }).breaks
+      ),
       workMinutes,
       durationMinutes: a.durationMinutes,
       effectiveDurationMinutes: getEffectiveDurationMinutes(a),

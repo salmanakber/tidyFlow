@@ -83,11 +83,12 @@ export async function POST(
     }
 
     const body = await request.json();
-    const { action, latitude, longitude, occurredAt } = body as {
+    const { action, latitude, longitude, occurredAt, tag } = body as {
       action?: TrackerAction;
       latitude?: number;
       longitude?: number;
       occurredAt?: string;
+      tag?: string | null;
     };
 
     if (!action || !['start', 'break', 'resume', 'submit'].includes(action)) {
@@ -149,11 +150,18 @@ export async function POST(
       longitude: longitude != null ? Number(longitude) : undefined,
       cleanerName,
       occurredAt: occurredAt ? new Date(occurredAt) : undefined,
+      tag: action === 'break' ? tag : undefined,
     });
 
     const refreshedTask = await prisma.task.findUnique({
       where: { id },
       select: { status: true },
+    });
+    const { serializeTaskBreaks } = await import('@/lib/task-breaks');
+    const breaks = await prisma.taskBreak.findMany({
+      where: { assignmentId: result.id },
+      orderBy: { startedAt: 'asc' },
+      select: { id: true, tag: true, startedAt: true, endedAt: true },
     });
 
     return NextResponse.json({
@@ -161,6 +169,7 @@ export async function POST(
       message: `Tracker ${action} successful`,
       data: {
         ...result,
+        breaks: serializeTaskBreaks(breaks),
         taskStatus: refreshedTask?.status ?? task.status,
       },
     });

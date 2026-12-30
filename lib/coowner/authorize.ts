@@ -1,5 +1,5 @@
 import { isReadRisk } from './budget';
-import { HIGH_RISK_CAPABILITIES } from './roles';
+import { HIGH_RISK_CAPABILITIES, toolAllowedForRole } from './roles';
 import type {
   AuthorizeDecision,
   BudgetSnapshot,
@@ -80,6 +80,9 @@ export function authorize(input: {
   }
   if (input.agent.status === 'paused' || input.agent.status === 'archived') {
     return { decision: 'deny', reason: `${input.agent.name} is ${input.agent.status}` };
+  }
+  if (!toolAllowedForRole(String(input.agent.role || ''), input.tool.name)) {
+    return { decision: 'deny', reason: `${input.tool.name} is outside ${input.agent.name}'s role` };
   }
 
   if (input.budget.exceeded && !isReadRisk(input.tool.risk)) {

@@ -60,6 +60,7 @@ import HeaderChatBadge from "@/components/ops/HeaderChatBadge"
 import SubscriptionLock from "@/components/ops/SubscriptionLock"
 import PlanLimitBanner from "@/components/ops/PlanLimitBanner"
 import OpsCriticalBanner from "@/components/ops/OpsCriticalBanner"
+import SosEmergencyOverlay from "@/components/ops/SosEmergencyOverlay"
 import OpsOnboardingCard from "@/components/ops/OpsOnboardingCard"
 import { OpsLoader } from "@/components/ops/OpsLoader"
 import { useOpsRealtime } from "@/hooks/useOpsRealtime"
@@ -483,10 +484,17 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       }
     }
     void loadBadges()
-    const t = window.setInterval(loadBadges, 60000)
+    const onRealtime = () => {
+      void loadBadges()
+    }
+    window.addEventListener("tidyflow:realtime", onRealtime)
+    const poll = window.setInterval(() => {
+      void loadBadges()
+    }, 20000)
     return () => {
       cancelled = true
-      window.clearInterval(t)
+      window.removeEventListener("tidyflow:realtime", onRealtime)
+      window.clearInterval(poll)
     }
   }, [user, pathname])
 
@@ -519,7 +527,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
           : []
       case "chat":
         return navBadges.chatUnread > 0
-          ? [{ count: navBadges.chatUnread, title: tx("Unread chat"), tone: "sky" }]
+          ? [{ count: navBadges.chatUnread, title: tx("Unread chat"), tone: "rose" }]
           : []
       case "notifications":
         return navBadges.notificationsUnread > 0
@@ -981,7 +989,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
                           className={active ? "text-white" : "text-slate-400"}
                         />
                         {hasBadge && sidebarCollapsed ? (
-                          <span className="absolute -right-1.5 -top-1.5 hidden h-2 w-2 rounded-full bg-amber-400 ring-2 ring-navy-950 lg:block" />
+                          <span className={`absolute -right-1.5 -top-1.5 hidden h-2 w-2 rounded-full ring-2 ring-navy-950 lg:block ${badges[0]?.tone === "rose" ? "bg-rose-500" : badges[0]?.tone === "sky" ? "bg-sky-400" : "bg-amber-400"}`} />
                         ) : null}
                       </span>
                       <span className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
@@ -1257,6 +1265,7 @@ export default function CompanyShell({ children }: { children: React.ReactNode }
       </div>
 
       {/* ⌘K / Ctrl+K command palette */}
+      <SosEmergencyOverlay />
       <ProductFeedbackPrompt />
 
       {coownerStatus.enabled ? (

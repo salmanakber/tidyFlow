@@ -49,5 +49,15 @@ export async function PATCH(
     },
   });
 
+  if (updated.status !== 'active') {
+    const { emitRealtimeEvent } = await import('@/lib/realtime');
+    await emitRealtimeEvent({
+      type: 'safety:sos:cleared',
+      companyId: updated.companyId,
+      taskId: updated.taskId ?? undefined,
+      payload: { sosAlertId: updated.id, status: updated.status },
+    }).catch(() => {});
+  }
+
   return NextResponse.json({ success: true, data: updated });
 }

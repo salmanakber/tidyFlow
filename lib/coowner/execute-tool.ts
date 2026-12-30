@@ -10,6 +10,7 @@ import { invalidateMeetingDigests } from './meeting-digest';
 import { companyPauseState } from './pause';
 import { getAiWorkforcePlanAllowance } from './plan-access';
 import { getTool } from './registry';
+import { toolAllowedForRole } from './roles';
 import { CoownerScopeError, requireCompanyId, stripTenantArgs } from './scope';
 import { ownerSafeToolError } from './task-status';
 import type { CoownerRuntime } from './runtime';
@@ -119,6 +120,17 @@ export async function executeTool(input: ExecuteToolInput): Promise<ExecuteToolR
   const agent = await input.runtime.getAgent(companyId, input.agentId);
   if (!agent) {
     throw new CoownerScopeError('Agent not found in this company');
+  }
+  if (agent.companyId !== companyId) {
+    return { ok: false, status: 'denied', decision: 'deny', reason: 'Agent is not in this company' };
+  }
+  if (!toolAllowedForRole(String(agent.role || ''), tool.name)) {
+    return {
+      ok: false,
+      status: 'denied',
+      decision: 'deny',
+      reason: `${tool.name} is outside ${agent.name}'s role`,
+    };
   }
 
   const parsed = tool.schema.safeParse(stripTenantArgs(input.args || {}));

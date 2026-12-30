@@ -12,11 +12,14 @@ import {
   agreesToAgentSwitch,
   declinesAgentSwitch,
   pendingSwitchFrom,
-  switchOfferText,
   switchStayText,
   switchUnavailableText,
 } from './agent-switch';
-import { getRoleTemplate } from './roles';
+import { getRoleTemplate, hasAssignedRole } from './roles';
+import { noRoleReply, outOfRoleReply, requestOutsideAssignedRole } from './role-scope';
+import { isIgnorableSpeech } from './speech-filter';
+import { getTool } from './registry';
+import { logVoiceTurnStep, startVoiceTurnTiming } from './voice-timing';
 import { detectFastPath, fastPathReply } from './fast-path';
 import { getCachedBriefing, type BriefingStats } from './briefing';
 import { getOrCreateCompanyGuardrails } from './company-settings';
@@ -45,9 +48,6 @@ export type AgentStreamEvent =
     }
   | { type: 'error'; message: string };
 
-const WRITE_REQUEST =
-  /\b(create|send|assign|update|change|set|add|delete|remove|cancel|mark|approve|edit|draft|pay|refund|book|schedule|message)\b/i;
-
 export async function runAgentTurn(input: {
   runtime: CoownerRuntime;
   actor: CoownerActor;
@@ -67,6 +67,7 @@ export async function runAgentTurn(input: {
     input.onEvent?.(event);
   };
   throwIfAborted(input.signal);
+  const timing = startVoiceTurnTiming(`call:${input.conversationId}:${Date.now()}`);
   const settings = input.settings || (await getCoownerPlatformSettings());
   const conversation = await getConversation(input.actor.companyId, input.conversationId, input.actor.userId);
   if (!conversation) {
@@ -100,7 +101,7 @@ export async function runAgentTurn(input: {
         (route.kind === 'stay' && agreesToAgentSwitch(input.userText)))
   );
   const question = accepted && pending ? pending.question || input.userText : input.userText;
-  const automatic = route.kind === 'offer' && input.surface !== 'call' && !WRITE_REQUEST.test(question);
+  const automatic = false;
   const target =
     accepted && pending
       ? teammates.find((row) => row.id === pending.agentId)
@@ -112,6 +113,7 @@ export async function runAgentTurn(input: {
 
   const finish = async (text: string, offerId?: number) => {
     throwIfAborted(input.signal);
+    await userPersist;
     await appendMessage({
       companyId,
       conversationId: conversation.id,
@@ -133,14 +135,19 @@ export async function runAgentTurn(input: {
     return { text, tokensIn: 0, tokensOut: 0 };
   };
 
-  if (!input.skipUserPersist) {
-    await appendMessage({
-      companyId,
-      conversationId: conversation.id,
-      role: 'user',
-      content: input.userText,
-      inputMode: input.inputMode,
-    });
+  const userPersist = input.skipUserPersist
+    ? Promise.resolve()
+    : appendMessage({
+        companyId,
+        conversationId: conversation.id,
+        role: 'user',
+        content: input.userText,
+        inputMode: input.inputMode,
+      });
+
+  if (isIgnorableSpeech(input.userText)) {
+    await userPersist;
+    return { text: '', tokensIn: 0, tokensOut: 0 };
   }
 
   if (!target || (route.kind === 'unavailable' && !route.role)) {
@@ -153,7 +160,12 @@ export async function runAgentTurn(input: {
     return finish(switchUnavailableText(current.name, getRoleTemplate(route.role).label));
   }
   if (route.kind === 'offer' && !automatic && !accepted) {
-    return finish(switchOfferText(current.name, route.agent.name, getRoleTemplate(route.agent.role).label), route.agent.id);
+    return finish(outOfRoleReply({
+      agentName: current.name,
+      agentRole: String(current.role),
+      requestedRole: route.agent.role,
+      teammates,
+    }));
   }
 
   if (switched) {
@@ -176,6 +188,24 @@ export async function runAgentTurn(input: {
     input.runtime.getAgent(companyId, speaker.id),
   ]);
   if (!agent || agentRow?.status !== 'active') throw new Error('Agent not found in this company');
+  if (!hasAssignedRole(String(agent.role))) {
+    await userPersist;
+    return finish(noRoleReply());
+  }
+  const outside = requestOutsideAssignedRole({
+    agent: { id: agent.id, name: agent.name, role: String(agent.role) },
+    text: question,
+    teammates,
+  });
+  if (outside.outside) {
+    await userPersist;
+    return finish(outOfRoleReply({
+      agentName: agent.name,
+      agentRole: String(agent.role),
+      requestedRole: outside.requestedRole,
+      teammates,
+    }));
+  }
 
   const [permissions, budget, company, adminConfig, memoryNote] = await Promise.all([
     input.runtime.getPermissions(companyId, agent.id),
@@ -185,7 +215,8 @@ export async function runAgentTurn(input: {
     memoryPrompt(companyId, String(agent.role)).catch(() => ''),
   ]);
 
-  const fast = usesEnglishVoice(agentRow.voiceLanguage) ? detectFastPath(question) : null;
+  const fastRole = ['operations', 'insights', 'dispatcher'].includes(String(agent.role));
+  const fast = usesEnglishVoice(agentRow.voiceLanguage) && fastRole ? detectFastPath(question) : null;
   if (fast) {
     const guardrails = await getOrCreateCompanyGuardrails(companyId);
     const clock = companyLocalClock(guardrails.timezone);
@@ -207,7 +238,7 @@ export async function runAgentTurn(input: {
 
   const prior = history.map((message) => ({ role: message.role, content: message.content }));
   if (accepted) prior.push({ role: 'user', content: question });
-  else if (!input.skipUserPersist) prior.push({ role: 'user', content: input.userText });
+  else prior.push({ role: 'user', content: input.userText });
   const trimmed = trimHistory(prior, 6);
 
   const tools = toolsForIntent(
@@ -261,7 +292,10 @@ export async function runAgentTurn(input: {
       tools,
       modelTier: limits.forceLite || agentRow.modelTier !== 'pro' ? 'lite' : 'pro',
       maxTokens: limits.maxTokens,
-      onToken: (token) => emit({ type: 'token', text: token }),
+      onToken: (token) => {
+        logVoiceTurnStep(timing, 'gemini_first_token');
+        emit({ type: 'token', text: token });
+      },
       signal: input.signal,
       purpose: input.inputMode === 'voice' || input.surface === 'call' ? 'voice' : 'chat',
     });
@@ -278,22 +312,16 @@ export async function runAgentTurn(input: {
     emit({ type: 'presence', state: 'acting' });
 
     let waiting = false;
-    for (const call of turn.toolCalls) {
+    if (input.inputMode === 'voice' || input.surface === 'call') {
+      emit({ type: 'token', text: 'Let me check. ' });
+    }
+    const prepared = turn.toolCalls.map((call) => {
       const key = toolCallKey(call.name, call.args);
-      if (seenTools.has(key)) {
-        messages.push({
-          role: 'tool',
-          toolCallId: call.id,
-          name: call.name,
-          content: wrapUntrustedData(
-            'tool_result',
-            call.name,
-            JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })
-          ),
-        });
-        continue;
-      }
-      seenTools.add(key);
+      const duplicate = seenTools.has(key);
+      if (!duplicate) seenTools.add(key);
+      return { call, duplicate };
+    });
+    const runCall = async (call: (typeof turn.toolCalls)[number]) => {
       throwIfAborted(input.signal);
       emit({ type: 'tool_started', tool: call.name });
       const result = await executeTool({
@@ -322,7 +350,6 @@ export async function runAgentTurn(input: {
           actionId: result.actionId,
         });
       }
-
       const payload = wrapUntrustedData(
         'tool_result',
         call.name,
@@ -332,13 +359,37 @@ export async function runAgentTurn(input: {
           result: compactToolResult(result.result || null),
         })
       );
-      messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: payload });
-      await appendMessage({
+      return { call, result, payload };
+    };
+    const reads = prepared.filter((row) => !row.duplicate && getTool(row.call.name)?.risk === 'read');
+    const writes = prepared.filter((row) => !row.duplicate && getTool(row.call.name)?.risk !== 'read');
+    const readResults = await Promise.all(reads.map((row) => runCall(row.call)));
+    const writeResults = [];
+    for (const row of writes) writeResults.push(await runCall(row.call));
+    const completed = new Map([...readResults, ...writeResults].map((row) => [row.call.id, row]));
+    for (const row of prepared) {
+      if (row.duplicate) {
+        messages.push({
+          role: 'tool',
+          toolCallId: row.call.id,
+          name: row.call.name,
+          content: wrapUntrustedData(
+            'tool_result',
+            row.call.name,
+            JSON.stringify({ status: 'skipped', reason: 'Already used this result in this turn.' })
+          ),
+        });
+        continue;
+      }
+      const done = completed.get(row.call.id);
+      if (!done) continue;
+      messages.push({ role: 'tool', toolCallId: row.call.id, name: row.call.name, content: done.payload });
+      void appendMessage({
         companyId,
         conversationId: conversation.id,
         role: 'tool',
-        content: payload,
-        metadata: { tool: call.name, actionId: result.actionId, approvalId: result.approvalId, speakerAgentId: agent.id },
+        content: done.payload,
+        metadata: { tool: row.call.name, actionId: done.result.actionId, approvalId: done.result.approvalId, speakerAgentId: agent.id },
       });
     }
 
@@ -358,7 +409,7 @@ export async function runAgentTurn(input: {
         ...messages,
         {
           role: 'user',
-          content: 'Finish this turn now. Say what you already did or found, in two to four short sentences. Do not call another tool.',
+          content: 'Finish this turn now. Say what you already did or found, in one to three short sentences. Do not call another tool.',
         },
       ],
       tools: [],
@@ -373,7 +424,8 @@ export async function runAgentTurn(input: {
   }
 
   throwIfAborted(input.signal);
-  await appendMessage({
+  await userPersist;
+  void appendMessage({
     companyId,
     conversationId: conversation.id,
     role: 'assistant',

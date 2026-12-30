@@ -160,9 +160,15 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       void refresh()
     }
     window.addEventListener("focus", onFocus)
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.eventName === "company:currency") void refresh()
+    }
+    window.addEventListener("tidyflow:realtime", onRealtime)
     return () => {
       window.removeEventListener("storage", onStorage)
       window.removeEventListener("focus", onFocus)
+      window.removeEventListener("tidyflow:realtime", onRealtime)
     }
   }, [refresh])
 

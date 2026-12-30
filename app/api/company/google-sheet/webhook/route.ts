@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { scheduleCompanySheetSync } from '@/lib/google-sheets';
+import { ensureCompanySheetWatch, scheduleCompanySheetSync } from '@/lib/google-sheets';
 
 /**
  * Google Drive push notification webhook.
@@ -31,6 +31,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Acknowledge immediately; sync runs debounced in background (Google expects fast 200)
+  void ensureCompanySheetWatch(connection.companyId).catch((error: Error) => {
+    console.warn('[sheet-webhook] watch renew failed for company', connection.companyId, error.message);
+  });
   scheduleCompanySheetSync(connection.companyId).catch(async (error: Error) => {
     console.error('[sheet-webhook] sync failed for company', connection.companyId, error.message);
     await prisma.companyGoogleSheet.update({

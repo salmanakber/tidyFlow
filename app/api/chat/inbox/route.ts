@@ -9,7 +9,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await getChatInboxForUser(auth.tokenUser);
+    const { searchParams } = new URL(request.url);
+    const data = await getChatInboxForUser(auth.tokenUser, {
+      filter: searchParams.get('filter'),
+      q: searchParams.get('q'),
+    });
     return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error('Chat inbox GET error:', error);

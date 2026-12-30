@@ -8,7 +8,7 @@ import Link from "next/link"
 import axios from "axios"
 import { MessageCircle } from "lucide-react"
 import { useCompanyWorkspace } from "@/contexts/CompanyWorkspaceContext"
-import { useOpsRealtime, useInterval } from "@/hooks/useOpsRealtime"
+import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { tx, useTx } from "@/i18n/useTx"
 
 function authHeaders() {
@@ -37,17 +37,24 @@ export default function HeaderChatBadge() {
 
   useEffect(() => {
     void load()
+    const poll = window.setInterval(() => {
+      void load()
+    }, 20000)
+    const onRealtime = () => {
+      void load()
+    }
+    window.addEventListener("tidyflow:realtime", onRealtime)
+    return () => {
+      window.clearInterval(poll)
+      window.removeEventListener("tidyflow:realtime", onRealtime)
+    }
   }, [load])
 
-  const { status } = useOpsRealtime((eventName) => {
+  useOpsRealtime((eventName) => {
     if (eventName === "chat:message" || eventName === "notification:new") {
       void load()
     }
   })
-
-  useInterval(() => {
-    void load()
-  }, status === "live" ? 60000 : 20000, true)
 
   return (
     <Link

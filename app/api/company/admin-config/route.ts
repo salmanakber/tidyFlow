@@ -3,6 +3,9 @@ import prisma from '@/lib/prisma';
 import { requireAuth, resolveCompanyIdAsync, resolveAuthenticatedUser, isCompanyBillingRole } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
 import { normalizeAddressCountryCode } from '@/lib/address-country';
+import { getCompanyCurrency } from '@/lib/company-config';
+import { emitCompanyCurrency } from '@/lib/realtime';
+import { normalizeCurrencyCode } from '@/lib/stripe-currencies';
 
 /** Company admin configuration (photo watermark, geofence, etc.) */
 export async function GET(request: NextRequest) {
@@ -37,7 +40,7 @@ export async function GET(request: NextRequest) {
           watermarkEnabled: false,
           geofenceRadius: 150,
           timezone: 'UTC',
-          currency: 'GBP',
+          currency: await getCompanyCurrency(companyId),
         },
   });
 }
@@ -73,7 +76,7 @@ export async function PATCH(request: NextRequest) {
   if (body.watermarkEnabled !== undefined) data.watermarkEnabled = !!body.watermarkEnabled;
   if (body.geofenceRadius !== undefined) data.geofenceRadius = Number(body.geofenceRadius);
   if (body.timezone !== undefined) data.timezone = String(body.timezone);
-  if (body.currency !== undefined) data.currency = String(body.currency);
+  if (body.currency !== undefined) data.currency = normalizeCurrencyCode(String(body.currency));
   if (body.notificationTemplate !== undefined) data.notificationTemplate = body.notificationTemplate;
   if (body.dataRetentionDays !== undefined) data.dataRetentionDays = Number(body.dataRetentionDays);
   if (body.addressCountry !== undefined) {
@@ -89,6 +92,12 @@ export async function PATCH(request: NextRequest) {
     create: { companyId, ...data },
     update: data,
   });
+
+  if (body.currency !== undefined) {
+    await emitCompanyCurrency(companyId, saved.currency).catch((err) => {
+      console.warn('Currency socket emit failed:', err);
+    });
+  }
 
   return NextResponse.json({ success: true, data: saved });
 }

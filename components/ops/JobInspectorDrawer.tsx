@@ -34,6 +34,8 @@ import {
   type LocationLog,
 } from "@/lib/ops-tracking"
 import TaskReviewLinkPanel from "@/components/TaskReviewLinkPanel"
+import TaskAccessCodeCard from "@/components/ops/TaskAccessCodeCard"
+import { useOpsRealtime } from "@/hooks/useOpsRealtime"
 import { tx, useTx } from "@/i18n/useTx"
 
 export interface JobTask {
@@ -400,9 +402,15 @@ export default function JobInspectorDrawer({
         if (!cancelled) setGpsLoading(false)
       }
     })()
-    const poll = setInterval(async () => {
-      const live = await fetchLiveCleaners()
-      if (cancelled) return
+    return () => {
+      cancelled = true
+    }
+  }, [open, task, tab])
+
+  useOpsRealtime((eventName) => {
+    if (!open || !task?.id || tab !== "gps") return
+    if (eventName !== "cleaner:location" && eventName !== "task:geofence") return
+    void fetchLiveCleaners().then((live) => {
       const assignedId = task.assignedUser?.id
       setLiveForJob(
         live.filter(
@@ -411,12 +419,8 @@ export default function JobInspectorDrawer({
             (assignedId != null && c.userId === assignedId)
         )
       )
-    }, 30000)
-    return () => {
-      cancelled = true
-      clearInterval(poll)
-    }
-  }, [open, task, tab])
+    })
+  }, open && tab === "gps")
 
   const [formError, setFormError] = useState("")
 
@@ -690,6 +694,7 @@ export default function JobInspectorDrawer({
             )}
             {(!task || tab === "details") && (
               <div className="grid grid-cols-1 gap-4 @[36rem]:grid-cols-2">
+                {task ? <TaskAccessCodeCard taskId={task.id} status={form.status || task.status} /> : null}
                 <div className="@[36rem]:col-span-2">
                   <Field label={tx("Job title")} required>
                     <input

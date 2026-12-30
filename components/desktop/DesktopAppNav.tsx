@@ -132,7 +132,7 @@ function badgeForPage(
         : []
     case "chat":
       return navBadges.chatUnread > 0
-        ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "sky" }]
+        ? [{ count: navBadges.chatUnread, title: "Unread chat", tone: "rose" }]
         : []
     case "notifications":
       return navBadges.notificationsUnread > 0
@@ -203,10 +203,17 @@ export default function DesktopAppNav() {
       }
     }
     void load()
-    const t = window.setInterval(load, 45000)
+    const onRealtime = () => {
+      void load()
+    }
+    window.addEventListener("tidyflow:realtime", onRealtime)
+    const poll = window.setInterval(() => {
+      void load()
+    }, 20000)
     return () => {
       cancelled = true
-      window.clearInterval(t)
+      window.removeEventListener("tidyflow:realtime", onRealtime)
+      window.clearInterval(poll)
     }
   }, [pathname])
 
