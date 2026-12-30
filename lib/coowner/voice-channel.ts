@@ -21,6 +21,7 @@ export class VoiceChannel {
   private speakStartWait: ((ok: boolean) => void) | null = null;
   private turnWait: ((text: string) => void) | null = null;
   private firstAudio = false;
+  private spokeText = false;
   private pcmOut = createByteCounter('browser_pcm_sent');
   timing: VoiceTurnTiming | null = null;
   lastStartFailure = '';
@@ -158,20 +159,23 @@ export class VoiceChannel {
   async speakLine(text: string, input?: { agentId?: number | null; gender?: string | null; language?: string | null }): Promise<boolean> {
     if (!this.connected || !text.trim()) return false;
     this.firstAudio = false;
+    this.spokeText = true;
     stopPcmPlayback();
     const done = new Promise<boolean>((resolve) => {
       this.speakWait = resolve;
+      window.setTimeout(() => resolve(false), 15000);
     });
     this.sendJson({ type: 'speak_line', text, ...input });
     const ok = await done;
     this.speakWait = null;
     if (ok) await waitForPcmPlayback();
-    return ok;
+    return ok && this.firstAudio;
   }
 
   async beginSpeak(input?: { agentId?: number | null; gender?: string | null; language?: string | null; turnId?: string }) {
     if (!this.connected) return false;
     this.firstAudio = false;
+    this.spokeText = false;
     stopPcmPlayback();
     const started = new Promise<boolean>((resolve) => {
       this.speakStartWait = resolve;
@@ -187,22 +191,28 @@ export class VoiceChannel {
 
   pushText(text: string) {
     if (!this.connected || !text) return;
+    this.spokeText = true;
     voiceDiag('speak_text_sent', { at: Date.now(), chars: text.length });
     if (this.timing) logVoiceTurnStep(this.timing, 'speak_sent');
     this.sendJson({ type: 'speak', text });
+  }
+
+  get streamedText() {
+    return this.spokeText;
   }
 
   async finishSpeak(): Promise<boolean> {
     if (!this.connected) return false;
     const done = new Promise<boolean>((resolve) => {
       this.speakWait = resolve;
+      window.setTimeout(() => resolve(false), 15000);
     });
-    voiceDiag('speak_flush_sent', { at: Date.now() });
+    voiceDiag('speak_flush_sent', { at: Date.now(), spokeText: this.spokeText });
     this.sendJson({ type: 'flush' });
     const ok = await done;
     this.speakWait = null;
-    if (ok) await waitForPcmPlayback();
-    return ok;
+    if (ok && this.firstAudio) await waitForPcmPlayback();
+    return ok && this.firstAudio;
   }
 
   waitForSpeech(signal?: AbortSignal): Promise<string> {

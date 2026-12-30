@@ -102,4 +102,11 @@ describe('streaming voice pipeline', () => {
     expect(sockets[0].sent.some((row) => row.includes('"type":"Interrupt"'))).toBe(true);
     expect(chunks.length).toBe(before);
   });
+
+  it('ends a speak turn that never received text without waiting for Flush', async () => {
+    const session = new DeepgramSpeakSession('dg_test', 'female', 'en', 'test:3', () => new FakeSpeakSocket());
+    await session.beginTurn();
+    session.flush();
+    await expect(session.waitForTurn()).resolves.toBeUndefined();
+  });
 });

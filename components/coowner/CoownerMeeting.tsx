@@ -526,10 +526,10 @@ export default function CoownerMeeting({
       setCaptionName(line.name)
       await speakReady.current.catch(() => false)
       if ((streamingSpeak.current || pendingSpeak.current) && voiceChannel.current?.connected) {
-        if (pendingSpeak.current) {
-          voiceChannel.current.pushText(pendingSpeak.current)
-          pendingSpeak.current = ""
+        if (!voiceChannel.current.streamedText) {
+          voiceChannel.current.pushText(pendingSpeak.current || line.text)
         }
+        pendingSpeak.current = ""
         started()
         const finished = await voiceChannel.current.finishSpeak()
         streamingSpeak.current = false

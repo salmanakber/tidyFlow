@@ -87,6 +87,7 @@ export default function CoownerCall({
     let voice: MeetingLiveController | null = null
     let channel: VoiceChannel | null = null
     let streamingSpeak = false
+    let pendingSpeak = ""
     let warming: Promise<void> | undefined
     let request: AbortController | null = null
     let capture = 0
@@ -220,6 +221,8 @@ export default function CoownerCall({
       setCaption(text)
       setPhase("speaking")
       if (streamingSpeak && channel?.connected) {
+        if (!channel.streamedText) channel.pushText(pendingSpeak || text)
+        pendingSpeak = ""
         const finished = await channel.finishSpeak()
         streamingSpeak = false
         if (finished || ended) return
@@ -266,9 +269,14 @@ export default function CoownerCall({
         const abort = new AbortController()
         request = abort
         channel?.markUserStopped(`call:${conversationId}:${Date.now()}`)
+        pendingSpeak = ""
         if (channel?.connected) {
           streamingSpeak = await channel.beginSpeak({ agentId: current.id, gender: current.gender, language: current.language })
           if (!streamingSpeak) voiceDiag("call_begin_speak_failed", { connected: Boolean(channel.connected) })
+          else if (pendingSpeak) {
+            channel.pushText(pendingSpeak)
+            pendingSpeak = ""
+          }
         }
         const stopBarge = channel?.connected ? startCallBargeIn(() => {
           abort.abort()
@@ -285,6 +293,7 @@ export default function CoownerCall({
               reply += evt.text
               setCaption(reply)
               if (streamingSpeak) channel?.pushText(evt.text)
+              else if (channel?.connected) pendingSpeak += evt.text
               else prefetchSpeakLead(reply, { agentId: current.id, gender: current.gender, language: current.language })
             } else if (evt.type === "message_done") {
               switchSpeaker(Number(evt.speaker_agent_id || evt.switched_agent_id))

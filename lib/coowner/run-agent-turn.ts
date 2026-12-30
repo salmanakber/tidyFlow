@@ -125,6 +125,7 @@ export async function runAgentTurn(input: {
         ...(offerId ? { pendingSwitchAgentId: offerId, pendingQuestion: question } : {}),
       },
     });
+    if (text) emit({ type: 'token', text });
     emit({
       type: 'message_done',
       text,
@@ -232,6 +233,7 @@ export async function runAgentTurn(input: {
       tokensOut: 0,
       metadata: { speakerAgentId: agent.id },
     });
+    if (text) emit({ type: 'token', text });
     emit({ type: 'message_done', text, speaker_agent_id: agent.id, switched_agent_id: switched });
     return { text, tokensIn: 0, tokensOut: 0 };
   }

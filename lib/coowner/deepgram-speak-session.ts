@@ -26,6 +26,7 @@ type PendingTurn = {
   flushed: boolean;
   interrupted: boolean;
   firstAudio: boolean;
+  spoken: boolean;
   handlers: SpeakTurnHandlers;
   resolve: () => void;
   reject: (error: Error) => void;
@@ -99,6 +100,7 @@ export class DeepgramSpeakSession {
   speak(text: string): void {
     const spoken = String(text || '');
     if (!spoken || !this.turn || this.turn.flushed || this.turn.interrupted) return;
+    this.turn.spoken = true;
     voiceDiag('deepgram_speak_sent', { at: Date.now(), chars: spoken.length, model: this.model });
     this.sendJson({ type: 'Speak', text: spoken });
   }
@@ -106,6 +108,12 @@ export class DeepgramSpeakSession {
   flush(): void {
     if (!this.turn || this.turn.flushed || this.turn.interrupted) return;
     this.turn.flushed = true;
+    if (!this.turn.spoken) {
+      const turn = this.turn;
+      this.turn = null;
+      turn.resolve();
+      return;
+    }
     this.sendJson({ type: 'Flush' });
   }
 
@@ -179,6 +187,7 @@ export class DeepgramSpeakSession {
         flushed: false,
         interrupted: false,
         firstAudio: false,
+        spoken: false,
         handlers,
         resolve: () => {
           this.turnDone = null;
