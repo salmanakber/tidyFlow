@@ -46,6 +46,9 @@ export class DeepgramListenSession {
   private heard = '';
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pcm = createByteCounter('deepgram_stt_pcm_sent');
+  private reconnecting: Promise<void> | null = null;
+  private pending: Buffer[] = [];
+  private reconnects = 0;
 
   constructor(
     private readonly apiKey: string,
@@ -58,12 +61,15 @@ export class DeepgramListenSession {
     if (this.closed) throw new Error('Listen session closed');
     await new Promise<void>((resolve, reject) => {
       const url = listenWsUrl(this.language);
-      voiceDiag('deepgram_listen_connecting', { url });
+      voiceDiag('deepgram_listen_connecting', { url, reconnects: this.reconnects });
       const socket = this.factory(url, this.apiKey);
       this.socket = socket;
+      let opened = false;
       socket.on('open', () => {
-        voiceDiag('deepgram_listen_open', { url });
+        opened = true;
+        voiceDiag('deepgram_listen_open', { url, reconnects: this.reconnects });
         this.armKeepalive();
+        this.flushPending();
         resolve();
       });
       socket.on('message', (data: unknown) => this.onMessage(data));
@@ -71,14 +77,16 @@ export class DeepgramListenSession {
         const reason = error instanceof Error ? error.message : 'Deepgram listen failed';
         voiceDiag('deepgram_listen_error', { reason });
         this.handlers.onError?.(reason);
-        reject(error instanceof Error ? error : new Error(reason));
+        if (!opened) reject(error instanceof Error ? error : new Error(reason));
       });
       socket.on('close', (code?: number, reason?: Buffer | string) => {
-        voiceDiag('deepgram_listen_close', { code: code ?? null, reason: reason ? String(reason) : '' });
+        voiceDiag('deepgram_listen_close', { code: code ?? null, reason: reason ? String(reason) : '', reconnects: this.reconnects });
         this.pcm.flush();
         if (this.pingTimer) clearInterval(this.pingTimer);
         this.pingTimer = null;
-        this.socket = null;
+        if (this.socket === socket) this.socket = null;
+        if (!opened) reject(new Error('Deepgram listen socket closed'));
+        else if (!this.closed) void this.reconnect();
       });
       setTimeout(() => {
         if (socket.readyState !== OPEN) reject(new Error('Deepgram listen socket timed out'));
@@ -87,12 +95,49 @@ export class DeepgramListenSession {
   }
 
   sendPcm(pcm: Buffer): void {
-    if (this.closed || this.socket?.readyState !== OPEN || !pcm.length) {
-      this.pcm.drop(pcm.length, this.closed ? 'closed' : this.socket?.readyState !== OPEN ? 'socket not open' : 'empty');
+    if (this.closed || !pcm.length) {
+      this.pcm.drop(pcm.length, this.closed ? 'closed' : 'empty');
+      return;
+    }
+    if (this.socket?.readyState !== OPEN) {
+      this.pending.push(Buffer.from(pcm));
+      if (this.pending.length > 80) this.pending.shift();
+      void this.reconnect();
       return;
     }
     this.pcm.add(pcm.length);
     this.socket.send(pcm);
+  }
+
+  private flushPending(): void {
+    if (this.socket?.readyState !== OPEN) return;
+    const queued = this.pending;
+    this.pending = [];
+    for (const chunk of queued) {
+      this.pcm.add(chunk.length);
+      this.socket.send(chunk);
+    }
+  }
+
+  private reconnect(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    if (this.reconnecting) return this.reconnecting;
+    if (this.reconnects >= 6) {
+      this.pcm.drop(0, 'reconnect limit');
+      return Promise.resolve();
+    }
+    this.reconnects += 1;
+    this.reconnecting = this.start()
+      .catch((error) => {
+        voiceDiag('deepgram_listen_reconnect_failed', {
+          reason: error instanceof Error ? error.message : 'Listen reconnect failed',
+          reconnects: this.reconnects,
+        });
+      })
+      .finally(() => {
+        this.reconnecting = null;
+      });
+    return this.reconnecting;
   }
 
   forceEndTurn(): void {
@@ -116,8 +161,9 @@ export class DeepgramListenSession {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => {
       try {
+        // Flux /v2/listen accepts only CloseStream, ForceEndTurn, and Configure.
+        // A KeepAlive text frame closes the socket, so PCM and websocket pings keep it open.
         this.socket?.ping?.();
-        if (this.socket?.readyState === OPEN) this.socket.send(JSON.stringify({ type: 'KeepAlive' }));
       } catch {
         /* ignore */
       }
@@ -167,6 +213,15 @@ export class DeepgramListenSession {
       }
       return;
     }
-    if (payload.type === 'Error') this.handlers.onError?.(String((payload as { description?: string }).description || 'Listen failed'));
+    if (payload.type === 'Error') {
+      const detail = payload as { description?: string; message?: string; code?: string; variant?: string; err_code?: string };
+      const reason = String(detail.description || detail.message || detail.err_code || detail.code || 'Listen failed');
+      voiceDiag('deepgram_listen_error_event', {
+        reason,
+        code: detail.code || detail.err_code || null,
+        variant: detail.variant || null,
+      });
+      this.handlers.onError?.(reason);
+    }
   }
 }

@@ -49,7 +49,7 @@ export class VoiceChannel {
       const socket = new WebSocket(url);
       socket.binaryType = 'arraybuffer';
       this.socket = socket;
-      const timer = window.setTimeout(() => reject(new Error('Voice channel timed out')), 12000);
+      const timer = window.setTimeout(() => reject(new Error('Voice channel timed out')), 20000);
       socket.onopen = () => {
         voiceDiag('browser_ws_open', { url, note: 'HTTP 101 implied by browser open' });
         socket.send(JSON.stringify({
