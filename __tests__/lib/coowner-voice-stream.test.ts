@@ -21,14 +21,14 @@ class FakeSpeakSocket implements SpeakSocket {
     const payload = JSON.parse(data);
     if (payload.type === 'Speak') {
       queueMicrotask(() => {
-        this.emit('message', JSON.stringify({ type: 'SpeechStarted', speech_id: 'dg_sp_test' }), false);
+        this.emit('message', Buffer.from(JSON.stringify({ type: 'SpeechStarted', speech_id: 'dg_sp_test' })), false);
         this.emit('message', Buffer.alloc(8, 1), true);
       });
     }
     if (payload.type === 'Flush') {
       queueMicrotask(() => {
-        this.emit('message', JSON.stringify({ type: 'Flushed' }), false);
-        this.emit('message', JSON.stringify({ type: 'SpeechMetadata', speech_id: 'dg_sp_test' }), false);
+        this.emit('message', Buffer.from(JSON.stringify({ type: 'Flushed' })), false);
+        this.emit('message', Buffer.from(JSON.stringify({ type: 'SpeechMetadata', speech_id: 'dg_sp_test' })), false);
       });
     }
     if (payload.type === 'Interrupt') {

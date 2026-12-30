@@ -15,6 +15,7 @@ import { resolveCoownerWorkspaceCompany } from './scope';
 import { isFixedSpokenLine, fixedLineKey, readFixedLineAudio, writeFixedLineAudio } from './fixed-line-cache';
 import { cleanSpokenText } from './voice';
 import { logVoiceTurnStep, startVoiceTurnTiming, type VoiceTurnTiming } from './voice-timing';
+import { createByteCounter, voiceDiag } from './voice-diag';
 
 export const COOWNER_VOICE_WS_PATH = '/api/coowner/voice';
 
@@ -71,6 +72,7 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
     try {
       const reqUrl = new URL(req.url || '/', 'http://localhost');
       if (reqUrl.pathname !== COOWNER_VOICE_WS_PATH) return false;
+      voiceDiag('server_voice_upgrade', { path: reqUrl.pathname });
       voiceWss.handleUpgrade(req, socket, head, (ws) => {
         voiceWss.emit('connection', ws, req);
       });
@@ -92,6 +94,8 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
     let timing: VoiceTurnTiming | null = null;
     let speaking = false;
     let turnOpen = false;
+    const pcmIn = createByteCounter('server_pcm_received');
+    voiceDiag('server_voice_connection', {});
 
     const closeAll = () => {
       listen?.close();
@@ -115,12 +119,25 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
       await speak.ensureOpen();
     };
 
-    clientWs.on('close', closeAll);
+    clientWs.on('close', (code, reason) => {
+      voiceDiag('server_voice_close', { code, reason: String(reason || ''), started });
+      pcmIn.flush();
+      speak?.interrupt();
+      closeAll();
+    });
     let chain = Promise.resolve();
     clientWs.on('message', (raw, isBinary) => {
-      chain = chain.then(() => handleMessage(raw, isBinary)).catch((error) => {
+      if (isBinary) {
+        const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+        pcmIn.add(buf.length);
+        if (!listen) pcmIn.drop(buf.length, 'listen session missing');
+        listen?.sendPcm(buf);
+        return;
+      }
+      chain = chain.then(() => handleMessage(raw, false)).catch((error) => {
         speaking = false;
         turnOpen = false;
+        voiceDiag('server_voice_handler_error', { reason: error instanceof Error ? error.message : 'Voice relay failed' });
         sendJson(clientWs, { type: 'error', message: error instanceof Error ? error.message : 'Voice relay failed' });
       });
     });
@@ -128,7 +145,10 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
     async function handleMessage(raw: WebSocket.RawData, isBinary: boolean) {
       try {
         if (isBinary) {
-          listen?.sendPcm(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer));
+          const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+          pcmIn.add(buf.length);
+          if (!listen) pcmIn.drop(buf.length, 'listen session missing');
+          listen?.sendPcm(buf);
           return;
         }
         const msg = JSON.parse(raw.toString()) as {
@@ -148,9 +168,18 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
             sendJson(clientWs, { type: 'error', message: 'Start required' });
             return;
           }
-          const actor = await resolveVoiceActor({ token: msg.token, companyId: msg.companyId });
+          let actor;
+          try {
+            actor = await resolveVoiceActor({ token: msg.token, companyId: msg.companyId });
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : 'Unauthorized';
+            voiceDiag('server_voice_auth_failure', { reason, hadToken: Boolean(msg.token) });
+            throw error;
+          }
           companyId = actor.companyId;
+          voiceDiag('server_voice_auth_ok', { companyId, userId: actor.userId });
           const deepgram = await getDeepgramApiKey();
+          voiceDiag('server_voice_deepgram_key', { configured: Boolean(deepgram.key), source: deepgram.source });
           if (!deepgram.key) {
             sendJson(clientWs, { type: 'error', message: 'Deepgram is not configured' });
             clientWs.close();
@@ -162,9 +191,16 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
           language = msg.language || 'en';
           if (agentId) await ensureSpeak(agentId);
           listen = new DeepgramListenSession(apiKey, language, {
-            onSpeechStart: () => sendJson(clientWs, { type: 'speech_start' }),
-            onTranscript: (text, final) => sendJson(clientWs, { type: 'transcript', text, final }),
+            onSpeechStart: () => {
+              voiceDiag('server_stt_start_of_turn', {});
+              sendJson(clientWs, { type: 'speech_start' });
+            },
+            onTranscript: (text, final) => {
+              voiceDiag('server_stt_transcript', { chars: text.length, final });
+              sendJson(clientWs, { type: 'transcript', text, final });
+            },
             onEndOfTurn: (text) => {
+              voiceDiag('server_stt_end_of_turn', { chars: text.length });
               timing = startVoiceTurnTiming(String(msg.turnId || `stt:${Date.now()}`));
               logVoiceTurnStep(timing, 'stt_done');
               sendJson(clientWs, { type: 'end_of_turn', text });
@@ -172,9 +208,12 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
             onError: (reason) => sendJson(clientWs, { type: 'error', message: reason }),
           });
           await listen.start();
-          if (!speak) await ensureSpeak();
           started = true;
+          voiceDiag('server_voice_ready', { sttSampleRate: 16000, ttsSampleRate: 24000 });
           sendJson(clientWs, { type: 'ready', sampleRate: 24000, encoding: 'linear16' });
+          void ensureSpeak().catch((error) => {
+            voiceDiag('server_voice_speak_warm_failed', { reason: error instanceof Error ? error.message : 'Speak warm failed' });
+          });
           return;
         }
 
@@ -195,6 +234,7 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
           return;
         }
         if (msg.type === 'speak_begin') {
+          voiceDiag('server_speak_begin', { at: Date.now(), agentId: msg.agentId || agentId });
           await ensureSpeak(msg.agentId, msg.gender, msg.language);
           timing = startVoiceTurnTiming(String(msg.turnId || `tts:${Date.now()}`));
           speaking = true;
@@ -212,7 +252,11 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
         }
         if (msg.type === 'speak') {
           const text = cleanSpokenText(String(msg.text || ''));
-          if (turnOpen && text) speak?.speak(text);
+          if (turnOpen && text) {
+            voiceDiag('server_speak_text', { at: Date.now(), chars: text.length });
+            if (timing) logVoiceTurnStep(timing, 'speak_sent');
+            speak?.speak(text);
+          }
           return;
         }
         if (msg.type === 'flush') {
@@ -221,7 +265,10 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
             return;
           }
           speak.flush();
-          await speak.waitForTurn();
+          await Promise.race([
+            speak.waitForTurn(),
+            new Promise<void>((resolve) => setTimeout(resolve, 12000)),
+          ]);
           turnOpen = false;
           speaking = false;
           sendJson(clientWs, { type: 'speak_done' });
@@ -247,6 +294,11 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
             return;
           }
           const collected: Buffer[] = [];
+          if (timing) logVoiceTurnStep(timing, 'speak_sent');
+          else {
+            timing = startVoiceTurnTiming(`speak_line:${Date.now()}`);
+            logVoiceTurnStep(timing, 'speak_sent');
+          }
           await speak!.runTurn((active) => {
             active.speak(text);
           }, {
@@ -265,6 +317,7 @@ export function attachCoownerVoiceRelay(httpServer: HttpServer) {
       } catch (error) {
         speaking = false;
         turnOpen = false;
+        voiceDiag('server_voice_handler_error', { reason: error instanceof Error ? error.message : 'Voice relay failed' });
         sendJson(clientWs, { type: 'error', message: error instanceof Error ? error.message : 'Voice relay failed' });
       }
     }

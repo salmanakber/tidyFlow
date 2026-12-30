@@ -5,6 +5,7 @@ import { coownerErrorResponse } from '@/lib/coowner/http';
 import { transcribeCoownerAudio } from '@/lib/coowner/voice';
 import { vocabularyForAgents } from '@/lib/coowner/name-aliases';
 import { listActiveMeetingAgents } from '@/lib/coowner/meetings';
+import { voiceDiag } from '@/lib/coowner/voice-diag';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Audio is required' }, { status: 400 });
     }
     const audio = Buffer.from(await file.arrayBuffer());
+    voiceDiag('fallback_transcribe', { bytes: audio.length, mimeType: file.type || 'audio/webm' });
     const agentId = Number(formData.get('agentId') || 0);
     let language = String(formData.get('language') || '');
     if (agentId) {

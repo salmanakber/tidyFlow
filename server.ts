@@ -65,6 +65,8 @@ app.prepare().then(() => {
     console.log(`> JWT_SECRET: ${jwtLoaded ? 'loaded from .env' : '⚠️  MISSING — socket auth will fail, set JWT_SECRET in web/.env'}`);
     console.log(`> Health: http://${hostname}:${port}/api/health`);
     console.log(`> Socket.io path: /socket.io`);
+    console.log(`> Deepgram voice relay: /api/coowner/voice`);
+    console.log(`> Gemini Live relay: /api/coowner/live`);
     initCronScheduler();
   });
 }).catch((err) => {

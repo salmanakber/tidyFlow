@@ -17,6 +17,7 @@ import { getCoownerPlatformSettings } from './platform-settings';
 import { resolveCoownerWorkspaceCompany } from './scope';
 import { voiceHint } from './meeting-voice';
 import { COOWNER_VOICE_WS_PATH, voiceUpgradeHandler } from './voice-relay';
+import { voiceDiag } from './voice-diag';
 
 export const COOWNER_LIVE_WS_PATH = '/api/coowner/live';
 
@@ -406,7 +407,10 @@ export function attachCoownerLiveRelay(httpServer: HttpServer) {
           return;
         }
         if (msg.audio && msg.source === 'owner' && msg.agentId == null && turnId >= micTurn) {
-          if (room?.activeSpeakerId != null || callTurn) return;
+          if (room?.activeSpeakerId != null || callTurn) {
+            voiceDiag('gemini_live_pcm_ignored_while_agent_speaking', { activeSpeakerId: room?.activeSpeakerId ?? null, callTurn });
+            return;
+          }
           micTurn = turnId;
           micOpen = true;
           session.sendRealtimeInput({

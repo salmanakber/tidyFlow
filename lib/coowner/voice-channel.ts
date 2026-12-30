@@ -3,6 +3,7 @@ import { liveRelayUrl } from './meeting-live';
 import { playPcmChunk, stopPcmPlayback, waitForPcmPlayback } from './pcm-player';
 import { isIgnorableSpeech } from './speech-filter';
 import { logVoiceTurnStep, startVoiceTurnTiming, type VoiceTurnTiming } from './voice-timing';
+import { createByteCounter, voiceDiag } from './voice-diag';
 
 type VoiceHandlers = {
   onSpeechStart?: () => void;
@@ -20,7 +21,9 @@ export class VoiceChannel {
   private speakStartWait: ((ok: boolean) => void) | null = null;
   private turnWait: ((text: string) => void) | null = null;
   private firstAudio = false;
+  private pcmOut = createByteCounter('browser_pcm_sent');
   timing: VoiceTurnTiming | null = null;
+  lastStartFailure = '';
 
   constructor(public handlers: VoiceHandlers = {}) {}
 
@@ -31,13 +34,24 @@ export class VoiceChannel {
   async start(input: { agentId?: number | null; gender?: string | null; language?: string | null }): Promise<boolean> {
     const headers = getAdminAuthHeaders();
     const token = String(headers.Authorization || '').replace(/^Bearer\s+/i, '');
-    if (!token) return false;
+    if (!token) {
+      this.lastStartFailure = 'missing auth token';
+      voiceDiag('browser_ws_start_failed', { reason: this.lastStartFailure });
+      return false;
+    }
+    const url = liveRelayUrl('/api/coowner/voice');
+    voiceDiag('browser_ws_connecting', {
+      url,
+      protocol: typeof window !== 'undefined' ? window.location.protocol : '',
+      secure: typeof window !== 'undefined' ? window.isSecureContext : null,
+    });
     await new Promise<void>((resolve, reject) => {
-      const socket = new WebSocket(liveRelayUrl('/api/coowner/voice'));
+      const socket = new WebSocket(url);
       socket.binaryType = 'arraybuffer';
       this.socket = socket;
-      const timer = window.setTimeout(() => reject(new Error('Voice channel timed out')), 8000);
+      const timer = window.setTimeout(() => reject(new Error('Voice channel timed out')), 12000);
       socket.onopen = () => {
+        voiceDiag('browser_ws_open', { url, note: 'HTTP 101 implied by browser open' });
         socket.send(JSON.stringify({
           type: 'start',
           token,
@@ -53,10 +67,14 @@ export class VoiceChannel {
       };
       socket.onmessage = (event) => {
         if (typeof event.data !== 'string') {
+          const bytes = (event.data as ArrayBuffer).byteLength || 0;
+          voiceDiag('browser_tts_audio', { bytes });
           if (!this.firstAudio) {
             this.firstAudio = true;
+            voiceDiag('tts_first_audio', { at: Date.now() });
             if (this.timing) logVoiceTurnStep(this.timing, 'tts_first_audio');
             if (this.timing) logVoiceTurnStep(this.timing, 'playback_start');
+            voiceDiag('playback_start', { at: Date.now() });
           }
           void playPcmChunk(event.data as ArrayBuffer);
           return;
@@ -65,39 +83,72 @@ export class VoiceChannel {
         if (message.type === 'ready') {
           window.clearTimeout(timer);
           this.ready = true;
+          voiceDiag('browser_ws_ready', { sampleRateHint: 24000 });
           resolve();
           return;
         }
-        if (message.type === 'speech_start') this.handlers.onSpeechStart?.();
-        if (message.type === 'transcript') this.handlers.onTranscript?.(String(message.text || ''), Boolean(message.final));
+        if (message.type === 'speech_start') {
+          voiceDiag('stt_speech_start', {});
+          this.handlers.onSpeechStart?.();
+        }
+        if (message.type === 'transcript') {
+          voiceDiag('stt_transcript', { chars: String(message.text || '').length, final: Boolean(message.final) });
+          this.handlers.onTranscript?.(String(message.text || ''), Boolean(message.final));
+        }
         if (message.type === 'end_of_turn') {
           const text = String(message.text || '').trim();
+          const ignored = isIgnorableSpeech(text);
+          voiceDiag('stt_end_of_turn', { chars: text.length, ignoredBySpeechFilter: ignored });
           this.handlers.onEndOfTurn?.(text);
-          this.turnWait?.(isIgnorableSpeech(text) ? '' : text);
+          this.turnWait?.(ignored ? '' : text);
           this.turnWait = null;
         }
         if (message.type === 'speak_started') this.speakStartWait?.(true);
         if (message.type === 'speak_done') this.speakWait?.(true);
-        if (message.type === 'interrupted') this.speakWait?.(false);
+        if (message.type === 'interrupted') {
+          this.speakStartWait?.(false);
+          this.speakWait?.(false);
+        }
         if (message.type === 'error') {
+          voiceDiag('browser_ws_error_message', { message: String(message.message || 'Voice failed') });
           this.handlers.onError?.(String(message.message || 'Voice failed'));
+          this.speakStartWait?.(false);
           this.speakWait?.(false);
         }
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
+        voiceDiag('browser_ws_close', { code: event.code, reason: event.reason || '', wasReady: this.ready });
         this.ready = false;
+        this.speakStartWait?.(false);
+        this.speakWait?.(false);
       };
-    }).catch(() => false);
+    }).catch((error) => {
+      this.lastStartFailure = error instanceof Error ? error.message : 'Voice channel failed';
+      voiceDiag('browser_ws_start_failed', { reason: this.lastStartFailure });
+      return false;
+    });
+    if (!this.connected && !this.lastStartFailure) this.lastStartFailure = 'socket not ready';
     return this.connected;
   }
 
+  private sendJson(payload: Record<string, unknown>) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(payload));
+    return true;
+  }
+
   sendPcm(pcm: ArrayBuffer | Uint8Array) {
-    if (!this.connected) return;
+    const bytes = pcm instanceof Uint8Array ? pcm.byteLength : pcm.byteLength;
+    if (!this.connected) {
+      this.pcmOut.drop(bytes, 'channel not connected');
+      return;
+    }
+    this.pcmOut.add(bytes);
     this.socket?.send(pcm);
   }
 
   setVoice(input: { agentId?: number | null; gender?: string | null; language?: string | null }) {
-    this.socket?.send(JSON.stringify({ type: 'set_voice', ...input }));
+    this.sendJson({ type: 'set_voice', ...input });
   }
 
   markUserStopped(turnId: string) {
@@ -111,7 +162,7 @@ export class VoiceChannel {
     const done = new Promise<boolean>((resolve) => {
       this.speakWait = resolve;
     });
-    this.socket?.send(JSON.stringify({ type: 'speak_line', text, ...input }));
+    this.sendJson({ type: 'speak_line', text, ...input });
     const ok = await done;
     this.speakWait = null;
     if (ok) await waitForPcmPlayback();
@@ -124,17 +175,21 @@ export class VoiceChannel {
     stopPcmPlayback();
     const started = new Promise<boolean>((resolve) => {
       this.speakStartWait = resolve;
-      window.setTimeout(() => resolve(false), 4000);
+      window.setTimeout(() => resolve(false), 10000);
     });
-    this.socket?.send(JSON.stringify({ type: 'speak_begin', ...input }));
+    voiceDiag('speak_begin_sent', { at: Date.now(), turnId: input?.turnId || null });
+    this.sendJson({ type: 'speak_begin', ...input });
     const ok = await started;
     this.speakStartWait = null;
+    if (!ok) voiceDiag('speak_begin_failed', { turnId: input?.turnId || null, connected: this.connected });
     return ok;
   }
 
   pushText(text: string) {
     if (!this.connected || !text) return;
-    this.socket?.send(JSON.stringify({ type: 'speak', text }));
+    voiceDiag('speak_text_sent', { at: Date.now(), chars: text.length });
+    if (this.timing) logVoiceTurnStep(this.timing, 'speak_sent');
+    this.sendJson({ type: 'speak', text });
   }
 
   async finishSpeak(): Promise<boolean> {
@@ -142,7 +197,8 @@ export class VoiceChannel {
     const done = new Promise<boolean>((resolve) => {
       this.speakWait = resolve;
     });
-    this.socket?.send(JSON.stringify({ type: 'flush' }));
+    voiceDiag('speak_flush_sent', { at: Date.now() });
+    this.sendJson({ type: 'flush' });
     const ok = await done;
     this.speakWait = null;
     if (ok) await waitForPcmPlayback();
@@ -161,7 +217,8 @@ export class VoiceChannel {
 
   interrupt() {
     stopPcmPlayback();
-    this.socket?.send(JSON.stringify({ type: 'interrupt' }));
+    this.sendJson({ type: 'interrupt' });
+    this.speakStartWait?.(false);
     this.speakWait?.(false);
     this.speakWait = null;
   }

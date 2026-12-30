@@ -10,6 +10,7 @@ import { CLOUD_SPEAK_FETCH_TIMEOUT_MS } from '@/lib/coowner/voice-timeout';
 import { getActiveVoiceChannel } from '@/lib/coowner/voice-channel';
 import { stopPcmPlayback } from '@/lib/coowner/pcm-player';
 import { isIgnorableSpeech } from '@/lib/coowner/speech-filter';
+import { createByteCounter, voiceDiag } from '@/lib/coowner/voice-diag';
 
 let currentAudio: HTMLAudioElement | null = null;
 let currentUtteranceStop: ((discard?: boolean) => void) | null = null;
@@ -72,14 +73,31 @@ async function getCallStream(): Promise<MediaStream> {
   if (sharedStream && sharedStream.getTracks().some((track) => track.readyState === 'live')) {
     return sharedStream;
   }
-  sharedStream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
+  voiceDiag('mic_permission_request', {
+    protocol: typeof window !== 'undefined' ? window.location.protocol : '',
+    host: typeof window !== 'undefined' ? window.location.host : '',
+    secure: typeof window !== 'undefined' ? window.isSecureContext : null,
   });
+  try {
+    sharedStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+    const track = sharedStream.getAudioTracks()[0];
+    voiceDiag('mic_permission_granted', {
+      label: track?.label || '',
+      enabled: track?.enabled ?? null,
+      muted: track?.muted ?? null,
+      readyState: track?.readyState || '',
+    });
+  } catch (error) {
+    voiceDiag('mic_permission_denied', { reason: error instanceof Error ? error.message : 'getUserMedia failed' });
+    throw error;
+  }
   return sharedStream;
 }
 
@@ -173,6 +191,11 @@ export async function captureSpeech(options?: {
     if (recorder.state !== 'inactive') recorder.stop();
   };
 
+  voiceDiag('mic_fallback_recorder', {
+    mimeType: recorder.mimeType || mimeType || 'default',
+    audioContextState: audioContext.state,
+    nativeSampleRate: audioContext.sampleRate,
+  });
   recorder.start(200);
   timer = window.setInterval(() => {
     const now = Date.now();
@@ -256,8 +279,18 @@ async function streamMicToVoiceChannel(options?: {
   });
   const audioContext = options?.keepMicOpen ? getCallContext() : new AudioContext();
   if (audioContext.state === 'suspended') await audioContext.resume().catch(() => undefined);
+  voiceDiag('mic_audio_context', {
+    state: audioContext.state,
+    nativeSampleRate: audioContext.sampleRate,
+    targetSampleRate: 16000,
+    format: 'pcm_s16le',
+    path: 'streaming',
+    restarted: Boolean(options?.keepMicOpen),
+  });
+  voiceDiag('mic_capture_start', { audioContextState: audioContext.state, keepMicOpen: Boolean(options?.keepMicOpen) });
   const source = audioContext.createMediaStreamSource(stream);
   const processor = audioContext.createScriptProcessor(512, 1, 1);
+  const pcmCounter = createByteCounter('browser_pcm_captured');
   processor.onaudioprocess = (event) => {
     const input = event.inputBuffer.getChannelData(0);
     const ratio = audioContext.sampleRate / 16000;
@@ -270,11 +303,13 @@ async function streamMicToVoiceChannel(options?: {
       sum += sample * sample;
     }
     options?.onLevel?.(Math.sqrt(sum / length));
+    pcmCounter.add(pcm.byteLength);
     channel.sendPcm(pcm.buffer);
   };
   source.connect(processor);
   processor.connect(audioContext.destination);
   return () => {
+    pcmCounter.flush({ nativeSampleRate: audioContext.sampleRate, targetSampleRate: 16000 });
     try { source.disconnect(); } catch { /* ignore */ }
     try { processor.disconnect(); } catch { /* ignore */ }
     if (!options?.keepMicOpen) {
@@ -298,6 +333,7 @@ export async function listenForSpeech(options?: {
 }): Promise<string> {
   const channel = getActiveVoiceChannel();
   if (channel?.connected && microphoneSupported()) {
+    voiceDiag('listen_path', { path: 'deepgram_pcm_stream', channelConnected: true });
     const stop = await streamMicToVoiceChannel(options);
     const previousStart = channel.handlers.onSpeechStart;
     channel.handlers.onSpeechStart = () => {
@@ -314,10 +350,16 @@ export async function listenForSpeech(options?: {
     } finally {
       channel.handlers.onSpeechStart = previousStart;
       stop();
+      voiceDiag('mic_capture_stopped', { reason: 'listen turn finished' });
     }
+  }
+  if (getActiveVoiceChannel()?.connected) {
+    voiceDiag('listen_path', { path: 'deepgram_required_but_mic_unavailable' });
+    return '';
   }
   if (microphoneSupported()) {
     try {
+      voiceDiag('listen_path', { path: 'fallback_mediarecorder', mimeHint: 'webm/opus_or_mp4' });
       const text = await captureSpeech({ ...options, silenceMs: options?.silenceMs ?? 700 });
       if (text) return text;
       return '';
@@ -487,6 +529,7 @@ export function prefetchSpeak(text: string, options?: SpeakOptions) {
 export function prefetchSpeakLead(text: string, options?: SpeakOptions) {
   const spoken = String(text || '').trim();
   if (!spoken) return;
+  if (getActiveVoiceChannel()?.connected) return;
   if (/[.!?]$/.test(spoken) || spoken.length >= 48) prefetchSpeak(spoken, options);
 }
 
@@ -556,6 +599,7 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
   if (!spoken) return true;
   const channel = getActiveVoiceChannel();
   if (channel?.connected) {
+    voiceDiag('speak_path', { path: 'deepgram_stream_or_line' });
     haltPlayback(false);
     options?.onCaption?.(spoken);
     const started = await channel.speakLine(spoken, {
@@ -567,7 +611,10 @@ export async function speakCloud(text: string, options?: SpeakOptions): Promise<
       options?.onStart?.();
       return true;
     }
+    voiceDiag('speak_path', { path: 'deepgram_stream_or_line_failed', connected: channel.connected });
+    return false;
   }
+  voiceDiag('speak_path', { path: 'fallback_rest_wav' });
   haltPlayback(false);
   speakAbort = new AbortController();
   const generation = speakGeneration;

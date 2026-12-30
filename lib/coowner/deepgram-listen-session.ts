@@ -1,5 +1,6 @@
 import WebSocket from 'ws';
 import { normalizeAgentLanguage } from './languages';
+import { createByteCounter, voiceDiag } from './voice-diag';
 
 export const DEEPGRAM_LISTEN_WS = 'wss://api.deepgram.com/v2/listen';
 
@@ -43,6 +44,8 @@ export class DeepgramListenSession {
   private socket: ListenSocket | null = null;
   private closed = false;
   private heard = '';
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pcm = createByteCounter('deepgram_stt_pcm_sent');
 
   constructor(
     private readonly apiKey: string,
@@ -54,16 +57,27 @@ export class DeepgramListenSession {
   async start(): Promise<void> {
     if (this.closed) throw new Error('Listen session closed');
     await new Promise<void>((resolve, reject) => {
-      const socket = this.factory(listenWsUrl(this.language), this.apiKey);
+      const url = listenWsUrl(this.language);
+      voiceDiag('deepgram_listen_connecting', { url });
+      const socket = this.factory(url, this.apiKey);
       this.socket = socket;
-      socket.on('open', () => resolve());
+      socket.on('open', () => {
+        voiceDiag('deepgram_listen_open', { url });
+        this.armKeepalive();
+        resolve();
+      });
       socket.on('message', (data: unknown) => this.onMessage(data));
       socket.on('error', (error: Error) => {
         const reason = error instanceof Error ? error.message : 'Deepgram listen failed';
+        voiceDiag('deepgram_listen_error', { reason });
         this.handlers.onError?.(reason);
         reject(error instanceof Error ? error : new Error(reason));
       });
-      socket.on('close', () => {
+      socket.on('close', (code?: number, reason?: Buffer | string) => {
+        voiceDiag('deepgram_listen_close', { code: code ?? null, reason: reason ? String(reason) : '' });
+        this.pcm.flush();
+        if (this.pingTimer) clearInterval(this.pingTimer);
+        this.pingTimer = null;
         this.socket = null;
       });
       setTimeout(() => {
@@ -73,7 +87,11 @@ export class DeepgramListenSession {
   }
 
   sendPcm(pcm: Buffer): void {
-    if (this.closed || this.socket?.readyState !== OPEN || !pcm.length) return;
+    if (this.closed || this.socket?.readyState !== OPEN || !pcm.length) {
+      this.pcm.drop(pcm.length, this.closed ? 'closed' : this.socket?.readyState !== OPEN ? 'socket not open' : 'empty');
+      return;
+    }
+    this.pcm.add(pcm.length);
     this.socket.send(pcm);
   }
 
@@ -83,6 +101,8 @@ export class DeepgramListenSession {
 
   close(): void {
     this.closed = true;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
     try {
       if (this.socket?.readyState === OPEN) this.socket.send(JSON.stringify({ type: 'CloseStream' }));
     } catch {
@@ -92,6 +112,19 @@ export class DeepgramListenSession {
     this.socket = null;
   }
 
+  private armKeepalive(): void {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => {
+      try {
+        this.socket?.ping?.();
+        if (this.socket?.readyState === OPEN) this.socket.send(JSON.stringify({ type: 'KeepAlive' }));
+      } catch {
+        /* ignore */
+      }
+    }, 8000);
+    this.pingTimer.unref?.();
+  }
+
   private onMessage(data: unknown): void {
     const text = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : '';
     if (!text) return;
@@ -99,8 +132,14 @@ export class DeepgramListenSession {
     try {
       payload = JSON.parse(text);
     } catch {
+      voiceDiag('deepgram_listen_raw_non_json', { chars: text.length });
       return;
     }
+    voiceDiag('deepgram_listen_event', {
+      type: payload.type || null,
+      event: payload.event || null,
+      chars: String(payload.transcript || '').length,
+    });
     if (payload.type === 'TurnInfo') {
       const transcript = String(payload.transcript || '').trim();
       if (payload.event === 'StartOfTurn') {

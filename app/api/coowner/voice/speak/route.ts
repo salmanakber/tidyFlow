@@ -4,6 +4,7 @@ import { getAgentForCompany } from '@/lib/coowner/conversations';
 import { geminiVoiceForGender, normalizeAgentGender } from '@/lib/coowner/gender';
 import { coownerErrorResponse } from '@/lib/coowner/http';
 import { speakCoownerText } from '@/lib/coowner/voice';
+import { voiceDiag } from '@/lib/coowner/voice-diag';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,10 @@ export async function POST(request: NextRequest) {
         voiceName = geminiVoiceForGender(gender);
       }
     }
+    const startedAt = Date.now();
+    voiceDiag('fallback_rest_speak_start', { chars: String(body.text || '').length, agentId: body.agentId || null });
     const result = await speakCoownerText(String(body.text || ''), gender, language, voiceName);
+    voiceDiag('fallback_rest_speak_done', { provider: result.provider, bytes: result.audio.length, elapsedMs: Date.now() - startedAt });
     return new NextResponse(new Uint8Array(result.audio), {
       status: 200,
       headers: {

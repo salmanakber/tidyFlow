@@ -18,6 +18,7 @@ import { MeetingLiveController } from "@/lib/coowner/meeting-live"
 import { voiceStartTimeoutMs } from "@/lib/coowner/voice-timeout"
 import { localizedCallHello } from "@/lib/coowner/languages"
 import { setActiveVoiceChannel, VoiceChannel } from "@/lib/coowner/voice-channel"
+import { voiceDiag } from "@/lib/coowner/voice-diag"
 import AgentPortrait from "./AgentPortrait"
 import type { CoownerAgentView } from "./types"
 import type { LiveMinuteView } from "./LiveMinuteMeter"
@@ -54,6 +55,7 @@ export default function CoownerCall({
   const [heard, setHeard] = useState("")
   const [muted, setMuted] = useState(false)
   const [level, setLevel] = useState(0)
+  const [fallbackVoice, setFallbackVoice] = useState("")
   const [seconds, setSeconds] = useState(0)
   const [offerId, setOfferId] = useState(0)
   const [previous, setPrevious] = useState<CoownerAgentView | null>(null)
@@ -97,7 +99,8 @@ export default function CoownerCall({
       ++capture
       recording = false
       window.clearTimeout(retry)
-      voice?.setMuted(true)
+        voiceDiag("call_mic_paused", { reason: "agent floor or user mute" })
+        voice?.setMuted(true)
       stopVoiceCapture(true)
       setLevel(0)
     }
@@ -106,13 +109,10 @@ export default function CoownerCall({
       if (!canListen() || recording) return
       setLevel(0)
       setPhase("listening")
-      if (voice && !channel?.connected) {
-        voice.setMuted(false)
-        return
-      }
+      voiceDiag("call_mic_resumed", { path: channel?.connected ? "deepgram_channel" : "fallback_listen" })
       // A discarded recording can finish transcribing after unmute or handoff.
       const id = ++capture
-      const valid = () => id === capture && canListen() && (!voice || Boolean(channel?.connected))
+      const valid = () => id === capture && canListen()
       recording = true
       try {
         const text = await listenForSpeech({
@@ -211,7 +211,7 @@ export default function CoownerCall({
       }
       setActiveAgent(current)
       lastReply = ""
-      warming = startVoice(current)
+      warming = Promise.resolve()
       latest.current.onAgentChange?.(id)
     }
 
@@ -229,8 +229,7 @@ export default function CoownerCall({
         onCaption: (visible) => { if (!ended) setCaption(visible) },
       }).catch(() => false)
       if (spoken || ended) return
-      const played = await voice?.speak(text, { timeoutMs, agentId: current.id }).catch(() => false)
-      if (!ended && !played) setNotice(tx("Voice unavailable"))
+      if (!ended) setNotice(tx("Voice unavailable"))
     }
 
     // Greeting, owner turns and replay all acquire the same exclusive mic hold.
@@ -269,6 +268,7 @@ export default function CoownerCall({
         channel?.markUserStopped(`call:${conversationId}:${Date.now()}`)
         if (channel?.connected) {
           streamingSpeak = await channel.beginSpeak({ agentId: current.id, gender: current.gender, language: current.language })
+          if (!streamingSpeak) voiceDiag("call_begin_speak_failed", { connected: Boolean(channel.connected) })
         }
         const stopBarge = channel?.connected ? startCallBargeIn(() => {
           abort.abort()
@@ -417,12 +417,16 @@ export default function CoownerCall({
           onSpeechStart: () => { if (!ended && held) { request?.abort(); channel?.interrupt(); streamingSpeak = false } },
         })
         const channelReady = await channel.start({ agentId: agent.id, gender: agent.gender, language: agent.language })
-        if (channelReady) setActiveVoiceChannel(channel)
-        else {
+        if (channelReady) {
+          setActiveVoiceChannel(channel)
+          setFallbackVoice("")
+        } else {
+          const reason = channel.lastStartFailure || "Deepgram voice channel did not start"
+          setFallbackVoice(reason)
+          voiceDiag("fallback_voice", { surface: "call", reason })
           channel.close()
           channel = null
         }
-        await startVoice(agent)
         if (ended) return
         held = false
         await withFloor(() => play(localizedCallHello(agent.language, agent.name)))
@@ -458,6 +462,7 @@ export default function CoownerCall({
   return (
     <div className="tfw-callscreen" role="dialog" aria-label={`Call ${activeAgent.name}`}>
       <p className="tfw-calltag">{tx("LIVE CALL")}</p>
+      {fallbackVoice ? <p className="tfw-calltag" role="status">Fallback voice: {fallbackVoice}</p> : null}
       {previous ? <p className="tfw-callswitch-note">{tx("Switching to {{name}}", { name: activeAgent.name })}</p> : null}
       <div className={`tfw-orbw ${phase}`}>
         <AgentPortrait name={activeAgent.name} avatarUrl={activeAgent.avatarUrl} palette={activeAgent.colorPalette} className="rounded-[28px] text-6xl" />

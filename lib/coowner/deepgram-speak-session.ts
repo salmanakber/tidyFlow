@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import { deepgramFallbackModel, deepgramModelForAgent } from './deepgram-voice';
 import type { AgentGender } from './gender';
+import { voiceDiag } from './voice-diag';
 
 export const DEEPGRAM_SPEAK_WS = 'wss://api.deepgram.com/v2/speak';
 export const SPEAK_SAMPLE_RATE = 24000;
@@ -98,6 +99,7 @@ export class DeepgramSpeakSession {
   speak(text: string): void {
     const spoken = String(text || '');
     if (!spoken || !this.turn || this.turn.flushed || this.turn.interrupted) return;
+    voiceDiag('deepgram_speak_sent', { at: Date.now(), chars: spoken.length, model: this.model });
     this.sendJson({ type: 'Speak', text: spoken });
   }
 
@@ -192,7 +194,9 @@ export class DeepgramSpeakSession {
 
   private connect(model: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const socket = this.factory(speakWsUrl(model), this.apiKey);
+      const url = speakWsUrl(model);
+      voiceDiag('deepgram_speak_connecting', { model, encoding: SPEAK_ENCODING, sampleRate: SPEAK_SAMPLE_RATE });
+      const socket = this.factory(url, this.apiKey);
       this.socket = socket;
       const fail = (error: Error) => {
         if (this.socket === socket) this.socket = null;
@@ -201,13 +205,19 @@ export class DeepgramSpeakSession {
       socket.on('open', () => {
         this.reconnects = 0;
         this.armKeepalive();
+        voiceDiag('deepgram_speak_open', { model });
         resolve();
       });
       socket.on('message', (data: unknown, isBinary?: boolean) => {
         this.onMessage(data, isBinary);
       });
-      socket.on('error', (error: Error) => fail(error instanceof Error ? error : new Error('Deepgram speak socket error')));
-      socket.on('close', () => {
+      socket.on('error', (error: Error) => {
+        const reason = error instanceof Error ? error.message : 'Deepgram speak socket error';
+        voiceDiag('deepgram_speak_error', { model, reason });
+        fail(error instanceof Error ? error : new Error(reason));
+      });
+      socket.on('close', (code?: number, reason?: Buffer | string) => {
+        voiceDiag('deepgram_speak_close', { model, code: code ?? null, reason: reason ? String(reason) : '' });
         if (this.pingTimer) clearInterval(this.pingTimer);
         this.pingTimer = null;
         if (this.socket === socket) this.socket = null;
@@ -228,13 +238,16 @@ export class DeepgramSpeakSession {
   }
 
   private onMessage(data: unknown, isBinary?: boolean): void {
-    const binary = isBinary || Buffer.isBuffer(data) || data instanceof ArrayBuffer;
-    if (binary) {
-      const chunk = Buffer.isBuffer(data)
-        ? data
-        : data instanceof ArrayBuffer
-          ? Buffer.from(data)
-          : Buffer.from(data as Uint8Array);
+    const asBuffer = Buffer.isBuffer(data)
+      ? data
+      : data instanceof ArrayBuffer
+        ? Buffer.from(data)
+        : ArrayBuffer.isView(data)
+          ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+          : null;
+    const looksLikeJson = Boolean(asBuffer && asBuffer.length && asBuffer[0] === 0x7b);
+    if ((Boolean(isBinary) || (asBuffer && typeof data !== 'string')) && asBuffer && !looksLikeJson) {
+      const chunk = asBuffer;
       if (!this.turn || this.turn.interrupted || !chunk.length) return;
       if (!this.turn.firstAudio) {
         this.turn.firstAudio = true;
@@ -243,14 +256,25 @@ export class DeepgramSpeakSession {
       this.turn.handlers.onAudio?.(chunk);
       return;
     }
-    const text = typeof data === 'string' ? data : Buffer.isBuffer(data) ? data.toString('utf8') : String(data || '');
+    const text = typeof data === 'string' ? data : asBuffer ? asBuffer.toString('utf8') : String(data || '');
     let payload: { type?: string; description?: string } = {};
     try {
       payload = JSON.parse(text);
     } catch {
       return;
     }
-    if (payload.type === 'Connected') return;
+    voiceDiag('deepgram_speak_event', { type: payload.type || null, description: payload.description || null, model: this.model });
+    if (payload.type === 'Connected' || payload.type === 'SpeechStarted') return;
+    if (payload.type === 'Flushed') {
+      const turn = this.turn;
+      setTimeout(() => {
+        if (this.turn === turn && turn && !turn.interrupted) {
+          this.turn = null;
+          turn.resolve();
+        }
+      }, 250).unref?.();
+      return;
+    }
     if (payload.type === 'SpeechMetadata' || payload.type === 'SpeechInterrupted') {
       const turn = this.turn;
       this.turn = null;

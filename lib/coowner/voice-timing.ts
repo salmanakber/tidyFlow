@@ -2,6 +2,7 @@ export type VoiceTurnStep =
   | 'user_stopped'
   | 'stt_done'
   | 'gemini_first_token'
+  | 'speak_sent'
   | 'tts_first_audio'
   | 'playback_start';
 
