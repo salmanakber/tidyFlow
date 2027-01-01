@@ -11,6 +11,7 @@ import SupportAutoReplyStudio from "@/components/ops/SupportAutoReplyStudio"
 import McpIntegrationCard from "@/components/ops/McpIntegrationCard"
 import PlanUpgradeLock from "@/components/ops/PlanUpgradeLock"
 import { tx, useTx } from "@/i18n/useTx"
+import { IntegrationLogo } from "@/components/ops/IntegrationMarks"
 
 type CatalogItem = {
   provider: string
@@ -82,18 +83,11 @@ function ConnBadge({ on, pending }: { on: boolean; pending?: boolean }) {
 }
 
 function ProviderMark({ provider }: { provider: string }) {
-  const box = "flex h-11 w-11 items-center justify-center rounded-2xl border"
-  if (provider === "quickbooks") {
+  const box = "flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl border"
+  if (["quickbooks", "sheets", "gusto", "xero", "google_calendar", "guesty", "airbnb", "stripe", "google_review"].includes(provider)) {
     return (
-      <div className={`${box} border-[#2CA01C]/25 bg-[#2CA01C]/12`}>
-        <svg className="h-6 w-6 text-[#2CA01C]" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.2 14.5H9.2c-1.8 0-3.2-1.4-3.2-3.2V10.7c0-1.8 1.4-3.2 3.2-3.2h.8v1.8h-.8c-.8 0-1.4.6-1.4 1.4v2.6c0 .8.6 1.4 1.4 1.4h.2V9.5h1.4v7zm5.2-3.2c0 1.8-1.4 3.2-3.2 3.2h-.8v-1.8h.8c.8 0 1.4-.6 1.4-1.4v-2.6c0-.8-.6-1.4-1.4-1.4h-.2v5.2h-1.4v-7h1.6c1.8 0 3.2 1.4 3.2 3.2v2.6z"/></svg>
-      </div>
-    )
-  }
-  if (provider === "sheets") {
-    return (
-      <div className={`${box} border-[#0F9D58]/25 bg-[#0F9D58]/12`}>
-        <svg className="h-6 w-6 text-[#0F9D58]" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+      <div className={`${box} shrink-0 border-slate-200 bg-white p-0`}>
+        <IntegrationLogo provider={provider} size={44} />
       </div>
     )
   }
@@ -101,41 +95,6 @@ function ProviderMark({ provider }: { provider: string }) {
     return (
       <div className={`${box} border-amber-500/25 bg-amber-500/12`}>
         <svg className="h-6 w-6 text-amber-500" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2l1.8 5.2L18 9l-5.2 1.8L11 16l-1.8-5.2L4 9l5.2-1.8L11 2zm7.5 11l1 2.8 2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1 1-2.8z"/></svg>
-      </div>
-    )
-  }
-  if (provider === "gusto") {
-    return (
-      <div className={`${box} shrink-0 border-[#F45D48]/25 bg-[#F45D48]/12`}>
-        <svg className="h-6 w-6 text-[#F45D48]" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm1.5 14.2c-2.6 0-4.5-1.8-4.5-4.3s1.9-4.3 4.5-4.3c1.6 0 2.9.6 3.7 1.6l-1.5 1.4c-.5-.6-1.2-1-2.1-1-1.5 0-2.5 1-2.5 2.3s1 2.3 2.5 2.3c1.1 0 1.9-.5 2.2-1.3h-2.3v-1.7h4.3v.8c0 2.6-1.7 4.2-4.3 4.2z"/></svg>
-      </div>
-    )
-  }
-  if (provider === "xero") {
-    return (
-      <div className={`${box} shrink-0 border-[#13B5EA]/25 bg-[#13B5EA]/12`}>
-        <svg className="h-6 w-6 text-[#13B5EA]" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm3.7 13.3l-1.4 1.4L12 14.4l-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4 2.3 2.3 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3z"/></svg>
-      </div>
-    )
-  }
-  if (provider === "google_calendar") {
-    return (
-      <div className={`${box} shrink-0 border-[#4285F4]/25 bg-[#4285F4]/12`}>
-        <svg className="h-6 w-6 text-[#4285F4]" viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2zm0 16H5V9h14v11z"/></svg>
-      </div>
-    )
-  }
-  if (provider === "guesty") {
-    return (
-      <div className={`${box} shrink-0 border-[#635BFF]/25 bg-[#635BFF]/12`}>
-        <svg className="h-6 w-6 text-[#635BFF]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 10a6 6 0 1 0-1.5 5.5H12v-3h7"/></svg>
-      </div>
-    )
-  }
-  if (provider === "airbnb") {
-    return (
-      <div className={`${box} shrink-0 border-[#FF5A5F]/25 bg-[#FF5A5F]/12`}>
-        <svg className="h-6 w-6 text-[#FF5A5F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3c-1.8 0-3.3 2.7-5.5 7.4C4.9 13.8 4 16 4 17.5A4.2 4.2 0 008.2 21c1.7 0 3-.9 3.8-2.2.8 1.3 2.1 2.2 3.8 2.2A4.2 4.2 0 0020 17.5c0-1.5-.9-3.7-2.5-7.1C15.3 5.7 13.8 3 12 3z"/><circle cx="12" cy="14" r="1.8"/></svg>
       </div>
     )
   }
@@ -765,6 +724,7 @@ export default function IntegrationsPage() {
                           <div className="flex flex-col justify-between gap-2 border-b border-slate-100 pb-4 dark:border-white/[0.07] sm:flex-row sm:items-center">
                             <div>
                               <div className="flex items-center gap-2.5">
+                                <IntegrationLogo provider="google_review" size={36} />
                                 <h3 className="text-sm font-bold text-slate-950 dark:text-white">{translate("Google review requests")}</h3>
                                 {sheetsConnected ? (
                                   <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">{translate("Sheet connected")}</span>

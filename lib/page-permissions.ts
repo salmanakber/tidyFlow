@@ -1,4 +1,4 @@
-import { PERMISSIONS } from './permissions';
+import { PERMISSIONS } from './permission-keys';
 
 /**
  * Mapping of admin pages to their required permissions
@@ -50,7 +50,7 @@ export const PAGE_PERMISSIONS: Record<string, string | string[] | null> = {
   // System
   '/admin/sheets-sync': PERMISSIONS.SYSTEM_ADMIN,
   '/admin/developer': PERMISSIONS.SYSTEM_DEVELOPER,
-  '/admin/control-center': [PERMISSIONS.SYSTEM_ADMIN, PERMISSIONS.SYSTEM_DEVELOPER],
+  '/admin/control-center': [PERMISSIONS.SYSTEM_ADMIN, PERMISSIONS.SYSTEM_DEVELOPER, PERMISSIONS.CONTROL_CENTER_VIEW],
   '/admin/control-center/configurations': [PERMISSIONS.SYSTEM_ADMIN, PERMISSIONS.SYSTEM_DEVELOPER],
   '/admin/control-center/add-company': [PERMISSIONS.SYSTEM_ADMIN, PERMISSIONS.SYSTEM_DEVELOPER],
   '/admin/control-center/billing': [PERMISSIONS.SYSTEM_ADMIN, PERMISSIONS.SYSTEM_DEVELOPER],

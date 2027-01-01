@@ -6,6 +6,7 @@ import {
   getGoogleCalendarRedirectUri,
   getOAuthAppOrigin,
   isGoogleCalendarOAuthConfigured,
+  oauthUiRedirect,
   readOAuthState,
 } from "@/lib/integration-oauth"
 
@@ -18,6 +19,12 @@ export async function GET(request: NextRequest) {
   const stateRaw = request.nextUrl.searchParams.get("state") || ""
   const state = readOAuthState(stateRaw)
   const fallback = `${appOrigin}/admin/integrations`
+  const redirect = String(state?.redirect || state?.r || "")
+
+  const fail = (message?: string) =>
+    NextResponse.redirect(
+      oauthUiRedirect(redirect, fallback, { gcal: "error", provider: "google_calendar", status: "error", error: message })
+    )
 
   if (oauthError) {
     console.error(
@@ -25,15 +32,14 @@ export async function GET(request: NextRequest) {
       oauthError,
       request.nextUrl.searchParams.get("error_description")
     )
-    return NextResponse.redirect(`${fallback}?gcal=error`)
+    return fail(oauthError)
   }
 
   if (!code || !state?.companyId || !isGoogleCalendarOAuthConfigured()) {
-    return NextResponse.redirect(`${fallback}?gcal=error`)
+    return fail("missing_params")
   }
 
   const companyId = Number(state.companyId)
-  const redirect = String(state.redirect || "")
   const redirectUri = getGoogleCalendarRedirectUri()
   const clientId = getGoogleCalendarClientId()
   const clientSecret = getGoogleCalendarClientSecret()
@@ -83,11 +89,11 @@ export async function GET(request: NextRequest) {
       userId: Number(state.userId) || undefined,
     })
 
-    const dest = redirect.startsWith("http") ? redirect : fallback
-    const sep = dest.includes("?") ? "&" : "?"
-    return NextResponse.redirect(`${dest}${sep}gcal=connected`)
+    return NextResponse.redirect(
+      oauthUiRedirect(redirect, fallback, { gcal: "connected", provider: "google_calendar", status: "connected" })
+    )
   } catch (e) {
     console.error("Google Calendar OAuth callback failed:", e)
-    return NextResponse.redirect(`${fallback}?gcal=error`)
+    return fail("connection_failed")
   }
 }

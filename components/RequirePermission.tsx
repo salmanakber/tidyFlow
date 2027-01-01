@@ -56,15 +56,17 @@ export default function RequirePermission({
         ? userRes.data.data?.user
         : null
 
+      const role = String(user?.role || "").toUpperCase()
       const isHeadSuperAdmin = user?.isHeadSuperAdmin || false
-      const isDeveloper = user?.role === "DEVELOPER"
-      const isOwner = user?.role === "OWNER"
-      const isManager = user?.role === "MANAGER"
-      const isCompanyAdmin = user?.role === "COMPANY_ADMIN"
+      const isDeveloper = role === "DEVELOPER"
+      const isPlatformAdmin = role === "SUPER_ADMIN" || role === "ADMIN_UNIQUE"
+      const isOwner = role === "OWNER"
+      const isManager = role === "MANAGER"
+      const isCompanyAdmin = role === "COMPANY_ADMIN"
 
-      // Head super admin, DEVELOPER, and company workspace roles bypass page ACL
+      // Head super admin, platform admins, DEVELOPER, and company workspace roles bypass page ACL
       // (company APIs still enforce company scope / role).
-      if (isHeadSuperAdmin || isDeveloper || isOwner || isManager || isCompanyAdmin) {
+      if (isHeadSuperAdmin || isPlatformAdmin || isDeveloper || isOwner || isManager || isCompanyAdmin) {
         setHasAccess(true)
         setLoading(false)
         return

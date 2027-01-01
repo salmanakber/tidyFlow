@@ -20,6 +20,7 @@ const API_PUBLIC_PAGE_PREFIXES = [
   '/partner',
   '/mcp',
   '/oauth',
+  '/integrations',
   '/.well-known',
 ];
 

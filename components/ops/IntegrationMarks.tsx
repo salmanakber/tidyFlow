@@ -63,6 +63,18 @@ const SIZE: Record<Size, { box: string; icon: number }> = {
   md: { box: "h-11 w-11", icon: 22 },
 }
 
+const LOGO_SRC: Record<string, string> = {
+  quickbooks: "/integrations/quickbooks.png",
+  xero: "/integrations/xero.png",
+  gusto: "/integrations/gusto.png",
+  google_calendar: "/integrations/google_calendar.png",
+  sheets: "/integrations/google_sheets.png",
+  airbnb: "/integrations/airbnb.png",
+  guesty: "/integrations/guesty.png",
+  google_review: "/integrations/google_review.png",
+  stripe: "/integrations/stripe.png",
+}
+
 export function IntegrationLogo({
   provider,
   size = 14,
@@ -70,71 +82,17 @@ export function IntegrationLogo({
   provider: IntegrationProviderId | string
   size?: number
 }) {
-  if (provider === "quickbooks") {
+  const src = LOGO_SRC[provider]
+  if (src) {
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="10" fill="#2CA01C" />
-        <path fill="#fff" d="M10.8 16.5H9.2c-1.8 0-3.2-1.4-3.2-3.2V10.7c0-1.8 1.4-3.2 3.2-3.2h.8v1.8h-.8c-.8 0-1.4.6-1.4 1.4v2.6c0 .8.6 1.4 1.4 1.4h.2V9.5h1.4v7zm5.2-3.2c0 1.8-1.4 3.2-3.2 3.2h-.8v-1.8h.8c.8 0 1.4-.6 1.4-1.4v-2.6c0-.8-.6-1.4-1.4-1.4h-.2v5.2h-1.4v-7h1.6c1.8 0 3.2 1.4 3.2 3.2v2.6z" />
-      </svg>
-    )
-  }
-  if (provider === "xero") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="10" fill="#13B5EA" />
-        <path fill="#fff" d="M15.7 15.3 14.3 16.7 12 14.4l-2.3 2.3-1.4-1.4 2.3-2.3-2.3-2.3 1.4-1.4 2.3 2.3 2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3z" />
-      </svg>
-    )
-  }
-  if (provider === "gusto") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="10" fill="#F45D48" />
-        <path fill="#fff" d="M13.5 16.2c-2.6 0-4.5-1.8-4.5-4.3s1.9-4.3 4.5-4.3c1.6 0 2.9.6 3.7 1.6l-1.5 1.4c-.5-.6-1.2-1-2.1-1-1.5 0-2.5 1-2.5 2.3s1 2.3 2.5 2.3c1.1 0 1.9-.5 2.2-1.3h-2.3v-1.7h4.3v.8c0 2.6-1.7 4.2-4.3 4.2z" />
-      </svg>
-    )
-  }
-  if (provider === "google_calendar") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>
-        <rect x="6" y="8" width="36" height="34" rx="6" fill="#E8EAED" />
-        <rect x="5" y="6" width="36" height="34" rx="6" fill="#FFFFFF" />
-        <path fill="#1A73E8" d="M5 12c0-3.314 2.686-6 6-6h24c3.314 0 6 2.686 6 6v6H5v-6z" />
-        <rect x="14" y="3" width="3.5" height="8" rx="1.75" fill="#EA4335" />
-        <rect x="30.5" y="3" width="3.5" height="8" rx="1.75" fill="#EA4335" />
-        <circle cx="15" cy="24" r="2.2" fill="#EA4335" />
-        <circle cx="24" cy="24" r="2.2" fill="#FBBC05" />
-        <circle cx="33" cy="24" r="2.2" fill="#34A853" />
-        <circle cx="15" cy="33" r="2.2" fill="#4285F4" />
-        <circle cx="24" cy="33" r="2.2" fill="#EA4335" />
-        <circle cx="33" cy="33" r="2.2" fill="#FBBC04" />
-      </svg>
-    )
-  }
-  if (provider === "sheets") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>
-        <rect x="8" y="4" width="26" height="40" rx="3" fill="#0F9D58" />
-        <path d="M34 4h6a4 4 0 0 1 4 4v6L34 4z" fill="#87CEAC" />
-        <rect x="14" y="16" width="14" height="3" rx="1" fill="#fff" />
-        <rect x="14" y="22" width="14" height="3" rx="1" fill="#fff" />
-        <rect x="14" y="28" width="14" height="3" rx="1" fill="#fff" />
-      </svg>
-    )
-  }
-  if (provider === "airbnb") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <path fill="#FF5A5F" d="M12 2.4c.7 0 1.3.4 1.6 1l6.7 12.4c.7 1.3.5 2.8-.5 3.8-.9 1-2.4 1.3-3.7.8L12 18.6l-4.1 1.8c-1.3.5-2.8.2-3.7-.8-1-1-1.2-2.5-.5-3.8L10.4 3.4c.3-.6.9-1 1.6-1zm0 4.3-4.4 8.2c-.2.4-.1.8.2 1.1.3.3.7.4 1.1.2L12 14.6l3.1 1.6c.4.2.8.1 1.1-.2.3-.3.4-.7.2-1.1L12 6.7z" />
-      </svg>
-    )
-  }
-  if (provider === "guesty") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <circle cx="12" cy="12" r="10" fill="#635BFF" />
-        <path d="M16.5 10.2A5 5 0 1 0 15 15.2H12.2v-2.4H17" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <img
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        className="rounded-[22%] object-cover"
+        style={{ width: size, height: size }}
+      />
     )
   }
   if (provider === "vacation_rental_calendar") {
@@ -172,11 +130,11 @@ export function IntegrationMark({
     <span
       title={connected ? label : `${label} · ${tx("Not connected")}`}
       aria-label={label}
-      className={`inline-flex ${dim.box} items-center justify-center rounded-full bg-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.16)] ring-1 ring-slate-200 dark:bg-navy-800 dark:ring-navy-700 ${
+      className={`inline-flex ${dim.box} items-center justify-center overflow-hidden rounded-xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.16)] ring-1 ring-slate-200 dark:bg-navy-800 dark:ring-navy-700 ${
         connected ? "" : "opacity-45 grayscale"
       }`}
     >
-      <IntegrationLogo provider={provider} size={dim.icon} />
+      <IntegrationLogo provider={provider} size={size === "md" ? 44 : size === "sm" ? 36 : 32} />
     </span>
   )
 }

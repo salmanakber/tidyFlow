@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
-import { PERMISSIONS } from "@/lib/permissions"
+import { PERMISSIONS } from "@/lib/permission-keys"
 import {
   OpsPageHeader,
   OpsCard,

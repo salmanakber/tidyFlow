@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import axios from "axios"
 import AdminLayout from "@/components/AdminLayout"
 import { Mail, MessageSquare, CheckCircle, XCircle, AlertCircle, Loader2 } from "lucide-react"
-import { PERMISSIONS } from "@/lib/permissions";
+import { PERMISSIONS } from "@/lib/permission-keys";
 import { usePermissions } from "@/lib/hooks/usePermissions";
 import RequirePermission from "@/components/RequirePermission";
 import { uiDateLocale } from "@/i18n/useTx"

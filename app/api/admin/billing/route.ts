@@ -10,7 +10,11 @@ export async function GET(request: NextRequest) {
     const { tokenUser } = auth;
     const role = tokenUser.role as UserRole;
 
-    if (role !== UserRole.SUPER_ADMIN && role !== UserRole.ADMIN_UNIQUE) {
+    if (
+      role !== UserRole.SUPER_ADMIN &&
+      role !== UserRole.ADMIN_UNIQUE &&
+      role !== UserRole.DEVELOPER
+    ) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 403 })
     }
 

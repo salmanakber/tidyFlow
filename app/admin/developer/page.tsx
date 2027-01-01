@@ -19,7 +19,7 @@ import {
 } from "lucide-react"
 
 import RequirePermission from "@/components/RequirePermission"
-import { PERMISSIONS } from "@/lib/permissions"
+import { PERMISSIONS } from "@/lib/permission-keys"
 
 // --- Types ---
 interface WatchStatus {

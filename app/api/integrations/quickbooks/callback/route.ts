@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectQuickBooksFromCode, parseQuickBooksOAuthState } from '@/lib/quickbooks';
+import { appendOAuthQuery, resolveOAuthUiRedirect } from '@/lib/integration-oauth';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -8,15 +9,27 @@ export async function GET(request: NextRequest) {
   const realmId = searchParams.get('realmId');
   const error = searchParams.get('error');
 
-  let mobileRedirect = 'tidyflow://integrations/quickbooks';
+  const fallback = 'tidyflow://integrations/quickbooks';
+  let mobileRedirect = fallback;
+
+  const dest = (params: Record<string, string | undefined>) =>
+    NextResponse.redirect(appendOAuthQuery(resolveOAuthUiRedirect(mobileRedirect, fallback), params));
+
+  if (state) {
+    try {
+      const parsed = parseQuickBooksOAuthState(state);
+      mobileRedirect = parsed.mobileRedirect || mobileRedirect;
+    } catch {
+      mobileRedirect = fallback;
+    }
+  }
 
   if (error) {
-    const url = `${mobileRedirect}?error=${encodeURIComponent(error)}`;
-    return NextResponse.redirect(url);
+    return dest({ error, provider: 'quickbooks', status: 'error' });
   }
 
   if (!code || !state || !realmId) {
-    return NextResponse.redirect(`${mobileRedirect}?error=missing_params`);
+    return dest({ error: 'missing_params', provider: 'quickbooks', status: 'error' });
   }
 
   try {
@@ -30,9 +43,9 @@ export async function GET(request: NextRequest) {
       userId: parsed.userId,
     });
 
-    return NextResponse.redirect(`${mobileRedirect}?connected=1`);
+    return dest({ connected: '1', provider: 'quickbooks', status: 'connected' });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'connection_failed';
-    return NextResponse.redirect(`${mobileRedirect}?error=${encodeURIComponent(msg)}`);
+    return dest({ error: msg, provider: 'quickbooks', status: 'error' });
   }
 }

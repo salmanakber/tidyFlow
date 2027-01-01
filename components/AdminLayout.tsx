@@ -204,7 +204,12 @@ export default function AdminLayout({
     return ADMIN_NAV.filter((item) => {
       if (item.roles && user.role && !item.roles.includes(user.role)) return false
       if (item.permission) {
-        if (user.role === "DEVELOPER" || user.isHeadSuperAdmin) return true
+        if (
+          user.role === "DEVELOPER" ||
+          user.role === "SUPER_ADMIN" ||
+          user.role === "ADMIN_UNIQUE" ||
+          user.isHeadSuperAdmin
+        ) return true
         return perms.includes(item.permission)
       }
       return true

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getOAuthAppOrigin, isGustoOAuthConfigured, readOAuthState } from "@/lib/integration-oauth"
+import { getOAuthAppOrigin, isGustoOAuthConfigured, oauthUiRedirect, readOAuthState } from "@/lib/integration-oauth"
 import { exchangeGustoCode, readGustoCompanyUuid, storeGustoOAuthTokens } from "@/lib/gusto"
 
 export const dynamic = "force-dynamic"
@@ -11,17 +11,20 @@ export async function GET(request: NextRequest) {
   const stateRaw = request.nextUrl.searchParams.get("state") || ""
   const state = readOAuthState(stateRaw)
   const fallback = `${appOrigin}/admin/integrations`
+  const redirect = String(state?.r ?? state?.redirect ?? "")
+
+  const fail = (message?: string) =>
+    NextResponse.redirect(oauthUiRedirect(redirect, fallback, { gusto: "error", provider: "gusto", status: "error", error: message }))
 
   if (oauthError) {
-    return NextResponse.redirect(`${fallback}?gusto=error`)
+    return fail(oauthError)
   }
 
   const companyId = Number(state?.c ?? state?.companyId)
   const userId = Number(state?.u ?? state?.userId)
-  const redirect = String(state?.r ?? state?.redirect ?? "")
 
   if (!code || !companyId || !isGustoOAuthConfigured()) {
-    return NextResponse.redirect(`${fallback}?gusto=error`)
+    return fail("missing_params")
   }
 
   try {
@@ -37,11 +40,9 @@ export async function GET(request: NextRequest) {
       companyUuid: info.companyUuid || undefined,
       demo: info.demo || base.includes("demo"),
     })
-    const dest = redirect.startsWith("http") ? redirect : fallback
-    const sep = dest.includes("?") ? "&" : "?"
-    return NextResponse.redirect(`${dest}${sep}gusto=connected`)
+    return NextResponse.redirect(oauthUiRedirect(redirect, fallback, { gusto: "connected", provider: "gusto", status: "connected" }))
   } catch (e) {
     console.error("Gusto OAuth callback failed:", e)
-    return NextResponse.redirect(`${fallback}?gusto=error`)
+    return fail("connection_failed")
   }
 }

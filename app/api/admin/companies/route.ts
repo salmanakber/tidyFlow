@@ -10,8 +10,11 @@ export async function GET(request: NextRequest) {
     const { tokenUser } = auth
     const role = tokenUser.role as UserRole
 
-    // Only Owner role can access all companies
-    if ( role !== UserRole.SUPER_ADMIN) {
+    if (
+      role !== UserRole.SUPER_ADMIN &&
+      role !== UserRole.ADMIN_UNIQUE &&
+      role !== UserRole.DEVELOPER
+    ) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 403 })
     }
 

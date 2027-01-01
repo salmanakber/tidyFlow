@@ -58,6 +58,44 @@ export function getOAuthAppOrigin() {
   return getAppOrigin().replace(/\/+$/, "")
 }
 
+/** Mobile app scheme or same-origin / localhost http(s) return URLs only. */
+export function isAllowedOAuthReturnUrl(redirect: string, appOrigin = getOAuthAppOrigin()): boolean {
+  const value = String(redirect || "").trim()
+  if (!value) return false
+  if (/^tidyflow:\/\//i.test(value)) return true
+  try {
+    const url = new URL(value)
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false
+    const allowed = new URL(appOrigin)
+    if (url.origin === allowed.origin) return true
+    return url.hostname === "localhost" || url.hostname === "127.0.0.1"
+  } catch {
+    return false
+  }
+}
+
+export function resolveOAuthUiRedirect(redirect: string, fallback: string): string {
+  return isAllowedOAuthReturnUrl(redirect) ? String(redirect).trim() : fallback
+}
+
+export function appendOAuthQuery(dest: string, params: Record<string, string | undefined>): string {
+  const cleaned: Record<string, string> = {}
+  for (const [key, value] of Object.entries(params)) {
+    if (value != null && value !== "") cleaned[key] = value
+  }
+  const query = new URLSearchParams(cleaned).toString()
+  if (!query) return dest
+  return `${dest}${dest.includes("?") ? "&" : "?"}${query}`
+}
+
+export function oauthUiRedirect(
+  redirect: string,
+  fallback: string,
+  params: Record<string, string | undefined>
+): string {
+  return appendOAuthQuery(resolveOAuthUiRedirect(redirect, fallback), params)
+}
+
 export function getXeroClientId() {
   return envVal("XERO_CLIENT_ID")
 }

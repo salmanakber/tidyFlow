@@ -25,7 +25,7 @@ import {
   SlidersHorizontal,
   ChevronRight
 } from 'lucide-react';
-import { PERMISSIONS } from '@/lib/permissions';
+import { PERMISSIONS } from '@/lib/permission-keys';
 import { usePermissions } from '@/lib/hooks/usePermissions';
 import RequirePermission from '@/components/RequirePermission';
 

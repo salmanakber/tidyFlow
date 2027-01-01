@@ -8,7 +8,7 @@ import { ArrowLeft, Building2 } from "lucide-react"
 import Link from "next/link"
 import { usePermissions } from "@/lib/hooks/usePermissions"
 import RequirePermission from "@/components/RequirePermission"
-import { PERMISSIONS } from "@/lib/permissions"
+import { PERMISSIONS } from "@/lib/permission-keys"
 
 
 interface User {

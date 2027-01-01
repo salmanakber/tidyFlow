@@ -6,6 +6,7 @@ import {
   getXeroClientSecret,
   getXeroRedirectUri,
   isXeroOAuthConfigured,
+  oauthUiRedirect,
   readOAuthState,
 } from "@/lib/integration-oauth"
 
@@ -18,15 +19,18 @@ export async function GET(request: NextRequest) {
   const stateRaw = request.nextUrl.searchParams.get("state") || ""
   const state = readOAuthState(stateRaw)
   const fallback = `${appOrigin}/admin/integrations`
+  const redirect = String(state?.r ?? state?.redirect ?? "")
+
+  const fail = (message?: string) =>
+    NextResponse.redirect(oauthUiRedirect(redirect, fallback, { xero: "error", provider: "xero", status: "error", error: message }))
 
   if (oauthError) {
     console.error("Xero OAuth provider error:", oauthError, request.nextUrl.searchParams.get("error_description"))
-    return NextResponse.redirect(`${fallback}?xero=error`)
+    return fail(oauthError)
   }
 
   const companyId = Number(state?.c ?? state?.companyId)
   const userId = Number(state?.u ?? state?.userId)
-  const redirect = String(state?.r ?? state?.redirect ?? "")
   const codeVerifier =
     typeof state?.v === "string"
       ? state.v
@@ -35,7 +39,7 @@ export async function GET(request: NextRequest) {
         : ""
 
   if (!code || !companyId || !isXeroOAuthConfigured()) {
-    return NextResponse.redirect(`${fallback}?xero=error`)
+    return fail("missing_params")
   }
 
   const redirectUri = getXeroRedirectUri()
@@ -99,11 +103,9 @@ export async function GET(request: NextRequest) {
       userId: userId || undefined,
     })
 
-    const dest = redirect.startsWith("http") ? redirect : fallback
-    const sep = dest.includes("?") ? "&" : "?"
-    return NextResponse.redirect(`${dest}${sep}xero=connected`)
+    return NextResponse.redirect(oauthUiRedirect(redirect, fallback, { xero: "connected", provider: "xero", status: "connected" }))
   } catch (e) {
     console.error("Xero OAuth callback failed:", e)
-    return NextResponse.redirect(`${fallback}?xero=error`)
+    return fail("connection_failed")
   }
 }

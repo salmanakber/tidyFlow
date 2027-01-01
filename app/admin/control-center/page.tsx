@@ -14,7 +14,7 @@ import {
 import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
 import LoginAsCompanyButton from "@/components/admin/LoginAsCompanyButton"
-import { PERMISSIONS } from "@/lib/permissions"
+import { PERMISSIONS } from "@/lib/permission-keys"
 import {
   OpsBadge,
   OpsCard,
@@ -85,7 +85,7 @@ export default function AdminControlCenter() {
       const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken")
       const selectedCompanyId = localStorage.getItem("selectedCompanyId")
 
-      const [companiesRes, billingRes] = await Promise.all([
+      const [companiesRes, billingRes] = await Promise.allSettled([
         axios.get("/api/admin/companies", {
           headers: { Authorization: `Bearer ${token}` },
         }),
@@ -94,10 +94,19 @@ export default function AdminControlCenter() {
         }),
       ])
 
-      if (companiesRes.data.success) setCompanies(companiesRes.data.data || [])
-      else setError(companiesRes.data.error || "Failed to load companies")
+      if (companiesRes.status === "fulfilled" && companiesRes.value.data.success) {
+        setCompanies(companiesRes.value.data.data || [])
+      } else {
+        const reason =
+          companiesRes.status === "fulfilled"
+            ? companiesRes.value.data.error
+            : companiesRes.reason?.response?.data?.error || companiesRes.reason?.response?.data?.message
+        setError(reason || "Failed to load companies")
+      }
 
-      if (billingRes.data.success) setBillingSummary(billingRes.data.summary)
+      if (billingRes.status === "fulfilled" && billingRes.value.data.success) {
+        setBillingSummary(billingRes.value.data.summary)
+      }
     } catch (e: any) {
       setError(e.response?.data?.error || e.response?.data?.message || "Failed to load control center")
     } finally {

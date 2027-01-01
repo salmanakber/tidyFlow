@@ -22,7 +22,6 @@ import {
 } from "lucide-react"
 
 import { usePermissions  } from "@/lib/hooks/usePermissions"
-import { initializePermissions } from "@/lib/permissions"
 import RequirePermission from "@/components/RequirePermission"
 // --- Types ---
 

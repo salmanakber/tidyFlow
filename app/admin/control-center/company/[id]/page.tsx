@@ -18,7 +18,7 @@ import AdminLayout from "@/components/AdminLayout"
 import RequirePermission from "@/components/RequirePermission"
 import LoginAsCompanyButton from "@/components/admin/LoginAsCompanyButton"
 import { usePermissions } from "@/lib/hooks/usePermissions"
-import { PERMISSIONS } from "@/lib/permissions"
+import { PERMISSIONS } from "@/lib/permission-keys"
 import {
   OpsBadge,
   OpsCard,

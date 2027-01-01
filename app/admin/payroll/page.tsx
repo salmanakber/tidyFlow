@@ -358,7 +358,7 @@ function PayrollContent() {
         </button>
         <div className="flex flex-col gap-4 pr-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <IntegrationMark provider="gusto" size="md" connected={gustoOn} />
+            <IntegrationMark provider="gusto" size="md" connected />
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#F45D48]">{tx("Payroll connection")}</p>
               <h2 className="text-lg font-extrabold text-navy-900 dark:text-white">{gustoOn ? tx("Gusto is connected") : tx("Connect Gusto payroll")}</h2>

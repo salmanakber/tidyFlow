@@ -2,80 +2,9 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAuth } from '@/lib/rbac';
 import { UserRole } from '@prisma/client';
+import { PERMISSION_CATEGORIES, PERMISSIONS } from '@/lib/permission-keys';
 
-// Permission categories
-export const PERMISSION_CATEGORIES = {
-  USERS: 'users',
-  BILLING: 'billing',
-  SETTINGS: 'settings',
-  COMPANIES: 'companies',
-  PROPERTIES: 'properties',
-  TASKS: 'tasks',
-  REPORTS: 'reports',
-  SYSTEM: 'system',
-  CONTROL_CENTER: 'control_center',
-  SUPPORT_TICKETS: 'support_tickets',
-} as const;
-
-// Common permission keys
-export const PERMISSIONS = {
-  // Users
-  USERS_VIEW: 'users.view',
-  USERS_CREATE: 'users.create',
-  USERS_EDIT: 'users.edit',
-  USERS_DELETE: 'users.delete',
-  USERS_MANAGE_ADMINS: 'users.manage_admins',
-  
-  // Billing
-  BILLING_VIEW: 'billing.view',
-  BILLING_EDIT: 'billing.edit',
-  BILLING_MANAGE_SUBSCRIPTIONS: 'billing.manage_subscriptions',
-  
-  // Settings
-  SETTINGS_VIEW: 'settings.view',
-  SETTINGS_EDIT: 'settings.edit',
-  SETTINGS_SYSTEM: 'settings.system',
-  
-  // Companies
-  COMPANIES_VIEW: 'companies.view',
-  COMPANIES_CREATE: 'companies.create',
-  COMPANIES_EDIT: 'companies.edit',
-  COMPANIES_DELETE: 'companies.delete',
-  
-  // Properties
-  PROPERTIES_VIEW: 'properties.view',
-  PROPERTIES_CREATE: 'properties.create',
-  PROPERTIES_EDIT: 'properties.edit',
-  PROPERTIES_DELETE: 'properties.delete',
-  
-  // Tasks
-  TASKS_VIEW: 'tasks.view',
-  TASKS_CREATE: 'tasks.create',
-  TASKS_EDIT: 'tasks.edit',
-  TASKS_DELETE: 'tasks.delete',
-  
-  // Reports
-  REPORTS_VIEW: 'reports.view',
-  REPORTS_EXPORT: 'reports.export',
-  
-  // System
-  SYSTEM_ADMIN: 'system.admin',
-  SYSTEM_DEVELOPER: 'system.developer',
-
-  // Control Center
-  CONTROL_CENTER_VIEW: 'control_center.view',
-  CONTROL_CENTER_EDIT: 'control_center.edit',
-  CONTROL_CENTER_DELETE: 'control_center.delete',
-
-  // Support Tickets
-  SUPPORT_TICKETS_VIEW: 'support_tickets.view',
-  SUPPORT_TICKETS_CREATE: 'support_tickets.create',
-  SUPPORT_TICKETS_EDIT: 'support_tickets.edit',
-  SUPPORT_TICKETS_DELETE: 'support_tickets.delete',
-
-  // Account Deletion
-  DELETE_ACCOUNT_REQUEST: 'users.delete_account_request',
-} as const;
+export { PERMISSION_CATEGORIES, PERMISSIONS };
 
 /**
  * Check if a user has a specific permission
