@@ -485,7 +485,7 @@ function PayrollContent() {
                             <ConnectedToolsStack
                               providers={["gusto", "quickbooks"]}
                               connected={connectedTools}
-                              size="sm"
+                              size="xs"
                             />
                           </p>
                           <p className="font-mono text-[10px] uppercase text-slate-400">

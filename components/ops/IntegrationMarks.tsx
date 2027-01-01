@@ -57,10 +57,10 @@ const PROVIDER_LABEL: Record<IntegrationProviderId, string> = {
 }
 
 type Size = "xs" | "sm" | "md"
-const SIZE: Record<Size, { box: string; icon: number }> = {
-  xs: { box: "h-8 w-8", icon: 16 },
-  sm: { box: "h-9 w-9", icon: 18 },
-  md: { box: "h-11 w-11", icon: 22 },
+const SIZE: Record<Size, { box: string; icon: number; radius: string }> = {
+  xs: { box: "h-[18px] w-[18px]", icon: 16, radius: "rounded-[5px]" },
+  sm: { box: "h-5 w-5", icon: 18, radius: "rounded-md" },
+  md: { box: "h-8 w-8", icon: 28, radius: "rounded-lg" },
 }
 
 const LOGO_SRC: Record<string, string> = {
@@ -90,7 +90,7 @@ export function IntegrationLogo({
         alt=""
         width={size}
         height={size}
-        className="rounded-[22%] object-cover"
+        className="rounded-[22%] object-contain"
         style={{ width: size, height: size }}
       />
     )
@@ -130,11 +130,11 @@ export function IntegrationMark({
     <span
       title={connected ? label : `${label} · ${tx("Not connected")}`}
       aria-label={label}
-      className={`inline-flex ${dim.box} items-center justify-center overflow-hidden rounded-xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.16)] ring-1 ring-slate-200 dark:bg-navy-800 dark:ring-navy-700 ${
-        connected ? "" : "opacity-45 grayscale"
+      className={`inline-flex ${dim.box} ${dim.radius} items-center justify-center overflow-hidden bg-white ring-1 ring-slate-200/90 dark:bg-navy-900 dark:ring-navy-700 ${
+        connected ? "" : "opacity-40 grayscale"
       }`}
     >
-      <IntegrationLogo provider={provider} size={size === "md" ? 44 : size === "sm" ? 36 : 32} />
+      <IntegrationLogo provider={provider} size={dim.icon} />
     </span>
   )
 }
@@ -142,7 +142,7 @@ export function IntegrationMark({
 export function ConnectedToolsStack({
   providers,
   connected,
-  size = "sm",
+  size = "xs",
   showDisconnected = true,
 }: {
   providers: Array<IntegrationProviderId | string>
@@ -153,10 +153,15 @@ export function ConnectedToolsStack({
   const on = new Set(connected)
   const visible = providers.filter((provider) => showDisconnected || on.has(provider))
   if (!visible.length) return null
+  const overlap = size === "md" ? "-ml-1.5" : "-ml-1"
   return (
     <span className="inline-flex items-center">
       {visible.map((provider, index) => (
-        <span key={provider} className={index === 0 ? "" : "-ml-2.5"} style={{ zIndex: visible.length - index }}>
+        <span
+          key={provider}
+          className={`${index === 0 ? "" : overlap} rounded-[5px] ring-1 ring-white dark:ring-navy-950`}
+          style={{ zIndex: visible.length - index }}
+        >
           <IntegrationMark provider={provider} size={size} connected={on.has(provider)} />
         </span>
       ))}
@@ -216,7 +221,7 @@ export function useConnectedTools() {
 
 export function PageConnectedTools({
   scope,
-  size = "sm",
+  size = "xs",
 }: {
   scope: ToolScope
   size?: Size
@@ -228,10 +233,10 @@ export function PageConnectedTools({
     <Link
       href={href("integrations")}
       title={tx("Connected tools")}
-      className="inline-flex h-9 items-center gap-2 rounded-xl border border-control-border bg-white px-2.5 dark:border-navy-800 dark:bg-navy-950"
+      className="inline-flex h-8 items-center gap-1.5 px-0.5 text-slate-500 transition hover:text-navy-900 dark:hover:text-white"
     >
       <ConnectedToolsStack providers={providers} connected={connected} size={size} />
-      <span className="hidden text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:inline">
+      <span className="hidden text-[10px] font-semibold tracking-wide text-slate-500 sm:inline">
         {tx("Connected tools")}
       </span>
     </Link>

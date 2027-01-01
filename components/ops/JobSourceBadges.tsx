@@ -32,7 +32,7 @@ export function JobSourceBadges({ task, compact = false }: { task: TaskLike; com
   if (!providers.length) return null
   return (
     <span className="inline-flex items-center gap-1.5">
-      <ConnectedToolsStack providers={providers} connected={providers} size="sm" showDisconnected={false} />
+      <ConnectedToolsStack providers={providers} connected={providers} size="xs" showDisconnected={false} />
       {compact ? null : (
         <span className="text-[10px] font-bold text-slate-500">
           {providers.length === 1 ? tx("Synced") : tx("Connected tools")}

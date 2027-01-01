@@ -85,79 +85,71 @@ export default function TaskAccessCodeCard({
   }
 
   return (
-    <section className="@[36rem]:col-span-2 overflow-hidden rounded-2xl border border-amber-200/80 bg-gradient-to-br from-navy-950 via-navy-900 to-[#13263a] text-white shadow-sm dark:border-amber-500/20">
-      <div className="flex items-start gap-3 px-4 py-4 sm:px-5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/30">
-          <KeyRound size={18} />
+    <section className="@[36rem]:col-span-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5 dark:border-navy-800 dark:bg-navy-950/60">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200 dark:bg-navy-900 dark:text-slate-300 dark:ring-navy-700">
+          <KeyRound size={13} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             {t("Door access")}
           </p>
-          <h3 className="mt-0.5 text-sm font-extrabold tracking-tight">
+          <p className="truncate text-xs font-semibold text-navy-900 dark:text-white">
             {payload?.label || t("Property access code")}
-          </h3>
-          <p className="mt-1 text-xs leading-5 text-slate-400">
-            {t("Hidden until you reveal it. Each reveal is logged.")}
           </p>
         </div>
-      </div>
-
-      <div className="border-t border-white/10 bg-black/15 px-4 py-4 sm:px-5">
         {!payload ? (
           <button
             type="button"
             onClick={() => void reveal()}
             disabled={loading}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-navy-950 transition hover:bg-amber-400 disabled:opacity-70"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-navy-900 hover:border-slate-300 disabled:opacity-70 dark:border-navy-700 dark:bg-navy-900 dark:text-white"
           >
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
+            {loading ? <Loader2 size={13} className="animate-spin" /> : <Eye size={13} />}
             {loading ? t("Revealing…") : t("Reveal access code")}
           </button>
-        ) : (
-          <div className="space-y-3">
-            <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                {visible ? t("Code") : t("Hidden")}
-              </p>
-              <p className="mt-1 break-all font-mono text-3xl font-black tracking-[0.28em] text-amber-300">
-                {visible ? payload.code : "••••••"}
-              </p>
-            </div>
-            {payload.note ? (
-              <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("Access note")}</p>
-                <p className="mt-1 text-sm leading-5 text-slate-200">{payload.note}</p>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setVisible((v) => !v)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
-              >
-                {visible ? <EyeOff size={13} /> : <Eye size={13} />}
-                {visible ? t("Hide") : t("Show")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void copy()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 text-xs font-bold text-white hover:bg-white/10"
-              >
-                {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
-                {copied ? t("Copied") : t("Copy")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {error ? (
-          <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-rose-300">
-            {error.toLowerCase().includes("internet") ? <WifiOff size={13} /> : null}
-            {error}
-          </p>
         ) : null}
       </div>
+
+      {payload ? (
+        <div className="mt-2 space-y-2 border-t border-slate-200/80 pt-2 dark:border-navy-800">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-mono text-sm font-bold tracking-[0.18em] text-navy-900 dark:text-amber-200">
+              {visible ? payload.code : "••••••"}
+            </p>
+            <button
+              type="button"
+              onClick={() => setVisible((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-navy-900"
+            >
+              {visible ? <EyeOff size={12} /> : <Eye size={12} />}
+              {visible ? t("Hide") : t("Show")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-navy-900"
+            >
+              {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+              {copied ? t("Copied") : t("Copy")}
+            </button>
+          </div>
+          {payload.note ? (
+            <p className="text-xs leading-5 text-slate-500">{payload.note}</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-1.5 pl-[38px] text-[11px] leading-4 text-slate-400">
+          {t("Hidden until you reveal it. Each reveal is logged.")}
+        </p>
+      )}
+
+      {error ? (
+        <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+          {error.toLowerCase().includes("internet") ? <WifiOff size={13} /> : null}
+          {error}
+        </p>
+      ) : null}
     </section>
   )
 }

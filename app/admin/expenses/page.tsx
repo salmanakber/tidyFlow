@@ -311,7 +311,7 @@ function Content() {
                         <ConnectedToolsStack
                           providers={["quickbooks", "xero"]}
                           connected={connectedTools}
-                          size="sm"
+                          size="xs"
                         />
                       </span>
                     </td>

@@ -765,7 +765,7 @@ function Content() {
             <ConnectedToolsStack
               providers={["quickbooks", "xero"]}
               connected={[qbConnected ? "quickbooks" : "", xeroConnected ? "xero" : ""].filter(Boolean)}
-              size="sm"
+              size="xs"
             />
             <div className="min-w-0">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-400">{tx("QuickBooks")}</p>
@@ -1115,7 +1115,7 @@ function Content() {
                                 inv.quickbooksSyncStatus === "synced" ? "quickbooks" : "",
                                 inv.xeroSyncStatus === "synced" ? "xero" : "",
                               ].filter(Boolean)}
-                              size="sm"
+                              size="xs"
                             />
                           </p>
                           <p className="mt-0.5 max-w-[220px] truncate text-xs text-slate-400">
